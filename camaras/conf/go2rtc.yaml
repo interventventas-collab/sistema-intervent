@@ -9,5 +9,9 @@ rtsp:
 webrtc:
   listen: ""
 streams:
-  # PC FRIKAF (tunel "tostadero", 10.13.13.2). Red 192.168.1.x: .101 arriba38, .100 y .108 sin RTSP todavia.
-  arriba38: rtsp://camaras:${CAM_RTSP_PASS}@10.13.13.2:8554/prueba_arriba   # en la PC FRIKAF se llama prueba_arriba
+  # PC FRIKAF (tunel "tostadero", 10.13.13.2). Red 192.168.1.x: .101 arriba38, .100 frikaf.
+  # _sub = calidad baja (la grilla); sin _sub = calidad alta (al tocar la card).
+  arriba38: rtsp://camaras:${CAM_RTSP_PASS}@10.13.13.2:8554/arriba38
+  arriba38_sub: rtsp://camaras:${CAM_RTSP_PASS}@10.13.13.2:8554/arriba38_sub
+  frikaf: rtsp://camaras:${CAM_RTSP_PASS}@10.13.13.2:8554/frikaf
+  frikaf_sub: rtsp://camaras:${CAM_RTSP_PASS}@10.13.13.2:8554/frikaf_sub
