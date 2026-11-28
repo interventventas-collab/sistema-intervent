@@ -12,6 +12,7 @@
 @if (camaras.Count > 0)
 {
     <div class="si-c ci-c">
+        <button class="ci-pop" title="Abrir en una ventana aparte (se puede pasar a otra pantalla y dejar siempre abierta)" @onclick='() => JS.InvokeVoidAsync("camLive.ventana")'>⧉ Ventana</button>
         <a class="si-tit" href="/integraciones/camaras" title="Entrar a Cámaras">
             <span class="si-ico">📹</span>
             <span class="si-nom">Cámaras</span>
@@ -33,6 +34,8 @@
 
 <style>
     .ci-c { grid-column: span 2; }
+    .ci-pop { position: absolute; top: 8px; right: 10px; background: #fff; border: 1px solid #e5e7eb; border-radius: 999px; font-size: 0.75rem; padding: 0.1rem 0.6rem; cursor: pointer; color: #374151; }
+    .ci-pop:hover { background: #f3f4f6; }
     @@media (max-width: 768px) { .ci-c { grid-column: span 2; } }
     .ci-grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0.5rem; }
     .ci-cam { cursor: pointer; }

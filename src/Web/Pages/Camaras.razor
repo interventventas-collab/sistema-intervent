@@ -19,7 +19,10 @@
     @if (tunel.Count > 0)
     {
         <!-- ─────────── En vivo por el túnel propio (sin EZVIZ) ─────────── -->
-        <h3 style="margin:0 0 0.3rem;">En vivo</h3>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin:0 0 0.3rem;">
+            <h3 style="margin:0;">En vivo</h3>
+            <button class="btn btn-secondary btn-sm" @onclick='() => JS.InvokeVoidAsync("camLive.ventana")' title="Abrir en una ventana aparte (se puede pasar a otra pantalla y dejar siempre abierta)">⧉ Abrir en ventana</button>
+        </div>
         <p style="color:#64748b;font-size:0.85rem;margin:0 0 0.8rem;">Directo desde la PC de cada local, sin pasar por EZVIZ. Tocá una cámara para verla grande.</p>
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:1rem;margin-bottom:1.6rem;">
             @foreach (var t in tunel)

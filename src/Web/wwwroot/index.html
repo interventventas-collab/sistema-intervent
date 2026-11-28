@@ -2265,11 +2265,13 @@
             function stop(id) {
                 var a = activos[id]; if (!a) return;
                 delete activos[id];
+                if (a.vigia) clearInterval(a.vigia);
                 try { a.ws.close(); } catch (e) { }
                 try { a.video.removeAttribute('src'); a.video.load(); } catch (e) { }
             }
-            function play(id, nombre, onEstado) {
-                var args = [id, nombre, onEstado];
+            function play(id, nombre, onEstado, opts) {
+                opts = opts || {};
+                var args = [id, nombre, onEstado, opts];
                 if (typeof onEstado === 'string') {
                     var elId = onEstado;
                     onEstado = function (t) { var el = document.getElementById(elId); if (el) { el.textContent = t; el.style.display = t ? '' : 'none'; } };
@@ -2285,8 +2287,16 @@
                 var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
                 var ws = new WebSocket(proto + location.host + '/api/hubs/camaras/ws?nombre=' + encodeURIComponent(nombre));
                 ws.binaryType = 'arraybuffer';
-                var a = { ws: ws, video: video, sb: null, cola: [], args: args };
+                var a = { ws: ws, video: video, sb: null, cola: [], args: args, ultimo: Date.now() };
                 activos[id] = a;
+                // 2026-11-28: se reconecta solo (PC reiniciada, internet que se cortó, video trabado)
+                function reintentar() {
+                    if (activos[id] !== a) return;
+                    stop(id);
+                    if (onEstado) onEstado('Reconectando…');
+                    setTimeout(function () { if (!activos[id] && document.getElementById(id)) play(id, nombre, onEstado, opts); }, 3000);
+                }
+                a.vigia = setInterval(function () { if (activos[id] === a && Date.now() - a.ultimo > 20000) reintentar(); }, 5000);
                 var abierto = false, listo = false;
                 function pedir() {
                     if (!abierto || !listo) return;
@@ -2323,27 +2333,32 @@
                         }
                         return;
                     }
+                    a.ultimo = Date.now();
                     a.cola.push(ev.data);
                     if (a.cola.length > 60) a.cola.splice(0, a.cola.length - 60);
                     empujar();
                     if (video.paused) { var p = video.play(); if (p && p.catch) p.catch(function () { }); }
                 };
-                ws.onclose = function () {
-                    if (activos[id] === a && onEstado) onEstado('Se cortó el video. Tocá la cámara para reintentar.');
-                };
+                ws.onclose = function () { reintentar(); };
             }
             // pestaña en segundo plano (ej. Inicio abierto todo el día) → se corta el video y vuelve al mirar
             var dormidos = [];
             document.addEventListener('visibilitychange', function () {
                 if (document.hidden) {
-                    dormidos = Object.keys(activos).map(function (id) { return activos[id].args; });
-                    Object.keys(activos).forEach(stop);
+                    // las de la ventana emergente (siempre:true) siguen aunque la ventana quede atrás
+                    var ids = Object.keys(activos).filter(function (id) { return !activos[id].args[3].siempre; });
+                    dormidos = ids.map(function (id) { return activos[id].args; });
+                    ids.forEach(stop);
                 } else {
                     var d = dormidos; dormidos = [];
-                    d.forEach(function (a) { if (document.getElementById(a[0])) play(a[0], a[1], a[2]); });
+                    d.forEach(function (a) { if (document.getElementById(a[0])) play(a[0], a[1], a[2], a[3]); });
                 }
             });
-            return { play: play, stop: stop, stopAll: function () { Object.keys(activos).forEach(stop); } };
+            function ventana() {
+                var w = window.open('/camaras/ventana', 'camaras_ventana', 'popup=yes,width=1100,height=650');
+                if (w) w.focus();
+            }
+            return { play: play, stop: stop, ventana: ventana, stopAll: function () { Object.keys(activos).forEach(stop); } };
         })();
     </script>
     <script>
