@@ -21,6 +21,7 @@ services:
     networks:
       - default
       - aiml-net          # la API de dev le pide el video por aca (go2rtc no tiene login: nunca al navegador)
+      - aiml-prod-net     # idem la API de produccion
     restart: unless-stopped
     logging:
       driver: json-file
@@ -33,3 +34,6 @@ networks:
   aiml-net:
     external: true
     name: ai-ml_aiml-net
+  aiml-prod-net:
+    external: true
+    name: ai-ml_aiml-prod-net
