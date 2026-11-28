@@ -2253,6 +2253,88 @@
         };
     </script>
     <script>
+        // 2026-11-28: cámaras del TÚNEL PROPIO (sin EZVIZ). Video en vivo por WebSocket contra
+        // /api/hubs/camaras/ws (la API hace de puente a go2rtc, que nunca se expone). Protocolo
+        // MSE de go2rtc: se mandan los codecs que el navegador sabe mostrar, go2rtc contesta el
+        // tipo elegido y después manda video mp4 en pedacitos (sin re-codificar en el servidor).
+        // Varias cámaras a la vez: una conexión por <video>. camLive.play(id, nombre) / stop(id).
+        window.camLive = (function () {
+            var activos = {};
+            var CODECS = ['avc1.640029', 'avc1.64002A', 'avc1.640033', 'avc1.42E01E', 'avc1.4D401F',
+                'hvc1.1.6.L153.B0', 'mp4a.40.2', 'mp4a.40.5', 'flac', 'opus'];
+            function stop(id) {
+                var a = activos[id]; if (!a) return;
+                delete activos[id];
+                try { a.ws.close(); } catch (e) { }
+                try { a.video.removeAttribute('src'); a.video.load(); } catch (e) { }
+            }
+            function play(id, nombre, onEstado) {
+                if (typeof onEstado === 'string') {
+                    var elId = onEstado;
+                    onEstado = function (t) { var el = document.getElementById(elId); if (el) { el.textContent = t; el.style.display = t ? '' : 'none'; } };
+                }
+                stop(id);
+                var video = document.getElementById(id);
+                if (!video) return;
+                var MS = window.ManagedMediaSource || window.MediaSource;
+                if (!MS) { if (onEstado) onEstado('Este navegador no puede mostrar el video en vivo.'); return; }
+                var ms = new MS();
+                if (window.ManagedMediaSource && MS === window.ManagedMediaSource) video.disableRemotePlayback = true;
+                video.src = URL.createObjectURL(ms);
+                var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+                var ws = new WebSocket(proto + location.host + '/api/hubs/camaras/ws?nombre=' + encodeURIComponent(nombre));
+                ws.binaryType = 'arraybuffer';
+                var a = { ws: ws, video: video, sb: null, cola: [] };
+                activos[id] = a;
+                var abierto = false, listo = false;
+                function pedir() {
+                    if (!abierto || !listo) return;
+                    var ok = CODECS.filter(function (c) { return MS.isTypeSupported('video/mp4; codecs="' + c + '"'); });
+                    ws.send(JSON.stringify({ type: 'mse', value: ok.join(',') }));
+                }
+                ms.addEventListener('sourceopen', function () { listo = true; pedir(); }, { once: true });
+                ws.onopen = function () { abierto = true; pedir(); };
+                function empujar() {
+                    if (!a.sb || a.sb.updating || a.cola.length === 0) return;
+                    try { a.sb.appendBuffer(a.cola.shift()); } catch (e) { a.cola = []; }
+                }
+                ws.onmessage = function (ev) {
+                    if (typeof ev.data === 'string') {
+                        var m = JSON.parse(ev.data);
+                        if (m.type === 'mse' && !a.sb) {
+                            a.sb = ms.addSourceBuffer(m.value);
+                            a.sb.mode = 'segments';
+                            a.sb.addEventListener('updateend', function () {
+                                // pegado al vivo: si se atrasa más de 2 s, salta al final; y borra lo viejo
+                                try {
+                                    var b = a.sb.buffered;
+                                    if (b.length) {
+                                        var fin = b.end(b.length - 1), ini = b.start(0);
+                                        if (fin - video.currentTime > 2) video.currentTime = fin - 0.5;
+                                        if (!a.sb.updating && video.currentTime - ini > 20) { a.sb.remove(ini, video.currentTime - 10); return; }
+                                    }
+                                } catch (e) { }
+                                empujar();
+                            });
+                            if (onEstado) onEstado('');
+                        } else if (m.type === 'error' && onEstado) {
+                            onEstado('La cámara no responde (¿está prendida la PC del local?).');
+                        }
+                        return;
+                    }
+                    a.cola.push(ev.data);
+                    if (a.cola.length > 60) a.cola.splice(0, a.cola.length - 60);
+                    empujar();
+                    if (video.paused) { var p = video.play(); if (p && p.catch) p.catch(function () { }); }
+                };
+                ws.onclose = function () {
+                    if (activos[id] === a && onEstado) onEstado('Se cortó el video. Tocá la cámara para reintentar.');
+                };
+            }
+            return { play: play, stop: stop, stopAll: function () { Object.keys(activos).forEach(stop); } };
+        })();
+    </script>
+    <script>
         // Cámaras EZVIZ (/integraciones/camaras): video en vivo HLS (.m3u8). hls.js se carga
         // recién la primera vez que alguien abre una cámara, para no pesar en el resto de las
         // pantallas. 2026-11-28: reemplaza a EZUIKit (el link del CDN de julio daba 404).

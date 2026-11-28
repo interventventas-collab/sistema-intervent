@@ -7550,6 +7550,16 @@ public partial class ApiClient
 
     /// <summary>Lista las cámaras de la cuenta. Lanza HttpRequestException con el mensaje del
     /// servidor si EZVIZ devuelve error (para mostrarlo tal cual en la pantalla).</summary>
+    /// <summary>Cámaras del túnel propio (sin EZVIZ). Lista vacía si el túnel no responde.</summary>
+    public async Task<List<Web.Models.CamaraTunelDto>> GetCamarasTunelAsync()
+    {
+        await SetAuthHeaderAsync();
+        var resp = await _http.GetAsync("/api/camaras-tunel");
+        if (resp.StatusCode == HttpStatusCode.Unauthorized) { await HandleUnauthorizedAsync(); return new(); }
+        await ThrowIfErrorAsync(resp);
+        return await resp.Content.ReadFromJsonAsync<List<Web.Models.CamaraTunelDto>>() ?? new();
+    }
+
     public async Task<List<Web.Models.EzvizCamaraDto>> GetEzvizCamarasAsync()
     {
         await SetAuthHeaderAsync();

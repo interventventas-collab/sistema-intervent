@@ -730,6 +730,9 @@ if (app.Environment.IsDevelopment())
 // (CORS, rate limit, auth, etc.).
 app.UseForwardedHeaders();
 
+// 2026-11-28: video en vivo de las cámaras del túnel (puente WebSocket en CamarasTunelController).
+app.UseWebSockets();
+
 app.UseCors();
 app.UseRateLimiter();
 app.UseAuthentication();

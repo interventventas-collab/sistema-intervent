@@ -16,6 +16,29 @@
         Las cámaras EZVIZ acá adentro, sin abrir la app del celular.
     </p>
 
+    @if (tunel.Count > 0)
+    {
+        <!-- ─────────── En vivo por el túnel propio (sin EZVIZ) ─────────── -->
+        <h3 style="margin:0 0 0.3rem;">En vivo</h3>
+        <p style="color:#64748b;font-size:0.85rem;margin:0 0 0.8rem;">Directo desde la PC de cada local, sin pasar por EZVIZ. Tocá una cámara para verla grande.</p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:1rem;margin-bottom:1.6rem;">
+            @foreach (var t in tunel)
+            {
+                <div style="border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;background:#fff;">
+                    <div style="position:relative;aspect-ratio:16/9;background:#0f172a;cursor:zoom-in;" @onclick="() => AbrirGrande(t)">
+                        <video id="@("tv-" + t.Nombre)" muted autoplay playsinline
+                               style="width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;"></video>
+                        <span id="@("te-" + t.Nombre)" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#94a3b8;font-size:0.85rem;text-align:center;padding:0.5rem;">Conectando…</span>
+                    </div>
+                    <div style="padding:0.6rem 0.8rem;display:flex;justify-content:space-between;align-items:baseline;">
+                        <b>@t.Nombre</b>
+                        <span style="color:#16a34a;font-size:0.8rem;">● en vivo</span>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
     @if (loading)
     {
         <p style="color:#94a3b8;">Cargando…</p>
@@ -195,6 +218,23 @@
     </div>
 }
 
+@if (tunelGrande is not null)
+{
+    <div style="position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:2000;display:flex;align-items:center;justify-content:center;padding:1rem;"
+         @onclick="CerrarGrande">
+        <div style="max-width:1400px;width:100%;" @onclick:stopPropagation="true">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:0 0 0.5rem;color:#fff;">
+                <span style="font-weight:600;">@tunelGrande.Nombre · en vivo</span>
+                <button class="btn btn-sm" style="background:#374151;color:#fff;" @onclick="CerrarGrande">✕ Cerrar</button>
+            </div>
+            <div style="position:relative;">
+                <video id="tv-grande" muted autoplay playsinline controls style="width:100%;aspect-ratio:16/9;background:#000;border-radius:6px;"></video>
+                <span id="te-grande" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#cbd5e1;pointer-events:none;">Conectando…</span>
+            </div>
+        </div>
+    </div>
+}
+
 <!-- ─────────── Video en vivo ─────────── -->
 @if (liveOpen)
 {
@@ -236,8 +276,15 @@
     private EzvizCamaraDto? camActiva;
     private string? liveError;
 
+    // ── Túnel propio (sin EZVIZ) ──
+    private List<CamaraTunelDto> tunel = new();
+    private bool tunelIniciado = false;
+    private CamaraTunelDto? tunelGrande;
+    private bool grandePendiente = false;
+
     protected override async Task OnInitializedAsync()
     {
+        try { tunel = await Api.GetCamarasTunelAsync(); } catch { tunel = new(); }
         await CargarCuenta();
         loading = false;
         if (account?.UsuarioAutorizado == true)
@@ -365,6 +412,36 @@
         catch (Exception ex) { liveError = ex.Message; }
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!tunelIniciado && tunel.Count > 0)
+        {
+            tunelIniciado = true;
+            foreach (var t in tunel)
+            {
+                // en la grilla va la calidad baja si existe (gasta menos internet del local)
+                try { await JS.InvokeVoidAsync("camLive.play", "tv-" + t.Nombre, t.TieneBaja ? t.Nombre + "_sub" : t.Nombre, "te-" + t.Nombre); } catch { }
+            }
+        }
+        if (grandePendiente && tunelGrande is not null)
+        {
+            grandePendiente = false;
+            try { await JS.InvokeVoidAsync("camLive.play", "tv-grande", tunelGrande.Nombre, "te-grande"); } catch { }
+        }
+    }
+
+    private void AbrirGrande(CamaraTunelDto t)
+    {
+        tunelGrande = t;
+        grandePendiente = true;
+    }
+
+    private async Task CerrarGrande()
+    {
+        try { await JS.InvokeVoidAsync("camLive.stop", "tv-grande"); } catch { }
+        tunelGrande = null;
+    }
+
     private async Task CerrarVivo()
     {
         try { await JS.InvokeVoidAsync("ezvizPlayer.stop"); } catch { }
@@ -376,5 +453,6 @@
     public async ValueTask DisposeAsync()
     {
         try { await JS.InvokeVoidAsync("ezvizPlayer.stop"); } catch { }
+        try { await JS.InvokeVoidAsync("camLive.stopAll"); } catch { }
     }
 }
