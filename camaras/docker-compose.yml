@@ -18,6 +18,9 @@ services:
     volumes:
       - camaras_data:/data
       - ./conf:/conf:ro
+    networks:
+      - default
+      - aiml-net          # la API de dev le pide el video por aca (go2rtc no tiene login: nunca al navegador)
     restart: unless-stopped
     logging:
       driver: json-file
@@ -25,3 +28,8 @@ services:
 
 volumes:
   camaras_data:
+
+networks:
+  aiml-net:
+    external: true
+    name: ai-ml_aiml-net

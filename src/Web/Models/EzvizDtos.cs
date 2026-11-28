@@ -65,3 +65,10 @@ public class EzvizFotoDto
     public string? PicUrl { get; set; }
     public string? Error { get; set; }
 }
+
+/// <summary>Cámara vista por el túnel propio (sin EZVIZ). TieneBaja = hay versión liviana "_sub".</summary>
+public class CamaraTunelDto
+{
+    public string Nombre { get; set; } = "";
+    public bool TieneBaja { get; set; }
+}
