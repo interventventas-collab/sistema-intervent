@@ -2269,6 +2269,7 @@
                 try { a.video.removeAttribute('src'); a.video.load(); } catch (e) { }
             }
             function play(id, nombre, onEstado) {
+                var args = [id, nombre, onEstado];
                 if (typeof onEstado === 'string') {
                     var elId = onEstado;
                     onEstado = function (t) { var el = document.getElementById(elId); if (el) { el.textContent = t; el.style.display = t ? '' : 'none'; } };
@@ -2284,7 +2285,7 @@
                 var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
                 var ws = new WebSocket(proto + location.host + '/api/hubs/camaras/ws?nombre=' + encodeURIComponent(nombre));
                 ws.binaryType = 'arraybuffer';
-                var a = { ws: ws, video: video, sb: null, cola: [] };
+                var a = { ws: ws, video: video, sb: null, cola: [], args: args };
                 activos[id] = a;
                 var abierto = false, listo = false;
                 function pedir() {
@@ -2331,6 +2332,17 @@
                     if (activos[id] === a && onEstado) onEstado('Se cortó el video. Tocá la cámara para reintentar.');
                 };
             }
+            // pestaña en segundo plano (ej. Inicio abierto todo el día) → se corta el video y vuelve al mirar
+            var dormidos = [];
+            document.addEventListener('visibilitychange', function () {
+                if (document.hidden) {
+                    dormidos = Object.keys(activos).map(function (id) { return activos[id].args; });
+                    Object.keys(activos).forEach(stop);
+                } else {
+                    var d = dormidos; dormidos = [];
+                    d.forEach(function (a) { if (document.getElementById(a[0])) play(a[0], a[1], a[2]); });
+                }
+            });
             return { play: play, stop: stop, stopAll: function () { Object.keys(activos).forEach(stop); } };
         })();
     </script>
