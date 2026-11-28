@@ -9,5 +9,5 @@ rtsp:
 webrtc:
   listen: ""
 streams:
-  # Tostadero (PC 10.13.13.2)
-  frikaf: rtsp://camaras:${CAM_RTSP_PASS}@10.13.13.2:8554/frikaf
+  # PC FRIKAF (tunel "tostadero", 10.13.13.2). Red 192.168.1.x: .101 arriba38, .100 y .108 sin RTSP todavia.
+  arriba38: rtsp://camaras:${CAM_RTSP_PASS}@10.13.13.2:8554/arriba38
