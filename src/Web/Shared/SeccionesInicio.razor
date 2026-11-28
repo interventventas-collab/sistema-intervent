@@ -196,6 +196,11 @@
             }
         </div>
     }
+    @* 2026-11-28: cámaras en vivo (túnel propio), solo admin; no se mueve con el lápiz. *@
+    @if (!arreglando)
+    {
+        <CamarasInicio />
+    }
 </div>
 
 <style>

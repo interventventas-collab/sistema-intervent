@@ -1,0 +1,78 @@
+@* 2026-11-28: tarjeta "Cámaras" en el Inicio (pedido de Osmar: "no me podés poner acá la card?").
+   Las cámaras del túnel propio en vivo, en calidad liviana (_sub). Tocar una abre la pantalla
+   Cámaras. Solo admin. Usa los estilos de las tarjetas de SeccionesInicio (si-c, si-tit…).
+   El video se corta solo cuando la pestaña queda en segundo plano (camLive), para no gastar
+   internet del local con el Inicio abierto todo el día. *@
+@implements IAsyncDisposable
+@inject ApiClient Api
+@inject AuthService Auth
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+@if (camaras.Count > 0)
+{
+    <div class="si-c ci-c">
+        <a class="si-tit" href="/integraciones/camaras" title="Entrar a Cámaras">
+            <span class="si-ico">📹</span>
+            <span class="si-nom">Cámaras</span>
+        </a>
+        <div class="ci-grilla">
+            @foreach (var c in camaras)
+            {
+                <div class="ci-cam" @onclick='() => Nav.NavigateTo("/integraciones/camaras")' title="Ver @c.Nombre en grande">
+                    <div class="ci-vid">
+                        <video id="@("ci-v-" + c.Nombre)" muted autoplay playsinline></video>
+                        <span id="@("ci-e-" + c.Nombre)" class="ci-est">Conectando…</span>
+                    </div>
+                    <div class="ci-nom">@c.Nombre <span class="ci-vivo">● en vivo</span></div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+<style>
+    .ci-c { grid-column: span 2; }
+    @@media (max-width: 768px) { .ci-c { grid-column: span 2; } }
+    .ci-grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0.5rem; }
+    .ci-cam { cursor: pointer; }
+    .ci-vid { position: relative; aspect-ratio: 16/9; background: #0f172a; border-radius: 8px; overflow: hidden; }
+    .ci-vid video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+    .ci-est { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #94a3b8; font-size: 0.75rem; text-align: center; padding: 0.3rem; }
+    .ci-nom { display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 600; color: #111827; padding: 0.25rem 0.1rem 0; }
+    .ci-vivo { color: #16a34a; font-weight: 400; font-size: 0.72rem; }
+</style>
+
+@code {
+    private List<CamaraTunelDto> camaras = new();
+    private bool iniciado = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var u = await Auth.GetUserAsync();
+            if (!string.Equals(u?.Role, "admin", StringComparison.OrdinalIgnoreCase)) return;
+            camaras = await Api.GetCamarasTunelAsync();
+        }
+        catch { camaras = new(); }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (iniciado || camaras.Count == 0) return;
+        iniciado = true;
+        foreach (var c in camaras)
+        {
+            try { await JS.InvokeVoidAsync("camLive.play", "ci-v-" + c.Nombre, c.TieneBaja ? c.Nombre + "_sub" : c.Nombre, "ci-e-" + c.Nombre); } catch { }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var c in camaras)
+        {
+            try { await JS.InvokeVoidAsync("camLive.stop", "ci-v-" + c.Nombre); } catch { }
+        }
+    }
+}
