@@ -1,42 +1,31 @@
 @* 2026-11-28: tarjeta "Cámaras" en el Inicio (pedido de Osmar: "no me podés poner acá la card?").
-   Cada cámara es un televisor tipo Simpsons (TvCamara). Las cámaras del túnel propio en vivo, en calidad liviana (_sub). Tocar una abre la pantalla
-   Cámaras. Solo admin. Usa los estilos de las tarjetas de SeccionesInicio (si-c, si-tit…).
+   Cada cámara es un televisor tipo Simpsons (TvCamara). Las cámaras del túnel propio en vivo, en calidad liviana (_sub). Solo admin.
    El video se corta solo cuando la pestaña queda en segundo plano (camLive), para no gastar
    internet del local con el Inicio abierto todo el día. *@
 @implements IAsyncDisposable
 @inject ApiClient Api
 @inject AuthService Auth
 @inject IJSRuntime JS
-@inject NavigationManager Nav
 
-@if (camaras.Count > 0)
+@* 2026-11-28 (2): cada tele ES una card del Inicio (sin recuadro blanco). Tocar una tele → ventana
+   aparte con ESA sola (solo la tele); "📺 Todas" → ventana con todas juntas en el living Simpsons. *@
+@foreach (var c in camaras)
 {
-    <div class="si-c ci-c">
-        <button class="ci-pop" title="Abrir en una ventana aparte (se puede pasar a otra pantalla y dejar siempre abierta)" @onclick='() => JS.InvokeVoidAsync("camLive.ventana")'>⧉ Ventana</button>
-        <a class="si-tit" href="/integraciones/camaras" title="Entrar a Cámaras">
-            <span class="si-ico">📹</span>
-            <span class="si-nom">Cámaras</span>
-        </a>
-        <div class="ci-grilla">
-            @foreach (var c in camaras)
-            {
-                <div class="ci-cam"><div class="ci-tv">
-                    <TvCamara Nombre="@c.Nombre" VideoId="@("ci-v-" + c.Nombre)" EstadoId="@("ci-e-" + c.Nombre)" Titulo="@("Ver " + c.Nombre + " en grande")" OnClick='() => Nav.NavigateTo("/integraciones/camaras")' />
-                </div></div>
-            }
+    <div class="ci-slot">
+        <button class="ci-todas" title="Ver todas las cámaras juntas en una ventana" @onclick='() => JS.InvokeVoidAsync("camLive.ventana")'>📺 Todas</button>
+        <div class="ci-tv">
+            <TvCamara Nombre="@c.Nombre" VideoId="@("ci-v-" + c.Nombre)" EstadoId="@("ci-e-" + c.Nombre)" Titulo="@("Abrir " + c.Nombre + " en una ventana aparte")" OnClick='() => JS.InvokeVoidAsync("camLive.ventana", c.Nombre)' />
         </div>
     </div>
 }
 
 <style>
-    .ci-c { grid-column: span 2; }
-    .ci-pop { position: absolute; top: 8px; right: 10px; background: #fff; border: 1px solid #e5e7eb; border-radius: 999px; font-size: 0.75rem; padding: 0.1rem 0.6rem; cursor: pointer; color: #374151; }
-    .ci-pop:hover { background: #f3f4f6; }
-    @@media (max-width: 768px) { .ci-c { grid-column: span 2; } }
-    .ci-grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.75rem; width: 100%; align-self: stretch; box-sizing: border-box; }
-    /* cada cámara es un televisor (Shared/TvCamara.razor, estilos .tv en app.css) */
-    .ci-cam { position: relative; padding-top: 104%; } /* tele 1,2 de ancho por alto + lugar para la antena */
+    /* la tele ocupa el lugar de una card: alto mínimo de una card, si la fila es más alta se estira */
+    .ci-slot { position: relative; min-height: 230px; }
     .ci-tv { position: absolute; inset: 0; container-type: size; display: flex; align-items: flex-end; justify-content: center; }
+    .ci-todas { position: absolute; top: 2px; right: 2px; z-index: 1; background: #fff; border: 1px solid #d1d5db; border-radius: 999px; font-size: 0.72rem; padding: 0.05rem 0.55rem; cursor: pointer; color: #374151; opacity: 0; transition: opacity 0.15s; }
+    .ci-slot:hover .ci-todas { opacity: 1; }
+    @@media (hover: none) { .ci-todas { opacity: 1; } }
 </style>
 
 @code {

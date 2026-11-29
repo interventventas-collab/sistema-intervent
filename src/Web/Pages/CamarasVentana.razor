@@ -4,17 +4,23 @@
 @implements IAsyncDisposable
 @inject ApiClient Api
 @inject IJSRuntime JS
+@inject NavigationManager Nav
 
 @* 2026-11-28: ventana emergente solo con las cámaras en vivo (pedido de Osmar: "abrirlas en emergente,
    pasarlas a otra pantalla y dejarlas siempre abiertas sin corte"). Se abre con camLive.ventana()
    desde la card del Inicio o la pantalla Cámaras. El video NO se corta aunque la ventana quede atrás
    (siempre:true) y se reconecta solo. Calidad liviana por defecto; "Alta" se recuerda en el navegador.
-   Tocar una cámara la agranda sola; tocar de nuevo vuelve a la grilla. *@
+   Tocar una cámara la agranda sola; tocar de nuevo vuelve a la grilla.
+   Con ?cam=nombre (al tocar una tele del Inicio): SOLO esa tele, sin el living de fondo, en alta;
+   cada cámara en su propia ventana (se arrastra, se estira, se pasa a otra pantalla). *@
 
-<PageTitle>📹 Cámaras en vivo</PageTitle>
+<PageTitle>@(fija is null ? "📹 Cámaras en vivo" : "📺 " + fija)</PageTitle>
 
-<div class="cv">
+<div class="cv @(fija is null ? "" : "cv-sola")">
+    @if (fija is null)
+    {
     <div class="cv-ventana" aria-hidden="true"><div class="cv-vidrio"></div><span class="cv-cort izq"></span><span class="cv-cort der"></span></div>
+    }
     @if (cargando)
     {
         <div class="cv-msg">Cargando cámaras…</div>
@@ -29,13 +35,20 @@
             @foreach (var c in Visibles())
             {
                 <div class="cv-cam">
-                    <TvCamara Nombre="@c.Nombre" VideoId="@("cv-v-" + c.Nombre)" EstadoId="@("cv-e-" + c.Nombre)" Titulo="@(sola is null ? "Ver sola" : "Volver a todas")" OnClick="() => Agrandar(c.Nombre)" />
+                    <TvCamara Nombre="@c.Nombre" VideoId="@("cv-v-" + c.Nombre)" EstadoId="@("cv-e-" + c.Nombre)" Titulo="@(fija is not null ? fija : sola is null ? "Ver sola" : "Volver a todas")" OnClick="() => Agrandar(c.Nombre)" />
                 </div>
             }
         </div>
         <div class="cv-bar">
+            @if (fija is not null)
+            {
+                <button @onclick='() => JS.InvokeVoidAsync("camLive.ventana")' title="Abrir todas las cámaras juntas">📺 Todas</button>
+            }
+            else
+            {
             <button class="@(alta ? "" : "on")" @onclick="() => Calidad(false)" title="Gasta menos internet del local">Liviana</button>
             <button class="@(alta ? "on" : "")" @onclick="() => Calidad(true)" title="Más nítida, gasta más internet del local">Alta</button>
+            }
         </div>
     }
 </div>
@@ -54,6 +67,11 @@
     .cv-cort::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 30%, rgba(160,110,0,0.35) 30% 34%); }
     .cv-cort.izq { left: 2%; border-radius: 0 0 70% 10%; }
     .cv-cort.der { right: 2%; border-radius: 0 0 10% 70%; }
+    /* una sola cámara: solo la tele, sin living (fondo negro liso) */
+    .cv.cv-sola { background: #000; }
+    .cv.cv-sola::before { display: none; }
+    .cv.cv-sola .cv-cam { align-items: center; }
+    .cv.cv-sola .tv-antena b, .cv.cv-sola .tv-antena b::before, .cv.cv-sola .tv-antena b::after { background: #a9acd6; }
     .cv-msg { color: #1d1d3a; display: flex; align-items: center; justify-content: center; height: 100%; font: 600 1.1rem sans-serif; }
     .cv-grilla { position: relative; display: grid; gap: 6px; width: 100%; height: 100%; padding: 6px; box-sizing: border-box; }
     .cv-cam { container-type: size; min-height: 0; min-width: 0; display: flex; align-items: flex-end; justify-content: center; }
@@ -67,10 +85,13 @@
     private List<CamaraTunelDto> camaras = new();
     private bool cargando = true, alta = false, reiniciar = false;
     private string? sola;
+    private string? fija; // ?cam= → ventana de una sola cámara
 
     protected override async Task OnInitializedAsync()
     {
         try { camaras = await Api.GetCamarasTunelAsync(); } catch { camaras = new(); }
+        var q = System.Web.HttpUtility.ParseQueryString(new Uri(Nav.Uri).Query)["cam"];
+        if (!string.IsNullOrEmpty(q) && camaras.Any(c => c.Nombre == q)) { fija = q; sola = q; }
         cargando = false;
         reiniciar = true;
     }
@@ -104,6 +125,7 @@
 
     private async Task Agrandar(string nombre)
     {
+        if (fija is not null) return; // ventana de una sola: no cambia
         await PararTodas();
         sola = sola is null ? nombre : null;
         reiniciar = true;

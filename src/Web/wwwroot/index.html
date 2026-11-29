@@ -2354,8 +2354,12 @@
                     d.forEach(function (a) { if (document.getElementById(a[0])) play(a[0], a[1], a[2], a[3]); });
                 }
             });
-            function ventana() {
-                var w = window.open('/camaras/ventana', 'camaras_ventana', 'popup=yes,width=1100,height=650');
+            // ventana(): todas juntas (living Simpsons). ventana('frikaf'): esa sola, cada una en SU ventana
+            // (se pueden tener varias abiertas, arrastrar a otra pantalla y estirar)
+            function ventana(cam) {
+                var url = '/camaras/ventana' + (cam ? '?cam=' + encodeURIComponent(cam) : '');
+                var w = window.open(url, cam ? 'camara_' + cam : 'camaras_ventana',
+                    cam ? 'popup=yes,width=560,height=500' : 'popup=yes,width=1100,height=650');
                 if (w) w.focus();
             }
             return { play: play, stop: stop, ventana: ventana, stopAll: function () { Object.keys(activos).forEach(stop); } };
