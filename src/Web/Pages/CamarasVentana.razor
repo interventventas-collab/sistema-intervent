@@ -1,0 +1,123 @@
+@page "/camaras/ventana"
+@attribute [Authorize]
+@layout Web.Layout.EmptyLayout
+@implements IAsyncDisposable
+@inject ApiClient Api
+@inject IJSRuntime JS
+
+@* 2026-11-28: ventana emergente solo con las cámaras en vivo (pedido de Osmar: "abrirlas en emergente,
+   pasarlas a otra pantalla y dejarlas siempre abiertas sin corte"). Se abre con camLive.ventana()
+   desde la card del Inicio o la pantalla Cámaras. El video NO se corta aunque la ventana quede atrás
+   (siempre:true) y se reconecta solo. Calidad liviana por defecto; "Alta" se recuerda en el navegador.
+   Tocar una cámara la agranda sola; tocar de nuevo vuelve a la grilla. *@
+
+<PageTitle>📹 Cámaras en vivo</PageTitle>
+
+<div class="cv">
+    @if (cargando)
+    {
+        <div class="cv-msg">Cargando cámaras…</div>
+    }
+    else if (camaras.Count == 0)
+    {
+        <div class="cv-msg">No hay cámaras conectadas.</div>
+    }
+    else
+    {
+        <div class="cv-grilla" style="@Grilla()">
+            @foreach (var c in Visibles())
+            {
+                <div class="cv-cam" @onclick="() => Agrandar(c.Nombre)" title="@(sola is null ? "Ver sola" : "Volver a todas")">
+                    <video id="@("cv-v-" + c.Nombre)" muted autoplay playsinline></video>
+                    <span id="@("cv-e-" + c.Nombre)" class="cv-est">Conectando…</span>
+                    <span class="cv-nom">@c.Nombre</span>
+                </div>
+            }
+        </div>
+        <div class="cv-bar">
+            <button class="@(alta ? "" : "on")" @onclick="() => Calidad(false)" title="Gasta menos internet del local">Liviana</button>
+            <button class="@(alta ? "on" : "")" @onclick="() => Calidad(true)" title="Más nítida, gasta más internet del local">Alta</button>
+        </div>
+    }
+</div>
+
+<style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+    .cv { position: fixed; inset: 0; background: #000; }
+    .cv-msg { color: #94a3b8; display: flex; align-items: center; justify-content: center; height: 100%; font-family: sans-serif; }
+    .cv-grilla { display: grid; gap: 3px; width: 100%; height: 100%; }
+    .cv-cam { position: relative; background: #0f172a; overflow: hidden; cursor: pointer; min-height: 0; }
+    .cv-cam video { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+    .cv-est { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #94a3b8; font: 0.85rem sans-serif; pointer-events: none; }
+    .cv-nom { position: absolute; left: 8px; bottom: 6px; color: #fff; font: 600 0.8rem sans-serif; background: rgba(0,0,0,0.5); padding: 1px 6px; border-radius: 4px; pointer-events: none; }
+    .cv-bar { position: fixed; right: 8px; top: 8px; display: flex; gap: 2px; opacity: 0.25; transition: opacity 0.2s; }
+    .cv:hover .cv-bar { opacity: 1; }
+    .cv-bar button { background: rgba(0,0,0,0.6); color: #cbd5e1; border: 1px solid #334155; font: 0.75rem sans-serif; padding: 2px 8px; cursor: pointer; }
+    .cv-bar button.on { background: #1e293b; color: #fff; border-color: #64748b; }
+</style>
+
+@code {
+    private List<CamaraTunelDto> camaras = new();
+    private bool cargando = true, alta = false, reiniciar = false;
+    private string? sola;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { camaras = await Api.GetCamarasTunelAsync(); } catch { camaras = new(); }
+        cargando = false;
+        reiniciar = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try { alta = await JS.InvokeAsync<string?>("localStorage.getItem", "camaras_ventana_alta") == "1"; } catch { }
+            if (alta) { reiniciar = true; StateHasChanged(); return; }
+        }
+        if (!reiniciar || camaras.Count == 0) return;
+        reiniciar = false;
+        foreach (var c in Visibles())
+        {
+            // sola = siempre alta; grilla = la calidad elegida
+            var src = (sola is not null || alta || !c.TieneBaja) ? c.Nombre : c.Nombre + "_sub";
+            try { await JS.InvokeVoidAsync("camLive.play", "cv-v-" + c.Nombre, src, "cv-e-" + c.Nombre, new { siempre = true }); } catch { }
+        }
+    }
+
+    private IEnumerable<CamaraTunelDto> Visibles() => sola is null ? camaras : camaras.Where(c => c.Nombre == sola);
+
+    private string Grilla()
+    {
+        var n = Visibles().Count();
+        var cols = n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4;
+        var filas = (int)Math.Ceiling(n / (double)cols);
+        return $"grid-template-columns:repeat({cols},1fr);grid-template-rows:repeat({filas},1fr);";
+    }
+
+    private async Task Agrandar(string nombre)
+    {
+        await PararTodas();
+        sola = sola is null ? nombre : null;
+        reiniciar = true;
+    }
+
+    private async Task Calidad(bool a)
+    {
+        if (alta == a) return;
+        alta = a;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", "camaras_ventana_alta", a ? "1" : "0"); } catch { }
+        await PararTodas();
+        reiniciar = true;
+    }
+
+    private async Task PararTodas()
+    {
+        foreach (var c in camaras)
+        {
+            try { await JS.InvokeVoidAsync("camLive.stop", "cv-v-" + c.Nombre); } catch { }
+        }
+    }
+
+    public async ValueTask DisposeAsync() => await PararTodas();
+}
