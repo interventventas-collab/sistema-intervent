@@ -588,7 +588,7 @@ app.post('/whatsapp/send-with-pdf', async (req, res) => {
 // Devuelve { success, message, retryable }. retryable = true significa "todavia NO tocamos
 // Enviar", y ahi el que llama puede reintentar tranquilo. Una vez apretado Enviar NUNCA es
 // retryable: un reintento podria mandarle el mismo comprobante dos veces al cliente.
-async function adjuntarEnChatAbierto(page, { caption, fileBuffer, fileName, mimeType }) {
+async function adjuntarEnChatAbierto(page, { caption, fileBuffer, fileName, mimeType, soloPreparar }) {
   const tipo = mimeType || 'application/octet-stream';
 
   // 1) Tocar el clip (Adjuntar). WhatsApp tiene varias variantes del selector.
@@ -722,6 +722,17 @@ async function adjuntarEnChatAbierto(page, { caption, fileBuffer, fileName, mime
     await sleep(300);
   } else if (caption && !captionReady) {
     console.warn('[wa] adjuntar: no aparecio el cuadro de la ventanita; mando el archivo sin texto');
+  }
+
+  // 2026-11-29: WhatsApp EN VIVO. Con soloPreparar el robot deja la vista previa abierta y NO
+  // aprieta Enviar: la persona lo ve en la ventana en vivo, retoca el texto si quiere y manda
+  // ella. Asi nunca mas un "enviado" que no salio.
+  if (soloPreparar) {
+    if (!captionReady) {
+      return { success: false, retryable: false, message: 'No se abrio la vista previa del archivo. Mira la ventana: si el archivo aparece, mandalo a mano.' };
+    }
+    console.log(`[wa] adjuntar: "${fileName}" listo para enviar (lo manda la persona)`);
+    return { success: true, retryable: false, message: 'Listo para enviar' };
   }
 
   // 6) Apretar Enviar. Desde aca ya NO se puede reintentar.
@@ -937,7 +948,14 @@ async function sendWhatsAppMessage(phone, text) {
 // Auto-release a 90s por si una request anterior colgo (Playwright a veces se traba).
 let waBusy = false;
 let waBusyAt = 0;
+let waBusyOp = '';
+// 2026-11-29: tareas de FONDO que navegan a otro chat. Si alguien esta usando la ventana en vivo
+// (toco algo en los ultimos 3 min) no corren: le cambiarian el chat en la cara.
+const WA_OPS_DE_FONDO = new Set(['messages/list', 'chats/list', 'open-by-name', 'open-by-index']);
 function acquireWaLock(opName) {
+  if (WA_OPS_DE_FONDO.has(opName) && vivo.clientes.size > 0 && Date.now() - vivo.humanoAt < 180000) {
+    return false;
+  }
   if (waBusy && (Date.now() - waBusyAt) > 90000) {
     console.warn(`[wa] lock: ocupado >90s, liberando para ${opName}`);
     waBusy = false;
@@ -945,9 +963,15 @@ function acquireWaLock(opName) {
   if (waBusy) return false;
   waBusy = true;
   waBusyAt = Date.now();
+  waBusyOp = opName;
+  try { vivoAvisarEstado(false); } catch {}
   return true;
 }
-function releaseWaLock() { waBusy = false; }
+function releaseWaLock() {
+  waBusy = false;
+  waBusyOp = '';
+  try { vivoAvisarEstado(false); } catch {}
+}
 // Variante que ESPERA al lock antes de fallar (uso para acciones del usuario:
 // chats/list, open-by-name, send-to-current). El poller usa acquireWaLock directo.
 async function acquireWaLockWait(opName, maxWaitMs = 30000) {
@@ -2451,11 +2475,23 @@ async function tryRestoreSession() {
   try {
     console.log('[wa] restaurando sesión desde disk...');
     await startSession({ useStorageState: true });
-    await sleep(5000);
-    const linked = await isLinkedOnPage(state.page);
+    // 2026-11-29: antes esperaba 5 s fijos. Con muchos chats WhatsApp Web tarda bastante mas en
+    // abrir, el detector decia "no" y se CERRABA el navegador con una sesion que era buena.
+    // Ahora espera hasta 45 s mirando cada 2 s.
+    let linked = false;
+    const hasta = Date.now() + 45000;
+    while (Date.now() < hasta) {
+      await sleep(2000);
+      if (!state.page || state.page.isClosed()) break;
+      linked = await isLinkedOnPage(state.page).catch(() => false);
+      if (linked) break;
+    }
     state.linked = linked;
     if (linked) {
       console.log('[wa] sesión restaurada');
+    } else if (vivo.clientes.size > 0) {
+      // Alguien esta mirando la ventana en vivo: no cerrar, que vea el QR y lo escanee.
+      console.log('[wa] restaurar: no se vinculo, pero hay una ventana en vivo abierta; dejo el navegador');
     } else {
       console.log('[wa] storage-state inválido, cerrando');
       await closeBrowserSafely();
@@ -3529,11 +3565,329 @@ async function leerCargasShell(page) {
   return out;
 }
 
+// ============================================================
+// 2026-11-29: WHATSAPP EN VIVO.
+// La pantalla del sistema ya no arma una COPIA de WhatsApp leyendo la pagina (se rompia cada vez
+// que WhatsApp cambiaba algo). Ahora muestra EN VIVO el Chrome de este robot: le mandamos fotos
+// de la pantalla (screencast de Chrome, solo cuando algo cambia) y recibimos mouse y teclado.
+// Es WhatsApp Web original, con todo andando.
+//
+// Viaja por WebSocket: navegador <-> API (exige login) <-> este servicio (/whatsapp/vivo/ws).
+//   robot -> navegador: binario = foto JPG de 1280x800; texto = JSON {t:'estado', ...}
+//   navegador -> robot: JSON {t:'m'|'w'|'k'|'txt', ...} (mouse, rueda, tecla, texto)
+//
+// Es UNA sola pantalla: si dos personas la abren, ven y mueven lo mismo.
+// Mientras el robot hace algo solo (adjuntar un comprobante) se ignora el mouse/teclado de la
+// persona y la ventana muestra "el robot esta trabajando".
+// ============================================================
+const { WebSocketServer } = require('ws');
+const vivo = {
+  clientes: new Set(),
+  cdp: null,
+  pagina: null,
+  ultimaFoto: null,
+  cola: Promise.resolve(),
+  humanoAt: 0,        // ultima vez que alguien toco algo en la ventana
+  abriendo: null,     // promesa de "abrir el navegador" en curso
+  vigilante: null,
+  ultimoEstado: '',
+};
+
+const VIVO_ANCHO = 1280, VIVO_ALTO = 800;
+
+function vivoMandarATodos(dato) {
+  for (const ws of vivo.clientes) {
+    // Si un navegador viene atrasado (internet lenta) se le saltean fotos en vez de amontonarlas.
+    if (ws.readyState === 1 && ws.bufferedAmount < 3 * 1024 * 1024) ws.send(dato);
+  }
+}
+
+function vivoEstadoActual() {
+  return {
+    t: 'estado',
+    vinculado: !!state.linked,
+    abierto: !!(state.page && !state.page.isClosed()),
+    ocupado: waBusy,
+    ocupadoEn: waBusy ? (waBusyOp || '') : '',
+    mirando: vivo.clientes.size,
+  };
+}
+
+function vivoAvisarEstado(forzar) {
+  const e = vivoEstadoActual();
+  const s = JSON.stringify(e);
+  if (!forzar && s === vivo.ultimoEstado) return;
+  vivo.ultimoEstado = s;
+  vivoMandarATodos(s);
+}
+
+async function vivoPararScreencast() {
+  const cdp = vivo.cdp;
+  vivo.cdp = null;
+  vivo.pagina = null;
+  if (cdp) {
+    try { await cdp.send('Page.stopScreencast'); } catch {}
+    try { await cdp.detach(); } catch {}
+  }
+}
+
+async function vivoArrancarScreencast() {
+  const page = state.page;
+  if (!page || page.isClosed()) return;
+  if (vivo.pagina === page && vivo.cdp) return;
+  await vivoPararScreencast();
+  const cdp = await page.context().newCDPSession(page);
+  vivo.cdp = cdp;
+  vivo.pagina = page;
+  cdp.on('Page.screencastFrame', (f) => {
+    cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
+    const buf = Buffer.from(f.data, 'base64');
+    vivo.ultimaFoto = buf;
+    vivoMandarATodos(buf);
+  });
+  await cdp.send('Page.startScreencast', {
+    format: 'jpeg', quality: 72, maxWidth: VIVO_ANCHO, maxHeight: VIVO_ALTO, everyNthFrame: 1,
+  });
+  // El screencast solo manda cuando algo cambia: una foto de arranque para no ver negro.
+  try {
+    const foto = await page.screenshot({ type: 'jpeg', quality: 72 });
+    vivo.ultimaFoto = foto;
+    vivoMandarATodos(foto);
+  } catch {}
+}
+
+// Abre el navegador si estaba cerrado: con la cuenta guardada si hay, o mostrando el QR.
+async function vivoAsegurarNavegador() {
+  if (state.page && !state.page.isClosed()) return true;
+  if (vivo.abriendo) return vivo.abriendo;
+  vivo.abriendo = (async () => {
+    if (!await acquireWaLockWait('abrir-whatsapp', 60000)) return false;
+    try {
+      if (!state.page || state.page.isClosed()) {
+        console.log('[wa][vivo] abriendo WhatsApp Web para la ventana en vivo');
+        await startSession({ useStorageState: true });
+      }
+      return true;
+    } catch (err) {
+      console.error('[wa][vivo] no se pudo abrir el navegador:', err.message);
+      return false;
+    } finally {
+      releaseWaLock();
+    }
+  })();
+  try { return await vivo.abriendo; } finally { vivo.abriendo = null; }
+}
+
+// Cada 2 s mientras alguien mira: que el screencast siga a la pagina actual (startSession crea
+// una nueva), avisar cambios de estado y anotar la cuenta si se acaba de escanear el QR.
+async function vivoVigilar() {
+  if (vivo.clientes.size === 0) return;
+  try {
+    if (!state.page || state.page.isClosed()) {
+      await vivoPararScreencast();
+      if (!waBusy) await vivoAsegurarNavegador();
+    }
+    if (state.page && !state.page.isClosed() && vivo.pagina !== state.page) {
+      await vivoArrancarScreencast();
+    }
+    if (state.page && !state.page.isClosed() && !state.isLinking && !waBusy) {
+      const ok = await isLinkedOnPage(state.page).catch(() => false);
+      if (ok && !state.linked) console.log('[wa][vivo] WhatsApp vinculado (visto desde la ventana en vivo)');
+      state.linked = ok;
+      // Escaneado desde la ventana en vivo: dejar la MARCA de cuenta vinculada que usan los
+      // demas endpoints (ver comentario de launchContext).
+      if (ok && !fs.existsSync(STORAGE_STATE_PATH)) await saveStorageState();
+    }
+  } catch (err) {
+    console.warn('[wa][vivo] vigilar:', err.message);
+  }
+  vivoAvisarEstado(false);
+}
+
+const VIVO_TECLAS_ESPECIALES = new Set([
+  'Enter', 'Backspace', 'Tab', 'Escape', 'Delete', 'Insert', 'Home', 'End', 'PageUp', 'PageDown',
+  'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight',
+  'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12',
+]);
+
+function vivoBoton(b) { return b === 2 ? 'right' : b === 1 ? 'middle' : 'left'; }
+function vivoModificadores(m) {
+  // Bits de CDP: Alt=1, Ctrl=2, Meta=4, Shift=8
+  return (m.alt ? 1 : 0) | (m.ctrl ? 2 : 0) | (m.meta ? 4 : 0) | (m.shift ? 8 : 0);
+}
+function vivoNum(v, max) {
+  const n = Number(v);
+  if (!isFinite(n)) return 0;
+  return Math.max(0, Math.min(max, n));
+}
+
+async function vivoEntrada(m) {
+  const page = state.page;
+  const cdp = vivo.cdp;
+  if (!page || page.isClosed() || !cdp) return;
+  // Mientras el robot trabaja solo, la persona no toca (si no, le mueve el mouse al robot).
+  if (waBusy) return;
+  vivo.humanoAt = Date.now();
+  switch (m.t) {
+    case 'm': { // mouse: e = move | down | up
+      const tipo = m.e === 'down' ? 'mousePressed' : m.e === 'up' ? 'mouseReleased' : 'mouseMoved';
+      await cdp.send('Input.dispatchMouseEvent', {
+        type: tipo,
+        x: vivoNum(m.x, VIVO_ANCHO), y: vivoNum(m.y, VIVO_ALTO),
+        button: tipo === 'mouseMoved' ? (m.apretado ? 'left' : 'none') : vivoBoton(m.b),
+        buttons: m.apretado ? 1 : 0,
+        clickCount: tipo === 'mouseMoved' ? 0 : Math.max(1, Math.min(3, Number(m.n) || 1)),
+        modifiers: vivoModificadores(m),
+      });
+      break;
+    }
+    case 'w': // rueda del mouse
+      await cdp.send('Input.dispatchMouseEvent', {
+        type: 'mouseWheel',
+        x: vivoNum(m.x, VIVO_ANCHO), y: vivoNum(m.y, VIVO_ALTO),
+        deltaX: Math.max(-2000, Math.min(2000, Number(m.dx) || 0)),
+        deltaY: Math.max(-2000, Math.min(2000, Number(m.dy) || 0)),
+      });
+      break;
+    case 'txt': { // texto ya armado (letras, tildes, emojis, pegar)
+      const texto = String(m.texto || '').slice(0, 5000);
+      if (!texto) break;
+      // Los saltos de linea van con Shift+Enter: un Enter pelado mandaria el mensaje.
+      const lineas = texto.split(/\r?\n/);
+      for (let i = 0; i < lineas.length; i++) {
+        if (i > 0) await page.keyboard.press('Shift+Enter');
+        if (lineas[i]) await cdp.send('Input.insertText', { text: lineas[i] });
+      }
+      break;
+    }
+    case 'k': { // tecla especial o atajo (Ctrl+A, Shift+Enter, flechas...)
+      const tecla = String(m.tecla || '');
+      const esLetra = tecla.length === 1;
+      if (!VIVO_TECLAS_ESPECIALES.has(tecla) && !esLetra) break;
+      const mods = [];
+      if (m.ctrl) mods.push('Control');
+      if (m.alt) mods.push('Alt');
+      if (m.shift) mods.push('Shift');
+      if (m.meta) mods.push('Meta');
+      // Una letra sola solo viaja como atajo (con Ctrl/Alt/Meta); la escritura normal va por 'txt'.
+      if (esLetra && mods.filter((x) => x !== 'Shift').length === 0) break;
+      try { await page.keyboard.press([...mods, tecla].join('+')); } catch { /* tecla rara: se ignora */ }
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+function vivoConectar(ws) {
+  vivo.clientes.add(ws);
+  console.log(`[wa][vivo] se abrio una ventana en vivo (${vivo.clientes.size} mirando)`);
+  ws.send(JSON.stringify(vivoEstadoActual()));
+  if (vivo.ultimaFoto) ws.send(vivo.ultimaFoto);
+  if (!vivo.vigilante) vivo.vigilante = setInterval(vivoVigilar, 2000);
+  vivoVigilar();
+
+  ws.on('message', (raw, esBinario) => {
+    if (esBinario) return;
+    let m;
+    try { m = JSON.parse(raw.toString()); } catch { return; }
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'foto') { // la ventana pide una foto fresca (al volver a mostrarse)
+      if (vivo.ultimaFoto && ws.readyState === 1) ws.send(vivo.ultimaFoto);
+      return;
+    }
+    vivo.cola = vivo.cola.then(() => vivoEntrada(m)).catch((err) => {
+      console.warn('[wa][vivo] entrada:', err.message);
+    });
+  });
+  ws.on('close', async () => {
+    vivo.clientes.delete(ws);
+    console.log(`[wa][vivo] se cerro una ventana en vivo (${vivo.clientes.size} mirando)`);
+    if (vivo.clientes.size === 0) {
+      clearInterval(vivo.vigilante);
+      vivo.vigilante = null;
+      await vivoPararScreencast();
+    }
+  });
+  ws.on('error', () => {});
+}
+
+// POST /whatsapp/vivo/preparar  body: { phone?, fileBase64, fileName, mimeType?, caption? }
+// Deja el archivo LISTO PARA ENVIAR en la ventana en vivo, sin apretar Enviar.
+// Con phone: primero abre el chat de ese telefono. Sin phone: usa el chat que esta abierto.
+app.post('/whatsapp/vivo/preparar', async (req, res) => {
+  const { phone, fileBase64, fileName, mimeType, caption } = req.body || {};
+  if (!fileBase64) return res.status(400).json({ error: 'fileBase64 requerido' });
+  if (!fileName) return res.status(400).json({ error: 'fileName requerido' });
+
+  if (!state.page || state.page.isClosed()) await vivoAsegurarNavegador();
+  if (!await acquireWaLockWait('preparar-archivo', 30000)) {
+    return res.status(429).json({ error: 'El robot esta ocupado con otra cosa. Proba de nuevo en un rato.' });
+  }
+  vivoAvisarEstado(true);
+  try {
+    if (!state.page || state.page.isClosed()) {
+      return res.status(503).json({ error: 'WhatsApp no esta abierto' });
+    }
+    if (!await isLinkedOnPage(state.page).catch(() => false)) {
+      return res.status(409).json({ error: 'WhatsApp no esta vinculado: escanea el QR en la ventana' });
+    }
+
+    const tel = normalizePhone(phone);
+    if (tel) {
+      if (tel.length < 8) return res.status(400).json({ error: 'El telefono del cliente no es valido' });
+      const r = await abrirChatPorTelefono(tel);
+      if (!r.ok) return res.status(409).json({ error: r.error });
+    } else if (!await findComposeBox(state.page)) {
+      return res.status(409).json({ error: 'No hay ningun chat abierto. Abri el chat en la ventana y proba de nuevo.' });
+    }
+    await cerrarCartelesBloqueantes(state.page);
+
+    const r = await adjuntarEnChatAbierto(state.page, {
+      caption: (caption || '').toString(),
+      fileBuffer: Buffer.from(fileBase64, 'base64'),
+      fileName: String(fileName),
+      mimeType: mimeType || undefined,
+      soloPreparar: true,
+    });
+    if (r.success) return res.json({ ok: true, message: r.message });
+    return res.status(500).json({ ok: false, error: r.message });
+  } catch (err) {
+    console.error('[wa][vivo] preparar:', err.message || err);
+    return res.status(500).json({ ok: false, error: err.message || 'error' });
+  } finally {
+    releaseWaLock();
+    vivoAvisarEstado(true);
+  }
+});
+
+// Abre el chat de un telefono (mismo camino probado que send-with-pdf).
+async function abrirChatPorTelefono(phone) {
+  const url = `https://web.whatsapp.com/send?phone=${encodeURIComponent(phone)}`;
+  await state.page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 });
+  const deadline = Date.now() + 30000;
+  while (Date.now() < deadline) {
+    const popup = await state.page.$('div[data-testid="popup-contents"], div[role="dialog"]');
+    if (popup) {
+      const txt = (await popup.innerText().catch(() => '')).toLowerCase();
+      if (txt.includes('invalid') || txt.includes('inválido') || txt.includes('invalido') ||
+          txt.includes('no válido') || txt.includes('phone number') || txt.includes('número de teléfono')) {
+        return { ok: false, error: 'Ese numero no tiene WhatsApp o es invalido' };
+      }
+    }
+    if (await findComposeBox(state.page)) return { ok: true };
+    await sleep(500);
+  }
+  return { ok: false, error: 'No se pudo abrir el chat del cliente (tardo demasiado)' };
+}
+
 // --- Start ---
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`[wa] servicio Playwright escuchando en :${PORT}`);
   tryRestoreSession().catch((e) => console.error('[wa] restore:', e));
 });
+const wssVivo = new WebSocketServer({ server, path: '/whatsapp/vivo/ws', maxPayload: 256 * 1024 });
+wssVivo.on('connection', vivoConectar);
 
 // Cleanup
 process.on('SIGTERM', async () => {
