@@ -1963,8 +1963,10 @@ else
         @((MarkupString)CssPastillas())
         <button class="op-acomodar" @onclick="AbrirAcomodarPastillas" title="Mover las pastillas y cambiarles el color">✏ Acomodar pastillas</button>
         @* 2026-11-10: Ventas MeLi, ME1, Faltantes y Preguntas como las ve el depósito (abren su ventana al costado). *@
-        @* 19/11/2026: 💬 WhatsApp Fijo Transradio como pastilla (arriba de todo por defecto). *@
-        <WaFijoPastilla />
+        @* 19/11/2026: 💬 WhatsApp Fijo Transradio como pastilla (arriba de todo por defecto).
+           2026-11-29: ahora 💬 Comunicaciones junta WhatsApp Fijo, WhatsApp Web, Preguntas MeLi, Correos
+           importantes y Chat del equipo en una sola pastilla (y se sacaron las sueltas). *@
+        <ComunicacionesPastilla />
         <DepoPastillas Oficina="true" />
         <OficinaPastillas ConDeposito="true" />
         @* 2026-11-10: arranca cerrado (pedido del dueño); se abre tocando la barrita. *@
@@ -1997,16 +1999,7 @@ else
                 </div>
             </div>
         }
-        <div class="op-chat @(chatAbierto ? "abierto" : "")">
-            <button class="op-chat-bar" @onclick="() => chatAbierto = !chatAbierto"
-                    title="@(chatAbierto ? "Cerrar el chat" : "Abrir el chat del equipo")">
-                <span>💬 Chat del equipo</span><span class="op-chat-car">@(chatAbierto ? "▾" : "▸")</span>
-            </button>
-            @if (chatAbierto)
-            {
-                <SidebarChat />
-            }
-        </div>
+        @* 2026-11-29: el Chat del equipo de acá abajo se mudó a 💬 Comunicaciones. *@
     </div>
 }
 </div> @* fin op-wrap *@
@@ -2023,14 +2016,13 @@ else
     // ───────── Pastillas de la derecha: orden y color (2026-11-10) ─────────
     private static readonly (string Clave, string Sel, string Nombre)[] PastillasTodas =
     {
-        ("o-wa", ".op-big.wa", "💬 WhatsApp Fijo"),
+        ("o-com", ".op-big.com", "💬 Comunicaciones"),
         ("d-me1", ".dp-big.me1", "🚚 ME1"),
-        ("d-ven", ".dp-big.ven", "🏷️ Ventas MeLi y preguntas"),
+        ("d-ven", ".dp-big.ven", "🏷️ Ventas MeLi"),
         ("d-fal", ".dp-big.fal", "📦 Faltantes"),
         ("o-alq", ".op-big.alq", "🎪 Alquileres"),
         ("o-cal", ".op-big.cal", "📅 Almanaque"),
         ("o-che", ".op-big.che", "🏦 Banco Galicia"),
-        ("o-cor", ".op-big.cor", "📧 Correos importantes"),
         ("o-pos", ".op-big.pos", "📝 Postits del equipo"),
     };
     private List<string>? acomPas;

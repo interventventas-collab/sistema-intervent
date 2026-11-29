@@ -1,0 +1,27 @@
+@page "/comunicaciones"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@layout Web.Layout.ComunicacionesLayout
+@inject Web.Services.ComunicacionesService Com
+@inject NavigationManager Nav
+
+@* 2026-11-29: 💬 Comunicaciones. Entrada general: lleva al primer canal que tenga algo esperando
+   respuesta (WhatsApp, preguntas, correos, chat); si está todo al día, a WhatsApp. *@
+
+<PageTitle>📨 Comunicaciones</PageTitle>
+<div style="padding:2rem; color:#6b7280;">Abriendo…</div>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        Com.Arrancar();
+        await Com.RefrescarAsync();
+        var destino =
+            Com.WhatsApp > 0 && Com.WhatsAppPrimero is { } num
+                ? $"/whatsapp?numero={Uri.EscapeDataString(num)}&linea={Web.Services.ComunicacionesService.LineaFijo}"
+            : Com.Preguntas > 0 ? "/meli/preguntas"
+            : Com.Correos > 0 ? "/mis-alertas?tipo=EMAIL_REMITENTE"
+            : Com.Chat > 0 ? "/chat"
+            : "/whatsapp";
+        Nav.NavigateTo(destino, replace: true);
+    }
+}

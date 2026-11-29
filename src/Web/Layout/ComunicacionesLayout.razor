@@ -1,0 +1,154 @@
+@inherits LayoutComponentBase
+@layout MainLayout
+@inject Web.Services.ComunicacionesService Com
+@inject Web.Services.AuthService Auth
+@inject NavigationManager Nav
+@implements IDisposable
+
+@* 2026-11-29: 💬 COMUNICACIONES. Las pantallas de WhatsApp, WhatsApp Web, Preguntas MeLi, Correos,
+   Llamadas y Chat del equipo usan este layout: a la izquierda la columna de canales con su número,
+   a la derecha la pantalla de siempre de ese canal (no se rehizo ninguna, se juntaron).
+   La columna la ven admin y OFICINA (los del menú nuevo); el resto ve cada pantalla como siempre.
+   Maqueta aprobada: scratchpad/Comunicaciones_PROPUESTA.png *@
+
+<style>
+    .com-wrap.on { display: flex; align-items: flex-start; gap: 0; min-height: calc(100vh - 80px); }
+    .com-rail { width: 205px; flex: none; position: sticky; top: 76px; align-self: flex-start;
+        max-height: calc(100vh - 86px); overflow-y: auto; background: #fff; border-right: 1px solid #e5e7eb;
+        padding: 0.7rem 0.45rem; display: flex; flex-direction: column; gap: 2px; z-index: 5; }
+    .com-rail-t { font-weight: 800; font-size: 1rem; padding: 0.1rem 0.55rem 0.6rem; color: #111827; text-decoration: none; }
+    .com-it { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; padding: 0.55rem 0.6rem;
+        border-radius: 10px; font-size: 0.9rem; color: #111827; text-decoration: none; }
+    .com-it:hover { background: #f3f4f6; }
+    .com-it.on { background: #111827; color: #fff; }
+    .com-it small { display: block; font-size: 0.7rem; color: #9ca3af; margin-top: 1px; }
+    .com-it.on small { color: #cbd5e1; }
+    .com-n { font-weight: 700; color: #dc2626; font-size: 0.9rem; }
+    .com-n.cero { color: #9ca3af; font-weight: 500; }
+    .com-it.on .com-n.cero { color: #94a3b8; }
+    .com-n.ok { color: #16a34a; }
+    .com-sep { height: 1px; background: #eef1f5; margin: 0.35rem 0.4rem; }
+    .com-cuerpo { flex: 1; min-width: 0; }
+
+    /* La pantalla de WhatsApp de la línea oficial va a pantalla completa (tapa todo). Adentro de
+       Comunicaciones se queda en su lugar, a la derecha de la columna. */
+    @@media (min-width: 769px) {
+        .com-wrap.on .wa-fs { position: relative; inset: auto; z-index: auto; height: calc(100vh - 80px); }
+    }
+    /* En el celu la columna pasa a ser una fila de canales arriba. */
+    @@media (max-width: 768px) {
+        .com-wrap.on { display: block; }
+        .com-rail { position: static; width: auto; max-height: none; flex-direction: row; overflow-x: auto;
+            border-right: 0; border-bottom: 1px solid #e5e7eb; padding: 0.4rem; }
+        .com-rail-t, .com-sep { display: none; }
+        .com-it { white-space: nowrap; }
+        .com-it small { display: none; }
+    }
+</style>
+
+<div class="com-wrap @(ver ? "on" : "")">
+    @if (ver)
+    {
+        <nav class="com-rail" aria-label="Canales de comunicación">
+            <a class="com-rail-t" href="/comunicaciones">📨 Comunicaciones</a>
+            @foreach (var c in Canales)
+            {
+                if (c.Clave == "-") { <div class="com-sep"></div>; continue; }
+                <a class="com-it @(Activo(c) ? "on" : "")" href="@HrefDe(c)">
+                    <span>@c.Nombre<small>@c.Sub</small></span>
+                    @Numero(c)
+                </a>
+            }
+        </nav>
+    }
+    <div class="com-cuerpo">
+        <CascadingValue Name="EnComunicaciones" Value="ver">
+            @Body
+        </CascadingValue>
+    </div>
+</div>
+
+@code {
+    private bool ver;
+
+    public record Canal(string Clave, string Nombre, string Sub, string Href);
+
+    public static readonly Canal[] Canales =
+    {
+        new("whatsapp", "WhatsApp", "línea oficial · 2081-2933", "/whatsapp"),
+        new("whatsapp-web", "WhatsApp Web", "por QR · en vivo", "/whatsapp-web"),
+        new("preguntas", "Preguntas MeLi", "las 2 cuentas", "/meli/preguntas"),
+        new("correos", "Correos", "los importantes", "/mis-alertas?tipo=EMAIL_REMITENTE"),
+        new("llamadas", "Llamadas WhatsApp", "atender y llamar", "/llamadas"),
+        new("-", "", "", ""),
+        new("chat", "Chat del equipo", "interno", "/chat"),
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        Nav.LocationChanged += CambioRuta;
+        Com.OnChange += Cambio;
+        try
+        {
+            var u = await Auth.GetUserAsync();
+            ver = u is not null && (string.Equals(u.Username, "admin", StringComparison.OrdinalIgnoreCase)
+                                   || string.Equals(u.Username, "OFICINA", StringComparison.OrdinalIgnoreCase));
+        }
+        catch { ver = false; }
+        if (ver) Com.Arrancar();
+    }
+
+    private string Ruta()
+    {
+        var p = "/" + Nav.ToBaseRelativePath(Nav.Uri);
+        var q = p.IndexOfAny(new[] { '?', '#' });
+        return (q >= 0 ? p[..q] : p).TrimEnd('/').ToLowerInvariant();
+    }
+
+    private bool Activo(Canal c)
+    {
+        var r = Ruta();
+        var href = c.Href.Split('?')[0];
+        return r == href || (c.Clave == "whatsapp" && r.StartsWith("/whatsapp/"))
+                           || (c.Clave == "whatsapp-web" && r.StartsWith("/whatsapp-web"));
+    }
+
+    // WhatsApp: si hay un chat sin responder, entra directo a ese chat.
+    private string HrefDe(Canal c)
+        => c.Clave == "whatsapp" && Com.WhatsAppPrimero is { } num
+            ? $"/whatsapp?numero={Uri.EscapeDataString(num)}&linea={Web.Services.ComunicacionesService.LineaFijo}"
+            : c.Href;
+
+    private RenderFragment Numero(Canal c) => __builder =>
+    {
+        if (c.Clave == "whatsapp-web")
+        {
+            if (Com.WhatsAppWebConectado == true) { <span class="com-n ok" title="Conectado">●</span> }
+            else if (Com.WhatsAppWebConectado == false) { <span class="com-n cero" title="Sin vincular: escaneá el QR">○</span> }
+            return;
+        }
+        int? n = c.Clave switch
+        {
+            "whatsapp" => Com.WhatsApp,
+            "preguntas" => Com.Preguntas,
+            "correos" => Com.Correos,
+            "chat" => Com.Chat,
+            _ => null
+        };
+        if (n is null || !Com.Cargado) return;
+        <span class="com-n @(n == 0 ? "cero" : "")">@n</span>
+    };
+
+    private void Cambio() => InvokeAsync(StateHasChanged);
+    private void CambioRuta(object? s, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        if (ver) _ = Com.RefrescarAsync();
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= CambioRuta;
+        Com.OnChange -= Cambio;
+    }
+}

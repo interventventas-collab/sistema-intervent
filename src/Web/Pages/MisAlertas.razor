@@ -1,5 +1,6 @@
 @page "/mis-alertas"
 @attribute [Authorize]
+@layout Web.Layout.ComunicacionesLayout
 @inject ApiClient Api
 @inject IJSRuntime JS
 @inject ToastService Toast
@@ -485,8 +486,12 @@ else
     private string cfgUsuario = "";
     private string cfgPassword = "";
 
+    /// <summary>2026-11-29: ?tipo=EMAIL_REMITENTE abre el historial ya filtrado (canal Correos de 💬 Comunicaciones).</summary>
+    [SupplyParameterFromQuery(Name = "tipo")] public string? TipoInicial { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
+        if (!string.IsNullOrWhiteSpace(TipoInicial)) filtroTipo = TipoInicial.Trim().ToUpperInvariant();
         if (Embebido) tab = "config";   // adentro de Automatizaciones interesa la configuración
         await Cargar();
     }
