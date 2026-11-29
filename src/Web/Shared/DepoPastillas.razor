@@ -207,8 +207,9 @@
     <div class="dp-big ven @Marcas("ven")" @onclick='() => Tocar("ven")'>
         <div class="dp-t">🏷️ Ventas MeLi @Nuevo("ven") <span class="dp-n @(VentasSinEtiqueta.Count == 0 ? "cero" : "")">@VentasSinEtiqueta.Count</span></div>
         <div class="dp-l gris">para imprimir · Flex @ventas.Count(v => v.TipoClave == "flex") · Correo @ventas.Count(v => v.TipoClave == "correo")</div>
-        @* 2026-11-29: en el Inicio de la oficina las preguntas están en 💬 Comunicaciones: acá no se repiten. *@
-        @if (false && Oficina && preguntas.Count > 0)
+        @* 2026-11-29: volvió a pedido del dueño ("se usa bastante y ese lugar era excelente"), aunque las
+           preguntas también estén en 📨 Comunicaciones. *@
+        @if (Oficina && preguntas.Count > 0)
         {
             <div class="dp-preg @(nuevas.Contains("pre") ? "nueva" : "")" title="Tocá para responder" @onclick='() => Tocar("pre")' @onclick:stopPropagation="true">
                 💬 <b>@(preguntas.Count == 1 ? "Pregunta" : $"{preguntas.Count} preguntas")</b> “@Corto(preguntas[0].Text)”
