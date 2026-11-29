@@ -4,9 +4,19 @@
 @inject NavigationManager Nav
 @inject ToastService ToastService
 
+@* 29/11/2026: pedido de los socios — el almanaque se mira por EVENTOS (default), ENTREGAS o RETIROS:
+   cada reserva aparece UNA vez en su día (antes ocupaba todos los días de la entrega al retiro), con el
+   total de cada día abajo, el resumen del mes arriba y en rojo el día que no alcanza el depósito. *@
 <div class="card">
     <div class="alq-cal-header">
         <h3 style="margin: 0; flex: 1 1 auto;">🗓️ Calendario</h3>
+        <div class="alq-cal-modos">
+            @foreach (var (val, txt) in Modos)
+            {
+                var m = val;
+                <button type="button" class="alq-cal-modo @(modo == m ? "on " + m : "")" @onclick="() => modo = m">@txt</button>
+            }
+        </div>
         <div class="alq-cal-controls">
             <button class="btn btn-secondary alq-cal-navbtn" @onclick="PrevMes" title="Mes anterior">◀</button>
             <strong class="alq-cal-monthlabel">
@@ -28,6 +38,18 @@
         }
         else
         {
+            var delMes = (reservas ?? new()).Where(r => DiaDe(r).Year == mesActual.Year && DiaDe(r).Month == mesActual.Month).ToList();
+            var diaMax = delMes.GroupBy(DiaDe).Select(g => (dia: g.Key, cant: AlqDias.Totales(g, modo == "re").Sum(t => t.Cant)))
+                               .OrderByDescending(x => x.cant).FirstOrDefault();
+            var totMes = AlqDias.Totales(delMes, modo == "re");
+            <div class="alq-cal-resumen">
+                <div><span>@(modo == "ev" ? "Eventos" : modo == "en" ? "Entregas" : "Retiros") del mes</span><b>@delMes.Count</b></div>
+                @foreach (var t in totMes.Take(3))
+                {
+                    <div><span>@AlqDias.Plural(t.Nombre, 2) @(modo == "ev" ? "en eventos" : modo == "en" ? "que salen" : "que vuelven")</span><b>@t.Cant.ToString("N0", Ar)</b></div>
+                }
+                <div><span>Día más cargado</span><b>@(diaMax.cant > 0 ? AlqDias.DiaCorto(diaMax.dia) : "—")</b></div>
+            </div>
             <div class="alq-cal-grid">
                 @foreach (var d in DiasSemana)
                 {
@@ -41,72 +63,74 @@
                     var idx = i;
                     var fecha = primerDiaGrilla.AddDays(idx);
                     var esDelMes = fecha.Month == mesActual.Month;
-                    var esHoy = fecha.Date == DateTime.Today;
+                    var esHoy = fecha.Date == Hoy;
                     var eventos = EventosDe(fecha);
-                    <div class="alq-cal-cell @(esDelMes ? "" : "off-month") @(esHoy ? "today" : "")"
+                    var faltan = Faltan(fecha, eventos);
+                    <div class="alq-cal-cell @(esDelMes ? "" : "off-month") @(esHoy ? "today" : "") @(faltan.Count > 0 ? "falta" : "")"
                          @onclick="() => OnDayClick(fecha)">
                         <div class="alq-cal-daynum">@fecha.Day</div>
                         @* Vista desktop: chips con texto *@
                         <div class="alq-cal-events-desktop">
-                            @foreach (var ev in eventos.Take(4))
+                            @foreach (var ev in eventos.Take(3))
                             {
-                                var isStart = ev.FechaEntrega.Date == fecha.Date;
-                                var isEnd = ev.FechaRetiro.Date == fecha.Date;
-                                var (bg, fg) = ColorEstado(ev.Estado);
                                 var anulada = ev.Estado == "cancelado";
-                                <div class="alq-cal-event @(isStart ? "start" : "") @(isEnd ? "end" : "")"
-                                     style="background: @bg; color: @fg; @(anulada ? "text-decoration: line-through; opacity: 0.7;" : "")"
-                                     title="@($"{ev.Numero} · {ev.ClienteNombre} · {FormatRange(ev)}")"
+                                <div class="alq-cal-event @modo"
+                                     style="@(anulada ? "text-decoration: line-through; opacity: 0.6;" : "")"
+                                     title="@($"{ev.Numero} · {ev.ClienteNombre} · {Detalle(ev)}")"
                                      @onclick:stopPropagation="true"
                                      @onclick="() => OpenReserva(ev.Id)">
-                                    @if (isStart && !string.IsNullOrEmpty(ev.HoraInicio))
+                                    @if (modo == "ev" && !string.IsNullOrEmpty(ev.HoraInicio))
                                     {
                                         <span class="alq-cal-event-time">@ev.HoraInicio</span>
+                                    }
+                                    @if (modo == "ev" && !ev.FechaEvento.HasValue)
+                                    {
+                                        <span class="alq-cal-event-time" title="Sin fecha de evento: va el día de la entrega">sin fecha</span>
                                     }
                                     <span class="alq-cal-event-name">@ev.ClienteNombre</span>
                                 </div>
                             }
-                            @if (eventos.Count > 4)
+                            @if (eventos.Count > 3)
                             {
-                                <div class="alq-cal-more">+ @(eventos.Count - 4) más</div>
+                                <div class="alq-cal-more">+ @(eventos.Count - 3) más</div>
                             }
                         </div>
-                        @* Vista mobile: solo dots de color *@
+                        @if (eventos.Count > 0)
+                        {
+                            var tot = AlqDias.TotalesTexto(eventos, modo == "re");
+                            <div class="alq-cal-tot">
+                                <b>@eventos.Count @(eventos.Count == 1 ? "reserva" : "reservas")</b>
+                                @if (tot.Length > 0) { <div>@tot</div> }
+                                @foreach (var f in faltan) { <div class="alq-cal-falta">@f</div> }
+                            </div>
+                        }
+                        @* Vista mobile: cantidad de reservas *@
                         <div class="alq-cal-events-mobile">
-                            @foreach (var ev in eventos.Take(4))
+                            @if (eventos.Count > 0)
                             {
-                                var (bg, _) = ColorEstado(ev.Estado);
-                                <span class="alq-cal-dot" style="background: @bg;"></span>
-                            }
-                            @if (eventos.Count > 4)
-                            {
-                                <span class="alq-cal-dot-more">+@(eventos.Count - 4)</span>
+                                <span class="alq-cal-dot @modo">@eventos.Count</span>
                             }
                         </div>
                     </div>
                 }
             </div>
 
-            @* Leyenda *@
             <div class="alq-cal-leyenda">
-                <span><span class="alq-cal-leyenda-dot" style="background: #3b82f6;"></span> Reservado</span>
-                <span><span class="alq-cal-leyenda-dot" style="background: #10b981;"></span> Confirmado</span>
-                <span><span class="alq-cal-leyenda-dot" style="background: #f59e0b;"></span> Entregado</span>
-                @if (mostrarOcultas)
-                {
-                    <span><span class="alq-cal-leyenda-dot" style="background: #6b7280;"></span> Finalizado</span>
-                    <span><span class="alq-cal-leyenda-dot" style="background: #ef4444;"></span> Cancelado</span>
-                }
+                @(modo == "ev" ? "Cada reserva va el día de la fiesta, con su horario. Si no tiene fecha de evento cargada, va el día de la entrega con \"sin fecha\"."
+                  : modo == "en" ? "Cada reserva va el día que sale del depósito."
+                  : "Cada reserva va el día que hay que ir a buscarla. Los totales son lo que todavía no volvió.")
+                @if (modo != "re") { <span class="alq-cal-falta"> En rojo: el día que no alcanza lo que hay en el depósito.</span> }
             </div>
         }
     </div>
 </div>
 
-@* ═══════ Modal mobile: detalle del dia tocado ═══════ *@
+@* ═══════ Detalle del dia tocado ═══════ *@
 @if (diaSeleccionado.HasValue)
 {
     var dia = diaSeleccionado.Value;
     var eventosDelDia = EventosDe(dia);
+    var faltanDia = Faltan(dia, eventosDelDia);
     <div class="modal-overlay" @onclick="() => diaSeleccionado = null">
         <div class="modal-card modal-small" @onclick:stopPropagation="true">
             <div class="modal-header" style="background: whitesmoke;">
@@ -118,25 +142,24 @@
             <div class="modal-body">
                 @if (eventosDelDia.Count == 0)
                 {
-                    <p class="text-muted" style="margin: 0;">No hay reservas en este día.</p>
+                    <p class="text-muted" style="margin: 0;">No hay @(modo == "ev" ? "eventos" : modo == "en" ? "entregas" : "retiros") este día.</p>
                 }
                 else
                 {
-                    <p style="font-size: 0.85rem; color: #6b7280; margin: 0 0 0.5rem;">
-                        @eventosDelDia.Count @(eventosDelDia.Count == 1 ? "reserva" : "reservas") este día — tocá una para abrirla:
+                    var totDia = AlqDias.TotalesTexto(eventosDelDia, modo == "re");
+                    <p style="font-size: 0.85rem; color: #374151; margin: 0 0 0.5rem;">
+                        <b>@eventosDelDia.Count @(modo == "ev" ? (eventosDelDia.Count == 1 ? "evento" : "eventos") : modo == "en" ? (eventosDelDia.Count == 1 ? "entrega" : "entregas") : (eventosDelDia.Count == 1 ? "retiro" : "retiros"))</b>@(totDia.Length > 0 ? " · " + totDia : "")
+                        @foreach (var f in faltanDia) { <span class="alq-cal-falta"> · @f</span> }
                     </p>
                     <div style="display: flex; flex-direction: column; gap: 0.4rem;">
                         @foreach (var ev in eventosDelDia)
                         {
-                            var (bg, fg) = ColorEstado(ev.Estado);
                             var anulada = ev.Estado == "cancelado";
-                            <button class="alq-cal-day-event" style="background: @bg; color: @fg; @(anulada ? "text-decoration: line-through; opacity: 0.7;" : "")"
+                            <button class="alq-cal-day-event @modo" style="@(anulada ? "text-decoration: line-through; opacity: 0.6;" : "")"
                                     @onclick="() => OpenReserva(ev.Id)">
                                 <div style="font-weight: 800;">@ev.ClienteNombre</div>
-                                <div style="font-size: 0.78rem; opacity: 0.95;">
-                                    @ev.Numero · @FormatRange(ev)
-                                    @if (!string.IsNullOrEmpty(ev.HoraInicio)) { <span> · 🕐 @ev.HoraInicio</span> }
-                                </div>
+                                <div style="font-size: 0.78rem;">@ev.Numero · @Detalle(ev)</div>
+                                <div style="font-size: 0.78rem;">@AlqDias.TotalesTexto(new[] { ev }, modo == "re")</div>
                             </button>
                         }
                     </div>
@@ -267,6 +290,24 @@
         font-style: italic;
     }
 
+    /* 29/11/2026: modos Eventos / Entregas / Retiros + totales + aviso de stock */
+    .alq-cal-modos { display:flex; border:1px solid #d1d5db; border-radius:7px; overflow:hidden; }
+    .alq-cal-modo { border:0; border-left:1px solid #d1d5db; background:#fff; padding:6px 14px; font-size:0.85rem; color:#374151; cursor:pointer; }
+    .alq-cal-modo:first-child { border-left:0; }
+    .alq-cal-modo.on { color:#fff; font-weight:700; }
+    .alq-cal-modo.on.ev { background:#2563eb; } .alq-cal-modo.on.en { background:#059669; } .alq-cal-modo.on.re { background:#d97706; }
+    .alq-cal-event.ev, .alq-cal-day-event.ev { background:#dbeafe; color:#1e40af; }
+    .alq-cal-event.en, .alq-cal-day-event.en { background:#d1fae5; color:#065f46; }
+    .alq-cal-event.re, .alq-cal-day-event.re { background:#fef3c7; color:#92400e; }
+    .alq-cal-tot { margin-top:auto; padding-top:3px; border-top:1px solid #e5e7eb; font-size:0.7rem; color:#4b5563; line-height:1.3; }
+    .alq-cal-tot b { color:#111827; }
+    .alq-cal-falta { color:#dc2626; font-weight:700; }
+    .alq-cal-cell.falta, .alq-cal-cell.falta:hover { background:#fef2f2; }
+    .alq-cal-resumen { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 0.5rem; }
+    .alq-cal-resumen > div { background:#f3f4f6; border-radius:8px; padding:6px 12px; min-width:120px; }
+    .alq-cal-resumen span { display:block; font-size:0.72rem; color:#6b7280; }
+    .alq-cal-resumen b { font-size:1.2rem; color:#111827; text-transform:capitalize; }
+
     /* Leyenda */
     .alq-cal-leyenda {
         display: flex;
@@ -326,11 +367,12 @@
             margin-top: auto;
         }
         .alq-cal-dot {
-            width: 6px;
-            height: 6px;
-            border-radius: 50%;
-            display: inline-block;
+            min-width: 18px; height: 18px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center;
+            font-size: 0.68rem; font-weight: 800; color: #fff; padding: 0 4px;
         }
+        .alq-cal-dot.ev { background:#2563eb; } .alq-cal-dot.en { background:#059669; } .alq-cal-dot.re { background:#d97706; }
+        .alq-cal-tot { display:none; }
+        .alq-cal-resumen > div { min-width:0; flex:1 1 40%; }
         .alq-cal-dot-more {
             font-size: 0.6rem;
             color: #6b7280;
@@ -341,96 +383,20 @@
     }
 </style>
 
-<style>
-    .alq-cal-grid {
-        display: grid;
-        grid-template-columns: repeat(7, 1fr);
-        gap: 1px;
-        background: #e5e7eb;
-        border: 1px solid #e5e7eb;
-        border-radius: 6px;
-        overflow: hidden;
-    }
-    .alq-cal-headcell {
-        background: #f9fafb;
-        padding: 0.4rem 0.5rem;
-        font-size: 0.75rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        color: #6b7280;
-        text-align: center;
-        letter-spacing: 0.05em;
-    }
-    .alq-cal-cell {
-        background: white;
-        min-height: 95px;
-        padding: 0.25rem 0.3rem;
-        cursor: pointer;
-        position: relative;
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-        transition: background 0.1s;
-    }
-    .alq-cal-cell:hover { background: #f0f9ff; }
-    .alq-cal-cell.off-month { background: #fafafa; color: #9ca3af; }
-    .alq-cal-cell.off-month:hover { background: #f3f4f6; }
-    .alq-cal-cell.today { background: #fefce8; }
-    .alq-cal-cell.today:hover { background: #fef9c3; }
-    .alq-cal-daynum {
-        font-size: 0.78rem;
-        font-weight: 700;
-        color: #374151;
-        text-align: right;
-        padding: 0 0.15rem;
-    }
-    .alq-cal-cell.off-month .alq-cal-daynum { color: #9ca3af; }
-    .alq-cal-cell.today .alq-cal-daynum {
-        background: #f59e0b;
-        color: white;
-        border-radius: 50%;
-        width: 22px;
-        height: 22px;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        margin-left: auto;
-        font-size: 0.75rem;
-    }
-    .alq-cal-event {
-        font-size: 0.72rem;
-        padding: 1px 5px;
-        border-radius: 3px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        cursor: pointer;
-        font-weight: 600;
-        line-height: 1.4;
-    }
-    .alq-cal-event:hover { filter: brightness(0.9); }
-    .alq-cal-event.start { border-left: 3px solid rgba(0,0,0,0.25); }
-    .alq-cal-event.end { border-right: 3px solid rgba(0,0,0,0.25); }
-    .alq-cal-event-time { font-weight: 800; margin-right: 3px; opacity: 0.85; }
-    .alq-cal-event-name { font-weight: 600; }
-    .alq-cal-more {
-        font-size: 0.7rem;
-        color: #6b7280;
-        padding: 0 0.2rem;
-        font-style: italic;
-    }
-    @@media (max-width: 768px) {
-        .alq-cal-cell { min-height: 70px; }
-        .alq-cal-event { font-size: 0.65rem; }
-    }
-</style>
 
 @code {
-    private DateTime mesActual = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-    private List<AlqReservaDto>? reservas;
+    private static readonly CultureInfo Ar = CultureInfo.GetCultureInfo("es-AR");
+    private static DateTime Hoy => DateTimeExt.AhoraAr().Date;
+    private DateTime mesActual = new DateTime(DateTimeExt.AhoraAr().Year, DateTimeExt.AhoraAr().Month, 1);
+    private List<AlqReservaDto>? reservas;      // las que se muestran
+    private List<AlqReservaDto> todas = new();  // todas las traídas (para la cuenta del depósito)
+    private List<AlqEquipoDto>? equipos;
     private bool isLoading = true;
     private bool mostrarOcultas;
     private DateTime? diaSeleccionado;
+    private string modo = "ev"; // ev = eventos · en = entregas · re = retiros
+
+    private static readonly (string, string)[] Modos = { ("ev", "Eventos"), ("en", "Entregas"), ("re", "Retiros") };
 
     private record DiaSemana(string Long, string Short);
     private static readonly DiaSemana[] DiasSemana = new[]
@@ -450,7 +416,6 @@
         get
         {
             var primero = mesActual;
-            // En .NET DayOfWeek: Sunday=0, Monday=1, ..., Saturday=6. Queremos lunes como inicio.
             int diff = ((int)primero.DayOfWeek - (int)DayOfWeek.Monday + 7) % 7;
             return primero.AddDays(-diff);
         }
@@ -465,24 +430,45 @@
         isLoading = true;
         try
         {
-            reservas = await Api.GetAlqReservasAsync(from: primerDiaGrilla, to: ultimoDiaGrilla) ?? new();
-            if (!mostrarOcultas)
-            {
-                reservas = reservas.Where(r => r.Estado != "cancelado" && r.Estado != "finalizado").ToList();
-            }
+            // Desde un año antes de hoy: las atrasadas que todavía no volvieron también ocupan depósito
+            // (así da lo mismo que el cuadro "Qué hay que armar" de Reservas).
+            var desde = primerDiaGrilla < Hoy.AddDays(-365) ? primerDiaGrilla : Hoy.AddDays(-365);
+            var tReservas = Api.GetAlqReservasAsync(from: desde, to: ultimoDiaGrilla);
+            var tEquipos = equipos is null ? Api.GetAlqEquiposAsync() : Task.FromResult<List<AlqEquipoDto>?>(equipos);
+            todas = await tReservas ?? new();
+            equipos = await tEquipos;
+            reservas = mostrarOcultas ? todas : todas.Where(r => r.Estado != "cancelado" && r.Estado != "finalizado").ToList();
         }
         catch { ToastService.Error("Error al cargar reservas"); reservas = new(); }
         isLoading = false;
     }
 
+    private DateTime DiaDe(AlqReservaDto r) => modo switch
+    {
+        "en" => r.FechaEntrega.Date,
+        "re" => r.FechaRetiro.Date,
+        _ => AlqDias.DiaEvento(r),
+    };
+
     private List<AlqReservaDto> EventosDe(DateTime dia)
     {
         if (reservas is null) return new();
         return reservas
-            .Where(r => r.FechaEntrega.Date <= dia.Date && r.FechaRetiro.Date >= dia.Date)
-            .OrderBy(r => r.FechaEntrega)
-            .ThenBy(r => r.HoraInicio)
+            .Where(r => DiaDe(r) == dia.Date)
+            .OrderBy(r => modo == "ev" ? (r.HoraInicio ?? "99") : "")
+            .ThenBy(r => r.Id)
             .ToList();
+    }
+
+    // Lo que no alcanza del depósito ese día (no en Retiros, y solo de hoy en adelante).
+    private List<string> Faltan(DateTime dia, List<AlqReservaDto> delDia) =>
+        modo == "re" || delDia.Count == 0 || dia.Date < Hoy ? new() : AlqDias.Faltantes(delDia, todas, equipos, dia.Date, Hoy);
+
+    private string Detalle(AlqReservaDto r)
+    {
+        var ev = r.FechaEvento.HasValue ? $"evento {AlqDias.DiaCorto(r.FechaEvento.Value)}" : "evento sin fecha";
+        var hor = AlqDias.Horario(r);
+        return $"{ev}{(hor.Length > 0 ? " " + hor : "")} · sale {AlqDias.DiaCorto(r.FechaEntrega)} · vuelve {AlqDias.DiaCorto(r.FechaRetiro)}";
     }
 
     private async Task PrevMes()
@@ -499,24 +485,16 @@
 
     private async Task GoToHoy()
     {
-        mesActual = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+        mesActual = new DateTime(Hoy.Year, Hoy.Month, 1);
         await Reload();
     }
 
     private void OnDayClick(DateTime fecha)
     {
-        var eventos = EventosDe(fecha);
-        if (eventos.Count > 0)
-        {
-            // Día con eventos → abrir modal con la lista (sirve tanto en mobile como en desktop;
-            // en desktop podés además clickear directo el chip para abrir uno solo).
-            diaSeleccionado = fecha;
-        }
+        if (EventosDe(fecha).Count > 0)
+            diaSeleccionado = fecha; // ventanita con la lista del día y su total
         else
-        {
-            // Día vacío → crear nueva reserva con esa fecha
-            Nav.NavigateTo($"/alquileres/reservas?newDate={fecha:yyyy-MM-dd}");
-        }
+            Nav.NavigateTo($"/alquileres/reservas?newDate={fecha:yyyy-MM-dd}"); // día vacío → nueva reserva
     }
 
     private void CrearEnFecha(DateTime fecha)
@@ -541,23 +519,6 @@
         DayOfWeek.Saturday => "Sábado",
         DayOfWeek.Sunday => "Domingo",
         _ => d.ToString()
-    };
-
-    private static string FormatRange(AlqReservaDto r)
-    {
-        var f1 = r.FechaEntrega.ToString("dd/MM");
-        var f2 = r.FechaRetiro.ToString("dd/MM");
-        return f1 == f2 ? f1 : $"{f1} → {f2}";
-    }
-
-    private static (string bg, string fg) ColorEstado(string estado) => estado switch
-    {
-        "reservado" => ("#3b82f6", "white"),
-        "confirmado" => ("#10b981", "white"),
-        "entregado" => ("#f59e0b", "white"),
-        "finalizado" => ("#6b7280", "white"),
-        "cancelado" => ("#ef4444", "white"),
-        _ => ("#9ca3af", "white")
     };
 
     private static string MesNombre(int m) => m switch
