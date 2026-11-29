@@ -4,6 +4,12 @@
 @using System.Net.Http.Json
 @inject HttpClient Http
 
+<style>
+    .oal-ev { font-weight:800; font-size:0.95rem; color:#111827; margin-top:0.2rem; }
+    .oal-sinev { font-weight:700; font-size:0.82rem; color:#d97706; margin-top:0.2rem; }
+    .oal-chico { font-size:0.72rem; color:#9ca3af; margin-top:0.15rem; line-height:1.35; }
+    .oal-tot { text-transform:none; font-weight:600; color:#374151; letter-spacing:0; }
+</style>
 <div class="mpc-overlay">
     <div class="mpc-wrap">
         <div class="mpc-top">
@@ -41,7 +47,12 @@
                 if (diaAnterior != dia)
                 {
                     diaAnterior = dia;
-                    <div class="mpc-dia">@DiaTexto(dia)</div>
+                    @* 29/11/2026: título del día con el total de esa fecha. *@
+                    var delDia = lista.Where(x => DiaDe(x) == dia).ToList();
+                    var tot = AlqDias.TotalesTexto(delDia, vista == "retirar");
+                    <div class="mpc-dia">@DiaTexto(dia)
+                        <span class="oal-tot"> · @delDia.Count @(vista == "retirar" ? (delDia.Count == 1 ? "retiro" : "retiros") : (delDia.Count == 1 ? "evento" : "eventos"))@(tot.Length > 0 ? " · " + tot : "")</span>
+                    </div>
                 }
                 var saldo = r.MontoTotal - r.Sena - r.MontoCobrado;
                 <div class="mpc-row">
@@ -60,10 +71,20 @@
                             <span class="mpc-tot mpc-ok">pagada</span>
                         }
                     </div>
+                    @* 29/11/2026: pedido de los socios — primero el EVENTO en negrita; entrega y retiro abajo, chicos. *@
+                    @{ var hor = AlqDias.Horario(r); }
+                    @if (r.FechaEvento.HasValue)
+                    {
+                        <div class="oal-ev">Evento @AlqDias.DiaCorto(r.FechaEvento.Value)@(hor.Length > 0 ? " · " + hor : "")</div>
+                    }
+                    else
+                    {
+                        <div class="oal-sinev">Evento sin fecha cargada@(hor.Length > 0 ? " · " + hor : "")</div>
+                    }
                     <div class="mpc-est">@Equipos(r)</div>
-                    <div class="mpc-est">
-                        Entrega @r.FechaEntrega.ToString("ddd dd/MM", Ar)@Quien(r.EntregadoPorRepartidorNombre ?? r.AsignadoARepartidorNombre, r.EntregadoAt is not null)
-                        · Retiro @r.FechaRetiro.ToString("ddd dd/MM", Ar)@Quien(r.RetiradoPorRepartidorNombre ?? r.AsignadoRetiroARepartidorNombre, r.RetiradoAt is not null)
+                    <div class="oal-chico">
+                        sale @r.FechaEntrega.ToString("ddd dd/MM", Ar)@Quien(r.EntregadoPorRepartidorNombre ?? r.AsignadoARepartidorNombre, r.EntregadoAt is not null)
+                        · vuelve @r.FechaRetiro.ToString("ddd dd/MM", Ar)@Quien(r.RetiradoPorRepartidorNombre ?? r.AsignadoRetiroARepartidorNombre, r.RetiradoAt is not null)
                     </div>
                     @if (!string.IsNullOrWhiteSpace(r.DireccionEvento))
                     {
@@ -120,7 +141,7 @@
     {
         IEnumerable<AlqReservaDto> q = vista switch
         {
-            "hoy" => reservas.Where(r => !Terminada(r) && (r.FechaEntrega.Date == Hoy || r.FechaRetiro.Date == Hoy)),
+            "hoy" => reservas.Where(r => !Terminada(r) && (r.FechaEntrega.Date == Hoy || r.FechaRetiro.Date == Hoy || r.FechaEvento?.Date == Hoy)),
             "retirar" => reservas.Where(r => r.Estado == "entregado"),
             "todos" => reservas,
             _ => reservas.Where(r => !Terminada(r) && r.FechaRetiro.Date >= Hoy),
@@ -136,11 +157,11 @@
                 return palabras.All(clave.Contains);
             });
         }
-        return vista == "todos" ? q.OrderByDescending(DiaDe).ToList() : q.OrderBy(DiaDe).ToList();
+        return vista == "todos" ? q.OrderByDescending(DiaDe).ToList() : q.OrderBy(DiaDe).ThenBy(r => r.HoraInicio).ToList();
     }
 
-    // "Para retirar" se agrupa por el día del retiro; lo demás por el día de la entrega.
-    private DateTime DiaDe(AlqReservaDto r) => (vista == "retirar" ? r.FechaRetiro : r.FechaEntrega).Date;
+    // "Para retirar" se agrupa por el día del retiro; lo demás por el día del EVENTO (29/11/2026; si no tiene, la entrega).
+    private DateTime DiaDe(AlqReservaDto r) => vista == "retirar" ? r.FechaRetiro.Date : AlqDias.DiaEvento(r);
 
     private static string Equipos(AlqReservaDto r) =>
         r.Items.Count == 0 ? "sin equipos" : string.Join(" · ", r.Items.Select(i => $"{i.Cantidad} {i.EquipoNombre}"));

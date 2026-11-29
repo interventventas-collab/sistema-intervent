@@ -67,6 +67,15 @@
     .alq-tabla td.actions-cell { display:table-cell; width:1%; max-width:none; vertical-align:middle; }
     .alq-tabla td.actions-cell .btn-icon { margin-left:0.3rem; }
     .alq-nomarc { color:#b45309; font-size:0.72rem; margin-top:2px; }
+    /* 29/11/2026: evento primero (negrita), sale/vuelve chico; títulos por día con el total */
+    .alq-ev { font-weight:700; font-size:0.95rem; color:#111827; line-height:1.3; }
+    .alq-sinev { color:#d97706; font-size:0.82rem; font-weight:600; }
+    .alq-chico { color:#9ca3af; font-size:0.74rem; margin-top:2px; }
+    .alq-tabla > tbody > tr.alq-grupo > td { background:#fff; border-top:2px solid #d1d5db; padding:14px 0.75rem 6px; }
+    .alq-gd { font-weight:700; font-size:0.95rem; color:#111827; text-transform:capitalize; margin-right:10px; }
+    .alq-gt { font-size:0.85rem; color:#6b7280; } .alq-gt b { color:#111827; font-weight:600; }
+    .alq-gf { font-size:0.85rem; color:#dc2626; font-weight:700; }
+    .alq-tabla > tbody > tr.alq-grupo.rojo .alq-gd { color:#dc2626; }
     .alq-volvio { font-size:0.78rem; padding:4px 9px; }
 </style>
 
@@ -257,8 +266,24 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var r in ReservasMostradas())
+                        @{ var mostradas = ReservasMostradas(); string? grupoAnt = null; }
+                        @foreach (var r in mostradas)
                         {
+                            @* 29/11/2026: la lista se separa por día (del EVENTO; en "Para retirar", del retiro) con el total de cada fecha. *@
+                            var gk = GrupoDe(r);
+                            if (gk is not null && gk != grupoAnt)
+                            {
+                                grupoAnt = gk;
+                                var delGrupo = mostradas.Where(x => GrupoDe(x) == gk).ToList();
+                                var (titulo, rojoG, faltan) = TituloGrupo(gk, delGrupo);
+                                <tr class="alq-grupo @(rojoG ? "rojo" : "")">
+                                    <td colspan="@(vista == "retiro" ? 7 : 6)">
+                                        <span class="alq-gd">@titulo</span>
+                                        <span class="alq-gt"><b>@delGrupo.Count @(vista == "retiro" ? (delGrupo.Count == 1 ? "retiro" : "retiros") : (delGrupo.Count == 1 ? "evento" : "eventos"))</b>@{ var tt = AlqDias.TotalesTexto(delGrupo, vista == "retiro"); }@if (tt.Length > 0) {<text> · @tt</text>}</span>
+                                        @foreach (var f in faltan) { <span class="alq-gf"> · @f</span> }
+                                    </td>
+                                </tr>
+                            }
                             var saldo = r.MontoTotal - r.Sena - r.MontoCobrado;
                             var enCalle = r.EntregadoPorRepartidorId.HasValue && !r.RetiradoPorRepartidorId.HasValue;
                             var atrasada = RetiroVencido(r);
@@ -270,18 +295,28 @@
                                     @* 09/10/2026: ojito = ver el comprobante en pantalla sin descargarlo (lo mismo que la 🖨). *@
                                     <button type="button" class="vta-ojito" title="Ver el comprobante de la reserva (sin descargar)"
                                             @onclick="() => ShowPrint(r)">👁️</button><span style="font-family: monospace; font-weight: 600;">@r.Numero</span>
+                                    @* 29/11/2026: pedido de los socios — lo más importante es el EVENTO (fecha y horario en
+                                       negrita); sale y vuelve quedan abajo, más chicos. *@
                                     <div class="alq-fe" style="margin-top: 0.3rem;">
-                                        <div><span class="g">sale</span> <b>@r.FechaEntrega.ToString("dd/MM/yy")</b></div>
-                                        @if (atrasada)
+                                        @{ var hor = AlqDias.Horario(r); }
+                                        @if (r.FechaEvento.HasValue)
                                         {
-                                            <div class="alq-rojo"><b>vuelve @r.FechaRetiro.ToString("dd/MM/yy") · hace @((HoyAr - r.FechaRetiro.Date).Days) @((HoyAr - r.FechaRetiro.Date).Days == 1 ? "día" : "días")</b></div>
+                                            <div class="alq-ev">Evento @AlqDias.DiaCorto(r.FechaEvento.Value)</div>
                                         }
                                         else
                                         {
-                                            <div class="g">vuelve @r.FechaRetiro.ToString("dd/MM/yy")</div>
+                                            <div class="alq-sinev" title="Cargale la fecha del evento editando la reserva">evento sin fecha</div>
                                         }
-                                        @{ var hor = FormatHorario(r); }
-                                        @if (!string.IsNullOrWhiteSpace(hor) && hor != "—") { <div class="g">@hor</div> }
+                                        @if (hor.Length > 0) { <div class="alq-ev">@hor</div> }
+                                        @if (atrasada)
+                                        {
+                                            <div class="alq-chico">sale @r.FechaEntrega.ToString("dd/MM")</div>
+                                            <div class="alq-rojo" style="font-size:0.76rem;"><b>vuelve @r.FechaRetiro.ToString("dd/MM") · hace @((HoyAr - r.FechaRetiro.Date).Days) @((HoyAr - r.FechaRetiro.Date).Days == 1 ? "día" : "días")</b></div>
+                                        }
+                                        else
+                                        {
+                                            <div class="alq-chico">sale @AlqDias.DiaCorto(r.FechaEntrega) · vuelve @AlqDias.DiaCorto(r.FechaRetiro)</div>
+                                        }
                                         @if (NoMarcadaEntregada(r))
                                         {
                                             <div class="alq-nomarc" title="Ya pasó la fecha de entrega y la reserva sigue como Reservada: por eso se cuenta como que está afuera">no la marcaron “Entregada”</div>
@@ -2021,10 +2056,11 @@
             var ret = lista.OrderBy(r => r.FechaRetiro).ThenBy(r => r.Id);
             return (ordenProximas ? ret : lista.OrderByDescending(r => r.FechaRetiro).ThenByDescending(r => r.Id)).ToList();
         }
+        // 29/11/2026: "Para entregar" y "Todas" van por el día del EVENTO (si no tiene, el de la entrega).
         if (vista == "entregar")
         {
-            return (ordenProximas ? lista.OrderBy(r => r.FechaEntrega).ThenBy(r => r.Id)
-                                  : lista.OrderByDescending(r => r.FechaEntrega).ThenByDescending(r => r.Id)).ToList();
+            return (ordenProximas ? lista.OrderBy(AlqDias.DiaEvento).ThenBy(r => r.HoraInicio).ThenBy(r => r.Id)
+                                  : lista.OrderByDescending(AlqDias.DiaEvento).ThenByDescending(r => r.Id)).ToList();
         }
         var hoy = HoyAr;
 
@@ -2037,12 +2073,32 @@
         {
             // Proximidad de entrega: primero lo que hay que entregar de hoy en adelante (lo más cercano arriba),
             // y después lo que ya pasó (lo más reciente primero).
-            var proximas = resto.Where(r => r.FechaEntrega.Date >= hoy).OrderBy(r => r.FechaEntrega).ThenBy(r => r.Id);
-            var pasadas = resto.Where(r => r.FechaEntrega.Date < hoy).OrderByDescending(r => r.FechaEntrega).ThenByDescending(r => r.Id);
+            var proximas = resto.Where(r => AlqDias.DiaEvento(r) >= hoy).OrderBy(AlqDias.DiaEvento).ThenBy(r => r.HoraInicio).ThenBy(r => r.Id);
+            var pasadas = resto.Where(r => AlqDias.DiaEvento(r) < hoy).OrderByDescending(AlqDias.DiaEvento).ThenByDescending(r => r.Id);
             return urgentes.Concat(proximas).Concat(pasadas).ToList();
         }
-        // Orden inverso: retiros vencidos arriba igual, después de la entrega más lejana a la más próxima
-        return urgentes.Concat(resto.OrderByDescending(r => r.FechaEntrega).ThenByDescending(r => r.Id)).ToList();
+        // Orden inverso: retiros vencidos arriba igual, después del evento más lejano al más próximo
+        return urgentes.Concat(resto.OrderByDescending(AlqDias.DiaEvento).ThenByDescending(r => r.Id)).ToList();
+    }
+
+    // 29/11/2026: a qué día (título) va cada renglón. null = sin títulos (buscando).
+    private string? GrupoDe(AlqReservaDto r)
+    {
+        if (BuscandoAlgo) return null;
+        if (vista == "retiro") return RetiroVencido(r) ? "atr" : r.FechaRetiro.Date.ToString("yyyy-MM-dd");
+        if (vista == "todas" && RetiroVencido(r)) return "atr";
+        return AlqDias.DiaEvento(r).ToString("yyyy-MM-dd");
+    }
+
+    private (string titulo, bool rojo, List<string> faltan) TituloGrupo(string gk, List<AlqReservaDto> del)
+    {
+        if (gk == "atr") return ("Ya tendrían que haber vuelto", true, new());
+        var d = DateTime.ParseExact(gk, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var t = d == HoyAr ? "Hoy · " + d.ToString("dddd dd/MM", Ar) : d == HoyAr.AddDays(1) ? "Mañana · " + d.ToString("dddd dd/MM", Ar) : d.ToString("dddd dd/MM", Ar);
+        // Lo que no alcanza del depósito ese día (solo para adelante y no en "Para retirar").
+        var faltan = vista != "retiro" && d >= HoyAr && reservas is not null
+            ? AlqDias.Faltantes(del, reservas, equipos, d, HoyAr) : new List<string>();
+        return (t, faltan.Count > 0, faltan);
     }
     private bool deepLinkApplied;
 
@@ -3313,14 +3369,6 @@
         _ => ""
     };
 
-    private static string FormatHorario(AlqReservaDto r)
-    {
-        if (string.IsNullOrEmpty(r.HoraInicio) && string.IsNullOrEmpty(r.HoraFin)) return "—";
-        var h1 = r.HoraInicio ?? "";
-        var h2 = r.HoraFin ?? "";
-        if (!string.IsNullOrEmpty(h1) && !string.IsNullOrEmpty(h2)) return $"{h1} a {h2}";
-        return !string.IsNullOrEmpty(h1) ? $"desde {h1}" : $"hasta {h2}";
-    }
 
     private static MarkupString EstadoBadge(string estado)
     {
