@@ -2058,8 +2058,14 @@
             @* 2026-11-26: telefono dentro del sistema. Se muestra solo si la API le da un interno
                a esta compu (Osmar/German/Gabriel por PIN, o usuario DEPOSITO). *@
             <TelefonoSistema />
-            <ChatBell />
-            <MeliQuestionsBell OnTotal="PreguntasContadas" />
+            @* 2026-11-29: con el menú nuevo (admin/oficina) el chat del equipo y las preguntas de MeLi
+               se juntan en 📨 Comunicaciones (botón redondo de la barra, que reemplaza a WhatsApp y
+               Preguntas). Las campanitas viejas siguen andando escondidas (cuentan y avisan), solo
+               dejan de verse. *@
+            <span style="@(MenuNuevo ? "display:none" : "display:contents")">
+                <ChatBell />
+                <MeliQuestionsBell OnTotal="PreguntasContadas" />
+            </span>
             @if (!IsRoleWithCustomSidebar())
             {
                 <MeliCambiosBell />

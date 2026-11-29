@@ -1,6 +1,7 @@
 @page "/whatsapp"
 @page "/whatsapp/chat"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@layout Web.Layout.ComunicacionesLayout
 @inject Web.Services.ApiClient Api
 @inject Web.Services.OperatorService Op
 @inject Web.Services.ToastService Toast
@@ -82,6 +83,10 @@
                    Va en ámbar y con el ícono del QR para que se note sin leer.
                    Es una PANTALLA aparte (/whatsapp-web) porque atrás tiene otro motor: sus
                    mensajes no están en nuestra base, los lee un robot de la pantalla de WhatsApp. *@
+                @* 2026-11-29: adentro de 💬 Comunicaciones la línea por QR es un canal más de la columna
+                   de la izquierda: acá no se repite. *@
+                @if (!EnComunicaciones)
+                {
                 <div style="border-top:1px solid #eef1f5; margin-top:0.25rem; padding-top:0.35rem;">
                     <div style="font-size:0.72rem; color:#94a3b8; padding:0.15rem 0.7rem 0.25rem;">Otra forma de conectarse</div>
                     <button class="wa-linea-opt" style="background:#fef3c7; color:#78350f;"
@@ -90,6 +95,7 @@
                         <span>🔳 @(waQrHayCuenta ? "Línea por QR" : "Conectar un teléfono")</span>
                     </button>
                 </div>
+                }
 
                 @* 2026-08-15: colores (claro/oscuro por línea) y letra de la pantalla *@
                 <button class="wa-linea-opt" style="border-top:1px solid #eef1f5; border-radius:0 0 10px 10px; margin-top:0.25rem;"
@@ -5322,6 +5328,8 @@
 }
 
 @code {
+    /// <summary>2026-11-29: true = la pantalla está adentro de 💬 Comunicaciones (columna de canales a la izquierda).</summary>
+    [CascadingParameter(Name = "EnComunicaciones")] public bool EnComunicaciones { get; set; }
     List<ApiClient.TwConvDto> conversaciones = new();
     List<ApiClient.TwMsgDto> mensajes = new();
 

@@ -1,0 +1,59 @@
+@inject Web.Services.ComunicacionesService Com
+@inject NavigationManager Nav
+@implements IDisposable
+
+@* 2026-11-29: 💬 Comunicaciones en la columna derecha del Inicio. Reemplaza a 3 pastillas: WhatsApp Fijo,
+   Correos importantes y Chat del equipo (pedido del dueño: "tener todo junto, que no esté duplicado").
+   Una fila por canal con su número; tocar una fila entra directo a ese canal, tocar el título entra a
+   Comunicaciones. Orden y color se acomodan con ✏ Acomodar pastillas (clave o-com).
+   Maqueta aprobada: scratchpad/Comunicaciones_PROPUESTA.png *@
+
+<style>
+    .op-big.com { background: #fff; border: 2px solid #111827; }
+    .com-p-f { display: flex; justify-content: space-between; align-items: center; font-size: 0.84rem; padding: 0.28rem 0.1rem;
+        border-top: 1px solid #f1f5f9; cursor: pointer; color: #111827; }
+    .com-p-f:first-of-type { border-top: 0; }
+    .com-p-f:hover span:first-child { text-decoration: underline; }
+    .com-p-n { font-weight: 700; color: #dc2626; }
+    .com-p-n.cero { color: #9ca3af; font-weight: 500; }
+    .com-p-n.ok { color: #16a34a; font-weight: 600; }
+</style>
+
+<div class="op-big com" @onclick='() => Nav.NavigateTo("/comunicaciones")' title="Entrar a Comunicaciones">
+    <div class="op-t">📨 Comunicaciones <span class="op-n @(Com.Total == 0 ? "cero" : "")">@Com.Total</span></div>
+    <div style="margin-top:0.35rem;">
+        @Fila("WhatsApp", Com.WhatsApp, HrefWhatsApp())
+        <div class="com-p-f" @onclick='() => Nav.NavigateTo("/whatsapp-web")' @onclick:stopPropagation="true">
+            <span>WhatsApp Web (QR)</span>
+            @if (Com.WhatsAppWebConectado == true) { <span class="com-p-n ok">● conectado</span> }
+            else if (Com.WhatsAppWebConectado == false) { <span class="com-p-n cero">sin vincular</span> }
+            else { <span></span> }
+        </div>
+        @Fila("Preguntas MeLi", Com.Preguntas, "/meli/preguntas")
+        @Fila("Correos importantes", Com.Correos, "/mis-alertas?tipo=EMAIL_REMITENTE")
+        @Fila("Chat del equipo", Com.Chat, "/chat")
+    </div>
+</div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        Com.OnChange += Cambio;
+        Com.Arrancar();
+    }
+
+    private string HrefWhatsApp() => Com.WhatsAppPrimero is { } num
+        ? $"/whatsapp?numero={Uri.EscapeDataString(num)}&linea={Web.Services.ComunicacionesService.LineaFijo}"
+        : "/whatsapp";
+
+    private RenderFragment Fila(string nombre, int n, string href) => __builder =>
+    {
+        <div class="com-p-f" @onclick="() => Nav.NavigateTo(href)" @onclick:stopPropagation="true">
+            <span>@nombre</span>
+            <span class="com-p-n @(n == 0 ? "cero" : "")">@(Com.Cargado ? n.ToString() : "")</span>
+        </div>
+    };
+
+    private void Cambio() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Com.OnChange -= Cambio;
+}

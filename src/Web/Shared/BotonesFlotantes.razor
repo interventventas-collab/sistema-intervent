@@ -14,6 +14,7 @@
 @inject OperatorService Operator
 @inject ToastService Toast
 @inject IJSRuntime JS
+@inject Web.Services.ComunicacionesService Com
 
 @{ var items = Visibles(); }
 @* 2026-11-11: siempre se dibuja (aunque no tenga botones, queda el ✏ para elegir). *@
@@ -381,8 +382,9 @@
 
     // 2026-11-16: dirección del botón si abre una pantalla (null = abre una ventanita, sigue siendo botón).
     private static readonly HashSet<string> Ventanitas = new(StringComparer.OrdinalIgnoreCase) { "bienvenida", "asistente", "whatsapp", "tareas" };
-    private static string? HrefDe(Item it)
+    private string? HrefDe(Item it)
     {
+        if (EsCom(it.Clave)) return "/comunicaciones";
         if (string.IsNullOrEmpty(it.Clave) || Ventanitas.Contains(it.Clave) || it.Icono == "•") return null;
         if (it.Clave == "preguntas") return "/meli/preguntas";
         if (it.Clave.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return it.Clave.Split('¦')[0];
@@ -465,11 +467,13 @@
         Operator.OnChange += Repintar;
         Svc.OnChange += Repintar;
         Svc.OnNumeros += Repintar;
+        Com.OnChange += Repintar;
+        if (ConCom) Com.Arrancar();
         try { config = await Api.GetFlotanteAsync() ?? new(); } catch { }
         try { await Svc.EnsureLoadedAsync(); } catch { }
     }
     private void Repintar() => InvokeAsync(StateHasChanged);
-    public void Dispose() { Operator.OnChange -= Repintar; Svc.OnChange -= Repintar; Svc.OnNumeros -= Repintar; }
+    public void Dispose() { Operator.OnChange -= Repintar; Svc.OnChange -= Repintar; Svc.OnNumeros -= Repintar; Com.OnChange -= Repintar; }
 
     // El layout avisa cuando cambian cosas (la bienvenida terminó de cargar, llegó el conteo de preguntas).
     public void Refrescar() => InvokeAsync(StateHasChanged);
@@ -487,7 +491,16 @@
     /// <summary>Lo suyo si lo armó; si no, lo de Osmar; si no, null (los 5 de fábrica, abajo a la derecha).</summary>
     private FlotantePersonaDto? Mio()
         => config.TryGetValue(Persona(), out var c) ? c : config.TryGetValue("", out var b) ? b : null;
-    private List<string> MisItems() => Mio()?.Items ?? DeFabrica.ToList();
+    private List<string> MisItems() => Mio()?.Items ?? Fabrica().ToList();
+
+    // ───────── 💬 Comunicaciones (2026-11-29) ─────────
+    // Para admin y OFICINA los botones "WhatsApp" y "Preguntas MeLi" se vuelven uno solo: 💬 Comunicaciones
+    // (todo lo que habla con clientes junto, pedido del dueño). Lo guardado no se toca: se dibuja distinto.
+    private bool ConCom => string.Equals(Usuario, "admin", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(Usuario, "OFICINA", StringComparison.OrdinalIgnoreCase);
+    private bool EsCom(string k) => ConCom && (k == "whatsapp" || k == "preguntas" || k == "comunicaciones");
+    private IEnumerable<string> Fabrica()
+        => ConCom ? DeFabrica.Where(k => k != "whatsapp" && k != "preguntas").Append("comunicaciones") : DeFabrica;
 
     private string QuienTexto()
     {
@@ -499,11 +512,14 @@
 
     // ───────── Qué se dibuja ─────────
     private List<Item> Visibles()
-        => MisItems().Select(Describir).Where(d => d.Clave != "").ToList();
+        => MisItems().Select(Describir).Where(d => d.Clave != "")
+            .DistinctBy(d => EsCom(d.Clave) ? "comunicaciones" : d.Clave).ToList();
 
     /// <summary>Convierte lo guardado en un botón. Clave "" = no disponible para esta persona/pantalla (no se dibuja).</summary>
     private Item Describir(string k)
     {
+        if (EsCom(k))
+            return new(k, Com.Total > 0 ? $"Comunicaciones · {Com.Total} esperando respuesta" : "Comunicaciones", "📨", "", Com.Total);
         switch (k)
         {
             case "bienvenida":
@@ -565,6 +581,7 @@
     private async Task Elegir(Item it)
     {
         abierto = false;
+        if (EsCom(it.Clave)) { Nav.NavigateTo("/comunicaciones"); return; }
         switch (it.Clave)
         {
             case "bienvenida": if (Bienvenida is not null) await Bienvenida.Abrir(); return;
@@ -704,7 +721,7 @@
         var ya = borrador.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        var propias = DeFabrica.Where(k => !ya.Contains(k)).Select(Describir).Where(d => d.Clave != "" && Pasa(d.Texto)).ToList();
+        var propias = Fabrica().Where(k => !ya.Contains(k) && !(EsCom(k) && ya.Any(EsCom))).Select(Describir).Where(d => d.Clave != "" && Pasa(d.Texto)).ToList();
         if (propias.Count > 0) yield return ("Del botón", propias);
 
         var secciones = new List<(string, IEnumerable<MenuNuevoCatalogo.Item>)> { ("Botones de arriba", MenuNuevoCatalogo.Directos) };

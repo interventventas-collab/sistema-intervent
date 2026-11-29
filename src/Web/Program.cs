@@ -18,6 +18,7 @@ builder.Services.AddAuthorizationCore();
 
 // App services
 builder.Services.AddScoped<ApiClient>();
+builder.Services.AddScoped<Web.Services.ComunicacionesService>(); // 2026-11-29: contadores de 💬 Comunicaciones
 builder.Services.AddScoped<ToastService>();
 builder.Services.AddScoped<PlanoEmergenteService>();
 builder.Services.AddScoped<PantallaDepositoState>();

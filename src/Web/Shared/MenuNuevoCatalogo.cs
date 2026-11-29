@@ -68,7 +68,7 @@ public static class MenuNuevoCatalogo
         {
             new("Publicaciones", "/publicaciones-nueva", "publicaciones"),
             new("Órdenes", "/ordenes", "ordenes"),
-            new("Preguntas", "/meli/preguntas", "publicaciones"),
+            // 2026-11-29: "Preguntas" se mudó a 💬 Comunicaciones (ver Canales).
             new("Respuestas automáticas", "/meli/respuestas-automaticas", "publicaciones"),
             new("Clonar publicación", "/meli/clonar", "publicaciones"),
             new("SKUs MeLi", "/cafe/skus-meli"),
@@ -299,7 +299,7 @@ public static class MenuNuevoCatalogo
         {
             if (_porHref != null) return _porHref;
             var d = new Dictionary<string, Item>(StringComparer.OrdinalIgnoreCase);
-            foreach (var it in Grupos.SelectMany(g => g.Items).Concat(MasPantallas).Concat(Costado).Concat(Directos))
+            foreach (var it in Grupos.SelectMany(g => g.Items).Concat(MasPantallas).Concat(Costado).Concat(Directos).Concat(Canales))
                 d.TryAdd(it.Href, it);
             return _porHref = d;
         }
@@ -337,7 +337,8 @@ public static class MenuNuevoCatalogo
         {
             var r = new List<Item>();
             foreach (var h in hrefs ?? Enumerable.Empty<string>())
-                if (PorHref.TryGetValue(h, out var it) && (!marcar || usados.Add(it.Href)))
+                // 2026-11-29: los canales de Comunicaciones no se muestran sueltos aunque estuvieran acomodados.
+                if (!CanalesHref.Contains(h) && PorHref.TryGetValue(h, out var it) && (!marcar || usados.Add(it.Href)))
                     r.Add(it);
             return r;
         }
@@ -437,6 +438,7 @@ public static class MenuNuevoCatalogo
         var h when h.Contains("listas-precios") => "💲",
         var h when h.Contains("publicacion") => "🛒",
         var h when h.Contains("presupuesto") => "📝",
+        var h when h.Contains("comunicaciones") => "📨",
         var h when h.Contains("proveedor") => "🏭",
         var h when h.Contains("compras") => "🧾",
         var h when h.Contains("cheque") => "📄",
@@ -455,15 +457,29 @@ public static class MenuNuevoCatalogo
     {
         new("Dashboard", "/", "dashboard"),
         new("Panorama", "/panorama", "dashboard"),
-        new("Chat", "/chat"),
+        // 2026-11-29: 💬 Comunicaciones junta WhatsApp, WhatsApp Web, Preguntas MeLi, Correos, Llamadas y
+        // Chat del equipo (antes sueltos acá y en MercadoLibre). Ver Canales.
+        new("Comunicaciones", "/comunicaciones"),
         new("Mis alertas", "/mis-alertas", SoloCelu: true),
         new("Automatizaciones y alertas", "/automatizaciones"),
         new("Compartido", "/compartido", "compartido"),
-        // 2026-11-10: el botón verde de WhatsApp ya no está arriba en compu: queda acá, en "⚙ Organizar".
-        new("WhatsApp · Chats", "/whatsapp", "cafe-depositos"),
-        new("WhatsApp · Llamadas", "/llamadas", "cafe-depositos"),
         new("Documentación", "/documentacion"),
     };
+
+    /// <summary>2026-11-29: los canales de 💬 Comunicaciones. NO van sueltos en el menú (se entra por
+    /// Comunicaciones y se elige el canal en su columna), pero siguen en el catálogo para que el buscador,
+    /// los íconos y los favoritos/botones que ya los tenían los sigan reconociendo.</summary>
+    public static readonly Item[] Canales =
+    {
+        new("WhatsApp", "/whatsapp", "cafe-depositos"),
+        new("WhatsApp Web (QR)", "/whatsapp-web"),
+        new("Preguntas MeLi", "/meli/preguntas", "publicaciones"),
+        new("Llamadas WhatsApp", "/llamadas", "cafe-depositos"),
+        new("Chat del equipo", "/chat"),
+    };
+    private static HashSet<string>? _canalesHref;
+    public static HashSet<string> CanalesHref
+        => _canalesHref ??= Canales.Select(c => c.Href).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Lo que casi no se usa: queda en el costado, adentro de "Más pantallas".</summary>
     public static readonly Item[] MasPantallas =
