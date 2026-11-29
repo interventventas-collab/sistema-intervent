@@ -1,5 +1,5 @@
 @* 2026-11-28: tarjeta "Cámaras" en el Inicio (pedido de Osmar: "no me podés poner acá la card?").
-   Las cámaras del túnel propio en vivo, en calidad liviana (_sub). Tocar una abre la pantalla
+   Cada cámara es un televisor tipo Simpsons (TvCamara). Las cámaras del túnel propio en vivo, en calidad liviana (_sub). Tocar una abre la pantalla
    Cámaras. Solo admin. Usa los estilos de las tarjetas de SeccionesInicio (si-c, si-tit…).
    El video se corta solo cuando la pestaña queda en segundo plano (camLive), para no gastar
    internet del local con el Inicio abierto todo el día. *@
@@ -20,13 +20,9 @@
         <div class="ci-grilla">
             @foreach (var c in camaras)
             {
-                <div class="ci-cam" @onclick='() => Nav.NavigateTo("/integraciones/camaras")' title="Ver @c.Nombre en grande">
-                    <div class="ci-vid">
-                        <video id="@("ci-v-" + c.Nombre)" muted autoplay playsinline></video>
-                        <span id="@("ci-e-" + c.Nombre)" class="ci-est">Conectando…</span>
-                    </div>
-                    <div class="ci-nom">@c.Nombre <span class="ci-vivo">● en vivo</span></div>
-                </div>
+                <div class="ci-cam"><div class="ci-tv">
+                    <TvCamara Nombre="@c.Nombre" VideoId="@("ci-v-" + c.Nombre)" EstadoId="@("ci-e-" + c.Nombre)" Titulo="@("Ver " + c.Nombre + " en grande")" OnClick='() => Nav.NavigateTo("/integraciones/camaras")' />
+                </div></div>
             }
         </div>
     </div>
@@ -37,13 +33,10 @@
     .ci-pop { position: absolute; top: 8px; right: 10px; background: #fff; border: 1px solid #e5e7eb; border-radius: 999px; font-size: 0.75rem; padding: 0.1rem 0.6rem; cursor: pointer; color: #374151; }
     .ci-pop:hover { background: #f3f4f6; }
     @@media (max-width: 768px) { .ci-c { grid-column: span 2; } }
-    .ci-grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0.5rem; }
-    .ci-cam { cursor: pointer; }
-    .ci-vid { position: relative; aspect-ratio: 16/9; background: #0f172a; border-radius: 8px; overflow: hidden; }
-    .ci-vid video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
-    .ci-est { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #94a3b8; font-size: 0.75rem; text-align: center; padding: 0.3rem; }
-    .ci-nom { display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 600; color: #111827; padding: 0.25rem 0.1rem 0; }
-    .ci-vivo { color: #16a34a; font-weight: 400; font-size: 0.72rem; }
+    .ci-grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.75rem; width: 100%; align-self: stretch; box-sizing: border-box; }
+    /* cada cámara es un televisor (Shared/TvCamara.razor, estilos .tv en app.css) */
+    .ci-cam { position: relative; padding-top: 64.5%; } /* alto = ancho / 1,55 */
+    .ci-tv { position: absolute; inset: 0; container-type: size; display: flex; align-items: flex-end; justify-content: center; }
 </style>
 
 @code {
