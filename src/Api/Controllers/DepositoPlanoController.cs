@@ -1181,7 +1181,7 @@ public class DepositoPlanoController : ControllerBase
     /// <summary>Pedido del dueño: elegir una o varias ventas / pedidos (o varios productos) y ver en el plano
     /// un globito arriba de cada estante donde está cada cosa. Devuelve un grupo por venta (y uno "Productos"
     /// para los sueltos) con sus productos y los estantes de cada uno.</summary>
-    public record UbicarRequest(List<int>? VentaIds, List<int>? ProductoIds);
+    public record UbicarRequest(List<int>? VentaIds, List<int>? ProductoIds, List<long>? MeliNumeros = null);
 
     [HttpPost("ubicar")]
     public async Task<IActionResult> Ubicar([FromBody] UbicarRequest req)
@@ -1198,7 +1198,42 @@ public class DepositoPlanoController : ControllerBase
             .Select(i => new { i.Id, i.VentaId, ProductoId = i.ProductoId!.Value, i.Cantidad, i.Formato, i.ProductoNombreSnapshot })
             .ToListAsync();
 
-        var todos = items.Select(i => i.ProductoId).Concat(prodIds).Distinct().ToList();
+        // 2026-11-29: órdenes de MercadoLibre (nº de envío, de pack o de venta): sus productos nuestros
+        // salen de MeliItemComponentes (un combo trae varias piezas).
+        var meliNums = (req.MeliNumeros ?? new()).Distinct().Take(60).ToList();
+        var meliGrupos = new List<(long Num, string Titulo, List<(int ProductoId, string Cant, string Nombre)> Items)>();
+        if (meliNums.Count > 0)
+        {
+            var ords = await _db.MeliOrders.AsNoTracking()
+                .Where(o => (o.ShippingId != null && meliNums.Contains(o.ShippingId.Value)) || (o.PackId != null && meliNums.Contains(o.PackId.Value)) || meliNums.Contains(o.MeliOrderId))
+                .Select(o => new { o.MeliOrderId, o.ShippingId, o.PackId, o.BuyerNickname, o.ItemId, o.VariationId, o.ItemTitle, o.Quantity })
+                .ToListAsync();
+            var itemIds = ords.Select(o => o.ItemId).Distinct().ToList();
+            var comps = await _db.MeliItemComponentes.AsNoTracking().Where(c => itemIds.Contains(c.MeliItemId))
+                .Select(c => new { c.MeliItemId, c.MeliVariationId, c.CafeProductoId, c.Cantidad, c.Formato }).ToListAsync();
+            foreach (var num in meliNums)
+            {
+                var deEste = ords.Where(o => o.ShippingId == num).ToList();
+                if (deEste.Count == 0) deEste = ords.Where(o => o.PackId == num).ToList();
+                if (deEste.Count == 0) deEste = ords.Where(o => o.MeliOrderId == num).ToList();
+                var lista = new List<(int, string, string)>();
+                foreach (var o in deEste)
+                {
+                    var cs = comps.Where(c => c.MeliItemId == o.ItemId && (c.MeliVariationId == null || c.MeliVariationId == o.VariationId)).ToList();
+                    foreach (var c in cs)
+                    {
+                        var n = o.Quantity * c.Cantidad;
+                        var f = (c.Formato ?? "").Trim().ToUpperInvariant();
+                        var cant = f is "" or "UNIT" ? n.ToString("0.##") : CantidadTexto((int)Math.Ceiling(n), f);
+                        lista.Add((c.CafeProductoId, cant, o.ItemTitle));
+                    }
+                }
+                var comprador = deEste.Select(o => o.BuyerNickname).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+                meliGrupos.Add((num, $"MeLi {num}{(comprador is null ? "" : " · " + comprador)}", lista));
+            }
+        }
+
+        var todos = items.Select(i => i.ProductoId).Concat(prodIds).Concat(meliGrupos.SelectMany(g => g.Items.Select(i => i.ProductoId))).Distinct().ToList();
         var prods = await _db.CafeProductos.AsNoTracking().Where(p => todos.Contains(p.Id))
             .Select(p => new { p.Id, p.Sku, p.Nombre, p.StockUnidades, p.UbicacionPlanta, p.UbicacionZona })
             .ToDictionaryAsync(p => p.Id);
@@ -1243,6 +1278,8 @@ public class DepositoPlanoController : ControllerBase
                 .Select(i => Item(i.Id, i.ProductoId, CantidadTexto(i.Cantidad, i.Formato), i.ProductoNombreSnapshot)).ToList();
             grupos.Add(new { ventaId = (int?)v.Id, titulo = $"{v.Numero} · {v.Cliente}".Trim(' ', '·'), items = its });
         }
+        foreach (var mg in meliGrupos)
+            grupos.Add(new { ventaId = (int?)null, meli = (long?)mg.Num, titulo = mg.Titulo, items = mg.Items.Select(i => Item(null, i.ProductoId, i.Cant, i.Nombre)).ToList() });
         if (prodIds.Count > 0)
             grupos.Add(new { ventaId = (int?)null, titulo = "Productos", items = prodIds.Where(prods.ContainsKey).Select(id => Item(null, id, null, null)).ToList() });
         return Ok(new { grupos });

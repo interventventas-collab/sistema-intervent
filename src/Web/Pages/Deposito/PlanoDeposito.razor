@@ -1149,6 +1149,8 @@
     /// <summary>2026-11-29: ?ventas=12,15 (desde Ventas o el armado de pedidos) / ?productos=3,4 → globitos.</summary>
     [SupplyParameterFromQuery(Name = "ventas")] public string? VentasQ { get; set; }
     [SupplyParameterFromQuery(Name = "productos")] public string? ProductosQ { get; set; }
+    /// <summary>2026-11-29: ?meli=4600123,4600456 (nº de envío, pack u orden de MercadoLibre).</summary>
+    [SupplyParameterFromQuery(Name = "meli")] public string? MeliQ { get; set; }
     [SupplyParameterFromQuery(Name = "vista")] public string? VistaQ { get; set; }
 
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
@@ -1317,7 +1319,9 @@
         }
         await CargarPlanta("PB");
         var vIds = Ids(VentasQ); var pIds = Ids(ProductosQ);
-        if (vIds.Count > 0 || pIds.Count > 0)
+        meliNums = (MeliQ ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(x => long.TryParse(x, out var n) ? n : 0).Where(n => n > 0).Distinct().ToList();
+        if (vIds.Count > 0 || pIds.Count > 0 || meliNums.Count > 0)
         {
             await CargarMarcas(vIds, pIds);
             if (VistaQ == "3d" && marcas.Count > 0) await Ver3D();
@@ -1514,12 +1518,12 @@
                         id = m.It.ItemId, sku = m.It.Sku, n = m.It.Nombre,
                         c = m.It.Cantidad ?? (m.It.Stock is int st ? $"stock {st}" : null),
                         est = l?.Codigo, planta = l?.Planta ?? "PB",
-                        col = m.Color, nro = m.Nro, g = grupos.Count > 1 || grupos[0].VentaId is not null ? m.GrupoTitulo : null,
+                        col = m.Color, nro = m.Nro, g = grupos.Count > 1 || grupos[0].VentaId is not null || grupos[0].Meli is not null ? m.GrupoTitulo : null,
                     });
                 }
                 await JS.InvokeVoidAsync("plano3d.abrir", new
                 {
-                    titulo = grupos.Count(g => g.VentaId is not null) switch { 0 => "Productos", 1 => grupos.First(g => g.VentaId is not null).Titulo, var nv => $"{nv} ventas" },
+                    titulo = grupos.Count(g => g.VentaId is not null || g.Meli is not null) switch { 0 => "Productos", 1 => grupos.First(g => g.VentaId is not null || g.Meli is not null).Titulo, var nv => $"{nv} ventas" },
                     etiqueta = "Dónde está todo · vista aérea",
                     aerea = true,
                     soloVer = false,
@@ -1561,6 +1565,7 @@
     private List<UbicarGrupoDto> grupos = new();
     private List<Marca> marcas = new();
     private bool cargandoMarcas;
+    private List<long> meliNums = new();
 
     private static List<int> Ids(string? q) => (q ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
         .Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n > 0).Distinct().ToList();
@@ -1581,14 +1586,14 @@
         cargandoMarcas = true; StateHasChanged();
         try
         {
-            var r = await Api.UbicarEnPlanoAsync(ventaIds, productoIds);
+            var r = await Api.UbicarEnPlanoAsync(ventaIds, productoIds, meliNums);
             grupos = r?.Grupos ?? new();
             Numerar();
             // si todo lo marcado está en la otra planta, se cambia sola
             var plantas = marcas.SelectMany(m => m.It.Lugares).Select(l => l.Planta.ToUpperInvariant()).Distinct().ToList();
             if (plantas.Count > 0 && !plantas.Contains(planta)) await CargarPlanta(plantas[0]);
             var sinLugar = marcas.Count(m => m.It.Lugares.Count == 0);
-            if (marcas.Count == 0) ToastService.Warning("Esas ventas no tienen productos para buscar en el depósito.");
+            if (marcas.Count == 0) ToastService.Warning("Esas ventas no tienen productos para buscar en el depósito (en MeLi: la publicación tiene que estar atada a un producto nuestro).");
             else if (sinLugar == marcas.Count) ToastService.Warning("Ninguno de esos productos está guardado todavía en un estante.");
         }
         catch (Exception ex) { ToastService.Error("No pude buscar dónde está todo: " + ex.Message); }
@@ -1597,19 +1602,20 @@
     }
 
     private bool EstaMarcado(int productoId)
-        => grupos.Any(g => g.VentaId is null && g.Items.Any(i => i.ProductoId == productoId));
+        => grupos.Any(g => g.VentaId is null && g.Meli is null && g.Items.Any(i => i.ProductoId == productoId));
 
     /// <summary>"＋ globito" en la búsqueda: suma el producto al grupo "Productos" (y lo saca si ya estaba).</summary>
     private async Task MarcarProducto(int productoId)
     {
         var ventas = grupos.Where(g => g.VentaId is not null).Select(g => g.VentaId!.Value).ToList();
-        var prods = grupos.Where(g => g.VentaId is null).SelectMany(g => g.Items.Select(i => i.ProductoId)).ToList();
+        meliNums = grupos.Where(g => g.Meli is not null).Select(g => g.Meli!.Value).ToList();
+        var prods = grupos.Where(g => g.VentaId is null && g.Meli is null).SelectMany(g => g.Items.Select(i => i.ProductoId)).ToList();
         if (!prods.Remove(productoId)) prods.Add(productoId);
         await CargarMarcas(ventas, prods);
     }
 
     private void QuitarGrupo(UbicarGrupoDto g) { grupos.Remove(g); Numerar(); }
-    private void LimpiarMarcas() { grupos = new(); marcas = new(); }
+    private void LimpiarMarcas() { grupos = new(); marcas = new(); meliNums = new(); }
 
     private async Task IrAMarca(Marca m, UbicarLugarDto l)
     {
