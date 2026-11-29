@@ -207,9 +207,9 @@
     <div class="dp-big ven @Marcas("ven")" @onclick='() => Tocar("ven")'>
         <div class="dp-t">🏷️ Ventas MeLi @Nuevo("ven") <span class="dp-n @(VentasSinEtiqueta.Count == 0 ? "cero" : "")">@VentasSinEtiqueta.Count</span></div>
         <div class="dp-l gris">para imprimir · Flex @ventas.Count(v => v.TipoClave == "flex") · Correo @ventas.Count(v => v.TipoClave == "correo")</div>
-        @* 2026-11-29: volvió a pedido del dueño ("se usa bastante y ese lugar era excelente"), aunque las
-           preguntas también estén en 📨 Comunicaciones. *@
-        @if (Oficina && preguntas.Count > 0)
+        @* 2026-11-29: en la oficina las preguntas vuelven a tener su pastilla propia (más abajo); este
+           cartelito adentro de Ventas MeLi ya no hace falta. *@
+        @if (false && Oficina && preguntas.Count > 0)
         {
             <div class="dp-preg @(nuevas.Contains("pre") ? "nueva" : "")" title="Tocá para responder" @onclick='() => Tocar("pre")' @onclick:stopPropagation="true">
                 💬 <b>@(preguntas.Count == 1 ? "Pregunta" : $"{preguntas.Count} preguntas")</b> “@Corto(preguntas[0].Text)”
@@ -276,11 +276,18 @@
         </div>
     </div>
 
-    @* 2026-11-10: en la oficina las preguntas van como cartelito adentro de Ventas MeLi (una pastilla menos). *@
-    @if (!Oficina)
-    {
+    @* 2026-11-10: en la oficina las preguntas iban como cartelito adentro de Ventas MeLi (una pastilla menos).
+       2026-11-29: vuelven a ser pastilla propia también en la oficina (pedido del dueño: "que vuelva a donde
+       estaba, en la columna de la derecha"), siempre a la vista, arriba de todo por defecto (clave d-pre). *@
     <div class="dp-big pre @Marcas("pre")" @onclick='() => Tocar("pre")'>
-        <div class="dp-t">💬 Preguntas @Nuevo("pre") <span class="dp-n @(preguntas.Count == 0 ? "cero" : "")">@preguntas.Count</span></div>
+        <div class="dp-t">💬 Preguntas MeLi @Nuevo("pre") <span class="dp-n @(preguntas.Count == 0 ? "cero" : "")">@preguntas.Count</span></div>
+        @if (Oficina)
+        {
+            <div class="dp-l @(preguntas.Count == 0 ? "gris" : "")">
+                @if (preguntas.Count == 0) { <text>Todo respondido</text> }
+                else { <text>@(nuevas.Contains("pre") ? "Nueva: " : "Última: ")“@Corto(preguntas[0].Text)”</text> }
+            </div>
+        }
         <div class="dp-prev">
             <div class="dp-prev-t">Preguntas sin responder</div>
             @if (preguntas.Count == 0) { <div class="dp-prev-f">No hay preguntas sin responder</div> }
@@ -290,7 +297,6 @@
             }
         </div>
     </div>
-    }
     @if (!Oficina)
     {
     @* 2026-11-11: el celu va como pastilla grande y lo demás junto en "Más", que se abre al pasar el mouse
