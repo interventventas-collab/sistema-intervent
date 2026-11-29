@@ -1964,9 +1964,8 @@ else
         <button class="op-acomodar" @onclick="AbrirAcomodarPastillas" title="Mover las pastillas y cambiarles el color">✏ Acomodar pastillas</button>
         @* 2026-11-10: Ventas MeLi, ME1, Faltantes y Preguntas como las ve el depósito (abren su ventana al costado). *@
         @* 19/11/2026: 💬 WhatsApp Fijo Transradio como pastilla (arriba de todo por defecto).
-           2026-11-29: ahora 💬 Comunicaciones junta WhatsApp Fijo, WhatsApp Web, Preguntas MeLi, Correos
-           importantes y Chat del equipo en una sola pastilla (y se sacaron las sueltas). *@
-        <ComunicacionesPastilla />
+           2026-11-29: WhatsApp Fijo, Correos importantes y Chat del equipo se mudaron a la tarjeta
+           📨 Comunicaciones del medio (sección, al lado de Clientes). Acá ya no van. *@
         <DepoPastillas Oficina="true" />
         <OficinaPastillas ConDeposito="true" />
         @* 2026-11-10: arranca cerrado (pedido del dueño); se abre tocando la barrita. *@
@@ -2016,7 +2015,6 @@ else
     // ───────── Pastillas de la derecha: orden y color (2026-11-10) ─────────
     private static readonly (string Clave, string Sel, string Nombre)[] PastillasTodas =
     {
-        ("o-com", ".op-big.com", "💬 Comunicaciones"),
         ("d-me1", ".dp-big.me1", "🚚 ME1"),
         ("d-ven", ".dp-big.ven", "🏷️ Ventas MeLi"),
         ("d-fal", ".dp-big.fal", "📦 Faltantes"),

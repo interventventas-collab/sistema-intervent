@@ -7,6 +7,7 @@
    Reemplaza a FavoritosGrandes en el Dashboard (sus datos quedan guardados, por si se vuelve atrás).
    Maqueta: scratchpad/Secciones_todo_PROPUESTA.png *@
 @implements IDisposable
+@inject Web.Services.ComunicacionesService Com
 @inject MenuNuevoService Svc
 @inject ApiClient Api
 @inject AuthService Auth
@@ -285,6 +286,7 @@
         Operator.OnChange += Repintar;
         AlertasMeli.OnChange += Repintar;
         await Svc.EnsureLoadedAsync();
+        Com.Arrancar();   // 2026-11-29: números de la tarjeta 📨 Comunicaciones
         try { permisos = (await Auth.GetUserAsync())?.Permissions ?? new(); } catch { }
         try { if ((await Api.GetMeAsync())?.Permissions is { } p) permisos = p; } catch { }
         Armar();
@@ -516,7 +518,7 @@
 
     private static string IconoFabrica(string titulo) => titulo switch
     {
-        "Clientes" => "👥", "Frikaf" => "☕", "MercadoLibre" => "🤝", "Intereventos" => "🎪", "Logística" => "🚚",
+        "Clientes" => "👥", "Comunicaciones" => "📨", "Frikaf" => "☕", "MercadoLibre" => "🤝", "Intereventos" => "🎪", "Logística" => "🚚",
         "Stock" => "📦", "Compras" => "🏭", "Productos y precios" => "🏷", "Plata" => "💵", "Impuestos" => "🏛", "Empleados" => "👷",
         _ => "📁",
     };

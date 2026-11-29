@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Inter, -apple-system, Segoe UI, Roboto, sans-serif; background: #f0f2f5; color: #111827; }
+  .lam { width: 1250px; padding: 22px 26px; }
+  h1 { font-size: 20px; margin: 0 0 16px; }
+  .fila { display: flex; gap: 40px; align-items: flex-start; }
+  .op { width: 560px; }
+  .op h2 { font-size: 15px; margin: 0 0 4px; }
+  .op p { font-size: 13px; color: #4b5563; margin: 0 0 12px; line-height: 1.4; }
+  /* tarjetas de seccion (como Clientes, MercadoLibre) */
+  .grid { display: flex; gap: 12px; }
+  .card { width: 228px; min-height: 220px; background: #fff; border-radius: 14px; padding: 14px 12px; text-align: center; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+  .card.gris { opacity: .45; }
+  .card .ico { font-size: 22px; }
+  .card .tt { font-weight: 700; font-size: 15px; margin: 4px 0 10px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; }
+  .chip { border: 1px solid #e5e7eb; border-radius: 999px; font-size: 11.5px; padding: 3px 9px; background: #fff; }
+  .rn { background: #dc2626; color: #fff; border-radius: 999px; font-size: 10px; padding: 0 5px; margin-left: 3px; font-weight: 700; }
+  .ok { color: #16a34a; margin-left: 3px; }
+  /* pastillas */
+  .col { width: 280px; display: flex; flex-direction: column; gap: 10px; }
+  .pas { border-radius: 20px; padding: 12px 14px; box-shadow: 0 2px 7px rgba(0,0,0,.09); }
+  .pas .t { font-weight: 700; font-size: 16px; display: flex; justify-content: space-between; align-items: center; }
+  .pas .s { color: #6b7280; font-size: 12.5px; margin-top: 4px; }
+  .n { background: #dc2626; color: #fff; border-radius: 999px; min-width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; padding: 0 7px; }
+  .com { background: linear-gradient(135deg,#bbf7d0,#f0fdf4); }
+  .ven { background: linear-gradient(135deg,#fde68a,#fef3c7); opacity: .45; }
+  .fal { background: linear-gradient(135deg,#a5f3fc,#ecfeff); opacity: .45; }
+  .prev { margin-top: 6px; background: #fff; border-radius: 12px; padding: 8px 10px; font-size: 12.5px; box-shadow: 0 6px 16px rgba(0,0,0,.12); }
+  .prev div { display: flex; justify-content: space-between; padding: 3px 0; }
+  .prev .r { color: #dc2626; font-weight: 700; }
+  .prev .c { color: #9ca3af; }
+  .cap { font-size: 12px; color: #6b7280; margin-top: 6px; }
+</style></head>
+<body><div class="lam">
+  <h1>📨 Comunicaciones: ¿cuál de las dos?</h1>
+  <div class="fila">
+    <div class="op">
+      <h2>A · Una tarjeta más en el medio, como Clientes o MercadoLibre</h2>
+      <p>Al lado de las otras secciones, con un botón por canal y su número en rojo. La columna derecha queda sin Comunicaciones.</p>
+      <div class="grid">
+        <div class="card gris"><div class="ico">👥</div><div class="tt">Clientes</div>
+          <div class="chips"><span class="chip">Ventas<span class="rn">14</span></span><span class="chip">Cobranzas</span><span class="chip">Presupuestos</span><span class="chip">Visitas</span></div></div>
+        <div class="card"><div class="ico">📨</div><div class="tt">Comunicaciones</div>
+          <div class="chips">
+            <span class="chip">WhatsApp<span class="rn">1</span></span>
+            <span class="chip">WhatsApp Web<span class="ok">●</span></span>
+            <span class="chip">Preguntas MeLi</span>
+            <span class="chip">Correos<span class="rn">6</span></span>
+            <span class="chip">Llamadas</span>
+            <span class="chip">Chat del equipo</span>
+          </div></div>
+      </div>
+    </div>
+    <div class="op">
+      <h2>B · Pastilla de color igual a las demás de la derecha</h2>
+      <p>Mismo estilo que Ventas MeLi o Faltantes: color, número grande y un renglón gris. Pasando el mouse se ve el detalle por canal; tocándola entrás.</p>
+      <div class="col">
+        <div class="pas com"><div class="t">📨 Comunicaciones <span class="n">7</span></div>
+          <div class="s">WhatsApp 1 · Correos 6 · Preguntas 0 · Chat 0</div></div>
+        <div class="prev">
+          <div><span>WhatsApp</span><span class="r">1</span></div>
+          <div><span>WhatsApp Web (QR)</span><span class="c">sin vincular</span></div>
+          <div><span>Preguntas MeLi</span><span class="c">0</span></div>
+          <div><span>Correos importantes</span><span class="r">6</span></div>
+          <div><span>Chat del equipo</span><span class="c">0</span></div>
+        </div>
+        <div class="cap">↑ el detalle aparece al pasar el mouse, como en las otras pastillas</div>
+        <div class="pas ven"><div class="t">🏷 Ventas MeLi <span class="n">23</span></div><div class="s">para imprimir · Flex 24 · Correo 35</div></div>
+        <div class="pas fal"><div class="t">📦 Faltantes <span class="n">34</span></div><div class="s">para pedir · 5 pedidos sin llegar</div></div>
+      </div>
+    </div>
+  </div>
+</div></body></html>
