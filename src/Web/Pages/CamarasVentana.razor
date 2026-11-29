@@ -4,17 +4,23 @@
 @implements IAsyncDisposable
 @inject ApiClient Api
 @inject IJSRuntime JS
+@inject NavigationManager Nav
 
 @* 2026-11-28: ventana emergente solo con las cámaras en vivo (pedido de Osmar: "abrirlas en emergente,
    pasarlas a otra pantalla y dejarlas siempre abiertas sin corte"). Se abre con camLive.ventana()
    desde la card del Inicio o la pantalla Cámaras. El video NO se corta aunque la ventana quede atrás
    (siempre:true) y se reconecta solo. Calidad liviana por defecto; "Alta" se recuerda en el navegador.
-   Tocar una cámara la agranda sola; tocar de nuevo vuelve a la grilla. *@
+   Tocar una cámara la agranda sola; tocar de nuevo vuelve a la grilla.
+   Con ?cam=nombre (al tocar una tele del Inicio): SOLO esa tele, sin el living de fondo, en alta;
+   cada cámara en su propia ventana (se arrastra, se estira, se pasa a otra pantalla). *@
 
-<PageTitle>📹 Cámaras en vivo</PageTitle>
+<PageTitle>@(fija is null ? "📹 Cámaras en vivo" : "📺 " + fija)</PageTitle>
 
-<div class="cv">
+<div class="cv @(fija is null ? "" : "cv-sola")">
+    @if (fija is null)
+    {
     <div class="cv-ventana" aria-hidden="true"><div class="cv-vidrio"></div><span class="cv-cort izq"></span><span class="cv-cort der"></span></div>
+    }
     @if (cargando)
     {
         <div class="cv-msg">Cargando cámaras…</div>
@@ -29,32 +35,20 @@
             @foreach (var c in Visibles())
             {
                 <div class="cv-cam">
-                    <div class="tv" @onclick="() => Agrandar(c.Nombre)" title="@(sola is null ? "Ver sola" : "Volver a todas")">
-                        <div class="tv-arriba"><div class="tv-cartel">@c.Nombre</div><i></i><i></i></div>
-                        <div class="tv-caja">
-                            <div class="tv-marco">
-                                <div class="tv-pantalla">
-                                    <video id="@("cv-v-" + c.Nombre)" muted autoplay playsinline></video>
-                                    <div id="@("cv-e-" + c.Nombre)" class="tv-sinsenal" data-txt="Conectando…">
-                                        <div class="tv-nubes"><span class="n1"></span><span class="n2"></span><span class="n3"></span><span class="n4"></span></div>
-                                        <div class="tv-titulo">LOS<br />SIMPSONS</div>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="tv-panel">
-                                <span class="tv-perilla"></span>
-                                <span class="tv-perilla"></span>
-                                <span class="tv-rejilla"></span>
-                            </div>
-                        </div>
-                        <div class="tv-patas"><i></i><i></i></div>
-                    </div>
+                    <TvCamara Nombre="@c.Nombre" VideoId="@("cv-v-" + c.Nombre)" EstadoId="@("cv-e-" + c.Nombre)" Titulo="@(fija is not null ? fija : sola is null ? "Ver sola" : "Volver a todas")" OnClick="() => Agrandar(c.Nombre)" />
                 </div>
             }
         </div>
         <div class="cv-bar">
+            @if (fija is not null)
+            {
+                <button @onclick='() => JS.InvokeVoidAsync("camLive.ventana")' title="Abrir todas las cámaras juntas">📺 Todas</button>
+            }
+            else
+            {
             <button class="@(alta ? "" : "on")" @onclick="() => Calidad(false)" title="Gasta menos internet del local">Liviana</button>
             <button class="@(alta ? "on" : "")" @onclick="() => Calidad(true)" title="Más nítida, gasta más internet del local">Alta</button>
+            }
         </div>
     }
 </div>
@@ -73,42 +67,14 @@
     .cv-cort::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 30%, rgba(160,110,0,0.35) 30% 34%); }
     .cv-cort.izq { left: 2%; border-radius: 0 0 70% 10%; }
     .cv-cort.der { right: 2%; border-radius: 0 0 10% 70%; }
+    /* una sola cámara: solo la tele, sin living (fondo negro liso) */
+    .cv.cv-sola { background: #000; }
+    .cv.cv-sola::before { display: none; }
+    .cv.cv-sola .cv-cam { align-items: center; }
+    .cv.cv-sola .tv-antena b, .cv.cv-sola .tv-antena b::before, .cv.cv-sola .tv-antena b::after { background: #a9acd6; }
     .cv-msg { color: #1d1d3a; display: flex; align-items: center; justify-content: center; height: 100%; font: 600 1.1rem sans-serif; }
     .cv-grilla { position: relative; display: grid; gap: 6px; width: 100%; height: 100%; padding: 6px; box-sizing: border-box; }
     .cv-cam { container-type: size; min-height: 0; min-width: 0; display: flex; align-items: flex-end; justify-content: center; }
-    /* televisor: ancho 1,55 veces el alto, lo más grande que entre en la celda */
-    .tv { --b: #1d1d3a; position: relative; width: min(98cqw, 96cqh * 1.55); aspect-ratio: 1.55; cursor: pointer; display: flex; flex-direction: column; align-items: center; }
-    .tv-arriba { position: relative; width: 34%; height: 11%; background: #5a5fb0; border: 2px solid var(--b); border-bottom: 0; border-radius: 6px 6px 0 0; display: flex; align-items: center; gap: 4%; padding: 0 5%; box-sizing: border-box; }
-    .tv-arriba::before { content: ""; position: absolute; left: 50%; top: -55%; width: 26%; height: 60%; transform: translateX(-50%); background: #3b4a9a; border: 2px solid var(--b); border-bottom: 0; border-radius: 50% 50% 0 0; }
-    .tv-cartel { flex: 1; height: 42%; background: #8fa0e8; border: 2px solid var(--b); color: var(--b); font: 700 clamp(8px, 2.6cqh, 15px) sans-serif; display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap; }
-    .tv-arriba i { width: 7%; aspect-ratio: 1; border-radius: 50%; background: #8fa0e8; border: 2px solid var(--b); }
-    .tv-caja { width: 100%; height: 79%; background: #8b80c9; border: 3px solid var(--b); border-radius: 14px; box-sizing: border-box; display: flex; gap: 2%; padding: 3% 2.5% 3% 3%; box-shadow: inset -6px -6px 0 rgba(0,0,0,0.08); }
-    .tv-marco { flex: 1; background: #2f3f93; border: 3px solid var(--b); border-radius: 10px; padding: 3.2%; display: flex; }
-    .tv-pantalla { container-type: size; position: relative; flex: 1; background: #000; border: 2px solid var(--b); border-radius: 12% / 16%; overflow: hidden; }
-    .tv-pantalla video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
-    .tv-panel { width: 17%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 2% 0; }
-    .tv-perilla { width: 62%; aspect-ratio: 1; border-radius: 50%; background: #6a6db8; border: 3px solid var(--b); position: relative; }
-    .tv-perilla::after { content: ""; position: absolute; left: 44%; top: 8%; width: 14%; height: 84%; background: #4d9bb5; border: 2px solid var(--b); border-radius: 3px; transform: rotate(-35deg); }
-    .tv-perilla + .tv-perilla::after { transform: rotate(40deg); }
-    .tv-rejilla { width: 78%; height: 36%; border: 3px solid var(--b); border-radius: 5px; background: repeating-linear-gradient(90deg, #6a6db8 0 14%, var(--b) 14% 20%); }
-    .tv-patas { width: 74%; height: 10%; display: flex; justify-content: space-between; }
-    .tv-patas i { width: 5%; height: 100%; background: #3b3f7a; border: 2px solid var(--b); border-top: 0; transform: skewX(14deg); }
-    .tv-patas i:last-child { transform: skewX(-14deg); }
-    /* sin señal: cielo + nubes + LOS SIMPSONS (lo muestra/oculta camLive; el texto de estado va abajo) */
-    .tv-sinsenal { position: absolute; inset: 0; background: #39c2f2; display: flex; align-items: center; justify-content: center; pointer-events: none; }
-    .tv-sinsenal::after { content: attr(data-txt); position: absolute; left: 0; right: 0; bottom: 4%; text-align: center; color: #0b3b5c; font: 600 clamp(9px, 5cqh, 15px) sans-serif; }
-    .tv-nubes { position: absolute; inset: 0; filter: drop-shadow(1px 0 0 #1d1d3a) drop-shadow(-1px 0 0 #1d1d3a) drop-shadow(0 1px 0 #1d1d3a) drop-shadow(0 -1px 0 #1d1d3a); }
-    .tv-nubes span { position: absolute; background: #fff; border-radius: 999px; }
-    .tv-nubes span::before, .tv-nubes span::after { content: ""; position: absolute; background: #fff; border-radius: 50%; }
-    .tv-nubes span::before { width: 45%; height: 150%; left: 15%; bottom: 30%; }
-    .tv-nubes span::after { width: 35%; height: 120%; left: 50%; bottom: 35%; }
-    .n1 { left: -6%; top: 22%; width: 34%; height: 13%; animation: nube 38s linear infinite; }
-    .n2 { left: 62%; top: 14%; width: 30%; height: 11%; animation: nube 46s linear infinite; }
-    .n3 { left: 8%; top: 80%; width: 40%; height: 14%; animation: nube 52s linear infinite; }
-    .n4 { left: 66%; top: 66%; width: 32%; height: 12%; animation: nube 41s linear infinite; }
-    @@keyframes nube { from { transform: translateX(0); } 50% { transform: translateX(8cqw); } to { transform: translateX(0); } }
-    .tv-titulo { position: relative; color: #fed90f; font: 900 17cqh/1.05 "Comic Sans MS", "Chalkboard SE", "Comic Neue", cursive; text-align: center; letter-spacing: 0.04em;
-        -webkit-text-stroke: 1.5px #7a4a00; text-shadow: 2px 3px 0 #b8860b; transform: rotate(-3deg); }
     .cv-bar { position: fixed; right: 8px; top: 8px; display: flex; gap: 2px; opacity: 0.35; transition: opacity 0.2s; z-index: 2; }
     .cv:hover .cv-bar { opacity: 1; }
     .cv-bar button { background: #8b80c9; color: #1d1d3a; border: 2px solid #1d1d3a; font: 600 0.75rem sans-serif; padding: 2px 8px; cursor: pointer; border-radius: 4px; }
@@ -119,10 +85,13 @@
     private List<CamaraTunelDto> camaras = new();
     private bool cargando = true, alta = false, reiniciar = false;
     private string? sola;
+    private string? fija; // ?cam= → ventana de una sola cámara
 
     protected override async Task OnInitializedAsync()
     {
         try { camaras = await Api.GetCamarasTunelAsync(); } catch { camaras = new(); }
+        var q = System.Web.HttpUtility.ParseQueryString(new Uri(Nav.Uri).Query)["cam"];
+        if (!string.IsNullOrEmpty(q) && camaras.Any(c => c.Nombre == q)) { fija = q; sola = q; }
         cargando = false;
         reiniciar = true;
     }
@@ -156,6 +125,7 @@
 
     private async Task Agrandar(string nombre)
     {
+        if (fija is not null) return; // ventana de una sola: no cambia
         await PararTodas();
         sola = sola is null ? nombre : null;
         reiniciar = true;

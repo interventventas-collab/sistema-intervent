@@ -1,0 +1,31 @@
+@* 2026-11-28: una cámara en vivo dentro de un televisor violeta "tipo Simpsons" (pedido de Osmar).
+   Sin señal muestra cielo con nubes y "LOS SIMPSONS"; camLive pone el estado en data-txt y lo oculta
+   cuando llega el video. Estilos en app.css (.tv…). El padre tiene que tener container-type: size. *@
+<div class="tv" @onclick="OnClick" title="@Titulo">
+    <div class="tv-arriba"><span class="tv-antena"><b></b><b></b></span><div class="tv-cartel">@Nombre</div><i></i><i></i></div>
+    <div class="tv-caja">
+        <div class="tv-marco">
+            <div class="tv-pantalla">
+                <video id="@VideoId" muted autoplay playsinline></video>
+                <div id="@EstadoId" class="tv-sinsenal" data-txt="Conectando…">
+                    <div class="tv-nubes"><span class="n1"></span><span class="n2"></span><span class="n3"></span><span class="n4"></span></div>
+                    <div class="tv-titulo">LOS<br />SIMPSONS</div>
+                </div>
+            </div>
+        </div>
+        <div class="tv-panel">
+            <span class="tv-perilla"></span>
+            <span class="tv-perilla"></span>
+            <span class="tv-rejilla"></span>
+        </div>
+    </div>
+    <div class="tv-patas"><i></i><i></i></div>
+</div>
+
+@code {
+    [Parameter] public string Nombre { get; set; } = "";
+    [Parameter] public string VideoId { get; set; } = "";
+    [Parameter] public string EstadoId { get; set; } = "";
+    [Parameter] public string? Titulo { get; set; }
+    [Parameter] public EventCallback OnClick { get; set; }
+}
