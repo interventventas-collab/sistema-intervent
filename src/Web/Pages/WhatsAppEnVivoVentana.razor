@@ -1,0 +1,16 @@
+@page "/whatsapp-web/ventana"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@layout Web.Layout.EmptyLayout
+
+@* 2026-11-29: WhatsApp EN VIVO en una ventana emergente aparte (botón 🗗 Ventana, o "WhatsApp Web"
+   desde una venta con ?venta=ID: abre el chat del cliente y deja el comprobante listo). *@
+
+<PageTitle>🟢 WhatsApp</PageTitle>
+
+<div style="padding:0.4rem 0.5rem; height:100vh; box-sizing:border-box; background:#fff;">
+    <WaPantallaEnVivo EsVentana="true" VentaId="@(Venta > 0 ? Venta : null)" />
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "venta")] public int? Venta { get; set; }
+}

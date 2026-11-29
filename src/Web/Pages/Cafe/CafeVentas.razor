@@ -4918,6 +4918,13 @@
                 </div>
             </div>
             <div class="modal-footer">
+                @* 2026-11-29: WhatsApp EN VIVO — abre la ventana con el chat del cliente y el
+                   comprobante ya adjunto; lo manda la persona mirándolo. *@
+                <button class="btn btn-secondary" @onclick="AbrirWhatsAppVivoReenvio" disabled="@reenvioSending"
+                        style="font-size: 0.78rem; margin-right: auto;"
+                        title="Abre WhatsApp Web (línea por QR) en una ventana, con el chat del cliente y el comprobante listo para que lo mandes vos">
+                    🔳 WhatsApp Web
+                </button>
                 <button class="btn btn-secondary" @onclick="CloseReenvio" disabled="@reenvioSending">Cancelar</button>
                 <button class="btn btn-secondary" @onclick="MarcarTodosReenvio" disabled="@reenvioSending" style="font-size: 0.78rem;">
                     @(reenvioEmail && reenvioWhatsappInterno ? "Desmarcar todos" : "Marcar todos")
@@ -9613,6 +9620,16 @@
         reenvioWhatsappPhone = !string.IsNullOrWhiteSpace(v.ClienteTelefono)
             ? v.ClienteTelefono!
             : (cli?.Telefono ?? "");
+    }
+
+    /// <summary>2026-11-29: WhatsApp EN VIVO. Abre la ventana con el chat del cliente y el
+    /// comprobante adjunto esperando que la persona apriete enviar.</summary>
+    private async Task AbrirWhatsAppVivoReenvio()
+    {
+        if (reenvioVenta is null) return;
+        var abrio = await JS.InvokeAsync<bool>("waPantalla.ventana", $"?venta={reenvioVenta.Id}");
+        if (!abrio) { ToastService.Error("El navegador bloqueó la ventana: permití las ventanas emergentes para este sitio"); return; }
+        CloseReenvio();
     }
 
     // ═══ 2026-08-20: cartelitos de envío del listado ═══
