@@ -184,6 +184,44 @@ public class WhatsAppService
         }
     }
 
+    /// <summary>2026-11-29: WhatsApp EN VIVO. Deja el archivo LISTO PARA ENVIAR en la ventana en
+    /// vivo (vista previa abierta con el texto) pero NO aprieta Enviar: lo manda la persona, que lo
+    /// está viendo. Con phone abre antes el chat de ese número; sin phone usa el chat abierto.</summary>
+    public async Task<(bool Ok, string? Error)> PrepararEnVivoAsync(
+        string? phone, byte[] contenido, string nombreArchivo, string? mimeType, string? caption)
+    {
+        try
+        {
+            var body = new
+            {
+                phone,
+                fileBase64 = Convert.ToBase64String(contenido),
+                fileName = nombreArchivo,
+                mimeType,
+                caption
+            };
+            var resp = await _http.PostAsJsonAsync("/whatsapp/vivo/preparar", body);
+            if (resp.IsSuccessStatusCode) return (true, null);
+
+            var crudo = await resp.Content.ReadAsStringAsync();
+            string? detalle = null;
+            try
+            {
+                using var doc = JsonDocument.Parse(crudo);
+                if (doc.RootElement.TryGetProperty("error", out var e)) detalle = e.GetString();
+            }
+            catch { }
+            var msg = detalle ?? (string.IsNullOrWhiteSpace(crudo) ? $"El robot respondió {(int)resp.StatusCode}" : crudo);
+            _logger.LogWarning("[WA en vivo] preparar falló: {Msg}", msg);
+            return (false, msg);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Error preparando archivo en WhatsApp en vivo");
+            return (false, "No se pudo hablar con el robot de WhatsApp: " + ex.Message);
+        }
+    }
+
     public async Task<bool> SendToCurrentChatAsync(string text)
     {
         try

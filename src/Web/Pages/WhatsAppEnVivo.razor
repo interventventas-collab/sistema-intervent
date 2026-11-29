@@ -1,0 +1,15 @@
+@page "/whatsapp-web"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+
+@* 2026-11-29: la LÍNEA POR QR ahora se ve EN VIVO: es el WhatsApp Web original abierto en el
+   servidor (el Chrome del robot), manejado desde acá con mouse y teclado. Reemplaza a la copia
+   que armaba el robot leyendo la página (quedó en /whatsapp-web-vieja por si hace falta). *@
+
+<PageTitle>WhatsApp Web en vivo</PageTitle>
+
+<div style="padding:0.6rem 0.8rem; height:calc(100vh - 70px); box-sizing:border-box;">
+    <WaPantallaEnVivo />
+    <div style="font-size:0.72rem; color:#9ca3af; text-align:right; margin-top:0.2rem;">
+        <a href="/whatsapp-web-vieja" style="color:#9ca3af;">pantalla vieja (desvincular el teléfono)</a>
+    </div>
+</div>

@@ -1,0 +1,295 @@
+@implements IAsyncDisposable
+@inject Web.Services.ApiClient Api
+@inject Web.Services.ToastService Toast
+@inject IJSRuntime JS
+
+@* 2026-11-29: WhatsApp EN VIVO. Muestra el Chrome del robot con WhatsApp Web de verdad y deja
+   manejarlo con mouse y teclado (js/wa-pantalla.js). Lo usan la pantalla /whatsapp-web y la
+   ventana emergente /whatsapp-web/ventana.
+   📎 Comprobante: el robot deja el PDF de una venta listo en el chat abierto, y el que aprieta
+   Enviar es la persona (el robot nunca manda solo: antes decía "enviado" sin haberlo mandado).
+   Con VentaId (botón desde la venta): abre el chat del cliente y deja su comprobante listo. *@
+
+<style>
+    .wap { display: flex; flex-direction: column; gap: 0.4rem; height: 100%; }
+    .wap-barra { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; font-size: 0.85rem; color: #374151; }
+    .wap-barra .wap-est { font-weight: 600; }
+    .wap-barra .wap-gris { color: #6b7280; }
+    .wap-barra .wap-der { margin-left: auto; display: flex; gap: 0.4rem; }
+    .wap-btn { background: white; border: 1px solid #d1d5db; border-radius: 8px; padding: 0.3rem 0.7rem;
+        font-size: 0.82rem; cursor: pointer; color: #111827; }
+    .wap-btn:hover { background: #f3f4f6; }
+    .wap-btn.on { background: #111827; color: white; border-color: #111827; }
+    .wap-cuerpo { display: flex; gap: 0.6rem; flex: 1; min-height: 0; }
+    .wap-caja { position: relative; flex: 1; min-width: 0; }
+    .wap-marco { position: relative; width: 100%; max-width: calc((100vh - var(--wap-resta, 170px)) * 1.6);
+        aspect-ratio: 1280 / 800; margin: 0 auto; background: #f0f2f5; border: 1px solid #d1d5db; border-radius: 6px; overflow: hidden; }
+    .wap-marco.teclado { border-color: #25d366; box-shadow: 0 0 0 2px rgba(37, 211, 102, 0.25); }
+    .wap-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: default; outline: none; }
+    .wap-teclado { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0;
+        resize: none; font-size: 16px; pointer-events: none; }
+    .wap-velo { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+        background: rgba(255, 255, 255, 0.78); color: #111827; font-size: 1rem; padding: 1rem; pointer-events: none; }
+    .wap-velo.bloquea { pointer-events: auto; }
+    .wap-panel { width: 300px; flex-shrink: 0; display: flex; flex-direction: column; gap: 0.4rem; font-size: 0.84rem; }
+    .wap-panel input { width: 100%; border: 1px solid #d1d5db; border-radius: 8px; padding: 0.4rem 0.6rem; font-size: 0.86rem; }
+    .wap-lista { overflow-y: auto; flex: 1; min-height: 0; }
+    .wap-fila { display: flex; gap: 0.5rem; width: 100%; text-align: left; background: transparent; border: 0;
+        border-bottom: 1px solid #f1f5f9; padding: 0.45rem 0.2rem; cursor: pointer; }
+    .wap-fila:hover:not(:disabled) { background: #f9fafb; }
+    .wap-fila:disabled { opacity: 0.5; cursor: default; }
+    .wap-ayuda { font-size: 0.78rem; color: #6b7280; }
+    @@media (max-width: 800px) {
+        .wap-cuerpo { flex-direction: column; }
+        .wap-panel { width: 100%; max-height: 45vh; }
+    }
+</style>
+
+<div class="wap" style="--wap-resta:@(EsVentana ? "60px" : "190px")">
+    <div class="wap-barra">
+        <span class="wap-est">@TextoEstado()</span>
+        @if (estado?.Mirando > 1)
+        {
+            <span class="wap-gris">· @estado.Mirando personas mirando (es la misma pantalla)</span>
+        }
+        <span class="wap-der">
+            <button class="wap-btn @(panelAbierto ? "on" : "")" @onclick="AlternarPanel"
+                    title="Dejar listo el comprobante de una venta en el chat que tenés abierto">📎 Comprobante</button>
+            @if (!EsVentana)
+            {
+                <button class="wap-btn" @onclick="AbrirVentana" title="Abrir WhatsApp en una ventana aparte (se puede pasar a otra pantalla)">🗗 Ventana</button>
+            }
+        </span>
+    </div>
+
+    @if (!string.IsNullOrEmpty(aviso))
+    {
+        <div class="wap-ayuda" style="color:@(avisoError ? "#b91c1c" : "#374151"); font-size:0.85rem;">
+            @aviso
+            @if (avisoError && VentaId.HasValue)
+            {
+                <button class="wap-btn" style="margin-left:0.5rem;" @onclick="PrepararVentaInicial">Reintentar</button>
+            }
+        </div>
+    }
+
+    <div class="wap-cuerpo">
+        <div class="wap-caja">
+            <div class="wap-marco @(teclado ? "teclado" : "")">
+                <div @ref="cajaRef" style="width:100%; height:100%;"></div>
+                @if (!conectado)
+                {
+                    <div class="wap-velo">Conectando con WhatsApp…</div>
+                }
+                else if (!hayFoto)
+                {
+                    <div class="wap-velo">Abriendo WhatsApp en el servidor… (la primera vez puede tardar unos segundos)</div>
+                }
+                else if (estado?.Ocupado == true)
+                {
+                    <div class="wap-velo bloquea">🤖 El robot está @TextoOcupado(estado.OcupadoEn)… esperá un momento</div>
+                }
+            </div>
+            <div class="wap-ayuda" style="text-align:center; margin-top:0.25rem;">
+                Tocá la pantalla de WhatsApp para escribir. Para pegar: Ctrl+V. Lo que adjunta el robot queda esperando: <strong>el que aprieta enviar sos vos</strong>.
+            </div>
+        </div>
+
+        @if (panelAbierto)
+        {
+            <div class="wap-panel">
+                <div><strong>📎 Comprobante de una venta</strong></div>
+                <div class="wap-ayuda">Primero abrí el chat en WhatsApp. Elegí la venta y el robot deja el PDF listo en ese chat con el texto; revisalo y mandalo vos.</div>
+                <input placeholder="Número de venta, cliente, CUIT…" @bind="busqueda" @bind:event="oninput" @onkeydown="BuscarKey" />
+                <button class="wap-btn" @onclick="Buscar" disabled="@buscando">@(buscando ? "Buscando…" : "Buscar")</button>
+                <div class="wap-lista">
+                    @if (buscado && ventas.Count == 0 && !buscando)
+                    {
+                        <div class="wap-ayuda">No encontré ninguna venta con eso.</div>
+                    }
+                    @foreach (var v in ventas)
+                    {
+                        <button class="wap-fila" @onclick="() => PrepararVenta(v)" disabled="@(preparandoId != null)">
+                            <div style="flex:1; min-width:0;">
+                                <div style="font-weight:600;">@v.Numero</div>
+                                <div class="wap-ayuda" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                                    @(string.IsNullOrWhiteSpace(v.ClienteNombre) ? "Sin cliente" : v.ClienteNombre) · @v.Fecha.ToString("dd/MM/yyyy")
+                                </div>
+                            </div>
+                            <div style="white-space:nowrap; font-weight:600;">@(preparandoId == v.Id ? "preparando…" : "$" + v.Total.ToString("N2"))</div>
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public bool EsVentana { get; set; }
+    /// <summary>Venta a mandar apenas se conecta (botón "WhatsApp Web" desde la venta).</summary>
+    [Parameter] public int? VentaId { get; set; }
+
+    private ElementReference cajaRef;
+    private DotNetObjectReference<WaPantallaEnVivo>? yo;
+    private bool conectado, hayFoto, teclado;
+    private EstadoRobot? estado;
+    private string aviso = "";
+    private bool avisoError;
+    private bool ventaInicialHecha, preparandoInicial;
+
+    private bool panelAbierto;
+    private string busqueda = "";
+    private bool buscando, buscado;
+    private List<Web.Models.CafeVentaDto> ventas = new();
+    private int? preparandoId;
+
+    private class EstadoRobot
+    {
+        public bool Vinculado { get; set; }
+        public bool Abierto { get; set; }
+        public bool Ocupado { get; set; }
+        public string? OcupadoEn { get; set; }
+        public int Mirando { get; set; }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        yo = DotNetObjectReference.Create(this);
+        await JS.InvokeVoidAsync("waPantalla.conectar", cajaRef, yo);
+    }
+
+    private string TextoEstado()
+    {
+        if (!conectado) return "⚪ Conectando…";
+        if (estado is null || !estado.Abierto) return "⚪ Abriendo WhatsApp…";
+        if (!estado.Vinculado) return "🔳 Sin vincular: escaneá el QR con el celular (WhatsApp → Dispositivos vinculados)";
+        return "🟢 WhatsApp en vivo";
+    }
+
+    private static string TextoOcupado(string? op) => op switch
+    {
+        "preparar-archivo" => "preparando el comprobante",
+        "abrir-whatsapp" => "abriendo WhatsApp",
+        "send-with-pdf" or "send-bulk" => "mandando un mensaje automático",
+        _ => "trabajando"
+    };
+
+    [JSInvokable]
+    public async Task Conexion(bool ok)
+    {
+        conectado = ok;
+        if (!ok) hayFoto = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public async Task HayFoto(bool ok)
+    {
+        hayFoto = ok;
+        await InvokeAsync(StateHasChanged);
+        await TalVezVentaInicial();
+    }
+
+    [JSInvokable]
+    public async Task Teclado(bool activo)
+    {
+        teclado = activo;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public async Task Estado(string json)
+    {
+        try
+        {
+            estado = System.Text.Json.JsonSerializer.Deserialize<EstadoRobot>(json,
+                new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        }
+        catch { return; }
+        await InvokeAsync(StateHasChanged);
+        await TalVezVentaInicial();
+    }
+
+    // Botón desde la venta: apenas WhatsApp está vinculado y se ve, abrir el chat del cliente con el PDF.
+    private async Task TalVezVentaInicial()
+    {
+        if (VentaId.HasValue && !ventaInicialHecha && !preparandoInicial && estado?.Vinculado == true && hayFoto)
+            await PrepararVentaInicial();
+        else if (VentaId.HasValue && !ventaInicialHecha && estado is { Abierto: true, Vinculado: false } && string.IsNullOrEmpty(aviso))
+        {
+            aviso = "Primero escaneá el QR; apenas quede vinculado se abre el chat del cliente con el comprobante.";
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task PrepararVentaInicial()
+    {
+        if (!VentaId.HasValue || preparandoInicial) return;
+        preparandoInicial = true;
+        ventaInicialHecha = true;
+        aviso = "Abriendo el chat del cliente y adjuntando el comprobante…";
+        avisoError = false;
+        await InvokeAsync(StateHasChanged);
+        var (ok, error) = await Api.PrepararVentaWhatsAppVivoAsync(VentaId.Value, true);
+        aviso = ok ? "🧾 Comprobante listo en el chat del cliente: revisá el texto y apretá enviar (la flecha verde)."
+                   : "No se pudo: " + (error ?? "error");
+        avisoError = !ok;
+        preparandoInicial = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task AbrirVentana()
+    {
+        await JS.InvokeAsync<bool>("waPantalla.ventana", "");
+    }
+
+    private void AlternarPanel() => panelAbierto = !panelAbierto;
+
+    private async Task BuscarKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await Buscar();
+    }
+
+    private async Task Buscar()
+    {
+        var q = (busqueda ?? "").Trim();
+        if (q.Length < 2) { Toast.Error("Escribí al menos 2 letras o números"); return; }
+        buscando = true;
+        StateHasChanged();
+        try
+        {
+            var res = await Api.BuscarCafeVentasAsync(q);
+            ventas = (res ?? new()).OrderByDescending(v => v.Fecha).Take(20).ToList();
+            buscado = true;
+        }
+        catch (Exception ex) { Toast.Error("Error buscando: " + ex.Message); }
+        buscando = false;
+        StateHasChanged();
+    }
+
+    private async Task PrepararVenta(Web.Models.CafeVentaDto v)
+    {
+        if (preparandoId != null) return;
+        if (estado?.Vinculado != true) { Toast.Error("Primero vinculá WhatsApp escaneando el QR"); return; }
+        preparandoId = v.Id;
+        StateHasChanged();
+        var (ok, error) = await Api.PrepararVentaWhatsAppVivoAsync(v.Id, false);
+        preparandoId = null;
+        if (ok)
+        {
+            Toast.Success($"🧾 {v.Numero} listo: revisalo en el chat y apretá enviar");
+            aviso = "";
+        }
+        else Toast.Error(error ?? "No se pudo preparar el comprobante");
+        StateHasChanged();
+        await JS.InvokeVoidAsync("waPantalla.enfocar");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("waPantalla.desconectar"); } catch { }
+        yo?.Dispose();
+    }
+}

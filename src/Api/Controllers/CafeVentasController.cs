@@ -1262,6 +1262,37 @@ public class CafeVentasController : ControllerBase
         return StatusCode(500, new { sent = false, error = error ?? "No se pudo mandar el comprobante" });
     }
 
+    public record WhatsAppVivoRequest(bool AbrirChatDelCliente = false, string? Caption = null);
+
+    /// <summary>2026-11-29: WhatsApp EN VIVO. Deja el comprobante listo para enviar en la ventana
+    /// en vivo (PDF adjunto + texto), sin apretar Enviar: lo manda la persona mirándolo.
+    /// AbrirChatDelCliente=true (botón desde la venta): antes abre el chat del teléfono del cliente.
+    /// false (botón 📎 de la ventana): lo deja en el chat que esté abierto.</summary>
+    [HttpPost("{id:int}/whatsapp-vivo")]
+    public async Task<IActionResult> PrepararWhatsAppVivo(int id, [FromBody] WhatsAppVivoRequest? req)
+    {
+        var (v, pdfBytes, nombre, texto) = await ArmarComprobanteAsync(id, req?.Caption);
+        if (v is null) return NotFound(new { error = "Venta no encontrada" });
+
+        string? telefono = null;
+        if (req?.AbrirChatDelCliente == true)
+        {
+            var crudo = v.ClienteTelefonoSnapshot;
+            if (string.IsNullOrWhiteSpace(crudo) && v.ClienteId.HasValue)
+            {
+                var cli = await _db.CafeClientes.AsNoTracking().FirstOrDefaultAsync(c => c.Id == v.ClienteId.Value);
+                crudo = !string.IsNullOrWhiteSpace(cli?.Telefono) ? cli!.Telefono : cli?.Telefono2;
+            }
+            if (string.IsNullOrWhiteSpace(crudo))
+                return BadRequest(new { error = "El cliente de esta venta no tiene teléfono cargado. Abrí su chat a mano en la ventana y usá 📎 Comprobante." });
+            telefono = MetaWhatsAppService.NormalizeTo(MetaWhatsAppService.ToInboxWhatsApp(crudo));
+        }
+
+        var (ok, error) = await _whatsAppService.PrepararEnVivoAsync(telefono, pdfBytes!, nombre!, "application/pdf", texto);
+        if (ok) return Ok(new { ok = true, numero = v.Numero, cliente = v.ClienteNombreSnapshot });
+        return StatusCode(500, new { ok = false, error = error ?? "No se pudo preparar el comprobante" });
+    }
+
     // ═══════════════════════════════════════════════════════════════════════
     //  2026-08-20: COLA DE ENVIO DEL COMPROBANTE AL CLIENTE
     //  El envio no sale al instante: queda anotado y sale N minutos despues (5 por

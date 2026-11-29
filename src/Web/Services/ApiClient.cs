@@ -6398,6 +6398,29 @@ public partial class ApiClient
         catch (Exception ex) { return (false, ex.Message); }
     }
 
+    /// <summary>2026-11-29: WhatsApp EN VIVO. Deja el comprobante de la venta listo para enviar en
+    /// la ventana en vivo (sin apretar Enviar). abrirChatDelCliente: antes abre el chat del teléfono
+    /// del cliente; si no, va al chat que esté abierto.</summary>
+    public async Task<(bool Ok, string? Error)> PrepararVentaWhatsAppVivoAsync(int ventaId, bool abrirChatDelCliente)
+    {
+        await SetAuthHeaderAsync();
+        try
+        {
+            var resp = await _http.PostAsJsonAsync($"/api/cafe/ventas/{ventaId}/whatsapp-vivo",
+                new { AbrirChatDelCliente = abrirChatDelCliente });
+            if (resp.IsSuccessStatusCode) return (true, null);
+            var crudo = await resp.Content.ReadAsStringAsync();
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(crudo);
+                if (doc.RootElement.TryGetProperty("error", out var e)) return (false, e.GetString());
+            }
+            catch { }
+            return (false, string.IsNullOrWhiteSpace(crudo) ? "No se pudo preparar el comprobante" : crudo);
+        }
+        catch (Exception ex) { return (false, ex.Message); }
+    }
+
     public async Task<bool> SendToWhatsAppOpenChatAsync(string text)
     {
         await SetAuthHeaderAsync();
