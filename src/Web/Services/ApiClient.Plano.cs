@@ -269,11 +269,11 @@ public partial class ApiClient
 // 2026-11-29: globitos en el plano — dónde está cada producto de una o varias ventas / pedidos (o productos sueltos).
 public partial class ApiClient
 {
-    public async Task<UbicarRespuestaDto?> UbicarEnPlanoAsync(IEnumerable<int>? ventaIds, IEnumerable<int>? productoIds)
+    public async Task<UbicarRespuestaDto?> UbicarEnPlanoAsync(IEnumerable<int>? ventaIds, IEnumerable<int>? productoIds, IEnumerable<long>? meliNumeros = null)
     {
         await SetAuthHeaderAsync();
         var resp = await _http.PostAsJsonAsync("/api/deposito/plano/ubicar",
-            new { ventaIds = ventaIds?.ToList() ?? new(), productoIds = productoIds?.ToList() ?? new() });
+            new { ventaIds = ventaIds?.ToList() ?? new(), productoIds = productoIds?.ToList() ?? new(), meliNumeros = meliNumeros?.ToList() ?? new() });
         await ThrowIfErrorAsync(resp);
         return await resp.Content.ReadFromJsonAsync<UbicarRespuestaDto>();
     }
@@ -284,6 +284,7 @@ public class UbicarRespuestaDto { public List<UbicarGrupoDto> Grupos { get; set;
 public class UbicarGrupoDto
 {
     public int? VentaId { get; set; }
+    public long? Meli { get; set; }
     public string Titulo { get; set; } = "";
     public List<UbicarItemDto> Items { get; set; } = new();
 }

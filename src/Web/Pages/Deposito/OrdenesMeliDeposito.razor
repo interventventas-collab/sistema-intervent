@@ -135,6 +135,9 @@
     @if (tildadas.Count > 0)
     {
         <button class="btn btn-primary btn-sm" @onclick="ImprimirTildadas">🖨️ Imprimir @tildadas.Count</button>
+        @* 2026-11-29: las tildadas en el plano del depósito, un globito de color por venta *@
+        <a class="btn btn-sm" style="background:#fef2f2;color:#b91c1c;font-weight:700;text-decoration:none" target="_blank"
+           href="/deposito/plano?meli=@string.Join(",", tildadas)" title="Abre el plano del depósito con un globito arriba de cada estante donde está cada producto">📍 Ver en el depósito</a>
         <button class="btn btn-secondary btn-sm" @onclick="() => tildadas.Clear()">Destildar</button>
     }
     else if (ParaImprimir.Count > 0)
@@ -282,6 +285,8 @@ else
             }
 
             <div class="impr">
+                <a href="/deposito/plano?meli=@o.Numero" target="_blank" style="display:inline-block;text-decoration:none;font-size:.8rem;font-weight:700;color:#b91c1c;margin-bottom:4px"
+                   title="Ver en el depósito: el plano con un globito arriba de cada estante donde está cada producto de esta venta">📍 Dónde está</a>
                 @if (puedeImprimir)
                 {
                     <BotonEtiquetaMeli Impresa="@o.EtiquetaImpresa" ImpresaAt="@o.EtiquetaImpresaAt"
