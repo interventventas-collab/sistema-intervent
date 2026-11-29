@@ -9,7 +9,10 @@
 //                        hechos: [ids ya tildados], dotnet: ref con Tildar3D(id),
 //                        etiqueta: "Dónde está", soloVer: true (sin "Lo tengo"; lo usa el planito de Productos),
 //                        buscar: true (2026-11-27: buscador de productos arriba de la lista; vuela al estante elegido),
-//                        editar: true (2026-11-28: en el panel del estante se pueden agregar y sacar productos) })
+//                        editar: true (2026-11-28: en el panel del estante se pueden agregar y sacar productos),
+//                        aerea: true (2026-11-29: arranca visto desde arriba del todo, sin volar solo; los globitos se tocan),
+//                        items[].col = color del globito (una venta = un color), items[].nro = número a mostrar,
+//                        items[].g = venta a la que pertenece (sale en la lista) })
 // 2026-11-28: pasando el mouse por una altura muestra lo que hay; tocándola abre el estante en el panel de la
 // derecha (agregar / sacar). "👁 Qué ver" prende y apaga capas (mismo localStorage "plano_capas" que el plano 2D).
 // Elementos = PlanoElementoDto tal cual llega de la API (camelCase).
@@ -97,6 +100,8 @@
 .p3-globo .g span { font-size: 15px; color: #e2e8f0; }
 .p3-globo .pico { width: 0; height: 0; margin: 0 auto; border: 12px solid transparent; border-top-color: #f97316; }
 .p3-pin { position: absolute; transform: translate(-50%, -100%); pointer-events: none; }
+.p3-pin.toca { pointer-events: auto; cursor: pointer; }
+.p3-it .p3-g { font-size: 11px; font-weight: 700; margin-bottom: 1px; }
 .p3-pin div { width: 40px; height: 40px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #64748b; display: flex; align-items: center; justify-content: center; box-shadow: 0 6px 14px rgba(0,0,0,.4); border: 2px solid #fff; }
 .p3-pin span { transform: rotate(45deg); color: #fff; font-weight: 900; font-size: 18px; }
 .p3-pin.ok div { background: #16a34a; }
@@ -582,6 +587,7 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
             <button class="p3-x" title="Cerrar (Esc)">✕</button>
             <div class="p3-ctl">
               <button data-a="todo">🗺 Ver todo el recorrido</button>
+              <button data-a="incl">⬇ Desde arriba</button>
               <button data-a="frente" hidden>👁 Ver de frente</button>
               <button data-a="lado" hidden>↔ El otro lado</button>
               <button data-a="izq">⟲ Girar</button>
@@ -621,6 +627,7 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
         items.sort((a, b) => (b.ok - a.ok) || (a.ok && b.ok ? (a.pl.localeCompare(b.pl) || (a.k.r.x - b.k.r.x) || (a.p.niv - b.p.niv)) : a.i - b.i));
         const conLugar = items.filter(x => x.ok);
 
+        let desdeArriba = !!d.aerea;   // 2026-11-29: vista aérea (cámara mirando derecho para abajo)
         let act = -1, arriba = true, cam = { rx: 0, rz: 0, s: .5, cx: 0, cy: 0, cz: 0 }, plantaVista = null;
         // 2026-11-27: "de frente": { k, cara, niv } mirando la cara del rack/estantería derecho
         let frenteDe = null, ultK = null;
@@ -835,16 +842,22 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
             const e = escenas[plantaVista]; if (!e) return;
             if (frenteDe) return; // de frente: sin pines ni globo (lo dice arriba)
             const porRack = {};
-            items.forEach((it, idx) => { if (it.ok && it.pl === plantaVista) (porRack[it.p.rack] = porRack[it.p.rack] || []).push(idx); });
-            for (const [rk, idx] of Object.entries(porRack)) {
-                const k = e.racks[rk];
-                const m = h('div', 'p3-marca', { left: (k.r.x + k.r.w / 2) + 'px', top: (k.r.y + k.r.h / 2) + 'px' }, e.mundo);
+            // 2026-11-29: un globito por rack y por color (varias ventas en el mismo rack → uno al lado del otro)
+            items.forEach((it, idx) => { if (it.ok && it.pl === plantaVista) { const kk = it.p.rack + '|' + (it.col || ''); (porRack[kk] = porRack[kk] || []).push(idx); } });
+            const vecesRack = {};
+            for (const [kk, idx] of Object.entries(porRack)) {
+                const rk = kk.split('|')[0], k = e.racks[rk];
+                const j = vecesRack[rk] = (vecesRack[rk] ?? -1) + 1;
+                const m = h('div', 'p3-marca', { left: (k.r.x + k.r.w / 2 + j * 34) + 'px', top: (k.r.y + k.r.h / 2) + 'px' }, e.mundo);
                 const c = h('div', 'p3-cartel', null, m); c.dataset.z = k.H + 26;
                 c.style.transform = `translateZ(${k.H + 26}px) ` + contra();
                 const esAct = !arriba && idx.includes(act);
-                const p = h('div', 'p3-pin' + (esAct ? ' act' : idx.every(i => hechos.has(i)) ? ' ok' : ''), null, c);
-                const nums = idx.map(i => i + 1).join(',');
-                p.innerHTML = `<div><span style="font-size:${nums.length > 3 ? 13 : 18}px">${nums}</span></div>`;
+                const p = h('div', 'p3-pin toca' + (esAct ? ' act' : idx.every(i => hechos.has(i)) ? ' ok' : ''), null, c);
+                p.dataset.ir = idx[0];
+                let nums = idx.map(i => items[i].nro ?? i + 1).join(',');
+                if (nums.length > 7) nums = (items[idx[0]].nro ?? idx[0] + 1) + '+' + (idx.length - 1);
+                const col = !esAct && !idx.every(i => hechos.has(i)) && items[idx[0]].col ? `style="background:${esc(items[idx[0]].col)}"` : '';
+                p.innerHTML = `<div ${col}><span style="font-size:${nums.length > 3 ? 13 : 18}px">${esc(nums)}</span></div>`;
                 if (esAct) {
                     const it = items[act];
                     const g = h('div', 'p3-globo', null, c);
@@ -862,7 +875,7 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
             }
             if (arriba) {
                 const nr = new Set(conLugar.map(x => x.pl + x.p.rack)).size;
-                el.innerHTML = `<div class="t">Recorrido del armado${plantaVista === 'P1' ? ' · planta alta' : ''}</div><div class="d">${conLugar.length} ${conLugar.length === 1 ? 'producto' : 'productos'} · ${nr} ${nr === 1 ? 'rack' : 'racks'}</div><div class="s">Tocá un producto y te llevo hasta el estante</div>`;
+                el.innerHTML = `<div class="t">${d.aerea ? 'Dónde está todo' : 'Recorrido del armado'}${plantaVista === 'P1' ? ' · planta alta' : ''}</div><div class="d">${conLugar.length} ${conLugar.length === 1 ? 'producto' : 'productos'} · ${nr} ${nr === 1 ? 'rack' : 'racks'}</div><div class="s">Tocá un producto y te llevo hasta el estante</div>`;
                 return;
             }
             const it = items[act];
@@ -872,14 +885,18 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
             const L = root.querySelector('.p3-items');
             L.innerHTML = items.map((it, i) => `
               <div class="p3-it ${i === act && !arriba ? 'act' : ''} ${hechos.has(i) ? 'ok' : ''} ${it.ok ? '' : 'sin'}" data-i="${i}">
-                <div class="p3-num">${hechos.has(i) ? '✓' : i + 1}</div>
-                <div><div class="n">${esc(it.n)}</div><div class="k">${esc([it.sku, it.c].filter(Boolean).join(' · '))}</div>
+                <div class="p3-num" ${it.col && !hechos.has(i) ? `style="background:${esc(it.col)};color:#fff"` : ''}>${hechos.has(i) ? '✓' : it.nro ?? i + 1}</div>
+                <div>${it.g ? `<div class="p3-g" style="color:${esc(it.col || '#64748b')}">${esc(it.g)}</div>` : ''}<div class="n">${esc(it.n)}</div><div class="k">${esc([it.sku, it.c].filter(Boolean).join(' · '))}</div>
                 ${it.ok ? `<div class="p3-lug" title="${esc(desglose(it.p))}"><b>📍 ${esc(it.est)}</b><span>🗺 Ver</span></div>`
                         : `<div class="p3-sinlug">${it.est ? 'Lugar: ' + esc(it.est) + ' (no es un estante del plano)' : 'Sin estante en el plano'}</div>`}
                 </div></div>`).join('');
             root.querySelector('.p3-cab .s').textContent = d.soloVer
                 ? (items.length <= 1 ? '' : d.buscar ? `${items.length} productos` : `${items.length} productos en este estante`)
                 : `${hechos.size} de ${items.length} juntados · ordenado por recorrido`;
+            const lo = root.querySelector('.p3-pie [data-a="lo"]');
+            if (lo) lo.textContent = arriba && !hechos.size ? '▶ Recorrer uno por uno' : '✓ Lo tengo · siguiente';
+            const inc = root.querySelector('[data-a="incl"]');
+            if (inc) inc.textContent = desdeArriba ? '↗ Inclinar' : '⬇ Desde arriba';
             const barra = root.querySelector('.p3-barra i');
             if (barra) barra.style.width = (items.length ? hechos.size / items.length * 100 : 0) + '%';
             const a = L.querySelector('.p3-it.act'); if (a) a.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -893,12 +910,12 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
             // encuadre: los racks del pedido (o todo el terreno si no hay)
             const ks = conLugar.filter(x => x.pl === plantaVista).map(x => x.k);
             let x0 = 0, y0 = 0, x1 = e.LT * S, y1 = e.WT * S;
-            if (ks.length) {
+            if (ks.length && !desdeArriba) {
                 x0 = Math.min(...ks.map(k => k.r.x)) - 6 * S; x1 = Math.max(...ks.map(k => k.r.x + k.r.w)) + 6 * S;
                 y0 = 0; y1 = e.WT * S;
             }
-            const s = Math.min(b.width / (x1 - x0) * 0.9, b.height / (y1 - y0) * 1.1, 1.1);
-            cam = { rx: 42, rz: 0, s, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, cz: 0 };
+            const s = Math.min(b.width / (x1 - x0) * 0.9, b.height / (y1 - y0) * (desdeArriba ? 0.85 : 1.1), 1.1);
+            cam = { rx: desdeArriba ? 0 : 42, rz: 0, s, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, cz: 0 };
             frenteDe = null; ultK = null; limpiarFrente();
             Object.values(e.racks).forEach(x => { x.d.classList.remove('meta', 'otro', 'tapa'); x.niveles.forEach(n => n.classList.remove('este')); });
             e.ruta(null);
@@ -1074,6 +1091,7 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
             if (b) {
                 const a = b.dataset.a;
                 if (a === 'todo') vistaArriba();
+                else if (a === 'incl') { desdeArriba = !desdeArriba; vistaArriba(); }
                 else if (a === 'izq') { cam.rz -= 25; aplicar(); }
                 else if (a === 'der') { cam.rz += 25; aplicar(); }
                 else if (a === 'lo') loTengo();
@@ -1159,6 +1177,9 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
             const a0 = arr; arr = null;
             // 2026-11-27: un toque (sin arrastrar) sobre un rack → lo muestra de frente
             if (ev && ev.type === 'pointerup' && Math.abs(ev.clientX - a0.x) < 6 && Math.abs(ev.clientY - a0.y) < 6) {
+                // 2026-11-29: tocar un globito → vuela a ese estante
+                const pin = a0.t && a0.t.closest ? a0.t.closest('[data-ir]') : null;
+                if (pin) { setTimeout(() => ir(+pin.dataset.ir), 0); a0.t = null; }
                 const rk = a0.t && a0.t.closest ? a0.t.closest('.p3-rack') : null;
                 const nv = a0.t && a0.t.closest ? a0.t.closest('[data-niv]') : null;
                 if (rk && rk.dataset.cod) setTimeout(() => tocarRack(rk.dataset.cod, nv ? +nv.dataset.niv : null), 0);
@@ -1173,7 +1194,7 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
         const ini = d.inicio ? items.findIndex(x => x.ok && String(x.est).toUpperCase() === String(d.inicio).toUpperCase()) : -1;
         const primero = ini >= 0 ? items[ini] : conLugar[0];
         vistaArriba(primero ? primero.pl : 'PB');
-        if (primero) {
+        if (primero && (!d.aerea || ini >= 0)) {
             const e = escenas[plantaVista];
             if (e) { e.mundo.style.transition = 'none'; aplicar(); void e.mundo.offsetWidth; e.mundo.style.transition = ''; }
             estado.t = setTimeout(() => ir(items.indexOf(primero)), d.directo ? 50 : 1300);

@@ -1176,6 +1176,90 @@ public class DepositoPlanoController : ControllerBase
         return Ok(lista);
     }
 
+    // ───────────────────────── 2026-11-29: Ubicar (globitos) ─────────────────────────
+
+    /// <summary>Pedido del dueño: elegir una o varias ventas / pedidos (o varios productos) y ver en el plano
+    /// un globito arriba de cada estante donde está cada cosa. Devuelve un grupo por venta (y uno "Productos"
+    /// para los sueltos) con sus productos y los estantes de cada uno.</summary>
+    public record UbicarRequest(List<int>? VentaIds, List<int>? ProductoIds);
+
+    [HttpPost("ubicar")]
+    public async Task<IActionResult> Ubicar([FromBody] UbicarRequest req)
+    {
+        var ventaIds = (req.VentaIds ?? new()).Distinct().Take(60).ToList();
+        var prodIds = (req.ProductoIds ?? new()).Distinct().Take(200).ToList();
+
+        var ventas = ventaIds.Count == 0 ? new() : await _db.CafeVentas.AsNoTracking()
+            .Where(v => ventaIds.Contains(v.Id))
+            .Select(v => new { v.Id, v.Numero, Cliente = v.ClienteNombreSnapshot ?? (v.ClienteNav != null ? v.ClienteNav.Nombre : null) })
+            .ToListAsync();
+        var items = ventaIds.Count == 0 ? new() : await _db.CafeVentaItems.AsNoTracking()
+            .Where(i => ventaIds.Contains(i.VentaId) && i.ProductoId != null && !i.EsConceptoLibre)
+            .Select(i => new { i.Id, i.VentaId, ProductoId = i.ProductoId!.Value, i.Cantidad, i.Formato, i.ProductoNombreSnapshot })
+            .ToListAsync();
+
+        var todos = items.Select(i => i.ProductoId).Concat(prodIds).Distinct().ToList();
+        var prods = await _db.CafeProductos.AsNoTracking().Where(p => todos.Contains(p.Id))
+            .Select(p => new { p.Id, p.Sku, p.Nombre, p.StockUnidades, p.UbicacionPlanta, p.UbicacionZona })
+            .ToDictionaryAsync(p => p.Id);
+        var lugares = await _db.DepositoEstanteProductos.AsNoTracking()
+            .Where(a => todos.Contains(a.ProductoId))
+            .Join(_db.DepositoPlanoElementos.AsNoTracking(), a => a.ElementoId, e => e.Id, (a, e) => new { a.ProductoId, a.Cara, a.Posicion, a.Nivel, Rack = e })
+            .ToListAsync();
+        var lugaresPor = lugares.GroupBy(l => l.ProductoId).ToDictionary(g => g.Key, g => g
+            .OrderBy(l => l.Rack.Codigo).ThenBy(l => l.Cara).ThenBy(l => l.Nivel)
+            .Select(l => new
+            {
+                codigo = CodigoEstante(l.Rack, l.Cara, l.Posicion, l.Nivel),
+                desglose = DesgloseEstante(l.Rack, l.Cara, l.Posicion, l.Nivel),
+                rackId = l.Rack.Id,
+                planta = l.Rack.Planta ?? "PB",
+                cara = l.Cara, posicion = l.Posicion, nivel = l.Nivel,
+            }).ToList());
+        var fotos = await _fotos.FotosAsync(todos);
+
+        object Item(int? itemId, int pid, string? cant, string? nombreSnap)
+        {
+            prods.TryGetValue(pid, out var p);
+            var zona = p?.UbicacionZona;
+            return new
+            {
+                itemId,
+                productoId = pid,
+                sku = p?.Sku,
+                nombre = p?.Nombre ?? nombreSnap ?? "",
+                cantidad = cant,
+                stock = p?.StockUnidades,
+                foto = fotos.TryGetValue(pid, out var f) ? f.Url : null,
+                lugarViejo = string.IsNullOrWhiteSpace(zona) ? null : $"{p!.UbicacionPlanta} · {zona}",
+                lugares = (object?)lugaresPor.GetValueOrDefault(pid) ?? Array.Empty<object>(),
+            };
+        }
+
+        var grupos = new List<object>();
+        foreach (var v in ventas.OrderBy(v => ventaIds.IndexOf(v.Id)))
+        {
+            var its = items.Where(i => i.VentaId == v.Id).OrderBy(i => i.Id)
+                .Select(i => Item(i.Id, i.ProductoId, CantidadTexto(i.Cantidad, i.Formato), i.ProductoNombreSnapshot)).ToList();
+            grupos.Add(new { ventaId = (int?)v.Id, titulo = $"{v.Numero} · {v.Cliente}".Trim(' ', '·'), items = its });
+        }
+        if (prodIds.Count > 0)
+            grupos.Add(new { ventaId = (int?)null, titulo = "Productos", items = prodIds.Where(prods.ContainsKey).Select(id => Item(null, id, null, null)).ToList() });
+        return Ok(new { grupos });
+    }
+
+    private static string CantidadTexto(int cant, string? formato)
+    {
+        var f = (formato ?? "").Trim().ToUpperInvariant();
+        var t = f switch
+        {
+            "1KG" => "1 kg", "MEDIO" => "½ kg", "CUARTO" => "¼ kg", "BULTO" => "bulto",
+            _ when f.StartsWith("PACK_") => "pack x" + f[5..],
+            _ => "",
+        };
+        return t.Length == 0 ? cant.ToString() : $"{cant} × {t}";
+    }
+
     // ───────────────────────── Buscar ─────────────────────────
 
     /// <summary>Busca productos activos por nombre (sin importar tildes), SKU o código de barras y

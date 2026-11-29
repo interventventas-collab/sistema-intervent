@@ -4,11 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Frikaf Coffee — Tienda</title>
-<meta name="description" content="Frikaf Coffee. Café de especialidad, insumos para tu negocio y productos para tu casa, más barato que en MercadoLibre. Pedidos por WhatsApp.">
+<meta name="description" content="Frikaf Coffee. Café de especialidad, insumos para tu negocio y productos para tu casa, directo del tostador. Pedidos por WhatsApp.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<!-- 2026-09-28: tienda por marcas. Los productos salen de catalogo.json, que genera
+<!-- 2026-11-29: sin menciones a MercadoLibre (pedido del dueño): ni carteles, ni precio tachado, ni "vs MeLi".
+     2026-09-28: tienda por marcas. Los productos salen de catalogo.json, que genera
      scripts/generar_catalogo_frikaf.py desde la base (precio siempre por 1 unidad).
      2026-10-29: rediseño negro + amarillo (colores de las bolsas Frikaf), estilo de las
      referencias que eligio el dueño. Fotos de ambiente en img/ (Unsplash, uso libre). -->
@@ -91,7 +92,6 @@ nav .it.mar{color:var(--y)}
 .precio s{font-size:13px;color:var(--mute);font-weight:400;margin-left:6px}
 .consulta{font-size:16px;font-weight:700;color:var(--mute)}
 .uni{font-size:12px;color:var(--mute);margin-top:1px;min-height:15px}
-.aho{font-size:12px;color:var(--ok);font-weight:600;margin-top:2px;min-height:15px}
 .add{margin-top:12px;align-self:flex-start;border:0;background:var(--y);font-weight:700;font-size:13px;padding:10px 22px;letter-spacing:.5px}
 .add.cons{background:var(--ink);color:#fff}
 .split{display:grid;grid-template-columns:1fr 1fr;min-height:420px}
@@ -202,14 +202,14 @@ gtag('config', 'G-X50FDED10B');
       <div>
         <span class="eb" id="eyebrow">Café de especialidad · Argentina</span>
         <h1 class="D">Tostado<br>por <em>nosotros.</em></h1>
-        <p>Café en grano y molido, y todo lo que necesita tu cafetería, tu negocio o tu casa. Directo de nosotros, sin la comisión de MercadoLibre.</p>
+        <p>Café en grano y molido, y todo lo que necesita tu cafetería, tu negocio o tu casa. Directo de nosotros, sin intermediarios.</p>
         <div class="bt"><button class="by" onclick="pickCat('Café')">Ver nuestros cafés</button><a class="bo" id="hwa" target="_blank" rel="noopener">Pedir por WhatsApp</a></div>
       </div>
       <div class="bag" id="bag"></div>
     </div>
   </section>
   <div class="ben">
-    <div><i>💲</i><p><b>Más barato que en MercadoLibre</b><span>Comprando directo te ahorrás la comisión.</span></p></div>
+    <div><i>🔥</i><p><b>Directo del tostador</b><span>Sin intermediarios: le comprás directo a Frikaf.</span></p></div>
     <div><i>☕</i><p><b id="bcafe">Nuestros cafés</b><span>Blends y cafés de origen tostados por Frikaf.</span></p></div>
     <div><i>💬</i><p><b>Pedido por WhatsApp</b><span>Armás el pedido y coordinamos pago y entrega.</span></p></div>
   </div>
@@ -274,7 +274,7 @@ const waLink=t=>'https://wa.me/'+WA+'?text='+encodeURIComponent(t);
 const $=id=>document.getElementById(id);
 try{cart=JSON.parse(localStorage.getItem('fk_pedido')||'[]')}catch(e){cart=[]}
 function guardar(){try{localStorage.setItem('fk_pedido',JSON.stringify(cart))}catch(e){}}
-const mq='<span>☕ <b>Más barato que en MercadoLibre</b> · Precio siempre por unidad · Pedí por WhatsApp</span>';
+const mq='<span>☕ <b>Directo del tostador</b> · Precio siempre por unidad · Pedí por WhatsApp</span>';
 $('marq').innerHTML=mq.repeat(6);
 
 function preparar(){
@@ -303,12 +303,11 @@ function pick(m){sel={c:null,m,q:''};$('q').value='';lim=24;$('panel').classList
 function pickCat(c){sel={c:c=='Todo'?null:c,m:null,q:''};$('q').value='';lim=24;draw();scrollTo(0,0)}
 function reset(){pickCat('Todo')}
 function card(x,star){
-  const aho=x.p&&x.ml&&x.ml>x.p?x.ml-x.p:0,pct=aho?Math.round(aho/x.ml*100):0;
   const precio=x.p
-    ?`<div class="precio">${f(x.p)}${aho?`<s>${f(x.ml)}</s>`:''}</div><div class="uni">por unidad${x.k?' · '+esc(x.k):''}</div><div class="aho">${aho?'Ahorrás '+f(aho):''}</div><button class="add" data-add="${x.id}">Agregar</button>`
-    :`<div class="consulta">Consultá precio</div><div class="uni"></div><div class="aho"></div><button class="add cons" data-cons="${x.id}">Consultar por WhatsApp</button>`;
+    ?`<div class="precio">${f(x.p)}</div><div class="uni">por unidad${x.k?' · '+esc(x.k):''}</div><button class="add" data-add="${x.id}">Agregar</button>`
+    :`<div class="consulta">Consultá precio</div><div class="uni"></div><button class="add cons" data-cons="${x.id}">Consultar por WhatsApp</button>`;
   return `<div class="p">
- <div class="img${x.c=='Café'&&x.m=='Frikaf'?' z':''}">${pct>=5||star?`<div class="bdg">${pct>=5?`<span class="off">−${pct}% vs MeLi</span>`:''}${star?'<span class="star">★ Más vendido</span>':''}</div>`:''}${x.img?`<img loading="lazy" src="${esc(x.img)}" alt="${esc(x.n)}">`:'<span class="ph">sin foto</span>'}</div>
+ <div class="img${x.c=='Café'&&x.m=='Frikaf'?' z':''}">${star?'<div class="bdg"><span class="star">★ Más vendido</span></div>':''}${x.img?`<img loading="lazy" src="${esc(x.img)}" alt="${esc(x.n)}">`:'<span class="ph">sin foto</span>'}</div>
  <div class="mk" data-m="${esc(x.m)}">${esc(x.m)}</div>
  <h3>${esc(x.n)}</h3>${precio}</div>`}
 function enganchar(g){

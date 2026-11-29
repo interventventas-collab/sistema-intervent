@@ -35,6 +35,21 @@
     .pd-izq h3 { margin: 0 0 8px; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; }
     .pd-res { display: block; width: 100%; text-align: left; font: inherit; border: 1px solid #e5e7eb; border-radius: 8px; padding: 9px 10px; margin-bottom: 8px; font-size: .9rem; background: #fff; cursor: pointer; color: #111827; }
     .pd-res.on { border-color: #2563eb; background: #eff6ff; }
+    /* 2026-11-29: globitos (ventas / pedidos / productos marcados) */
+    .pd-mk { border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px; margin-bottom: 14px; background: #fff; }
+    .pd-mk-cab { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+    .pd-mk-cab h3 { margin: 0; flex: 1; }
+    .pd-mk-g { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: .85rem; margin: 8px 0 4px; }
+    .pd-mk-g i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+    .pd-mk-g span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pd-mk-it { display: grid; grid-template-columns: 22px 30px 1fr; gap: 6px; align-items: start; padding: 4px 0; font-size: .85rem; border-top: 1px solid #f3f4f6; }
+    .pd-mk-n { width: 22px; height: 22px; border-radius: 50%; color: #fff; font-weight: 800; font-size: .72rem; display: flex; align-items: center; justify-content: center; }
+    .pd-mk-it img, .pd-mk-it .f0 { width: 30px; height: 30px; object-fit: cover; border-radius: 4px; background: #f3f4f6; display: flex; align-items: center; justify-content: center; font-size: .8rem; }
+    .pd-mk-it .l { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+    .pd-mk-it .l button { font: 700 .72rem ui-monospace, monospace; border: 1px solid #bfdbfe; background: #eff6ff; color: #1d4ed8; border-radius: 5px; padding: 1px 5px; cursor: pointer; }
+    .pd-mk-it .sin { color: #b91c1c; font-size: .75rem; }
+    .pd-add { float: right; font-size: .75rem; font-weight: 700; color: #b91c1c; border: 1px solid #fecaca; background: #fef2f2; border-radius: 6px; padding: 1px 6px; margin-left: 6px; }
+    .pd-add.on { color: #6b7280; border-color: #e5e7eb; background: #f9fafb; }
     .pd-res b { display: block; font-size: .95rem; }
     .pd-lug { font-family: monospace; font-weight: 800; font-size: 1rem; color: #1d4ed8; }
     .pd-g { color: #6b7280; font-size: .82rem; }
@@ -225,6 +240,54 @@
                         <button class="pd-x" title="Cancelar" @onclick="() => enMano = null">✕</button>
                     </div>
                 }
+                @if (cargandoMarcas)
+                {
+                    <div class="pd-g" style="margin-bottom:10px">Buscando dónde está todo…</div>
+                }
+                @if (grupos.Count > 0)
+                {
+                    <div class="pd-mk">
+                        <div class="pd-mk-cab">
+                            <h3>📍 En el plano · @marcas.Count @(marcas.Count == 1 ? "producto" : "productos")</h3>
+                            <button class="pd-x" title="Sacar todos los globitos" @onclick="LimpiarMarcas">✕</button>
+                        </div>
+                        <button class="pd-btn" style="width:100%;background:#0f172a;color:#fdba74;border-color:#0f172a;font-weight:800;margin-bottom:4px" @onclick="Ver3D">🧭 Ver en 3D desde arriba</button>
+                        @for (var gi = 0; gi < grupos.Count; gi++)
+                        {
+                            var g = grupos[gi];
+                            var col = ColorDe(gi);
+                            <div class="pd-mk-g"><i style="background:@col"></i><span title="@g.Titulo">@g.Titulo</span>
+                                @if (grupos.Count > 1) { <button class="pd-x" title="Sacar esta del plano" @onclick="() => QuitarGrupo(g)">✕</button> }
+                            </div>
+                            @if (g.Items.Count == 0) { <div class="pd-g" style="font-size:.78rem">Sin productos para buscar en el depósito</div> }
+                            @foreach (var m in marcas.Where(x => x.Grupo == gi))
+                            {
+                                var mm = m;
+                                <div class="pd-mk-it">
+                                    <div class="pd-mk-n" style="background:@mm.Color">@mm.Nro</div>
+                                    @if (!string.IsNullOrEmpty(mm.It.Foto)) { <img src="@mm.It.Foto" alt="" loading="lazy" /> } else { <div class="f0">📦</div> }
+                                    <div>
+                                        <div>@(mm.It.Cantidad is null ? "" : mm.It.Cantidad + " · ")<b>@mm.It.Nombre</b></div>
+                                        @if (mm.It.Lugares.Count > 0)
+                                        {
+                                            <div class="l">
+                                                @foreach (var l in mm.It.Lugares)
+                                                {
+                                                    var ll = l;
+                                                    <button title="@ll.Desglose" @onclick="() => IrAMarca(mm, ll)">@ll.Codigo@(string.Equals(ll.Planta, planta, StringComparison.OrdinalIgnoreCase) ? "" : " · " + NombrePlanta(ll.Planta))</button>
+                                                }
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="sin">Sin estante@(mm.It.LugarViejo is null ? "" : " · lugar viejo " + mm.It.LugarViejo)</div>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        }
+                    </div>
+                }
                 @if (string.IsNullOrWhiteSpace(busca))
                 {
                     <h3>Dónde está</h3>
@@ -271,6 +334,8 @@
                         var on = lugarSel == ll.AsignacionId;
                         var desg = ll.Desglose ?? ApiClient.DesgloseEstante(ll.Codigo);
                         <button class="pd-res @(on ? "on" : "")" @onclick="@(() => IrALugar(pp, ll))">
+                            <span class="pd-add @(EstaMarcado(pp.ProductoId) ? "on" : "")" title="Marcarlo con un globito en el plano (podés marcar varios)"
+                                  @onclick="@(() => MarcarProducto(pp.ProductoId))" @onclick:stopPropagation="true">@(EstaMarcado(pp.ProductoId) ? "✓ marcado" : "＋ 📍")</span>
                             <b>@pp.Nombre</b><span class="pd-lug" title="@desg">@ll.Codigo</span>
                             <span class="pd-g">
                                 @if (!string.IsNullOrWhiteSpace(ll.Cantidad)) { <text> · @ll.Cantidad</text> }
@@ -288,7 +353,8 @@
                         <h3 style="margin-top:18px">Sin lugar en el plano</h3>
                         @foreach (var p in sinLugar.Take(20))
                         {
-                            <div class="pd-res" style="cursor:default"><b>@p.Nombre</b><span class="pd-g">todavía no se guardó en ningún estante</span></div>
+                            var pp2 = p;
+                            <div class="pd-res" style="cursor:default"><span class="pd-add @(EstaMarcado(pp2.ProductoId) ? "on" : "")" style="cursor:pointer" @onclick="@(() => MarcarProducto(pp2.ProductoId))">@(EstaMarcado(pp2.ProductoId) ? "✓ marcado" : "＋ 📍")</span><b>@p.Nombre</b><span class="pd-g">todavía no se guardó en ningún estante</span></div>
                         }
                     }
                 }
@@ -647,6 +713,25 @@
                             <path d="M@F(r.CX - 0.4) @F(cy + 0.95) l0.4 0.3 l0.4 -0.3 z" fill="#2563eb" pointer-events="none" />
                             <rect x="@F(r.CX - ancho / 2)" y="@F(cy)" width="@F(ancho)" height="0.95" rx="0.2" fill="#2563eb" pointer-events="none" />
                             <g><text x="@F(r.CX)" y="@F(cy + 0.65)" font-size="0.48" font-weight="700" fill="#fff" text-anchor="middle" pointer-events="none">@cartel</text></g>
+                        }
+                    }
+                    @* 2026-11-29: globitos de lo marcado (ventas, pedidos o productos), como en Mapeo *@
+                    @if (!editar && marcas.Count > 0)
+                    {
+                        @foreach (var gl in Globitos())
+                        {
+                            var r = Rect(gl.Rack);
+                            var k = 1.6;
+                            var px = r.CX + (r.Horiz ? gl.J * 1.3 * k : 0);
+                            var py = r.CY + (r.Horiz ? 0 : gl.J * 1.3 * k);
+                            var nums = NumerosGlobito(gl.Cosas);
+                            var primero = gl.Cosas[0];
+                            var fs = nums.Length <= 2 ? 0.5 : nums.Length <= 4 ? 0.36 : 0.28;
+                            <g class="pd-glob" style="cursor:pointer" transform="translate(@F(px) @F(py)) scale(@F(k))" @onclick="@(() => IrAMarca(primero.M, primero.L))">
+                                <title>@TituloGlobito(gl.Cosas)</title>
+                                <path d="M0 0 C-0.16 -0.32 -0.5 -0.55 -0.5 -0.95 A0.5 0.5 0 1 1 0.5 -0.95 C0.5 -0.55 0.16 -0.32 0 0Z" fill="@gl.Color" stroke="#fff" stroke-width="0.07" />
+                                <text x="0" y="@F(-0.95 + fs * 0.36)" font-size="@F(fs)" font-weight="800" fill="#fff" text-anchor="middle" pointer-events="none">@nums</text>
+                            </g>
                         }
                     }
                     @if (!editar && infoSel is not null && infoSel.Tipo != "rack")
@@ -1061,6 +1146,10 @@
 @code {
     [SupplyParameterFromQuery(Name = "q")] public string? Q { get; set; }
     [SupplyParameterFromQuery(Name = "estante")] public string? Estante { get; set; }
+    /// <summary>2026-11-29: ?ventas=12,15 (desde Ventas o el armado de pedidos) / ?productos=3,4 → globitos.</summary>
+    [SupplyParameterFromQuery(Name = "ventas")] public string? VentasQ { get; set; }
+    [SupplyParameterFromQuery(Name = "productos")] public string? ProductosQ { get; set; }
+    [SupplyParameterFromQuery(Name = "vista")] public string? VistaQ { get; set; }
 
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -1227,6 +1316,13 @@
             ToastService.Warning($"No encontré el estante {cod}");
         }
         await CargarPlanta("PB");
+        var vIds = Ids(VentasQ); var pIds = Ids(ProductosQ);
+        if (vIds.Count > 0 || pIds.Count > 0)
+        {
+            await CargarMarcas(vIds, pIds);
+            if (VistaQ == "3d" && marcas.Count > 0) await Ver3D();
+            return;
+        }
         if (!string.IsNullOrWhiteSpace(Q))
         {
             busca = Q.Trim();
@@ -1407,6 +1503,32 @@
             }
             var items = new List<object>();
             string? inicio = null;
+            if (marcas.Count > 0)
+            {
+                // 2026-11-29: ventas / pedidos / productos marcados → 3D desde arriba con los mismos globitos
+                foreach (var m in marcas)
+                {
+                    var l = m.It.Lugares.FirstOrDefault(x => string.Equals(x.Planta, planta, StringComparison.OrdinalIgnoreCase)) ?? m.It.Lugares.FirstOrDefault();
+                    items.Add(new
+                    {
+                        id = m.It.ItemId, sku = m.It.Sku, n = m.It.Nombre,
+                        c = m.It.Cantidad ?? (m.It.Stock is int st ? $"stock {st}" : null),
+                        est = l?.Codigo, planta = l?.Planta ?? "PB",
+                        col = m.Color, nro = m.Nro, g = grupos.Count > 1 || grupos[0].VentaId is not null ? m.GrupoTitulo : null,
+                    });
+                }
+                await JS.InvokeVoidAsync("plano3d.abrir", new
+                {
+                    titulo = grupos.Count(g => g.VentaId is not null) switch { 0 => "Productos", 1 => grupos.First(g => g.VentaId is not null).Titulo, var nv => $"{nv} ventas" },
+                    etiqueta = "Dónde está todo · vista aérea",
+                    aerea = true,
+                    soloVer = false,
+                    buscar = false,
+                    plantas,
+                    items,
+                });
+                return;
+            }
             if (celdaSel is not null && rack is not null)
             {
                 var est = rack.Estantes.FirstOrDefault(x => string.Equals(x.Codigo, celdaSel, StringComparison.OrdinalIgnoreCase));
@@ -1431,6 +1553,95 @@
             });
         }
         catch (Exception ex) { ToastService.Error(ex.Message); }
+    }
+
+    // ───────────── 2026-11-29: globitos (una o varias ventas / pedidos, o varios productos) ─────────────
+    private static readonly string[] ColoresGrupo = { "#dc2626", "#2563eb", "#16a34a", "#9333ea", "#ea580c", "#0891b2", "#db2777", "#65a30d", "#4f46e5", "#ca8a04" };
+    private record Marca(int Nro, int Grupo, string Color, string GrupoTitulo, UbicarItemDto It);
+    private List<UbicarGrupoDto> grupos = new();
+    private List<Marca> marcas = new();
+    private bool cargandoMarcas;
+
+    private static List<int> Ids(string? q) => (q ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n > 0).Distinct().ToList();
+
+    private string ColorDe(int g) => grupos.Count == 1 ? ColoresGrupo[0] : ColoresGrupo[g % ColoresGrupo.Length];
+
+    private void Numerar()
+    {
+        marcas = new();
+        var n = 0;
+        for (var g = 0; g < grupos.Count; g++)
+            foreach (var it in grupos[g].Items)
+                marcas.Add(new Marca(++n, g, ColorDe(g), grupos[g].Titulo, it));
+    }
+
+    private async Task CargarMarcas(List<int> ventaIds, List<int> productoIds)
+    {
+        cargandoMarcas = true; StateHasChanged();
+        try
+        {
+            var r = await Api.UbicarEnPlanoAsync(ventaIds, productoIds);
+            grupos = r?.Grupos ?? new();
+            Numerar();
+            // si todo lo marcado está en la otra planta, se cambia sola
+            var plantas = marcas.SelectMany(m => m.It.Lugares).Select(l => l.Planta.ToUpperInvariant()).Distinct().ToList();
+            if (plantas.Count > 0 && !plantas.Contains(planta)) await CargarPlanta(plantas[0]);
+            var sinLugar = marcas.Count(m => m.It.Lugares.Count == 0);
+            if (marcas.Count == 0) ToastService.Warning("Esas ventas no tienen productos para buscar en el depósito.");
+            else if (sinLugar == marcas.Count) ToastService.Warning("Ninguno de esos productos está guardado todavía en un estante.");
+        }
+        catch (Exception ex) { ToastService.Error("No pude buscar dónde está todo: " + ex.Message); }
+        finally { cargandoMarcas = false; }
+        StateHasChanged();
+    }
+
+    private bool EstaMarcado(int productoId)
+        => grupos.Any(g => g.VentaId is null && g.Items.Any(i => i.ProductoId == productoId));
+
+    /// <summary>"＋ globito" en la búsqueda: suma el producto al grupo "Productos" (y lo saca si ya estaba).</summary>
+    private async Task MarcarProducto(int productoId)
+    {
+        var ventas = grupos.Where(g => g.VentaId is not null).Select(g => g.VentaId!.Value).ToList();
+        var prods = grupos.Where(g => g.VentaId is null).SelectMany(g => g.Items.Select(i => i.ProductoId)).ToList();
+        if (!prods.Remove(productoId)) prods.Add(productoId);
+        await CargarMarcas(ventas, prods);
+    }
+
+    private void QuitarGrupo(UbicarGrupoDto g) { grupos.Remove(g); Numerar(); }
+    private void LimpiarMarcas() { grupos = new(); marcas = new(); }
+
+    private async Task IrAMarca(Marca m, UbicarLugarDto l)
+    {
+        if (!string.Equals(l.Planta, planta, StringComparison.OrdinalIgnoreCase)) await CargarPlanta(l.Planta);
+        await AbrirRack(l.RackId, l.Codigo);
+        cartel = $"{m.Nro} · {m.It.Nombre} · {l.Codigo}";
+    }
+
+    /// <summary>Globitos del plano: uno por rack y por venta (color), con los números de lo que hay.</summary>
+    private List<(PlanoElementoDto Rack, string Color, List<(Marca M, UbicarLugarDto L)> Cosas, int J)> Globitos()
+    {
+        var res = new List<(PlanoElementoDto, string, List<(Marca, UbicarLugarDto)>, int)>();
+        var porRack = marcas.SelectMany(m => m.It.Lugares.Where(l => string.Equals(l.Planta, planta, StringComparison.OrdinalIgnoreCase)).Select(l => (M: m, L: l)))
+            .GroupBy(x => x.L.RackId);
+        foreach (var gr in porRack)
+        {
+            var e = elementos.FirstOrDefault(x => x.Id == gr.Key);
+            if (e is null) continue;
+            var j = 0;
+            foreach (var c in gr.GroupBy(x => x.M.Grupo).OrderBy(x => x.Key))
+                res.Add((e, c.First().M.Color, c.DistinctBy(x => x.M.Nro).ToList(), j++));
+        }
+        return res;
+    }
+
+    private static string TituloGlobito(List<(Marca M, UbicarLugarDto L)> cosas)
+        => string.Join(" / ", cosas.Select(x => $"{x.M.Nro} · {x.M.It.Nombre} · {x.L.Codigo}"));
+
+    private static string NumerosGlobito(List<(Marca M, UbicarLugarDto L)> cosas)
+    {
+        var t = string.Join(",", cosas.Select(x => x.M.Nro));
+        return t.Length > 6 ? $"{cosas[0].M.Nro}+{cosas.Count - 1}" : t;
     }
 
     private string? notaEditando;
