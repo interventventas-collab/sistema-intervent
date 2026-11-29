@@ -20,10 +20,15 @@ public class ComunicacionesService : IDisposable
     public const string LineaFijo = "1195191513683780"; // FIJO TRANSRADIO 11 2081-2933
 
     private readonly ApiClient _api;
+    private readonly MenuNuevoService _menu;
     private System.Threading.Timer? _timer;
     private bool _cargando;
 
-    public ComunicacionesService(ApiClient api) => _api = api;
+    public ComunicacionesService(ApiClient api, MenuNuevoService menu)
+    {
+        _api = api;
+        _menu = menu;
+    }
 
     public int WhatsApp { get; private set; }
     /// <summary>Primer chat sin responder del Fijo (para abrirlo directo).</summary>
@@ -71,9 +76,20 @@ public class ComunicacionesService : IDisposable
             var tWeb = Seguro(async () => WhatsAppWebConectado = (await _api.GetWhatsAppStatusAsync())?.Linked);
             await Task.WhenAll(tWa, tPre, tCor, tChat, tWeb);
             Cargado = true;
+            // Los números en rojo de los botones de la tarjeta 📨 Comunicaciones (Inicio y menú).
+            Numero("/whatsapp", WhatsApp);
+            Numero("/meli/preguntas", Preguntas);
+            Numero("/mis-alertas?tipo=EMAIL_REMITENTE", Correos);
+            Numero("/chat", Chat);
         }
         finally { _cargando = false; }
+        _menu.AvisarNumeros();
         OnChange?.Invoke();
+    }
+
+    private void Numero(string href, int n)
+    {
+        if (n > 0) _menu.Numeros[href] = n; else _menu.Numeros.Remove(href);
     }
 
     // Si un canal falla, los demás siguen contando (se queda con el último número que tenía).
