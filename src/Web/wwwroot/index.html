@@ -2292,11 +2292,26 @@
                 // 2026-11-28: se reconecta solo (PC reiniciada, internet que se cortó, video trabado)
                 function reintentar() {
                     if (activos[id] !== a) return;
+                    if (aLaAlt()) return;
                     stop(id);
                     if (onEstado) onEstado('Reconectando…');
                     setTimeout(function () { if (!activos[id] && document.getElementById(id)) play(id, nombre, onEstado, opts); }, 3000);
                 }
-                a.vigia = setInterval(function () { if (activos[id] === a && Date.now() - a.ultimo > 20000) reintentar(); }, 5000);
+                // 2026-11-28: opts.alt = cámara de repuesto (ej. la _sub) si la de calidad alta no manda nada
+                // en 12 s (arriba38 a veces no entrega la alta) → no queda la pantalla en negro
+                // (el reloj _t0 sigue entre reconexiones: la alta se cae y reconecta cada pocos segundos)
+                if (opts.alt && !opts._t0) opts._t0 = Date.now();
+                var llego = false;
+                function aLaAlt() {
+                    if (!opts.alt || llego || Date.now() - opts._t0 < 12000) return false;
+                    var o2 = Object.assign({}, opts); delete o2.alt; delete o2._t0;
+                    stop(id); if (onEstado) onEstado('Probando calidad liviana…');
+                    play(id, opts.alt, onEstado, o2); return true;
+                }
+                a.vigia = setInterval(function () {
+                    if (activos[id] !== a || aLaAlt()) return;
+                    if (Date.now() - a.ultimo > 20000) reintentar();
+                }, 3000);
                 var abierto = false, listo = false;
                 function pedir() {
                     if (!abierto || !listo) return;
@@ -2333,7 +2348,9 @@
                         }
                         return;
                     }
-                    a.ultimo = Date.now();
+                    a.ultimo = Date.now(); a.n = (a.n || 0) + 1;
+                    // el 1er mensaje es solo el encabezado: recién con varios pedazos de video cuenta como que llegó
+                    if (a.n >= 6) { llego = true; if (opts._t0) delete opts.alt; }
                     a.cola.push(ev.data);
                     if (a.cola.length > 60) a.cola.splice(0, a.cola.length - 60);
                     empujar();

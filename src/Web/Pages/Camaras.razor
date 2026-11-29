@@ -429,7 +429,7 @@
         if (grandePendiente && tunelGrande is not null)
         {
             grandePendiente = false;
-            try { await JS.InvokeVoidAsync("camLive.play", "tv-grande", tunelGrande.Nombre, "te-grande"); } catch { }
+            try { await JS.InvokeVoidAsync("camLive.play", "tv-grande", tunelGrande.Nombre, "te-grande", tunelGrande.TieneBaja ? new { alt = tunelGrande.Nombre + "_sub" } : new { alt = (string?)null }); } catch { }
         }
     }
 

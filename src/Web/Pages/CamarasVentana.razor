@@ -46,8 +46,9 @@
             }
             else
             {
-            <button class="@(alta ? "" : "on")" @onclick="() => Calidad(false)" title="Gasta menos internet del local">Liviana</button>
-            <button class="@(alta ? "on" : "")" @onclick="() => Calidad(true)" title="Más nítida, gasta más internet del local">Alta</button>
+            <span class="cv-cal">Calidad:</span>
+            <button class="@(alta ? "" : "on")" @onclick="() => Calidad(false)" title="Gasta menos internet del local">@(alta ? "○" : "●") Liviana</button>
+            <button class="@(alta ? "on" : "")" @onclick="() => Calidad(true)" title="Más nítida, gasta más internet del local">@(alta ? "●" : "○") Alta</button>
             }
         </div>
     }
@@ -75,10 +76,12 @@
     .cv-msg { color: #1d1d3a; display: flex; align-items: center; justify-content: center; height: 100%; font: 600 1.1rem sans-serif; }
     .cv-grilla { position: relative; display: grid; gap: 6px; width: 100%; height: 100%; padding: 6px; box-sizing: border-box; }
     .cv-cam { container-type: size; min-height: 0; min-width: 0; display: flex; align-items: flex-end; justify-content: center; }
-    .cv-bar { position: fixed; right: 8px; top: 8px; display: flex; gap: 2px; opacity: 0.35; transition: opacity 0.2s; z-index: 2; }
-    .cv:hover .cv-bar { opacity: 1; }
-    .cv-bar button { background: #8b80c9; color: #1d1d3a; border: 2px solid #1d1d3a; font: 600 0.75rem sans-serif; padding: 2px 8px; cursor: pointer; border-radius: 4px; }
-    .cv-bar button.on { background: #fed90f; }
+    /* calidad: el elegido amarillo con ● y en negrita; el otro apagado (gris, ○) — que se note cuál está prendido */
+    .cv-bar { position: fixed; right: 8px; top: 8px; display: flex; align-items: center; gap: 4px; z-index: 2; background: rgba(29,29,58,0.75); padding: 3px 4px 3px 8px; border-radius: 6px; }
+    .cv-cal { color: #e5e7eb; font: 600 0.72rem sans-serif; margin-right: 2px; }
+    .cv-bar button { background: transparent; color: #9ca3af; border: 1px solid #4b5563; font: 500 0.75rem sans-serif; padding: 2px 9px; cursor: pointer; border-radius: 4px; }
+    .cv-bar button:hover { color: #e5e7eb; border-color: #9ca3af; }
+    .cv-bar button.on { background: #fed90f; color: #1d1d3a; border-color: #1d1d3a; font-weight: 800; cursor: default; }
 </style>
 
 @code {
@@ -109,7 +112,9 @@
         {
             // sola = siempre alta; grilla = la calidad elegida
             var src = (sola is not null || alta || !c.TieneBaja) ? c.Nombre : c.Nombre + "_sub";
-            try { await JS.InvokeVoidAsync("camLive.play", "cv-v-" + c.Nombre, src, "cv-e-" + c.Nombre, new { siempre = true }); } catch { }
+            // si la alta no llega, camLive cambia sola a la _sub (alt)
+            object opts = (src == c.Nombre && c.TieneBaja) ? new { siempre = true, alt = c.Nombre + "_sub" } : new { siempre = true };
+            try { await JS.InvokeVoidAsync("camLive.play", "cv-v-" + c.Nombre, src, "cv-e-" + c.Nombre, opts); } catch { }
         }
     }
 
