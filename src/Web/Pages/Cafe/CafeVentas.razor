@@ -600,6 +600,12 @@
                                 Solo @(deleteSettings?.Permitidos ?? "OSMAR") puede eliminar.
                             </span>
                         }
+                        @* 2026-11-29: las ventas tildadas en el plano del depósito (un globito de color por venta) *@
+                        <a class="btn" style="background: #fef2f2; color: #b91c1c; border: none; font-weight: 700; text-decoration: none;"
+                           href="/deposito/plano?ventas=@string.Join(",", selectedIds)" target="_blank"
+                           title="Abre el plano del depósito con un globito arriba de cada estante donde está cada producto">
+                            📍 Ver en el depósito
+                        </a>
                         <button class="btn" style="background: rgba(255,255,255,0.15); color: white; border: 1px solid rgba(255,255,255,0.3);"
                                 @onclick="ClearSelection">
                             Cancelar
@@ -1044,6 +1050,9 @@
                                         <button class="btn-icon" style="color: #9ca3af; cursor: not-allowed;" disabled title="Sin saldo para cobrar">💰</button>
                                     }
                                     <button class="btn-icon btn-edit" @onclick="() => OpenEditModal(v)" title="Editar comprobante">✎</button>
+                                    @* 2026-11-29: dónde está cada producto de esta venta, con globitos en el plano del depósito *@
+                                    <a class="btn-icon" href="/deposito/plano?ventas=@v.Id" target="_blank" style="text-decoration:none;"
+                                       title="Ver en el depósito: el plano con un globito arriba de cada estante donde está cada producto de esta venta">📍</a>
                                     @* ═══ 2026-08-20: mandarle el comprobante al cliente ═══
                                        Los dos iconitos (mail arriba, WhatsApp abajo) son a la vez el
                                        SEMAFORO y el BOTON: el color dice cómo le fue por ese canal y

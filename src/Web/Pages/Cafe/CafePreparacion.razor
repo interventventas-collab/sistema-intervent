@@ -353,6 +353,7 @@
         animation: slide-down-print-bar 0.2s ease-out;
     }
     @@keyframes slide-down-print-bar { from { transform: translateY(-10px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    .prep-print-bar-a { background: #fef2f2; color: #b91c1c; padding: 0.5rem 0.9rem; border-radius: 6px; font-weight: 700; text-decoration: none; }
     .prep-print-bar button {
         background: white;
         color: #1e40af;
@@ -827,6 +828,12 @@
                 <span style="font-size:1.2rem;">🖨️</span>
                 <strong>@totSel pedido@(totSel == 1 ? "" : "s") seleccionado@(totSel == 1 ? "" : "s")</strong>
                 <button @onclick="ImprimirSeleccionados">Imprimir todo junto</button>
+                @* 2026-11-29: los pedidos tildados en el plano del depósito, con un globito de color por pedido *@
+                @if (seleccionadosParaImprimir.Count > 0)
+                {
+                    <a class="prep-print-bar-a" href="/deposito/plano?ventas=@string.Join(",", seleccionadosParaImprimir)" target="_blank"
+                       title="Abre el plano del depósito con un globito arriba de cada estante donde está cada producto (un color por pedido)">📍 Ver en el depósito</a>
+                }
                 <button class="ghost" @onclick="LimpiarSeleccion">Limpiar selección</button>
             </div>
         }

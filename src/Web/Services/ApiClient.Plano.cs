@@ -265,3 +265,49 @@ public partial class ApiClient
            + (string.IsNullOrWhiteSpace(estante) ? "" : $"&estante={Uri.EscapeDataString(estante)}")
            + (porRack ? "&porRack=true" : "");
 }
+
+// 2026-11-29: globitos en el plano — dónde está cada producto de una o varias ventas / pedidos (o productos sueltos).
+public partial class ApiClient
+{
+    public async Task<UbicarRespuestaDto?> UbicarEnPlanoAsync(IEnumerable<int>? ventaIds, IEnumerable<int>? productoIds)
+    {
+        await SetAuthHeaderAsync();
+        var resp = await _http.PostAsJsonAsync("/api/deposito/plano/ubicar",
+            new { ventaIds = ventaIds?.ToList() ?? new(), productoIds = productoIds?.ToList() ?? new() });
+        await ThrowIfErrorAsync(resp);
+        return await resp.Content.ReadFromJsonAsync<UbicarRespuestaDto>();
+    }
+}
+
+public class UbicarRespuestaDto { public List<UbicarGrupoDto> Grupos { get; set; } = new(); }
+
+public class UbicarGrupoDto
+{
+    public int? VentaId { get; set; }
+    public string Titulo { get; set; } = "";
+    public List<UbicarItemDto> Items { get; set; } = new();
+}
+
+public class UbicarItemDto
+{
+    public int? ItemId { get; set; }
+    public int ProductoId { get; set; }
+    public string? Sku { get; set; }
+    public string Nombre { get; set; } = "";
+    public string? Cantidad { get; set; }
+    public int? Stock { get; set; }
+    public string? Foto { get; set; }
+    public string? LugarViejo { get; set; }
+    public List<UbicarLugarDto> Lugares { get; set; } = new();
+}
+
+public class UbicarLugarDto
+{
+    public string Codigo { get; set; } = "";
+    public string? Desglose { get; set; }
+    public int RackId { get; set; }
+    public string Planta { get; set; } = "PB";
+    public int Cara { get; set; }
+    public int Posicion { get; set; }
+    public int Nivel { get; set; }
+}
