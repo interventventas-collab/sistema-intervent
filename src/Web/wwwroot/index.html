@@ -2274,7 +2274,7 @@
                 var args = [id, nombre, onEstado, opts];
                 if (typeof onEstado === 'string') {
                     var elId = onEstado;
-                    onEstado = function (t) { var el = document.getElementById(elId); if (el) { el.textContent = t; el.style.display = t ? '' : 'none'; } };
+                    onEstado = function (t) { var el = document.getElementById(elId); if (el) { if (el.hasAttribute('data-txt')) el.setAttribute('data-txt', t); else el.textContent = t; el.style.display = t ? '' : 'none'; } };
                 }
                 stop(id);
                 var video = document.getElementById(id);

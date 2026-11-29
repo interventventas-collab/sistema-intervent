@@ -14,6 +14,7 @@
 <PageTitle>📹 Cámaras en vivo</PageTitle>
 
 <div class="cv">
+    <div class="cv-ventana" aria-hidden="true"><div class="cv-vidrio"></div><span class="cv-cort izq"></span><span class="cv-cort der"></span></div>
     @if (cargando)
     {
         <div class="cv-msg">Cargando cámaras…</div>
@@ -27,10 +28,27 @@
         <div class="cv-grilla" style="@Grilla()">
             @foreach (var c in Visibles())
             {
-                <div class="cv-cam" @onclick="() => Agrandar(c.Nombre)" title="@(sola is null ? "Ver sola" : "Volver a todas")">
-                    <video id="@("cv-v-" + c.Nombre)" muted autoplay playsinline></video>
-                    <span id="@("cv-e-" + c.Nombre)" class="cv-est">Conectando…</span>
-                    <span class="cv-nom">@c.Nombre</span>
+                <div class="cv-cam">
+                    <div class="tv" @onclick="() => Agrandar(c.Nombre)" title="@(sola is null ? "Ver sola" : "Volver a todas")">
+                        <div class="tv-arriba"><div class="tv-cartel">@c.Nombre</div><i></i><i></i></div>
+                        <div class="tv-caja">
+                            <div class="tv-marco">
+                                <div class="tv-pantalla">
+                                    <video id="@("cv-v-" + c.Nombre)" muted autoplay playsinline></video>
+                                    <div id="@("cv-e-" + c.Nombre)" class="tv-sinsenal" data-txt="Conectando…">
+                                        <div class="tv-nubes"><span class="n1"></span><span class="n2"></span><span class="n3"></span><span class="n4"></span></div>
+                                        <div class="tv-titulo">LOS<br />SIMPSONS</div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="tv-panel">
+                                <span class="tv-perilla"></span>
+                                <span class="tv-perilla"></span>
+                                <span class="tv-rejilla"></span>
+                            </div>
+                        </div>
+                        <div class="tv-patas"><i></i><i></i></div>
+                    </div>
                 </div>
             }
         </div>
@@ -42,18 +60,59 @@
 </div>
 
 <style>
-    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-    .cv { position: fixed; inset: 0; background: #000; }
-    .cv-msg { color: #94a3b8; display: flex; align-items: center; justify-content: center; height: 100%; font-family: sans-serif; }
-    .cv-grilla { display: grid; gap: 3px; width: 100%; height: 100%; }
-    .cv-cam { position: relative; background: #0f172a; overflow: hidden; cursor: pointer; min-height: 0; }
-    .cv-cam video { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
-    .cv-est { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #94a3b8; font: 0.85rem sans-serif; pointer-events: none; }
-    .cv-nom { position: absolute; left: 8px; bottom: 6px; color: #fff; font: 600 0.8rem sans-serif; background: rgba(0,0,0,0.5); padding: 1px 6px; border-radius: 4px; pointer-events: none; }
-    .cv-bar { position: fixed; right: 8px; top: 8px; display: flex; gap: 2px; opacity: 0.25; transition: opacity 0.2s; }
+    /* 2026-11-28: cada cámara es un televisor violeta "tipo Simpsons" en un living rosa con alfombra
+       verde (pedido de Osmar). Sin señal → cielo con nubes y "LOS SIMPSONS" en amarillo. */
+    html, body { margin: 0; height: 100%; background: #e48fbd; overflow: hidden; }
+    .cv { position: fixed; inset: 0; background: linear-gradient(#e48fbd 0 84%, #3a9a6a 84% 100%); }
+    .cv::before { content: ""; position: absolute; left: 0; right: 0; top: 82%; height: 2%; background: #c977a4; border-top: 2px solid #1d1d3a; }
+    .cv-ventana { position: absolute; left: 50%; top: 0; width: min(46vw, 520px); height: 40%; transform: translateX(-50%); }
+    .cv-vidrio { position: absolute; left: 12%; right: 12%; top: 0; bottom: 8%; background: #9c8fd6; border: 3px solid #1d1d3a; border-top: 0;
+        background-image: repeating-linear-gradient(90deg, transparent 0 9%, #1d1d3a 9% calc(9% + 2px), #7d71bd calc(9% + 2px) 10.5%), linear-gradient(#9c8fd6, #9c8fd6); }
+    .cv-vidrio::after { content: ""; position: absolute; left: -6%; right: -6%; bottom: -6%; height: 6%; background: #b07aa6; border: 3px solid #1d1d3a; border-radius: 3px; }
+    .cv-cort { position: absolute; top: 0; width: 20%; height: 72%; background: #fed90f; border: 3px solid #1d1d3a; border-top: 0; }
+    .cv-cort::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 30%, rgba(160,110,0,0.35) 30% 34%); }
+    .cv-cort.izq { left: 2%; border-radius: 0 0 70% 10%; }
+    .cv-cort.der { right: 2%; border-radius: 0 0 10% 70%; }
+    .cv-msg { color: #1d1d3a; display: flex; align-items: center; justify-content: center; height: 100%; font: 600 1.1rem sans-serif; }
+    .cv-grilla { position: relative; display: grid; gap: 6px; width: 100%; height: 100%; padding: 6px; box-sizing: border-box; }
+    .cv-cam { container-type: size; min-height: 0; min-width: 0; display: flex; align-items: flex-end; justify-content: center; }
+    /* televisor: ancho 1,55 veces el alto, lo más grande que entre en la celda */
+    .tv { --b: #1d1d3a; position: relative; width: min(98cqw, 96cqh * 1.55); aspect-ratio: 1.55; cursor: pointer; display: flex; flex-direction: column; align-items: center; }
+    .tv-arriba { position: relative; width: 34%; height: 11%; background: #5a5fb0; border: 2px solid var(--b); border-bottom: 0; border-radius: 6px 6px 0 0; display: flex; align-items: center; gap: 4%; padding: 0 5%; box-sizing: border-box; }
+    .tv-arriba::before { content: ""; position: absolute; left: 50%; top: -55%; width: 26%; height: 60%; transform: translateX(-50%); background: #3b4a9a; border: 2px solid var(--b); border-bottom: 0; border-radius: 50% 50% 0 0; }
+    .tv-cartel { flex: 1; height: 42%; background: #8fa0e8; border: 2px solid var(--b); color: var(--b); font: 700 clamp(8px, 2.6cqh, 15px) sans-serif; display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap; }
+    .tv-arriba i { width: 7%; aspect-ratio: 1; border-radius: 50%; background: #8fa0e8; border: 2px solid var(--b); }
+    .tv-caja { width: 100%; height: 79%; background: #8b80c9; border: 3px solid var(--b); border-radius: 14px; box-sizing: border-box; display: flex; gap: 2%; padding: 3% 2.5% 3% 3%; box-shadow: inset -6px -6px 0 rgba(0,0,0,0.08); }
+    .tv-marco { flex: 1; background: #2f3f93; border: 3px solid var(--b); border-radius: 10px; padding: 3.2%; display: flex; }
+    .tv-pantalla { container-type: size; position: relative; flex: 1; background: #000; border: 2px solid var(--b); border-radius: 12% / 16%; overflow: hidden; }
+    .tv-pantalla video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+    .tv-panel { width: 17%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 2% 0; }
+    .tv-perilla { width: 62%; aspect-ratio: 1; border-radius: 50%; background: #6a6db8; border: 3px solid var(--b); position: relative; }
+    .tv-perilla::after { content: ""; position: absolute; left: 44%; top: 8%; width: 14%; height: 84%; background: #4d9bb5; border: 2px solid var(--b); border-radius: 3px; transform: rotate(-35deg); }
+    .tv-perilla + .tv-perilla::after { transform: rotate(40deg); }
+    .tv-rejilla { width: 78%; height: 36%; border: 3px solid var(--b); border-radius: 5px; background: repeating-linear-gradient(90deg, #6a6db8 0 14%, var(--b) 14% 20%); }
+    .tv-patas { width: 74%; height: 10%; display: flex; justify-content: space-between; }
+    .tv-patas i { width: 5%; height: 100%; background: #3b3f7a; border: 2px solid var(--b); border-top: 0; transform: skewX(14deg); }
+    .tv-patas i:last-child { transform: skewX(-14deg); }
+    /* sin señal: cielo + nubes + LOS SIMPSONS (lo muestra/oculta camLive; el texto de estado va abajo) */
+    .tv-sinsenal { position: absolute; inset: 0; background: #39c2f2; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+    .tv-sinsenal::after { content: attr(data-txt); position: absolute; left: 0; right: 0; bottom: 4%; text-align: center; color: #0b3b5c; font: 600 clamp(9px, 5cqh, 15px) sans-serif; }
+    .tv-nubes { position: absolute; inset: 0; filter: drop-shadow(1px 0 0 #1d1d3a) drop-shadow(-1px 0 0 #1d1d3a) drop-shadow(0 1px 0 #1d1d3a) drop-shadow(0 -1px 0 #1d1d3a); }
+    .tv-nubes span { position: absolute; background: #fff; border-radius: 999px; }
+    .tv-nubes span::before, .tv-nubes span::after { content: ""; position: absolute; background: #fff; border-radius: 50%; }
+    .tv-nubes span::before { width: 45%; height: 150%; left: 15%; bottom: 30%; }
+    .tv-nubes span::after { width: 35%; height: 120%; left: 50%; bottom: 35%; }
+    .n1 { left: -6%; top: 22%; width: 34%; height: 13%; animation: nube 38s linear infinite; }
+    .n2 { left: 62%; top: 14%; width: 30%; height: 11%; animation: nube 46s linear infinite; }
+    .n3 { left: 8%; top: 80%; width: 40%; height: 14%; animation: nube 52s linear infinite; }
+    .n4 { left: 66%; top: 66%; width: 32%; height: 12%; animation: nube 41s linear infinite; }
+    @@keyframes nube { from { transform: translateX(0); } 50% { transform: translateX(8cqw); } to { transform: translateX(0); } }
+    .tv-titulo { position: relative; color: #fed90f; font: 900 17cqh/1.05 "Comic Sans MS", "Chalkboard SE", "Comic Neue", cursive; text-align: center; letter-spacing: 0.04em;
+        -webkit-text-stroke: 1.5px #7a4a00; text-shadow: 2px 3px 0 #b8860b; transform: rotate(-3deg); }
+    .cv-bar { position: fixed; right: 8px; top: 8px; display: flex; gap: 2px; opacity: 0.35; transition: opacity 0.2s; z-index: 2; }
     .cv:hover .cv-bar { opacity: 1; }
-    .cv-bar button { background: rgba(0,0,0,0.6); color: #cbd5e1; border: 1px solid #334155; font: 0.75rem sans-serif; padding: 2px 8px; cursor: pointer; }
-    .cv-bar button.on { background: #1e293b; color: #fff; border-color: #64748b; }
+    .cv-bar button { background: #8b80c9; color: #1d1d3a; border: 2px solid #1d1d3a; font: 600 0.75rem sans-serif; padding: 2px 8px; cursor: pointer; border-radius: 4px; }
+    .cv-bar button.on { background: #fed90f; }
 </style>
 
 @code {
