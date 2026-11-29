@@ -165,7 +165,10 @@ async function isLinkedOnPage(page) {
     const looksLikeApp = await page.evaluate(() => {
       // Si vemos "Mensaje nuevo", "Nuevo chat" o el ícono de search es señal de sesión activa
       const txt = (document.body.innerText || '').slice(0, 4000);
-      return /mensaje|chat|conversaci/i.test(txt) && !/escan(é|e)alo|escanea el código/i.test(txt);
+      // 2026-11-29: la pantalla de "Ingresa el numero de telefono" dice "Tus mensajes personales
+      // estan cifrados" y se colaba como vinculada. Cualquier pantalla de inicio de sesion = NO.
+      return /mensaje|chat|conversaci/i.test(txt)
+        && !/escan(é|e)alo|escanea el código|iniciar sesi(ó|o)n|ingresa el n(ú|u)mero|log in|scan to/i.test(txt);
     }).catch(() => false);
     if (looksLikeApp) return true;
   } catch {}
