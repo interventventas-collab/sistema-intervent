@@ -1,0 +1,68 @@
+@* 30/11/2026: casillero "📎 Comprobante de pago" / "📎 Nómina" en los formularios de pago. Solo guarda el archivo
+   en memoria; el formulario lo sube después de registrar el pago (así queda pegado a ese pago). *@
+
+<div style="border: 1px @(Archivo is null ? "dashed #cbd5e1" : "solid #e5e7eb"); background: @(Archivo is null ? "transparent" : "#fafafa"); border-radius: 8px; padding: 0.45rem 0.7rem; margin-top: 0.5rem; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+    <div style="min-width: 0; flex: 1; font-size: 0.85rem;">
+        <b style="font-weight: 600;">📎 @Titulo</b>
+        @if (Opcional) { <span style="color: #9ca3af;"> (opcional)</span> }
+        <div style="font-size: 0.75rem; color: #9ca3af; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+            @if (!string.IsNullOrEmpty(error)) { <span style="color: #b91c1c;">⚠ @error</span> }
+            else if (Archivo is not null) { @($"{Archivo.Nombre} · {Tam(Archivo.Tamano)}") }
+            else { @Ayuda }
+        </div>
+    </div>
+    @if (Archivo is not null)
+    {
+        <label style="font-size: 0.78rem; color: #6b7280; cursor: pointer; margin: 0;">
+            Cambiar
+            <InputFile OnChange="Elegido" accept=".pdf,.jpg,.jpeg,.png,.webp" style="display: none;" />
+        </label>
+        <button type="button" class="btn-icon" title="Sacar" style="color: #6b7280;" @onclick="Sacar">✕</button>
+    }
+    else
+    {
+        <label class="btn btn-secondary" style="font-size: 0.78rem; padding: 0.25rem 0.7rem; cursor: pointer; margin: 0;">
+            @(leyendo ? "Leyendo..." : "Subir")
+            <InputFile OnChange="Elegido" accept=".pdf,.jpg,.jpeg,.png,.webp" style="display: none;" disabled="@leyendo" />
+        </label>
+    }
+</div>
+
+@code {
+    [Parameter] public string Titulo { get; set; } = "Comprobante de pago";
+    [Parameter] public string? Ayuda { get; set; }
+    [Parameter] public bool Opcional { get; set; } = true;
+    [Parameter] public ArchivoElegido? Archivo { get; set; }
+    [Parameter] public EventCallback<ArchivoElegido?> ArchivoChanged { get; set; }
+
+    private bool leyendo;
+    private string? error;
+    private const long Max = 10 * 1024 * 1024;
+
+    private async Task Elegido(InputFileChangeEventArgs e)
+    {
+        error = null;
+        var f = e.File;
+        if (f.Size > Max) { error = $"\"{f.Name}\" es muy grande (máximo 10 MB)"; return; }
+        leyendo = true;
+        try
+        {
+            using var ms = new MemoryStream();
+            await f.OpenReadStream(Max).CopyToAsync(ms);
+            var nuevo = new ArchivoElegido
+            {
+                Nombre = f.Name,
+                ContentType = string.IsNullOrWhiteSpace(f.ContentType) ? "application/octet-stream" : f.ContentType,
+                Tamano = f.Size,
+                Base64 = Convert.ToBase64String(ms.ToArray())
+            };
+            await ArchivoChanged.InvokeAsync(nuevo);
+        }
+        catch (Exception ex) { error = "No se pudo leer: " + ex.Message; }
+        finally { leyendo = false; }
+    }
+
+    private async Task Sacar() { error = null; await ArchivoChanged.InvokeAsync(null); }
+
+    private static string Tam(long b) => b >= 1024 * 1024 ? $"{b / 1024d / 1024d:0.0} MB" : $"{Math.Max(1, b / 1024)} KB";
+}

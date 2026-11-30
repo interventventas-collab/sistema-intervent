@@ -124,7 +124,7 @@ public record NomBalanzaMesDto(int Anio, int Mes, decimal Kg, bool Cargado, bool
 // 2026-07-01: metadata de un archivo adjunto (sin el contenido binario).
 public record NomNominaArchivoDto(
     int Id, int LiquidacionId, string FileName, string ContentType, long FileSize,
-    DateTime UploadedAt, string? UploadedBy);
+    DateTime UploadedAt, string? UploadedBy, string? Tipo = null, int? PagoId = null);
 
 // Subida de un archivo en base64 (el frontend lee el archivo y lo manda así — sirve para PDF e imágenes).
 public class UploadNominaArchivoRequest
@@ -132,7 +132,26 @@ public class UploadNominaArchivoRequest
     public string FileName { get; set; } = "";
     public string ContentType { get; set; } = "application/pdf";
     public string Base64 { get; set; } = "";
+    /// <summary>30/11/2026: "nomina" / "comprobante" / "otro". Vacío = "otro".</summary>
+    public string? Tipo { get; set; }
+    /// <summary>30/11/2026: pago (Nom_Pagos) al que queda vinculado. Tiene que ser de la misma liquidación.</summary>
+    public int? PagoId { get; set; }
 }
+
+// 30/11/2026: cambiar la etiqueta de un archivo (y/o a qué pago pertenece).
+public class UpdateNominaArchivoRequest
+{
+    public string? Tipo { get; set; }
+    public int? PagoId { get; set; }
+    public bool CambiarPago { get; set; }
+}
+
+// 30/11/2026: un pago de sueldo para la lista general de Pagos (pestaña Sueldos).
+public record NomPagoListaDto(
+    int Id, int LiquidacionId, int EmpleadoId, string Empleado, int Anio, int Mes,
+    DateTime FechaPago, string Concepto, string Metodo, string? CajaNombre, decimal Monto,
+    string? Detalle, List<NomPagoListaArchivoDto> Archivos);
+public record NomPagoListaArchivoDto(int Id, string Tipo, string FileName, string ContentType);
 
 public class CreateNomLiquidacionRequest
 {

@@ -432,7 +432,7 @@ public class NomExtrasController : ControllerBase
         else pago.CajaId = null;
         await _db.SaveChangesAsync();
         await RecalcularLiquidacionAsync(_db, liq.Id);
-        return Ok(new { ok = true });
+        return Ok(new { ok = true, pagoId = pago.Id, liquidacionId = liq.Id });  // 30/11/2026: para colgarle el comprobante
     }
 
     // ============================================================

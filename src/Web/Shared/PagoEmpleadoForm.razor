@@ -111,6 +111,16 @@
     <input class="form-input" @bind="detalle" @bind:event="oninput" placeholder="Ej: adelanto, feriado del 10/11, descarga del sábado..." />
 </div>
 
+@* 30/11/2026: comprobante del pago (queda pegado a ESTE pago) y, si es sueldo, la nómina del mes
+   (queda en la liquidación del empleado). Se suben después de registrar el pago. *@
+<AdjuntoElegir Titulo="Comprobante de pago" Ayuda="Transferencia, recibo firmado, foto… PDF o imagen" @bind-Archivo="comprobante" />
+@if (concepto == "sueldo")
+{
+    <AdjuntoElegir Titulo="Nómina / recibo de sueldo"
+                   Ayuda="@($"Se guarda en la liquidación {(NombreEmpleado == "" ? "del empleado" : "de " + NombreEmpleado)} · {Meses[mes - 1].ToLower()} {anio}")"
+                   @bind-Archivo="nomina" />
+}
+
 @if (!string.IsNullOrEmpty(error))
 {
     <div class="form-error" style="margin-top: 0.5rem;">@error</div>
@@ -153,6 +163,8 @@
     private NomLiquidacionDto? liq;
     private List<NomExtraDto> extras = new();
     private decimal cargado, debe;
+    private ArchivoElegido? comprobante, nomina;
+    private string NombreEmpleado => empleados.FirstOrDefault(e => e.Id == empleadoId)?.Nombre ?? "";
 
     private decimal Monto => MontoInput.TryParse(montoTxt, out var v) ? v : 0m;
     private int MesConsulta => concepto == "aguinaldo" ? (mes <= 6 ? 6 : 12) : mes;
@@ -229,21 +241,26 @@
                     liq = await Api.CreateNomLiquidacionAsync(new CreateNomLiquidacionRequest { EmpleadoId = empleadoId, Anio = anio, Mes = mes });
                     if (liq is null) { error = "No se pudo crear la liquidación del mes"; return; }
                 }
+                var antes = liq.Pagos.Select(x => x.Id).ToHashSet();
                 var r = await Api.AddNomPagoAsync(new CreateNomPagoRequest
                 {
                     LiquidacionId = liq.Id, FechaPagoStr = fechaStr, Metodo = metodo, Monto = monto,
                     Concepto = "sueldo", Detalle = det, CajaId = caja
                 });
                 if (r is null) { error = "No se pudo registrar el pago"; return; }
+                var nuevoPagoId = r.Pagos.Where(x => !antes.Contains(x.Id)).Select(x => (int?)x.Id).Max();
+                await SubirPapeles(r.Id, nuevoPagoId);
             }
             else
             {
                 var resta = monto;
+                ApiClient.PagoExtraResultDto? primero = null;   // 30/11: el comprobante va al primer pago que se arme
                 foreach (var x in extras.Where(x => x.Debe > 0.01m))
                 {
                     if (resta <= 0.01m) break;
                     var parte = Math.Min(resta, x.Debe);
-                    await Api.PagarNomExtraAsync(x.Id, new { Monto = parte, Metodo = metodo, FechaPagoStr = fechaStr, CajaId = caja, Notas = det });
+                    var pr = await Api.PagarNomExtraConIdAsync(x.Id, new { Monto = parte, Metodo = metodo, FechaPagoStr = fechaStr, CajaId = caja, Notas = det });
+                    primero ??= pr;
                     resta -= parte;
                 }
                 if (resta > 0.01m)
@@ -254,16 +271,37 @@
                         Monto = resta, Detalle = det ?? "Cargado desde Nuevo pago", FechaPagoStr = fechaStr
                     });
                     if (nuevo is null || nuevo.Id <= 0) { error = "No se pudo cargar el importe"; return; }
-                    await Api.PagarNomExtraAsync(nuevo.Id, new { Monto = resta, Metodo = metodo, FechaPagoStr = fechaStr, CajaId = caja, Notas = det });
+                    var pr = await Api.PagarNomExtraConIdAsync(nuevo.Id, new { Monto = resta, Metodo = metodo, FechaPagoStr = fechaStr, CajaId = caja, Notas = det });
+                    primero ??= pr;
                 }
+                if (primero is not null && primero.PagoId > 0) await SubirPapeles(primero.LiquidacionId, primero.PagoId);
             }
             var emp = empleados.FirstOrDefault(e => e.Id == empleadoId)?.Nombre ?? "";
             ToastService.Success($"Pago de {NombreConcepto(concepto).ToLower()} a {emp}: ${F(monto)} ✓");
-            montoTxt = ""; detalle = "";
+            montoTxt = ""; detalle = ""; comprobante = null; nomina = null;
             await Recargar();
             await OnPagado.InvokeAsync(concepto);
         }
         catch (Exception ex) { error = ex.Message; }
         finally { guardando = false; }
+    }
+
+    /// <summary>30/11/2026: sube el comprobante (pegado al pago) y la nómina (a la liquidación del mes).
+    /// Si falla, el pago ya quedó registrado: se avisa para subirlo después desde la liquidación.</summary>
+    private async Task SubirPapeles(int liqId, int? pagoId)
+    {
+        var fallas = new List<string>();
+        if (comprobante is not null)
+        {
+            var (a, err) = await Api.UploadNominaArchivoAsync(liqId, comprobante.Nombre, comprobante.ContentType, comprobante.Base64, "comprobante", pagoId);
+            if (a is null) fallas.Add($"el comprobante ({err})");
+        }
+        if (nomina is not null && concepto == "sueldo")
+        {
+            var (a, err) = await Api.UploadNominaArchivoAsync(liqId, nomina.Nombre, nomina.ContentType, nomina.Base64, "nomina", null);
+            if (a is null) fallas.Add($"la nómina ({err})");
+        }
+        if (fallas.Count > 0)
+            ToastService.Error($"El pago quedó registrado, pero no se pudo subir {string.Join(" ni ", fallas)}. Subilo desde la liquidación.");
     }
 }

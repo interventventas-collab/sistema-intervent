@@ -709,6 +709,12 @@
                                             <td>@MetodoLabel(p.Metodo)</td>
                                             <td style="text-align: right; font-weight: 700;">$@FormatMoney(p.Monto)</td>
                                             <td style="color: #6b7280; font-size: 0.78rem;">
+                                                @* 30/11/2026: comprobante pegado a este pago *@
+                                                @foreach (var ca in (archivos ?? new()).Where(a => a.PagoId == p.Id))
+                                                {
+                                                    var caa = ca;
+                                                    <a href="javascript:void(0)" style="color: #2563eb; margin-right: 0.4rem;" title="@caa.FileName" @onclick="() => DescargarArchivo(caa)">📎 @EtiquetaTipo(caa.Tipo)</a>
+                                                }
                                                 @if (!string.IsNullOrEmpty(p.Detalle)) { <div>@p.Detalle</div> }
                                                 @if (!string.IsNullOrEmpty(p.Notas)) { <div style="color: #9ca3af; font-style: italic;">@p.Notas</div> }
                                             </td>
@@ -875,6 +881,8 @@
                                     <label class="form-label" style="font-size: 0.75rem;">Notas (opcional)</label>
                                     <input class="form-input" @bind="pagoNotas" @bind:event="oninput" placeholder="Ej: Nº de comprobante, banco, quién lo pagó..." />
                                 </div>
+                                @* 30/11/2026: comprobante de ESTE pago (se sube al registrarlo, queda pegado al pago) *@
+                                <AdjuntoElegir Titulo="Comprobante de pago" Ayuda="Transferencia, recibo firmado, foto… PDF o imagen" @bind-Archivo="pagoComprobante" />
 
                                 <button class="btn btn-primary" type="button" @onclick="RegistrarPago" disabled="@(pagoGuardando || isSaving)"
                                         style="width: 100%; margin-top: 0.6rem; padding: 0.55rem; font-size: 0.95rem; font-weight: 700;">
@@ -900,7 +908,7 @@
                                 <InputFile OnChange="OnArchivosSelected" multiple accept=".pdf,.jpg,.jpeg,.png,.webp" style="display: none;" disabled="@subiendoArchivo" />
                             </label>
                         </div>
-                        <p style="font-size: 0.72rem; color: #6b7280; margin: 0 0 0.5rem;">Podés subir varios (recibo, aguinaldo, etc.). PDF o fotos, hasta 10 MB cada uno.</p>
+                        <p style="font-size: 0.72rem; color: #6b7280; margin: 0 0 0.5rem;">Podés subir varios (recibo, aguinaldo, etc.). PDF o fotos, hasta 10 MB cada uno. Lo que subís acá queda como Nómina; el comprobante de cada pago se sube al registrarlo.</p>
                         @if (!string.IsNullOrEmpty(archivoError))
                         {
                             <p style="color: #b91c1c; font-size: 0.8rem; margin: 0 0 0.4rem;">⚠ @archivoError</p>
@@ -920,8 +928,14 @@
                                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.4rem 0.5rem; background: white; border: 1px solid #e5e7eb; border-radius: 6px; margin-bottom: 0.35rem;">
                                     <div style="min-width: 0; flex: 1;">
                                         <div style="font-size: 0.85rem; font-weight: 600; color: #1f2937; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">@IconoArchivo(a.ContentType) @a.FileName</div>
-                                        <div style="font-size: 0.7rem; color: #9ca3af;">@FormatTamano(a.FileSize) · @a.UploadedAt.ToLocalTime().ToString("dd/MM/yyyy")</div>
+                                        <div style="font-size: 0.7rem; color: #9ca3af;">@FormatTamano(a.FileSize) · @a.UploadedAt.ToLocalTime().ToString("dd/MM/yyyy")@PagoDeArchivo(a)</div>
                                     </div>
+                                    @* 30/11/2026: qué es cada papel (los viejos quedaron como "Otro") *@
+                                    <select class="form-input" style="width: auto; font-size: 0.75rem; padding: 0.15rem 0.4rem;" value="@a.Tipo" @onchange="e => CambiarTipoArchivo(a, e.Value?.ToString())" title="Qué es este archivo">
+                                        <option value="nomina">Nómina</option>
+                                        <option value="comprobante">Comprobante de pago</option>
+                                        <option value="otro">Otro</option>
+                                    </select>
                                     <button class="btn btn-secondary" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;" @onclick="() => DescargarArchivo(a)" disabled="@(descargandoArchivoId.HasValue)">
                                         @(descargandoArchivoId == a.Id ? "..." : "⬇ Descargar")
                                     </button>
@@ -1188,6 +1202,27 @@
     private NomLiquidacionDto? editingLiq;
     // 2026-07-01: recibos/nóminas adjuntas
     private List<NomNominaArchivoDto>? archivos;
+    private ArchivoElegido? pagoComprobante;   // 30/11/2026
+
+    private static string EtiquetaTipo(string? t) => t switch { "nomina" => "Nómina", "comprobante" => "Comprobante", _ => "Archivo" };
+
+    private string PagoDeArchivo(NomNominaArchivoDto a)
+    {
+        if (a.PagoId is null) return "";
+        var p = editingLiq?.Pagos.FirstOrDefault(x => x.Id == a.PagoId);
+        return p is null ? "" : $" · del pago del {p.FechaPago:dd/MM} por ${FormatMoney(p.Monto)}";
+    }
+
+    private async Task CambiarTipoArchivo(NomNominaArchivoDto a, string? tipo)
+    {
+        if (editingId is null || string.IsNullOrEmpty(tipo) || tipo == a.Tipo) return;
+        try
+        {
+            var r = await Api.CambiarTipoNominaArchivoAsync(editingId.Value, a.Id, tipo);
+            if (r is not null) a.Tipo = r.Tipo;
+        }
+        catch (Exception ex) { ToastService.Error(ex.Message); }
+    }
     private bool subiendoArchivo;
     private string? archivoError;
     private int? descargandoArchivoId;
@@ -1661,7 +1696,7 @@
                 await file.OpenReadStream(10 * 1024 * 1024).CopyToAsync(ms);
                 var b64 = Convert.ToBase64String(ms.ToArray());
                 var ct = string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType;
-                var (archivo, err) = await Api.UploadNominaArchivoAsync(editingId.Value, file.Name, ct, b64);
+                var (archivo, err) = await Api.UploadNominaArchivoAsync(editingId.Value, file.Name, ct, b64, "nomina");
                 if (archivo is null) { archivoError = err ?? $"No se pudo subir \"{file.Name}\"."; }
             }
             await CargarArchivos();
@@ -1736,6 +1771,7 @@
         pagoFecha = DateTime.Today; pagoMetodo = "efectivo"; pagoConcepto = "sueldo";
         pagoCajaId = CajaSegunMetodo(pagoMetodo);
         pagoMontoTxt = ""; pagoDetalle = ""; pagoNotas = "";
+        pagoComprobante = null;
         avisoPagoAccion = null;
     }
 
@@ -1898,6 +1934,8 @@
         if (editingId is null) return false;
         try
         {
+            var antes = (editingLiq?.Pagos ?? new()).Select(x => x.Id).ToHashSet();
+            var comp = pagoComprobante;
             var updated = await Api.AddNomPagoAsync(new CreateNomPagoRequest
             {
                 LiquidacionId = editingId.Value,
@@ -1912,6 +1950,14 @@
             if (updated is null) { ToastService.Error("No se pudo registrar el pago"); return false; }
             editingLiq = updated;
             LimpiarPagoForm();
+            // 30/11/2026: el comprobante queda pegado al pago recién creado.
+            if (comp is not null)
+            {
+                var nuevoId = updated.Pagos.Where(x => !antes.Contains(x.Id)).Select(x => (int?)x.Id).Max();
+                var (arch, err) = await Api.UploadNominaArchivoAsync(updated.Id, comp.Nombre, comp.ContentType, comp.Base64, "comprobante", nuevoId);
+                if (arch is null) ToastService.Error($"El pago quedó registrado, pero no se pudo subir el comprobante ({err}). Subilo en Recibos / Nóminas.");
+                await CargarArchivos();
+            }
             await Load();
             return true;
         }

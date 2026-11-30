@@ -1032,6 +1032,9 @@ public partial class ApiClient
     public async Task EditarNomExtraAsync(int id, object req) => await PutAsync<object>($"/api/nominas/extras/{id}", req);
     public async Task BorrarNomExtraAsync(int id) => await DeleteWithBodyAsync<object>($"/api/nominas/extras/{id}");
     public async Task PagarNomExtraAsync(int id, object req) => await PostAsync<object>($"/api/nominas/extras/{id}/pagar", req);
+    /// <summary>30/11/2026: igual que PagarNomExtraAsync pero devuelve el Id del pago creado (para colgarle el comprobante).</summary>
+    public record PagoExtraResultDto(bool Ok, int PagoId, int LiquidacionId);
+    public async Task<PagoExtraResultDto?> PagarNomExtraConIdAsync(int id, object req) => await PostAsync<PagoExtraResultDto>($"/api/nominas/extras/{id}/pagar", req);
     public async Task CrearNomFeriadoAsync(object req) => await PostAsync<object>("/api/nominas/feriados", req);
     public async Task BorrarNomFeriadoAsync(int id) => await DeleteWithBodyAsync<object>($"/api/nominas/feriados/{id}");
 
@@ -1162,10 +1165,11 @@ public partial class ApiClient
     public async Task<List<NomNominaArchivoDto>?> GetNominaArchivosAsync(int liqId)
         => await GetAsync<List<NomNominaArchivoDto>>($"/api/nominas/liquidaciones/{liqId}/archivos");
 
-    public async Task<(NomNominaArchivoDto? archivo, string? error)> UploadNominaArchivoAsync(int liqId, string fileName, string contentType, string base64)
+    public async Task<(NomNominaArchivoDto? archivo, string? error)> UploadNominaArchivoAsync(int liqId, string fileName, string contentType, string base64,
+        string? tipo = null, int? pagoId = null)
     {
         await SetAuthHeaderAsync();
-        var body = new { FileName = fileName, ContentType = contentType, Base64 = base64 };
+        var body = new { FileName = fileName, ContentType = contentType, Base64 = base64, Tipo = tipo, PagoId = pagoId };
         var resp = await _http.PostAsJsonAsync($"/api/nominas/liquidaciones/{liqId}/archivos", body);
         if (resp.StatusCode == HttpStatusCode.Unauthorized) { await HandleUnauthorizedAsync(); return (null, "Sesión expirada"); }
         var content = await resp.Content.ReadAsStringAsync();

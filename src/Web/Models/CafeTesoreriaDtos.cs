@@ -749,6 +749,20 @@ public class PagoListDto
     public decimal Total { get; set; }
     public decimal Retenciones { get; set; }
     public string Estado { get; set; } = "";
+    /// <summary>30/11/2026: de qué caja(s) salió la plata.</summary>
+    public string? SaleDe { get; set; }
+    /// <summary>30/11/2026: comprobantes adjuntos del pago.</summary>
+    public List<PagoArchivoDto> Archivos { get; set; } = new();
+}
+public class PagoArchivoDto
+{
+    public int Id { get; set; }
+    public int PagoId { get; set; }
+    public string FileName { get; set; } = "";
+    public string ContentType { get; set; } = "";
+    public long FileSize { get; set; }
+    public DateTime UploadedAt { get; set; }
+    public string? UploadedBy { get; set; }
 }
 
 // ========== Estado de cuenta ==========

@@ -31,4 +31,11 @@ public class NomNominaArchivo
     public DateTime UploadedAt { get; set; } = DateTime.UtcNow;
     [MaxLength(120)]
     public string? UploadedBy { get; set; }
+
+    /// <summary>30/11/2026: qué es: "nomina", "comprobante" (de un pago) u "otro". NULL = subido antes, se ve como "otro".</summary>
+    [MaxLength(20)]
+    public string? Tipo { get; set; }
+
+    /// <summary>30/11/2026: el pago (Nom_Pagos) al que pertenece. Lo usa sobre todo el comprobante de pago.</summary>
+    public int? PagoId { get; set; }
 }
