@@ -155,6 +155,7 @@ public class AppDbContext : DbContext
     public DbSet<NomExtra> NomExtras => Set<NomExtra>();
     public DbSet<NomSueldoFecha> NomSueldoFechas => Set<NomSueldoFecha>();
     public DbSet<NomNominaArchivo> NomNominaArchivos => Set<NomNominaArchivo>();
+    public DbSet<CafePagoProveedorArchivo> CafePagoProveedorArchivos => Set<CafePagoProveedorArchivo>();  // 30/11/2026
     public DbSet<NomEmpleadoArchivo> NomEmpleadoArchivos => Set<NomEmpleadoArchivo>();
     public DbSet<NomVacacion> NomVacaciones => Set<NomVacacion>();
     // Modulo Pagos Movil (bandeja precarga -> confirmar en PC)

@@ -68,9 +68,72 @@ public class NomLiquidacionesController : ControllerBase
         var archivos = await _db.NomNominaArchivos
             .Where(a => a.LiquidacionId == id)
             .OrderByDescending(a => a.UploadedAt)
-            .Select(a => new NomNominaArchivoDto(a.Id, a.LiquidacionId, a.FileName, a.ContentType, a.FileSize, a.UploadedAt, a.UploadedBy))
+            .Select(a => new NomNominaArchivoDto(a.Id, a.LiquidacionId, a.FileName, a.ContentType, a.FileSize, a.UploadedAt, a.UploadedBy, a.Tipo ?? "otro", a.PagoId))
             .ToListAsync();
         return Ok(archivos);
+    }
+
+    private static readonly string[] TiposArchivo = { "nomina", "comprobante", "otro" };
+    private static string TipoArchivo(string? t)
+    {
+        var x = (t ?? "").Trim().ToLowerInvariant();
+        return TiposArchivo.Contains(x) ? x : "otro";
+    }
+
+    /// <summary>30/11/2026: cambia la etiqueta (Nómina / Comprobante / Otro) y, si se pide, el pago vinculado.</summary>
+    [HttpPut("liquidaciones/{id:int}/archivos/{archivoId:int}")]
+    public async Task<IActionResult> UpdateArchivo(int id, int archivoId, [FromBody] UpdateNominaArchivoRequest req)
+    {
+        var a = await _db.NomNominaArchivos.FirstOrDefaultAsync(x => x.Id == archivoId && x.LiquidacionId == id);
+        if (a is null) return NotFound(new { error = "Archivo no encontrado" });
+        if (req.Tipo is not null) a.Tipo = TipoArchivo(req.Tipo);
+        if (req.CambiarPago)
+        {
+            if (req.PagoId.HasValue && !await _db.NomPagos.AnyAsync(p => p.Id == req.PagoId.Value && p.LiquidacionId == id))
+                return BadRequest(new { error = "Ese pago no es de esta liquidación" });
+            a.PagoId = req.PagoId;
+        }
+        await _db.SaveChangesAsync();
+        return Ok(new NomNominaArchivoDto(a.Id, a.LiquidacionId, a.FileName, a.ContentType, a.FileSize, a.UploadedAt, a.UploadedBy, a.Tipo ?? "otro", a.PagoId));
+    }
+
+    /// <summary>30/11/2026: todos los pagos a empleados de un período, para la pestaña "Sueldos" de Pagos.
+    /// Trae empleado, de qué caja salió y qué papeles tiene (comprobante del pago / nómina del mes).</summary>
+    [HttpGet("pagos-lista")]
+    public async Task<IActionResult> PagosLista([FromQuery] DateTime? desde, [FromQuery] DateTime? hasta, [FromQuery] int take = 500)
+    {
+        var q = _db.NomPagos.AsNoTracking().AsQueryable();
+        if (desde.HasValue) q = q.Where(p => p.FechaPago >= desde.Value.Date);
+        if (hasta.HasValue) { var h = hasta.Value.Date.AddDays(1); q = q.Where(p => p.FechaPago < h); }
+        var pagos = await q.OrderByDescending(p => p.FechaPago).ThenByDescending(p => p.Id).Take(Math.Clamp(take, 1, 2000))
+            .Select(p => new
+            {
+                p.Id, p.LiquidacionId, p.FechaPago, p.Concepto, p.Metodo, p.CajaId, p.Monto, p.Detalle,
+                EmpleadoId = p.LiquidacionNav!.EmpleadoId,
+                Empleado = p.LiquidacionNav!.EmpleadoNav != null ? p.LiquidacionNav!.EmpleadoNav!.Nombre : "—",
+                p.LiquidacionNav!.Anio, p.LiquidacionNav!.Mes
+            })
+            .ToListAsync();
+        var liqIds = pagos.Select(p => p.LiquidacionId).Distinct().ToList();
+        var archivos = await _db.NomNominaArchivos.AsNoTracking()
+            .Where(a => liqIds.Contains(a.LiquidacionId))
+            .Select(a => new { a.Id, a.LiquidacionId, a.PagoId, a.Tipo, a.FileName, a.ContentType })
+            .ToListAsync();
+        var cajaIds = pagos.Where(p => p.CajaId.HasValue).Select(p => p.CajaId!.Value).Distinct().ToList();
+        var cajas = await _db.CafeCajas.AsNoTracking().Where(c => cajaIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.Nombre);
+        var res = pagos.Select(p =>
+        {
+            // El comprobante va con SU pago. La nómina es del mes: se muestra en los pagos de sueldo de esa liquidación.
+            var esSueldo = p.Concepto is "sueldo" or "adelanto";
+            var arch = archivos.Where(a => a.LiquidacionId == p.LiquidacionId &&
+                    (a.PagoId == p.Id || (esSueldo && a.PagoId == null && a.Tipo == "nomina")))
+                .Select(a => new NomPagoListaArchivoDto(a.Id, a.Tipo ?? "otro", a.FileName, a.ContentType))
+                .ToList();
+            return new NomPagoListaDto(p.Id, p.LiquidacionId, p.EmpleadoId, p.Empleado, p.Anio, p.Mes, p.FechaPago,
+                p.Concepto, p.Metodo, p.CajaId.HasValue && cajas.TryGetValue(p.CajaId.Value, out var cn) ? cn : null,
+                p.Monto, p.Detalle, arch);
+        }).ToList();
+        return Ok(res);
     }
 
     [HttpPost("liquidaciones/{id:int}/archivos")]
@@ -93,9 +156,15 @@ public class NomLiquidacionesController : ControllerBase
                   || ext is ".pdf" or ".jpg" or ".jpeg" or ".png" or ".webp";
         if (!okType) return BadRequest(new { error = "Solo se permiten PDF o imágenes (JPG, PNG)" });
 
+        // 30/11/2026: el comprobante puede venir atado a un pago (tiene que ser de esta liquidación).
+        if (req.PagoId.HasValue && !await _db.NomPagos.AnyAsync(p => p.Id == req.PagoId.Value && p.LiquidacionId == id))
+            return BadRequest(new { error = "Ese pago no es de esta liquidación" });
+
         var archivo = new NomNominaArchivo
         {
             LiquidacionId = id,
+            Tipo = TipoArchivo(req.Tipo),
+            PagoId = req.PagoId,
             FileName = name.Length > 255 ? name.Substring(0, 255) : name,
             ContentType = string.IsNullOrWhiteSpace(ct) ? "application/octet-stream" : ct,
             FileSize = bytes.Length,
@@ -105,7 +174,7 @@ public class NomLiquidacionesController : ControllerBase
         };
         _db.NomNominaArchivos.Add(archivo);
         await _db.SaveChangesAsync();
-        return Ok(new NomNominaArchivoDto(archivo.Id, archivo.LiquidacionId, archivo.FileName, archivo.ContentType, archivo.FileSize, archivo.UploadedAt, archivo.UploadedBy));
+        return Ok(new NomNominaArchivoDto(archivo.Id, archivo.LiquidacionId, archivo.FileName, archivo.ContentType, archivo.FileSize, archivo.UploadedAt, archivo.UploadedBy, archivo.Tipo, archivo.PagoId));
     }
 
     [HttpGet("liquidaciones/{id:int}/archivos/{archivoId:int}/download")]
@@ -380,6 +449,9 @@ public class NomLiquidacionesController : ControllerBase
         if (pago is null) return NotFound(new { error = "Pago no encontrado" });
         var liq = await _db.NomLiquidaciones.FindAsync(pago.LiquidacionId);
         await SacarMovimientoDeCajaAsync(pago);   // si habia salido de una caja, la plata vuelve
+        // 30/11/2026: el comprobante de ese pago no se borra: queda en la liquidación, ya sin pago.
+        await _db.NomNominaArchivos.Where(a => a.PagoId == pago.Id)
+            .ExecuteUpdateAsync(u => u.SetProperty(a => a.PagoId, (int?)null));
         _db.NomPagos.Remove(pago);
         // Si estaba pagada y ahora queda saldo → vuelve a pendiente
         if (liq is not null && liq.Estado == "pagado")

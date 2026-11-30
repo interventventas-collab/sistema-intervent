@@ -30,7 +30,11 @@ public class CafePagosProveedorController : ControllerBase
         decimal Total, decimal Pagado, decimal Saldo, bool TieneArchivo);
     public record PendientesProveedorDto(bool CuentaCorriente, DateTime? Desde, decimal Oficial, decimal NoOficial,
         decimal ACuenta, decimal Total, List<DocPendienteDto> Documentos);
-    public record PagoListDto(int Id, string Numero, DateTime Fecha, int ProveedorId, string ProveedorNombre, decimal Total, decimal Retenciones, string Estado);
+    public record PagoListDto(int Id, string Numero, DateTime Fecha, int ProveedorId, string ProveedorNombre, decimal Total, decimal Retenciones, string Estado,
+        string? SaleDe = null, List<PagoArchivoDto>? Archivos = null);
+    /// <summary>30/11/2026: comprobante adjunto a un pago (sin el contenido).</summary>
+    public record PagoArchivoDto(int Id, int PagoId, string FileName, string ContentType, long FileSize, DateTime UploadedAt, string? UploadedBy);
+    public record SubirPagoArchivoRequest(string FileName, string ContentType, string Base64);
     public record PagoComprobanteDto(int Id, int? CompraId, string? CompraNumero, decimal Importe);
     public record PagoMedioDto(int Id, int CajaId, string CajaNombre, decimal Importe, string? Referencia, int? ChequeId);
     public record PagoDetalleDto(int Id, string Numero, DateTime Fecha, int ProveedorId, string ProveedorNombre, decimal Total, decimal Retenciones, string Estado, string? Operador, string? Observaciones, List<PagoComprobanteDto> Comprobantes, List<PagoMedioDto> Medios);
@@ -111,9 +115,81 @@ public class CafePagosProveedorController : ControllerBase
         var list = await q.OrderByDescending(p => p.Fecha).Take(take)
             .Select(p => new PagoListDto(p.Id, p.Numero, p.Fecha, p.ProveedorId,
                 p.Proveedor != null ? p.Proveedor.Nombre : "—",
-                p.Total, p.Retenciones, p.Estado))
+                p.Total, p.Retenciones, p.Estado, null, null))
             .ToListAsync();
+        // 30/11/2026: de dónde salió la plata y qué comprobantes tiene (para la lista unificada de Pagos).
+        var ids = list.Select(p => p.Id).ToList();
+        var medios = await _db.CafePagosProveedorMedios.AsNoTracking().Where(m => ids.Contains(m.PagoId))
+            .Select(m => new { m.PagoId, Caja = m.Caja != null ? m.Caja.Nombre : null }).ToListAsync();
+        var archivos = await _db.CafePagoProveedorArchivos.AsNoTracking().Where(a => ids.Contains(a.PagoId))
+            .Select(a => new PagoArchivoDto(a.Id, a.PagoId, a.FileName, a.ContentType, a.FileSize, a.UploadedAt, a.UploadedBy))
+            .ToListAsync();
+        list = list.Select(p => p with
+        {
+            SaleDe = string.Join(" + ", medios.Where(m => m.PagoId == p.Id && !string.IsNullOrEmpty(m.Caja)).Select(m => m.Caja).Distinct()) is var sd && sd.Length > 0 ? sd : null,
+            Archivos = archivos.Where(a => a.PagoId == p.Id).ToList()
+        }).ToList();
         return Ok(list);
+    }
+
+    // ============================================================
+    // 30/11/2026: COMPROBANTES del pago (transferencia, recibo...). Varios por pago. En la base (backups).
+    // ============================================================
+    private const long MaxArchivoBytes = 10 * 1024 * 1024;
+
+    [HttpGet("{id:int}/archivos")]
+    public async Task<IActionResult> GetArchivos(int id)
+        => Ok(await _db.CafePagoProveedorArchivos.AsNoTracking().Where(a => a.PagoId == id).OrderByDescending(a => a.UploadedAt)
+            .Select(a => new PagoArchivoDto(a.Id, a.PagoId, a.FileName, a.ContentType, a.FileSize, a.UploadedAt, a.UploadedBy))
+            .ToListAsync());
+
+    [HttpPost("{id:int}/archivos")]
+    public async Task<IActionResult> SubirArchivo(int id, [FromBody] SubirPagoArchivoRequest req)
+    {
+        if (!await _db.CafePagosProveedor.AnyAsync(p => p.Id == id)) return NotFound(new { error = "Pago no encontrado" });
+        if (string.IsNullOrWhiteSpace(req.Base64)) return BadRequest(new { error = "Archivo vacío" });
+        byte[] bytes;
+        try { bytes = Convert.FromBase64String(req.Base64); }
+        catch { return BadRequest(new { error = "Archivo inválido" }); }
+        if (bytes.Length == 0) return BadRequest(new { error = "Archivo vacío" });
+        if (bytes.Length > MaxArchivoBytes) return BadRequest(new { error = "El archivo es muy grande (máximo 10 MB)" });
+        var ct = (req.ContentType ?? "").Trim().ToLowerInvariant();
+        var name = string.IsNullOrWhiteSpace(req.FileName) ? "comprobante" : System.IO.Path.GetFileName(req.FileName.Trim());
+        var ext = System.IO.Path.GetExtension(name).ToLowerInvariant();
+        var okType = ct is "application/pdf" or "image/jpeg" or "image/png" or "image/webp"
+                  || ext is ".pdf" or ".jpg" or ".jpeg" or ".png" or ".webp";
+        if (!okType) return BadRequest(new { error = "Solo se permiten PDF o imágenes (JPG, PNG)" });
+        var a = new CafePagoProveedorArchivo
+        {
+            PagoId = id,
+            FileName = name.Length > 255 ? name[..255] : name,
+            ContentType = string.IsNullOrWhiteSpace(ct) ? "application/octet-stream" : ct,
+            FileSize = bytes.Length,
+            Contenido = bytes,
+            UploadedAt = DateTime.UtcNow,
+            UploadedBy = User?.Identity?.Name
+        };
+        _db.CafePagoProveedorArchivos.Add(a);
+        await _db.SaveChangesAsync();
+        return Ok(new PagoArchivoDto(a.Id, a.PagoId, a.FileName, a.ContentType, a.FileSize, a.UploadedAt, a.UploadedBy));
+    }
+
+    [HttpGet("{id:int}/archivos/{archivoId:int}/download")]
+    public async Task<IActionResult> DescargarArchivo(int id, int archivoId)
+    {
+        var a = await _db.CafePagoProveedorArchivos.FirstOrDefaultAsync(x => x.Id == archivoId && x.PagoId == id);
+        if (a is null) return NotFound(new { error = "Archivo no encontrado" });
+        return File(a.Contenido, string.IsNullOrWhiteSpace(a.ContentType) ? "application/octet-stream" : a.ContentType, a.FileName);
+    }
+
+    [HttpDelete("{id:int}/archivos/{archivoId:int}")]
+    public async Task<IActionResult> BorrarArchivo(int id, int archivoId)
+    {
+        var a = await _db.CafePagoProveedorArchivos.FirstOrDefaultAsync(x => x.Id == archivoId && x.PagoId == id);
+        if (a is null) return NotFound(new { error = "Archivo no encontrado" });
+        _db.CafePagoProveedorArchivos.Remove(a);
+        await _db.SaveChangesAsync();
+        return Ok(new { ok = true });
     }
 
     [HttpGet("{id:int}")]

@@ -221,6 +221,35 @@ public class NomNominaArchivoDto
     public long FileSize { get; set; }
     public DateTime UploadedAt { get; set; }
     public string? UploadedBy { get; set; }
+    /// <summary>30/11/2026: "nomina" / "comprobante" / "otro".</summary>
+    public string Tipo { get; set; } = "otro";
+    /// <summary>30/11/2026: pago al que pertenece (comprobante de ese pago).</summary>
+    public int? PagoId { get; set; }
+}
+
+/// <summary>30/11/2026: pago de sueldo para la lista general de Pagos (pestaña Sueldos).</summary>
+public class NomPagoListaDto
+{
+    public int Id { get; set; }
+    public int LiquidacionId { get; set; }
+    public int EmpleadoId { get; set; }
+    public string Empleado { get; set; } = "";
+    public int Anio { get; set; }
+    public int Mes { get; set; }
+    public DateTime FechaPago { get; set; }
+    public string Concepto { get; set; } = "";
+    public string Metodo { get; set; } = "";
+    public string? CajaNombre { get; set; }
+    public decimal Monto { get; set; }
+    public string? Detalle { get; set; }
+    public List<NomPagoListaArchivoDto> Archivos { get; set; } = new();
+}
+public class NomPagoListaArchivoDto
+{
+    public int Id { get; set; }
+    public string Tipo { get; set; } = "otro";
+    public string FileName { get; set; } = "";
+    public string ContentType { get; set; } = "";
 }
 
 public class CreateNomLiquidacionRequest

@@ -5,49 +5,109 @@
 @inject IJSRuntime JS
 @inject AuthService AuthSvc
 
+@* 30/11/2026: "Pagos" junta la plata que sale: pestañas Proveedores / Sueldos / Todos (antes era solo
+   "Pagos a proveedores" y los sueldos no se veían en ningún listado). Cada fila con sus papeles (📎). *@
 <div class="card">
     <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
-        <h3 style="margin:0;">📤 Pagos a proveedores (@(pagos?.Count ?? 0))</h3>
+        <h3 style="margin:0;">📤 Pagos</h3>
         <button class="btn btn-primary" @onclick="ShowNuevo">+ Nuevo pago</button>
+    </div>
+    <div style="display:flex; gap:0.2rem; padding:0 1rem; border-bottom:1px solid #e5e7eb; flex-wrap:wrap;">
+        @foreach (var t in Pestanias)
+        {
+            var tt = t;
+            var on = pestania == tt.Cod;
+            <button type="button" @onclick="() => pestania = tt.Cod"
+                    style="background:none; border:none; border-bottom:2px solid @(on ? "#1f2430" : "transparent"); margin-bottom:-1px; padding:0.55rem 0.8rem; font-size:0.92rem; cursor:pointer; color:@(on ? "#1f2430" : "#6b7280"); font-weight:@(on ? "700" : "400");">
+                @tt.Nombre <small style="color:#9ca3af; font-weight:400;">@Filas(tt.Cod).Count()</small>
+            </button>
+        }
+    </div>
+    <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap; padding:0.6rem 1rem; font-size:0.85rem; color:#6b7280;">
+        Desde <input class="form-input" type="date" style="width:auto;" @bind="desde" @bind:after="Load" />
+        hasta <input class="form-input" type="date" style="width:auto;" @bind="hasta" @bind:after="Load" />
+        <input class="form-input" style="max-width:260px;" placeholder="Buscar proveedor o empleado…" @bind="buscar" @bind:event="oninput" />
     </div>
     <div class="card-body" style="padding:0;">
         @if (loading)
         {
             <p class="text-muted" style="padding:1rem;">Cargando...</p>
         }
-        else if (pagos is null || pagos.Count == 0)
+        else if (!Filas(pestania).Any())
         {
-            <p class="text-muted" style="padding:1rem;">Sin pagos cargados.</p>
+            <p class="text-muted" style="padding:1rem;">Sin pagos en estas fechas.</p>
         }
         else
         {
-            <table class="table table-compact">
+            var lista = Filas(pestania).ToList();
+            var vigentes = lista.Where(f => !f.Anulado).ToList();
+            <style>
+                .pagos-uni { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+                .pagos-uni th { text-align: left; font-size: 0.72rem; letter-spacing: .04em; color: #6b7280; text-transform: uppercase; font-weight: 600; padding: 0.5rem 0.6rem; border-bottom: 1px solid #e5e7eb; }
+                .pagos-uni td { padding: 0.5rem 0.6rem; border-bottom: 1px solid #f1f2f4; vertical-align: middle; }
+                .pagos-uni tfoot td { border-bottom: 0; }
+            </style>
+            <table class="pagos-uni">
                 <thead>
                     <tr>
-                        <th>Número</th><th>Fecha</th><th>Proveedor</th>
-                        <th style="text-align:right;">Retenciones</th><th style="text-align:right;">Total</th>
-                        <th>Estado</th><th>Acciones</th>
+                        <th>Fecha</th><th>Tipo</th><th>A quién</th><th>Concepto</th><th>Sale de</th>
+                        <th style="text-align:right;">Monto</th><th>Papeles</th><th></th>
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var p in pagos)
+                    @foreach (var f in lista)
                     {
-                        <tr style="@(p.Estado == "ANULADA" ? "opacity:0.5; text-decoration:line-through;" : "")">
-                            <td><b>@p.Numero</b></td>
-                            <td>@p.Fecha.ToArTime().ToString("dd/MM/yyyy")</td>
-                            <td>@p.ProveedorNombre</td>
-                            <td style="text-align:right;">@(p.Retenciones > 0 ? $"${p.Retenciones:N2}" : "—")</td>
-                            <td style="text-align:right; font-weight:600;">$@p.Total.ToString("N2")</td>
-                            <td><span class="badge @(p.Estado == "VIGENTE" ? "badge-success" : "badge-danger")">@p.Estado</span></td>
-                            <td>
-                                @if (p.Estado == "VIGENTE")
+                        var fila = f;
+                        <tr style="@(fila.Anulado ? "opacity:0.5; text-decoration:line-through;" : "")">
+                            <td style="white-space:nowrap;">@fila.Fecha.ToString("dd/MM/yyyy")</td>
+                            <td style="color:#6b7280;">@(fila.Prov is not null ? "Proveedor" : "Sueldo")</td>
+                            <td>@fila.AQuien</td>
+                            <td style="color:#6b7280; font-size:0.85rem;">@fila.Concepto</td>
+                            <td>@(fila.SaleDe ?? "—")</td>
+                            <td style="text-align:right; font-weight:600; white-space:nowrap;">$@fila.Monto.ToString("N2")</td>
+                            <td style="font-size:0.85rem;">
+                                @foreach (var a in fila.Papeles)
                                 {
-                                    <button class="btn-icon" @onclick="() => AnularPago(p)" title="Anular pago">❌</button>
+                                    var aa = a;
+                                    <a href="javascript:void(0)" style="color:#2563eb; margin-right:0.5rem; white-space:nowrap;" title="@aa.Nombre" @onclick="() => Descargar(fila, aa)">📎 @aa.Etiqueta</a>
+                                }
+                                @if (!fila.Anulado && !fila.Papeles.Any(x => x.Tipo == "comprobante"))
+                                {
+                                    if (fila.Prov is not null || fila.Nom?.Concepto is "sueldo" or "adelanto")
+                                    {
+                                        <span style="color:#b91c1c; margin-right:0.4rem;">sin comprobante</span>
+                                    }
+                                    <label style="color:#2563eb; cursor:pointer; margin:0; white-space:nowrap;" title="Subir el comprobante de este pago">
+                                        @(subiendoFila == fila.Clave ? "Subiendo..." : "Subir")
+                                        <InputFile OnChange="e => SubirComprobanteFila(fila, e)" accept=".pdf,.jpg,.jpeg,.png,.webp" style="display:none;" disabled="@(subiendoFila is not null)" />
+                                    </label>
+                                }
+                            </td>
+                            <td style="white-space:nowrap;">
+                                @if (fila.Prov is not null && fila.Prov.Estado == "VIGENTE")
+                                {
+                                    <button class="btn-icon" @onclick="() => AnularPago(fila.Prov)" title="Anular pago">❌</button>
+                                }
+                                else if (fila.Anulado)
+                                {
+                                    <span style="font-size:0.75rem; color:#b91c1c;">ANULADO</span>
                                 }
                             </td>
                         </tr>
                     }
                 </tbody>
+                <tfoot>
+                    <tr>
+                        <td colspan="5" style="font-weight:700; border:0; padding-top:0.7rem;">Total del período (lo que estás viendo)</td>
+                        <td style="text-align:right; font-weight:700; border:0; padding-top:0.7rem; white-space:nowrap;">$@vigentes.Sum(x => x.Monto).ToString("N2")</td>
+                        <td colspan="2" style="color:#9ca3af; font-size:0.82rem; border:0; padding-top:0.7rem;">
+                            @if (pestania == "todos" && puedeEmpleados)
+                            {
+                                <span>Proveedores $@vigentes.Where(x => x.Prov is not null).Sum(x => x.Monto).ToString("N0") · Sueldos $@vigentes.Where(x => x.Nom is not null).Sum(x => x.Monto).ToString("N0")</span>
+                            }
+                        </td>
+                    </tr>
+                </tfoot>
             </table>
         }
     </div>
@@ -73,7 +133,7 @@
                 }
                 @if (aQuien == "empleado")
                 {
-                    <PagoEmpleadoForm />
+                    <PagoEmpleadoForm OnPagado="_ => Load()" />
                 }
                 else
                 {
@@ -345,6 +405,9 @@
                         <input class="form-input" @bind="formObservaciones" />
                     </div>
 
+                    @* 30/11/2026: comprobante del pago (transferencia, recibo). Se sube al guardar, pegado a este pago. *@
+                    <AdjuntoElegir Titulo="Comprobante de pago" Ayuda="Transferencia, recibo del proveedor… PDF o imagen" @bind-Archivo="comprobanteProv" />
+
                     @* --- Resumen --- *@
                     <div style="padding:0.6rem; background:#dbeafe; border-radius:6px;">
                         <div style="display:flex; justify-content:space-between;"><span>Total medios de pago:</span><b>$@TotalMedios.ToString("N2")</b></div>
@@ -556,9 +619,102 @@
     private async Task Load()
     {
         loading = true;
-        try { pagos = await Api.GetCafePagosProveedorAsync() ?? new(); }
+        // Sin zona horaria: con Kind=Local el "o" agrega "+00:00" y el "+" llega como espacio → la API no entiende la fecha.
+        var d = DateTime.SpecifyKind(desde.Date, DateTimeKind.Unspecified);
+        var h = DateTime.SpecifyKind(hasta.Date.AddDays(1).AddSeconds(-1), DateTimeKind.Unspecified);
+        try { pagos = await Api.GetCafePagosProveedorAsync(null, d, h) ?? new(); }
         catch { ToastService.Error("Error al cargar"); pagos = new(); }
+        if (puedeEmpleados)
+        {
+            try { pagosSueldo = await Api.GetNomPagosListaAsync(desde.Date, hasta.Date) ?? new(); }
+            catch { pagosSueldo = new(); }
+        }
         loading = false;
+    }
+
+    // ─── 30/11/2026: lista unificada (proveedores + sueldos) ───
+    private List<NomPagoListaDto> pagosSueldo = new();
+    private string pestania = "proveedores";
+    private DateTime desde = DateTime.Today.AddDays(-30), hasta = DateTime.Today;
+    private string buscar = "";
+    private string? subiendoFila;
+    private ArchivoElegido? comprobanteProv;
+
+    private record Pestania(string Cod, string Nombre);
+    private IEnumerable<Pestania> Pestanias => puedeEmpleados
+        ? new[] { new Pestania("todos", "Todos"), new Pestania("proveedores", "Proveedores"), new Pestania("sueldos", "Sueldos") }
+        : new[] { new Pestania("proveedores", "Proveedores") };
+
+    private record Papel(int Id, string Tipo, string Etiqueta, string Nombre, string ContentType);
+    private record Fila(string Clave, DateTime Fecha, string AQuien, string Concepto, string? SaleDe, decimal Monto, bool Anulado,
+        List<Papel> Papeles, PagoListDto? Prov, NomPagoListaDto? Nom);
+
+    private static readonly string[] MesesCortos = { "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic" };
+    private static string ConceptoSueldo(NomPagoListaDto p) => (p.Concepto switch
+    {
+        "sueldo" => "Sueldo", "adelanto" => "Adelanto", "horas_extra" => "Horas extra", "comision_cafe" => "Comisión",
+        "feriado" => "Feriado", "plus" => "Plus", "aguinaldo" => "Aguinaldo", "bono" => "Bono", _ => "Otro"
+    }) + " " + MesesCortos[Math.Clamp(p.Mes, 1, 12) - 1];
+
+    private IEnumerable<Fila> Filas(string cod)
+    {
+        var res = new List<Fila>();
+        if (cod is "todos" or "proveedores")
+            res.AddRange((pagos ?? new()).Select(p => new Fila("P" + p.Id, p.Fecha.ToArTime(), p.ProveedorNombre,
+                "Pago " + p.Numero + (p.Retenciones > 0 ? $" · ret. ${p.Retenciones:N0}" : ""), p.SaleDe, p.Total, p.Estado == "ANULADA",
+                p.Archivos.Select(a => new Papel(a.Id, "comprobante", "Comprobante", a.FileName, a.ContentType)).ToList(), p, null)));
+        if (cod is "todos" or "sueldos" && puedeEmpleados)
+            res.AddRange(pagosSueldo.Select(p => new Fila("S" + p.Id, p.FechaPago, p.Empleado,
+                ConceptoSueldo(p) + (string.IsNullOrWhiteSpace(p.Detalle) ? "" : " · " + p.Detalle), p.CajaNombre, p.Monto, false,
+                p.Archivos.OrderBy(a => a.Tipo == "comprobante" ? 0 : 1)
+                    .Select(a => new Papel(a.Id, a.Tipo, a.Tipo switch { "comprobante" => "Comprobante", "nomina" => "Nómina", _ => "Archivo" }, a.FileName, a.ContentType)).ToList(),
+                null, p)));
+        var q = buscar.Trim();
+        if (q.Length > 0) res = res.Where(f => f.AQuien.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+        return res.OrderByDescending(f => f.Fecha.Date).ThenByDescending(f => f.Clave);
+    }
+
+    private async Task Descargar(Fila f, Papel a)
+    {
+        try
+        {
+            var bytes = f.Prov is not null
+                ? await Api.DescargarArchivoPagoProveedorAsync(f.Prov.Id, a.Id)
+                : await Api.DownloadNominaArchivoAsync(f.Nom!.LiquidacionId, a.Id);
+            if (bytes is null || bytes.Length == 0) { ToastService.Error("No se pudo abrir el archivo"); return; }
+            await JS.InvokeVoidAsync("downloadBytesAsFile", a.Nombre, Convert.ToBase64String(bytes), a.ContentType);
+        }
+        catch (Exception ex) { ToastService.Error(ex.Message); }
+    }
+
+    private async Task SubirComprobanteFila(Fila f, InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file.Size > 10 * 1024 * 1024) { ToastService.Error($"\"{file.Name}\" es muy grande (máximo 10 MB)"); return; }
+        subiendoFila = f.Clave;
+        try
+        {
+            using var ms = new MemoryStream();
+            await file.OpenReadStream(10 * 1024 * 1024).CopyToAsync(ms);
+            var b64 = Convert.ToBase64String(ms.ToArray());
+            var ct = string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType;
+            string? err;
+            if (f.Prov is not null)
+            {
+                var (arch, e1) = await Api.SubirArchivoPagoProveedorAsync(f.Prov.Id, file.Name, ct, b64);
+                err = arch is null ? (e1 ?? "error") : null;
+            }
+            else
+            {
+                var (arch, e2) = await Api.UploadNominaArchivoAsync(f.Nom!.LiquidacionId, file.Name, ct, b64, "comprobante", f.Nom.Id);
+                err = arch is null ? (e2 ?? "error") : null;
+            }
+            if (err is not null) { ToastService.Error("No se pudo subir: " + err); return; }
+            ToastService.Success("Comprobante subido ✓");
+            await Load();
+        }
+        catch (Exception ex) { ToastService.Error(ex.Message); }
+        finally { subiendoFila = null; }
     }
 
     /// <summary>17/11/2026: completa el Nuevo pago con lo programado: proveedor, comprobantes tildados (hasta
@@ -629,7 +785,9 @@
         pendientes = null; imputaciones = new(); echeqsPropios = new();
         aCuentaActivo = false; aCuentaImporte = 0;
         formMedios = new(); formRetenciones = 0; formObservaciones = null;
-        aQuien = "proveedor";
+        comprobanteProv = null;
+        // 30/11/2026: desde la pestaña Sueldos se abre directo en Empleado.
+        aQuien = pestania == "sueldos" && puedeEmpleados ? "empleado" : "proveedor";
         showNuevo = true;
     }
 
@@ -806,6 +964,12 @@
             var r = await Api.CrearCafePagoProveedorAsync(selProveedorId, formRetenciones, null, formObservaciones, comps, medios);
             if (r is null) { ToastService.Error("No se pudo guardar"); return; }
             ToastService.Success($"Pago {r.Numero} creado");
+            if (comprobanteProv is not null)
+            {
+                var (arch, err) = await Api.SubirArchivoPagoProveedorAsync(r.Id, comprobanteProv.Nombre, comprobanteProv.ContentType, comprobanteProv.Base64);
+                if (arch is null) ToastService.Error($"El pago quedó guardado, pero no se pudo subir el comprobante ({err}). Subilo desde la lista con ⬆ Subir.");
+                comprobanteProv = null;
+            }
             if (gastoWa is not null)
             {
                 if (await Api.AplicarGastoWaAsync(gastoWa.Id, r.Id)) ToastService.Success("✅ Gasto de WhatsApp aplicado");

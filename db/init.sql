@@ -9595,3 +9595,32 @@ GO
 IF COL_LENGTH('Compartidos_Destinos','HechoAt') IS NULL
     ALTER TABLE Compartidos_Destinos ADD HechoAt DATETIME2 NULL, HechoPor NVARCHAR(120) NULL;
 GO
+
+-- 30/11/2026: comprobantes de pago y nóminas vinculados al pago.
+-- Nom_NominaArchivos: Tipo ('nomina' / 'comprobante' / 'otro'; NULL = viejo, se muestra como "otro")
+-- y PagoId (el pago de Nom_Pagos al que pertenece el comprobante). Si se borra el pago, el archivo
+-- queda en la liquidación (la API le saca el PagoId).
+-- ⚠ En PROD correr a mano ANTES de publicar la API (sqlcmd con -I).
+IF COL_LENGTH('Nom_NominaArchivos','Tipo') IS NULL
+    ALTER TABLE Nom_NominaArchivos ADD Tipo NVARCHAR(20) NULL;
+GO
+IF COL_LENGTH('Nom_NominaArchivos','PagoId') IS NULL
+    ALTER TABLE Nom_NominaArchivos ADD PagoId INT NULL;
+GO
+-- Comprobantes de los pagos a proveedores. El contenido va EN LA BASE para que entre en los backups.
+IF OBJECT_ID('Cafe_PagoProveedorArchivos','U') IS NULL
+BEGIN
+    CREATE TABLE Cafe_PagoProveedorArchivos (
+        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        PagoId INT NOT NULL,
+        FileName NVARCHAR(255) NOT NULL,
+        ContentType NVARCHAR(120) NOT NULL DEFAULT 'application/pdf',
+        FileSize BIGINT NOT NULL DEFAULT 0,
+        Contenido VARBINARY(MAX) NOT NULL,
+        UploadedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+        UploadedBy NVARCHAR(120) NULL,
+        CONSTRAINT FK_CafePagoProvArch_Pago FOREIGN KEY (PagoId) REFERENCES Cafe_PagosProveedor(Id) ON DELETE CASCADE
+    );
+    CREATE INDEX IX_CafePagoProvArch_Pago ON Cafe_PagoProveedorArchivos (PagoId);
+END
+GO
