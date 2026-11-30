@@ -619,6 +619,11 @@ public class CobranzaListDto
     public DateTime? RepartidorCobroAt { get; set; }
     public string? AproboPorNombre { get; set; }
     public DateTime? AproboAt { get; set; }
+    /// <summary>30/11/2026: lo que entró a la caja de dólares, en USD, y a qué dólar se anotó.</summary>
+    public decimal? TotalUsd { get; set; }
+    public decimal? CotizacionUsd { get; set; }
+    /// <summary>30/11/2026: toda la cobranza fue en dólares → se muestra en USD, no en pesos.</summary>
+    public bool SoloDolares { get; set; }
 }
 
 public class CobranzaComprobanteChip
