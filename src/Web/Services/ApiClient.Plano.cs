@@ -90,6 +90,14 @@ public partial class ApiClient
 
     public class PinPublicoDto { public string? Pin { get; set; } }
 
+    /// <summary>2026-11-30: vecinos de cada pared del plano (arriba, abajo, derecha, izquierda).</summary>
+    public async Task GuardarVecinosPlanoAsync(string arriba, string abajo, string derecha, string izquierda)
+    {
+        await SetAuthHeaderAsync();
+        var resp = await _http.PutAsJsonAsync("/api/deposito/plano/vecinos", new { arriba, abajo, derecha, izquierda });
+        await ThrowIfErrorAsync(resp);
+    }
+
     /// <summary>2026-11-28: foto del estante.</summary>
     public async Task SubirFotoEstanteAsync(string codigo, Microsoft.AspNetCore.Components.Forms.IBrowserFile archivo)
     {
@@ -150,12 +158,15 @@ public partial class ApiClient
     {
         if (string.IsNullOrWhiteSpace(cod)) return null;
         var c = cod.Trim();
+        var mp0 = System.Text.RegularExpressions.Regex.Match(c, @"^(?:C(\d{1,2})-)?F(\d{1,2})-R(\d{1,2})-PISO$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (mp0.Success)
+            return (mp0.Groups[1].Success ? $"Calle {int.Parse(mp0.Groups[1].Value)} · " : "") + $"F{int.Parse(mp0.Groups[2].Value)}-R{int.Parse(mp0.Groups[3].Value)} · en el piso";
         var m = ReFila.Match(c);
         if (m.Success)
         {
             var alt = int.Parse(m.Groups[4].Value);
             return (m.Groups[1].Success ? $"Calle {int.Parse(m.Groups[1].Value)} · " : "")
-                + $"Fila {int.Parse(m.Groups[2].Value)} · Rack {int.Parse(m.Groups[3].Value)} · Altura {alt}{(alt == 1 ? " (el piso)" : "")}"
+                + $"Fila {int.Parse(m.Groups[2].Value)} · Rack {int.Parse(m.Groups[3].Value)} · Altura {alt}"
                 + (m.Groups[5].Success ? $" · Posición {int.Parse(m.Groups[5].Value)}" : "");
         }
         m = RePiso.Match(c);
@@ -185,6 +196,9 @@ public partial class ApiClient
         if (rack.EsPiso) return CodigoPiso(rack) + posTxt;
         if (rack.EsEstanteria) return $"{rack.Codigo}-A{nivel}" + posTxt;
         var calle = CalleDe(rack, cara);
+        // 2026-11-30: nivel 0 = el piso de la calle frente al rack
+        if (nivel == 0 && rack.Fila is int f0 && rack.NroFila is int r0)
+            return (calle is int c0 ? $"C{c0}-" : "") + $"F{f0}-R{r0}-PISO";
         if (rack.Fila is int f && rack.NroFila is int r)
             return (calle is int c ? $"C{c}-" : "") + $"F{f}-R{r}-A{nivel}" + posTxt;
         return CodigoEstante(rack.Codigo, rack.Posiciones, pos, nivel);

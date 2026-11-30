@@ -75,7 +75,11 @@
                     var n = i;
                     <button type="button" class="ee-n @(nivel == n ? "on" : "")" @onclick="() => nivel = n">@n</button>
                 }
-                <span class="ee-g">(1 = el piso)</span>
+                @if (rack.Fila is not null && rack.Forma is null && (cara ?? 1) <= 2)
+                {
+                    @* 2026-11-30: apoyado en el piso de la calle, frente al rack *@
+                    <button type="button" class="ee-n @(nivel == 0 ? "on" : "")" style="width:auto;padding:0 10px" @onclick="() => { nivel = 0; pos = 1; }">⬇ Piso</button>
+                }
             </span>
             <span class="ee-fila">
                 <input class="ee-in" @bind="cantidad" @bind:event="oninput" maxlength="50" placeholder="Cantidad (opcional)" />

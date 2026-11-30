@@ -211,6 +211,9 @@ public class DepositoPlanoController : ControllerBase
         var posTxt = PosicionesDe(e, cara) > 1 ? $"-P{pos}" : "";
         if (EsPiso(e)) return CodigoPiso(e) + posTxt;
         if (EsEstanteria(e)) return $"{e.Codigo}-A{nivel}" + posTxt;
+        // 2026-11-30: nivel 0 = el piso de la calle frente al rack: C1-F1-R7-PISO
+        if (nivel == 0 && e.Fila is int fp0 && e.NroFila is int rp0)
+            return (calle is int cp0 ? $"C{cp0}-" : "") + $"F{fp0}-R{rp0}-PISO";
         if (e.Fila is int f && e.NroFila is int r)
             return (calle is int c ? $"C{c}-" : "") + $"F{f}-R{r}-A{nivel}" + posTxt;
         return CodigoEstante(e.Codigo ?? "?", e.Posiciones, pos, nivel);
@@ -225,6 +228,8 @@ public class DepositoPlanoController : ControllerBase
             return (calle is int cpu ? $"Calle {cpu} · " : "") + $"Fila {fp} · Rack {rp} (punta) · Altura {nivel}";
         if (EsPiso(e)) return (calle is int cp ? $"Calle {cp} · " : "") + $"Piso · Lugar {e.NroFila ?? 1}{posTxt}";
         if (EsEstanteria(e)) return $"{TituloEstanteria(e)} · Altura {nivel}{posTxt}";
+        if (nivel == 0 && e.Fila is int f0 && e.NroFila is int r0)
+            return (calle is int c0 ? $"Calle {c0} · " : "") + $"F{f0}-R{r0} · en el piso";
         if (e.Fila is int f && e.NroFila is int r)
             return (calle is int c ? $"Calle {c} · " : "") + $"Fila {f} · Rack {r} · Altura {nivel}{posTxt}";
         return $"Rack {e.Codigo} · Altura {nivel}{posTxt}";
@@ -245,6 +250,14 @@ public class DepositoPlanoController : ControllerBase
         }
         return l;
     }
+
+    /// <summary>2026-11-30: mercadería apoyada en el piso de la calle, frente a ese lado del rack (nivel 0).
+    /// Solo racks de fila (no lugares en el piso ni estanterías) y por los lados largos (no las puntas).</summary>
+    public static bool TienePisoAdelante(DepositoPlanoElemento e, int cara)
+        => e.Fila is not null && e.NroFila is not null && !EsPiso(e) && !EsEstanteria(e) && NormCara(e, cara) <= 2;
+
+    /// <summary>La altura más baja de ese lado: 0 si tiene piso adelante, si no 1.</summary>
+    public static int NivelMin(DepositoPlanoElemento e, int cara) => TienePisoAdelante(e, cara) ? 0 : 1;
 
     /// <summary>2026-11-28: cuántas posiciones tiene ese lado (las puntas son angostas: una sola).</summary>
     public static int PosicionesDe(DepositoPlanoElemento e, int cara) => NormCara(e, cara) >= 3 ? 1 : (e.Posiciones ?? 1);
@@ -320,6 +333,33 @@ public class DepositoPlanoController : ControllerBase
 
     // ───────────────────────── Plano ─────────────────────────
 
+    // 2026-11-30: quién está del otro lado de cada pared, como referencia para ubicarse en el plano y el 3D
+    // (como se ve el plano: arriba, abajo, derecha, izquierda = la calle). Vacío = no se muestra.
+    public const string ClaveVecinos = "PlanoVecinos";
+    private static readonly string[] VecinosInicial = { "Lalo", "Elba", "Cancha", "Calle" };
+
+    private async Task<string[]> VecinosAsync()
+    {
+        var v = await _db.DepositoAjustes.AsNoTracking().Where(a => a.Clave == ClaveVecinos).Select(a => a.Valor).FirstOrDefaultAsync();
+        if (v is null) return VecinosInicial;
+        var p = v.Split('|');
+        return Enumerable.Range(0, 4).Select(i => i < p.Length ? p[i] : "").ToArray();
+    }
+
+    public record VecinosRequest(string? Arriba, string? Abajo, string? Derecha, string? Izquierda);
+
+    [HttpPut("vecinos")]
+    public async Task<IActionResult> PutVecinos([FromBody] VecinosRequest req)
+    {
+        static string L(string? s) { var t = (s ?? "").Replace("|", " ").Trim(); return t.Length > 40 ? t[..40] : t; }
+        var valor = string.Join("|", L(req.Arriba), L(req.Abajo), L(req.Derecha), L(req.Izquierda));
+        var a = await _db.DepositoAjustes.FirstOrDefaultAsync(x => x.Clave == ClaveVecinos);
+        if (a is null) { a = new DepositoAjuste { Clave = ClaveVecinos }; _db.DepositoAjustes.Add(a); }
+        a.Valor = valor; a.At = DateTime.UtcNow; a.Por = Usuario;
+        await _db.SaveChangesAsync();
+        return Ok(new { vecinos = valor.Split('|') });
+    }
+
     /// <summary>Todos los elementos de una planta, en orden de dibujo.</summary>
     [HttpGet]
     public async Task<IActionResult> Plano([FromQuery] string? planta = "PB")
@@ -343,7 +383,8 @@ public class DepositoPlanoController : ControllerBase
         return Ok(new
         {
             planta = pl,
-            elementos = elementos.Select(e => ADto(e, conteos.GetValueOrDefault(e.Id)) with { Dibujos = dibs.GetValueOrDefault(e.Id) }).ToList()
+            elementos = elementos.Select(e => ADto(e, conteos.GetValueOrDefault(e.Id)) with { Dibujos = dibs.GetValueOrDefault(e.Id) }).ToList(),
+            vecinos = await VecinosAsync(),
         });
     }
 
@@ -584,8 +625,9 @@ public class DepositoPlanoController : ControllerBase
         var estantes = new List<EstanteDto>();
         foreach (var cara in Caras(e))
             for (int pos = 1; pos <= PosicionesDe(e, cara); pos++)
-                for (int niv = 1; niv <= (e.Niveles ?? 0); niv++)
+                for (int niv = NivelMin(e, cara); niv <= (e.Niveles ?? 0); niv++)
                 {
+                    if (niv == 0 && pos > 1) continue;
                     var nt = notas.FirstOrDefault(n => NormCara(e, n.Cara) == cara && n.Posicion == pos && n.Nivel == niv);
                     estantes.Add(new EstanteDto(pos, niv, CodigoEstante(e, cara, pos, niv),
                         asigs.Where(a => celdaDe.TryGetValue(a.Id, out var c) && c.Cara == cara && c.Posicion == pos && c.Nivel == niv).ToList(),
@@ -607,6 +649,21 @@ public class DepositoPlanoController : ControllerBase
     {
         var c = (codigo ?? "").Trim().ToUpperInvariant();
         string letra; int pos, niv;
+        // 2026-11-30: piso de la calle frente al rack: C1-F1-R7-PISO (nivel 0)
+        var mPisoR = Regex.Match(c, @"^(?:C(\d{1,2})-)?F(\d{1,2})-R(\d{1,2})-PISO$");
+        if (mPisoR.Success)
+        {
+            int? calleR = mPisoR.Groups[1].Success ? int.Parse(mPisoR.Groups[1].Value, CultureInfo.InvariantCulture) : null;
+            var filaR = int.Parse(mPisoR.Groups[2].Value, CultureInfo.InvariantCulture);
+            var nroR = int.Parse(mPisoR.Groups[3].Value, CultureInfo.InvariantCulture);
+            var qr = _db.DepositoPlanoElementos.Where(x => x.Tipo == "rack" && x.Fila == filaR && x.NroFila == nroR);
+            var rr = tracking ? await qr.FirstOrDefaultAsync() : await qr.AsNoTracking().FirstOrDefaultAsync();
+            if (rr is null) return (null, 0, 0, 0, $"No hay ningún rack {nroR} en la fila {filaR}.");
+            var caraR = calleR is null ? Caras(rr)[0] : CaraDeCalle(rr, calleR.Value);
+            if (caraR == 0) return (null, 0, 0, 0, $"El rack {nroR} de la fila {filaR} no da a la calle {calleR}.");
+            if (!TienePisoAdelante(rr, caraR)) return (null, 0, 0, 0, $"Ese lado del rack {nroR} de la fila {filaR} no tiene piso adelante.");
+            return (rr, caraR, 1, 0, null);
+        }
         // 2026-11-27: C3-F4-R2-A3 (calle, fila, rack de la fila, altura) y -P2 si hay posiciones; sin calle F4-R2-A3
         var mFila = Regex.Match(c, @"^(?:C(\d{1,2})-)?F(\d{1,2})-R(\d{1,2})-A(\d{1,2})(?:-P(\d{1,2}))?$");
         if (mFila.Success)
@@ -746,8 +803,8 @@ public class DepositoPlanoController : ControllerBase
         var notas = await _db.DepositoEstanteNotas.AsNoTracking().Where(n => n.ElementoId == rack.Id && n.Nota != "")
             .Select(n => new { n.Cara, n.Posicion, n.Nivel }).ToListAsync();
         var alturas = new List<object>();
-        for (int n = rack.Niveles ?? 1; n >= 1; n--)
-            for (int p = 1; p <= PosicionesDe(rack, cara); p++)
+        for (int n = rack.Niveles ?? 1; n >= NivelMin(rack, cara); n--)
+            for (int p = 1; p <= (n == 0 ? 1 : PosicionesDe(rack, cara)); p++)
                 alturas.Add(new
                 {
                     nivel = n,
@@ -921,8 +978,8 @@ public class DepositoPlanoController : ControllerBase
             var asigs = await _db.DepositoEstanteProductos.AsNoTracking().Where(a => a.ElementoId == rackE.Id)
                 .Select(a => new { a.Cara, a.Posicion, a.Nivel }).ToListAsync();
             var alturas = new List<object>();
-            for (int n = rackE.Niveles ?? 1; n >= 1; n--)
-                for (int p = 1; p <= PosicionesDe(rackE, caraE); p++)
+            for (int n = rackE.Niveles ?? 1; n >= NivelMin(rackE, caraE); n--)
+                for (int p = 1; p <= (n == 0 ? 1 : PosicionesDe(rackE, caraE)); p++)
                     alturas.Add(new
                     {
                         nivel = n,

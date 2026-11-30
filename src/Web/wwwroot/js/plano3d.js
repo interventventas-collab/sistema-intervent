@@ -18,6 +18,7 @@
 // Elementos = PlanoElementoDto tal cual llega de la API (camelCase).
 (function () {
     const S = 40; // 1 metro = 40 px
+    let VECINOS = null; // 2026-11-30: [arriba, abajo, derecha, izquierda] como se ve el plano
     // 2026-11-28: capas que se pueden prender y apagar (mismas claves que el plano 2D)
     const CAPAS = [['ambientes', 'Ambientes'], ['estructura', 'Puertas, paredes y escaleras'], ['racks', 'Racks'], ['estanterias', 'Estanterías'],
         ['piso', 'Lugares en el piso'], ['pcs', 'PCs'], ['muebles', 'Muebles y escritorios'], ['otros', 'Vehículos, pallets, sillas y otros']];
@@ -93,6 +94,9 @@
 .p3-alt.este { background: #f97316; color: #fff; border-color: #fff; }
 .p3-ctl button.on { background: #f97316; border-color: #f97316; color: #fff; }
 .p3-ctl button[hidden] { display: none; }
+.p3-ref { position: absolute; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 22px; letter-spacing: .12em; text-transform: uppercase; color: #e2e8f0; border: 2px dashed rgba(148,163,184,.55); border-radius: 8px; pointer-events: none; white-space: nowrap; }
+.p3-ref.v { writing-mode: vertical-rl; }
+.p3-calle { position: absolute; font-weight: 900; font-size: 19px; color: rgba(30,41,59,.62); letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; pointer-events: none; }
 .p3-cartel { position: absolute; transition: transform 2.2s cubic-bezier(.65,.02,.25,1); }
 .p3-globo { position: absolute; left: 0; top: -48px; transform: translate(-50%, -100%); white-space: nowrap; pointer-events: none; }
 .p3-globo .g { background: #0f172a; color: #fff; border-radius: 14px; padding: 10px 16px 11px; box-shadow: 0 12px 30px rgba(0,0,0,.45); border: 2px solid #f97316; }
@@ -219,7 +223,10 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
     function partir(cod) {
         const c = String(cod || '').trim().toUpperCase();
         // C3-F4-R2-A3 (calle, fila, rack de la fila, altura) / F4-R2-A3 / anterior C3-R4-A3
-        let m = c.match(/^(?:C(\d{1,2})-)?F(\d{1,2})-R(\d{1,2})-A(\d{1,2})(?:-P(\d{1,2}))?$/);
+        // 2026-11-30: el piso de la calle frente al rack (C1-F1-R7-PISO): se marca la altura de abajo
+        let m = c.match(/^(?:C(\d{1,2})-)?F(\d{1,2})-R(\d{1,2})-PISO$/);
+        if (m) return { calle: m[1] ? +m[1] : null, fila: +m[2], nro: +m[3], rack: null, niv: 1, pos: 1, letra: null, suelo: true };
+        m = c.match(/^(?:C(\d{1,2})-)?F(\d{1,2})-R(\d{1,2})-A(\d{1,2})(?:-P(\d{1,2}))?$/);
         if (m) return { calle: m[1] ? +m[1] : null, fila: +m[2], nro: +m[3], rack: null, niv: +m[4], pos: m[5] ? +m[5] : 1, letra: null };
         // 2026-11-27: lugar en el piso de una calle (C3-PISO1) y estantería suelta (TOST-A3)
         m = c.match(/^(?:C(\d{1,2})-)?PISO(\d{1,2})(?:-P(\d{1,2}))?$/);
@@ -239,7 +246,8 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
         if (!p) return '';
         if (p.piso != null) return `${p.calle != null ? 'Calle ' + p.calle + ' · ' : ''}Lugar en el piso ${p.piso}${p.pos > 1 ? ' · Posición ' + p.pos : ''}`;
         if (p.est) return `Estantería ${p.rack} · Altura ${p.niv}${p.pos > 1 ? ' · Posición ' + p.pos : ''}`;
-        const alt = `Altura ${p.niv}${p.niv === 1 ? ' (el piso)' : ''}`;
+        if (p.suelo) return `${p.calle != null ? 'Calle ' + p.calle + ' · ' : ''}F${p.fila}-R${p.nro} · en el piso`;
+        const alt = `Altura ${p.niv}`;
         if (p.fila != null) return `${p.calle != null ? 'Calle ' + p.calle + ' · ' : ''}Fila ${p.fila} · Rack ${p.nro} · ${alt}${p.pos > 1 ? ' · Posición ' + p.pos : ''}`;
         if (p.calle != null) return `Calle ${p.calle} · Rack ${p.nro} · ${alt}${p.pos > 1 ? ' · Posición ' + p.pos : ''}`;
         return `Rack ${p.rack} · ${alt}${p.letra ? ' · Posición ' + p.letra : ''}`;
@@ -573,6 +581,50 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
             const x0 = zona.r.x + 12, xR = k.r.x + k.r.w / 2;
             camino.setAttribute('d', `M ${x0.toFixed(0)} ${yP.toFixed(0)} L ${xR.toFixed(0)} ${yP.toFixed(0)}`);
         }
+        // 2026-11-30: para ubicarse: el vecino afuera de cada pared y el nombre de cada calle pintado en el piso
+        const V = VECINOS || [];
+        const ref = (txt, css, vert) => { if (!txt) return; const t = div('p3-ref' + (vert ? ' v' : ''), Object.assign({ transform: 'translateZ(1px)' }, css)); t.textContent = txt; };
+        ref(V[0] ? '↑ ' + V[0] : '', { left: '0px', top: -1.1 * S + 'px', width: LT * S + 'px', height: 0.9 * S + 'px' });
+        ref(V[1] ? '↓ ' + V[1] : '', { left: '0px', top: WT * S + 0.2 * S + 'px', width: LT * S + 'px', height: 0.9 * S + 'px' });
+        ref(V[2] ? V[2] + ' →' : '', { left: LT * S + 0.2 * S + 'px', top: '0px', width: 0.9 * S + 'px', height: WT * S + 'px' }, true);
+        ref(V[3] ? '← ' + V[3] : '', { left: -1.1 * S + 'px', top: '0px', width: 0.9 * S + 'px', height: WT * S + 'px', transform: 'translateZ(1px) rotate(180deg)' }, true);
+        {
+            // cada lado de rack que da a una calle (lado 1 = y grande o, parado, x chica; puntas a los costados)
+            const cs = [];
+            for (const e of els) {
+                if (e.tipo !== 'rack' || e.forma === 'piso' || e.forma === 'estanteria') continue;
+                const r = R(e), g = gir(e), lx = r.w >= r.h;
+                const add = (c, cara) => {
+                    if (c == null) return;
+                    let v, p, dir;
+                    if (cara <= 2) {
+                        if (lx) { v = false; dir = cara === 1 ? 1 : -1; p = cara === 1 ? r.y + r.h : r.y; }
+                        else { v = true; dir = cara === 1 ? -1 : 1; p = cara === 1 ? r.x : r.x + r.w; }
+                    } else if (!g) { v = true; dir = cara === 3 ? -1 : 1; p = cara === 3 ? r.x : r.x + r.w; }
+                    else { v = false; dir = cara === 3 ? 1 : -1; p = cara === 3 ? r.y + r.h : r.y; }
+                    cs.push({ c, v, p, dir, a0: v ? r.y : r.x, a1: v ? r.y + r.h : r.x + r.w });
+                };
+                add(e.calle1, 1); add(e.calle2, 2); add(e.callePunta1, 3); add(e.callePunta2, 4);
+            }
+            const avg = l => l.reduce((s, z) => s + z.p, 0) / l.length;
+            const grupos = {};
+            for (const f of cs) (grupos[f.c + '|' + f.v] = grupos[f.c + '|' + f.v] || []).push(f);
+            for (const k in grupos) {
+                const tramos = [];
+                for (const f of grupos[k].sort((a, b) => a.a0 - b.a0)) {
+                    const t = tramos.find(q => f.a0 <= Math.max(...q.map(z => z.a1)) + 6 * S && Math.abs(avg(q) - f.p) < 3 * S);
+                    if (t) t.push(f); else tramos.push([f]);
+                }
+                for (const q of tramos) {
+                    const mas = q.filter(z => z.dir > 0), menos = q.filter(z => z.dir < 0);
+                    const pc = mas.length && menos.length ? (avg(mas) + avg(menos)) / 2 : mas.length ? avg(mas) + 0.5 * S : avg(menos) - 0.5 * S;
+                    const a = (Math.min(...q.map(z => z.a0)) + Math.max(...q.map(z => z.a1))) / 2;
+                    const v = q[0].v;
+                    const t = div('p3-calle', { left: (v ? pc : a) + 'px', top: (v ? a : pc) + 'px', transform: 'translate(-50%,-50%) translateZ(1px)' + (v ? ' rotate(-90deg)' : '') });
+                    t.textContent = 'Calle ' + q[0].c;
+                }
+            }
+        }
         return { mundo, racks, porCalle, WT, LT, ruta, zonas: zonas.filter(z => z.nombre).map(z => ({ nombre: z.nombre, r: R(z) })) };
     }
 
@@ -580,6 +632,7 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
     function abrir(d) {
         cerrar();
         estilos();
+        VECINOS = Array.isArray(d.vecinos) ? d.vecinos : null;
         const root = h('div', 'p3', null, document.body);
         root.innerHTML = `
           <div class="p3-esc">

@@ -8,6 +8,8 @@ public class PlanoDepositoDto
 {
     public string Planta { get; set; } = "PB";
     public List<PlanoElementoDto> Elementos { get; set; } = new();
+    /// <summary>2026-11-30: vecinos de cada pared (arriba, abajo, derecha, izquierda) como se ve el plano.</summary>
+    public List<string>? Vecinos { get; set; }
 }
 
 public class PlanoElementoDto

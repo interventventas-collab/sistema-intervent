@@ -48,7 +48,7 @@
         {
             var aa = a;
             <button class="ed-alt" @onclick="@(() => Nav.NavigateTo($"/deposito/estante/{Uri.EscapeDataString(aa.Codigo)}"))">
-                <b>@(est.Forma == "piso" ? $"P{a.Posicion}" : $"A{a.Nivel}")@(est.Posiciones > 1 && est.Forma != "piso" ? $" · P{a.Posicion}" : "")</b>
+                <b>@(est.Forma == "piso" ? $"P{a.Posicion}" : a.Nivel == 0 ? "⬇ Piso" : $"A{a.Nivel}")@(est.Posiciones > 1 && est.Forma != "piso" && a.Nivel > 0 ? $" · P{a.Posicion}" : "")</b>
                 <span>@AlturaTexto(a)</span>
             </button>
         }
@@ -57,7 +57,7 @@
     else
     {
         <div class="ed-cod">@est.Codigo</div>
-        <div class="ed-sub">@(est.Desglose ?? $"{RackTexto(est)} · Altura {est.Nivel}")@(est.Nivel == 1 && est.Forma is null ? " (el piso)" : "")@(PlantaTexto(est.Planta))</div>
+        <div class="ed-sub">@(est.Desglose ?? $"{RackTexto(est)} · Altura {est.Nivel}")@(PlantaTexto(est.Planta))</div>
 
         <div class="ed-lbl">Lo que hay acá</div>
         @if (est.Productos.Count == 0)
@@ -111,7 +111,7 @@
     private string AlturaTexto(RecorridoAlturaDto a)
     {
         var arriba = est is not null && a.Nivel == (est.Alturas.Max(x => x.Nivel)) && a.Nivel > 1 ? "arriba · " : "";
-        var piso = a.Nivel == 1 && est?.Forma is null && est?.Alturas.Max(x => x.Nivel) > 1 ? "el piso · " : "";
+        var piso = a.Nivel == 0 ? "frente al rack · " : a.Nivel == 1 && est?.Forma is null && est?.Alturas.Max(x => x.Nivel) > 1 ? "abajo · " : "";
         var prods = a.Productos == 0 ? "vacío" : a.Productos == 1 ? "1 producto" : $"{a.Productos} productos";
         return arriba + piso + prods + (a.Nota ? " · 📝" : "");
     }
