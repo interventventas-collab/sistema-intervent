@@ -127,7 +127,12 @@ public class CafeCobranzasController : ControllerBase
         string? QueSeCobro = null,
         // 24/10/2026: lo que escribieron en el comentario de la redirigida (ej "GF", "a Nacho"). Sobre
         // todo cuando va "a nadie · queda en la privada", es lo único que dice para qué fue esa plata.
-        string? RedirigidoComentario = null);
+        string? RedirigidoComentario = null,
+        // 30/11/2026: lo que entró a la caja de dólares, en USD (y a qué dólar se anotó). Si TODO fue en
+        // dólares, la lista muestra "USD 2.200" en vez de los pesos.
+        decimal? TotalUsd = null,
+        decimal? CotizacionUsd = null,
+        bool SoloDolares = false);
 
     public record CobranzaComprobanteChip(
         string Numero,               // ej "CAFE-2026-0888"
@@ -578,7 +583,8 @@ public class CafeCobranzasController : ControllerBase
                     Tipo = m.Caja != null ? m.Caja.Tipo : "OTRO",
                     CajaNombre = m.Caja != null ? m.Caja.Nombre : "—",
                     m.Importe, m.Referencia,
-                    m.RedirigidoDestino, m.RedirigidoEmpleadoId, m.RedirigidoProveedorId, m.RedirigidoPagoId, m.ChequeId
+                    m.RedirigidoDestino, m.RedirigidoEmpleadoId, m.RedirigidoProveedorId, m.RedirigidoPagoId, m.ChequeId,
+                    m.ImporteUsd, m.CotizacionUsd   // 30/11/2026: lo cobrado en dólares se muestra en dólares
                 }).ToList(),
                 c.Total, c.Retenciones, c.Estado, c.Operador
             })
@@ -771,7 +777,10 @@ public class CafeCobranzasController : ControllerBase
                 endTxt.Count > 0 ? string.Join(" / ", endTxt) : null,
                 aplicaciones.Count > 0 ? aplicaciones : null,
                 queSeCobro.Length > 0 ? queSeCobro : null,
-                redirComent.Count > 0 ? string.Join(" / ", redirComent) : null);
+                redirComent.Count > 0 ? string.Join(" / ", redirComent) : null,
+                r.Medios.Any(m => m.Tipo == TipoCajaUsd) ? r.Medios.Where(m => m.Tipo == TipoCajaUsd).Sum(m => m.ImporteUsd ?? 0m) : null,
+                r.Medios.Where(m => m.Tipo == TipoCajaUsd && m.CotizacionUsd > 0m).Select(m => m.CotizacionUsd).FirstOrDefault(),
+                r.Medios.Count > 0 && r.Medios.All(m => m.Tipo == TipoCajaUsd) && r.Retenciones <= 0m);
         }).ToList();
         return Ok(list);
     }

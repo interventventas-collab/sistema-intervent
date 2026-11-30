@@ -52,7 +52,7 @@
                             <td>@ComprobantesTexto(c)</td>
                             <td>@(c.FormaPago == "MIXTO" ? "Mixto: " + c.FormaPagoDetalle : c.FormaPago)</td>
                             <td>@c.RedirigidoA</td>
-                            <td class="n">$@c.Total.ToString("N2", Ar)</td>
+                            <td class="n">@ImporteCobranza(c)</td>
                             <td class="n">@(c.Retenciones > 0 ? "$" + c.Retenciones.ToString("N2", Ar) : "")</td>
                             <td>@c.Estado</td>
                         </tr>
@@ -60,7 +60,7 @@
                 </tbody>
             </table>
             <div style="margin-top:8px; text-align:right; font-size:11pt;">
-                @lpVig.Count cobranzas (sin anuladas) · Total <b>$@lpVig.Sum(c => c.Total).ToString("N2", Ar)</b>
+                @lpVig.Count cobranzas (sin anuladas) · Total <b>@TotalesTexto(lpVig)</b>
                 @if (lpVig.Any(c => c.Retenciones > 0))
                 {
                     <span> · Retenciones $@lpVig.Sum(c => c.Retenciones).ToString("N2", Ar)</span>
@@ -285,7 +285,16 @@
 
                         @* --- Col 3 (13/11/2026, orden que pidió el dueño): total + forma de pago + retenciones, y abajo quién la cargó/cobró --- *@
                         <div style="text-align:right;">
-                            <div style="font-weight:700; color:#16a34a; font-size:1.05rem;">$@c.Total.ToString("N2")</div>
+                            <div style="font-weight:700; color:#16a34a; font-size:1.05rem;">@ImporteCobranza(c)</div>
+                            @* 30/11/2026: cobrado en dólares → en dólares; el dólar con que se anotó, chiquito. *@
+                            @if (c.SoloDolares && c.CotizacionUsd is > 0m)
+                            {
+                                <div style="font-size:.7rem; color:#9ca3af;">anotado a $@c.CotizacionUsd.Value.ToString("N2", Ar)</div>
+                            }
+                            else if (!c.SoloDolares && c.TotalUsd is > 0m)
+                            {
+                                <div style="font-size:.7rem; color:#6b7280;">incluye USD @c.TotalUsd.Value.ToString("N2", Ar)</div>
+                            }
                             @if (!string.IsNullOrWhiteSpace(c.FormaPago))
                             {
                                 var (bg, fg, br) = FormaPagoColor(c.FormaPago);
@@ -390,7 +399,7 @@
             @* Totales del filtro actual *@
             <div style="background:#f9fafb; border-top:1px solid #e5e7eb; padding:0.6rem 1rem; display:flex; gap:1rem; flex-wrap:wrap; font-size:0.85rem; color:#4b5563;">
                 <div>📊 <strong>@cobranzasFiltradas.Count</strong> cobranza(s)</div>
-                <div>💰 Total: <strong style="color:#16a34a;">$@cobranzasFiltradas.Where(c => c.Estado != "ANULADA").Sum(c => c.Total).ToString("N2")</strong></div>
+                <div>💰 Total: <strong style="color:#16a34a;">@TotalesTexto(cobranzasFiltradas.Where(c => c.Estado != "ANULADA"))</strong></div>
                 @if (cobranzasFiltradas.Any(c => c.Retenciones > 0))
                 {
                     <div>📋 Retenciones: <strong>$@cobranzasFiltradas.Where(c => c.Estado != "ANULADA").Sum(c => c.Retenciones).ToString("N2")</strong></div>
@@ -1907,6 +1916,19 @@
     // 26/09/2026: baja a Excel (csv con ; que Excel abre directo) lo mismo que se ve en pantalla.
     private static readonly CultureInfo Ar = CultureInfo.GetCultureInfo("es-AR");
     private static string Esc(string? s) => string.IsNullOrEmpty(s) ? "" : s.Replace(";", ",").Replace("\n", " ").Replace("\r", " ");
+
+    /// <summary>30/11/2026: si toda la cobranza fue en dólares se muestra en USD (no en pesos).</summary>
+    private static string ImporteCobranza(CobranzaListDto c)
+        => c.SoloDolares && c.TotalUsd is > 0m ? $"USD {c.TotalUsd.Value.ToString("N2", Ar)}" : $"${c.Total.ToString("N2", Ar)}";
+
+    /// <summary>30/11/2026: total en pesos SIN las cobranzas que fueron todas en dólares, y los dólares aparte.</summary>
+    private static string TotalesTexto(IEnumerable<CobranzaListDto> lista)
+    {
+        var l = lista.ToList();
+        var pesos = l.Where(c => !(c.SoloDolares && c.TotalUsd > 0m)).Sum(c => c.Total);
+        var usd = l.Where(c => c.SoloDolares && c.TotalUsd > 0m).Sum(c => c.TotalUsd ?? 0m);
+        return usd > 0m ? $"${pesos.ToString("N2", Ar)} + USD {usd.ToString("N2", Ar)}" : $"${pesos.ToString("N2", Ar)}";
+    }
 
     private static string ComprobantesTexto(CobranzaListDto c)
     {

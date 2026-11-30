@@ -34,7 +34,10 @@ public class CafeReciboCobranzaPdfService
         // 2026-10-06: cuota de MÁQUINA FINANCIADA. Detalle = renglón chico abajo ("USD 500 (dólar $1.450 =
         // $725.000)" y "Le falta pagar de la máquina ..."). SaldoTexto = lo que va en la columna de saldo
         // (puede ser en dólares, por eso la máquina NO suma en el "SALDO PENDIENTE" en pesos: Saldo = null).
-        string? Detalle = null, string? SaldoTexto = null);
+        string? Detalle = null, string? SaldoTexto = null,
+        // 30/11/2026: lo que se le aplicó en dólares (cuota de máquina en USD). Si todo el recibo es en
+        // dólares, el recibo sale en USD.
+        decimal? ImporteUsd = null);
 
     /// <summary>2026-10-06: el detalle de la forma de cobro. En la caja de dólares agrega cuántos USD
     /// entraron y a qué dólar (el importe del renglón queda en pesos, como todo el recibo).</summary>
@@ -87,7 +90,7 @@ public class CafeReciboCobranzaPdfService
                     detalle.Add($"USD {x.ImporteUsd.Value.ToString("N2", Es)} (dólar $ {Fmt(Math.Round(x.Importe / x.ImporteUsd.Value, 2))} = $ {Fmt(x.Importe)})");
                 detalle.Add($"Le falta pagar de la máquina {faltaTxt}");
                 lineas.Add(new ReciboLinea($"{CafeComodatoSaldoService.Nombre(mq.Marca, mq.Modelo)} (cuota)", x.Importe, false, null,
-                    string.Join(" · ", detalle), faltaTxt));
+                    string.Join(" · ", detalle), faltaTxt, usd ? x.ImporteUsd : null));
             }
             else if (x.ReservaId is int rid)
             {
@@ -124,6 +127,15 @@ public class CafeReciboCobranzaPdfService
         CafeSetting? cfg)
     {
         cfg ??= new CafeSetting();
+        // 30/11/2026: cobrado TODO en dólares (caja de dólares) contra cuotas en dólares → el recibo va en USD.
+        // Los medios vienen en el mismo orden que cobranza.Medios (así los arman todos los que llaman).
+        var mediosEnt = cobranza.Medios?.ToList() ?? new();
+        var soloUsd = mediosEnt.Count > 0 && mediosEnt.Count == medios.Count
+                      && mediosEnt.All(m => m.ImporteUsd is > 0m)
+                      && comprobantes.Count > 0 && comprobantes.All(l => l.ImporteUsd is > 0m)
+                      && cobranza.Retenciones <= 0m;
+        string Plata(decimal pesos, decimal? usd) => soloUsd && usd is > 0m ? $"USD {usd.Value.ToString("N2", Es)}" : $"$ {Fmt(pesos)}";
+        var totalUsd = soloUsd ? mediosEnt.Sum(m => m.ImporteUsd ?? 0m) : 0m;
 
         var pdf = Document.Create(container =>
         {
@@ -201,9 +213,11 @@ public class CafeReciboCobranzaPdfService
                             {
                                 cc.Item().Text(c.ACuenta ? "A CUENTA (sin imputar a comprobante)" : c.Numero).FontSize(9);
                                 if (!string.IsNullOrWhiteSpace(c.Detalle))
-                                    cc.Item().Text(c.Detalle).FontSize(7.5f).FontColor("#6b7280");
+                                    cc.Item().Text(soloUsd   // 30/11/2026: en un recibo en dólares no van los pesos
+                                        ? System.Text.RegularExpressions.Regex.Replace(c.Detalle, @"\s*\(dólar [^)]*\)", "")
+                                        : c.Detalle).FontSize(7.5f).FontColor("#6b7280");
                             });
-                            t.Cell().Padding(3).AlignRight().Text($"$ {Fmt(c.Importe)}").FontSize(9);
+                            t.Cell().Padding(3).AlignRight().Text(Plata(c.Importe, c.ImporteUsd)).FontSize(9);
                             t.Cell().Padding(3).AlignRight().Text(c.Saldo is decimal sd ? $"$ {Fmt(sd)}" : (c.SaldoTexto ?? "—")).FontSize(9);
                         }
                     });
@@ -219,11 +233,12 @@ public class CafeReciboCobranzaPdfService
                             h.Cell().Background(Colors.Grey.Lighten3).Padding(4).Text("Detalle").SemiBold().FontSize(9);
                             h.Cell().Background(Colors.Grey.Lighten3).Padding(4).AlignRight().Text("Importe").SemiBold().FontSize(9);
                         });
-                        foreach (var m in medios)
+                        for (var i = 0; i < medios.Count; i++)
                         {
+                            var m = medios[i];
                             t.Cell().Padding(3).Text(m.cajaNombre).FontSize(9);
                             t.Cell().Padding(3).Text((m.referencia ?? "") + (string.IsNullOrEmpty(m.chequeInfo) ? "" : " · " + m.chequeInfo)).FontSize(8);
-                            t.Cell().Padding(3).AlignRight().Text($"$ {Fmt(m.importe)}").FontSize(9);
+                            t.Cell().Padding(3).AlignRight().Text(Plata(m.importe, soloUsd ? mediosEnt[i].ImporteUsd : null)).FontSize(9);
                         }
                     });
 
@@ -233,7 +248,7 @@ public class CafeReciboCobranzaPdfService
                         c.Item().Width(220).Row(r =>
                         {
                             r.RelativeItem().Text("Subtotal medios de cobro:").FontSize(9);
-                            r.AutoItem().Text($"$ {Fmt(cobranza.Total)}").SemiBold().FontSize(9);
+                            r.AutoItem().Text(Plata(cobranza.Total, totalUsd)).SemiBold().FontSize(9);
                         });
                         if (cobranza.Retenciones > 0)
                         {
@@ -246,7 +261,7 @@ public class CafeReciboCobranzaPdfService
                         c.Item().Width(220).PaddingTop(2).Background("#1d4ed8").Padding(4).Row(r =>
                         {
                             r.RelativeItem().Text("TOTAL CANCELADO").FontColor(Colors.White).SemiBold().FontSize(10);
-                            r.AutoItem().Text($"$ {Fmt(cobranza.Total + cobranza.Retenciones)}").FontColor(Colors.White).SemiBold().FontSize(11);
+                            r.AutoItem().Text(Plata(cobranza.Total + cobranza.Retenciones, totalUsd)).FontColor(Colors.White).SemiBold().FontSize(11);
                         });
                     });
 
