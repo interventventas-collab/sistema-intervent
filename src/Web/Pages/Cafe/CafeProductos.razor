@@ -1508,6 +1508,11 @@
                                 <span>Activo</span>
                                 <button type="button" class="btn btn-secondary" style="color:#b91c1c;"
                                         @onclick="() => bajaProductoId = editingId">Dar de baja…</button>
+                                @* 2026-11-29: atajo a Tienda web → 🔥 Rematar con el código ya puesto. *@
+                                @if (!string.IsNullOrWhiteSpace(formSku))
+                                {
+                                    <a class="btn btn-secondary" href="/tienda-web?codigo=@Uri.EscapeDataString(formSku.Trim())">🔥 Rematar</a>
+                                }
                             </div>
                         }
                         else

@@ -142,6 +142,9 @@ public static class MenuNuevoCatalogo
             new("Listas de precios", "/cafe/listas-precios"),
             new("Listas personalizadas", "/cafe/listas-precios-custom"),
             new("Precios de packs", "/cafe/packs-control"),
+            // 2026-11-29: frikaf.com.ar manejada desde el sistema (precios, ocultar/destacar, portada, colores) + 🔥 Rematar.
+            new("Tienda web", "/tienda-web"),
+            new("🔥 Rematar", "/tienda-web?tab=rematar"),
         }),
         new("Plata", "", false, new Item[]
         {
