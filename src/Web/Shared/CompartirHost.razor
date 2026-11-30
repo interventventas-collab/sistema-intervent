@@ -230,7 +230,8 @@ else if (Actual is { } a && !menu)
         elegidos.Clear(); todos = false; urgente = false; mensaje = null; mandando = false; copias = 1;
         // Un instalador (.exe/.msi) arranca en "Instalarlo"; lo demás en "Solo verlo".
         var ext = System.IO.Path.GetExtension(it.Titulo ?? "").ToLowerInvariant();
-        accion = it.Tipo == "archivo" && ext is ".exe" or ".msi" ? "instalar" : "ver";
+        accion = it.Accion is "ver" or "imprimir" or "instalar" ? it.Accion
+               : it.Tipo == "archivo" && ext is ".exe" or ".msi" ? "instalar" : "ver";
         StateHasChanged();
         if (destinatarios is null)
         {

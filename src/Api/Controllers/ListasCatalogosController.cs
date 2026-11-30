@@ -25,11 +25,12 @@ public class ListasCatalogosController : ControllerBase
     private readonly CafeListasCustomController _listas;
     private readonly EnvioComprobanteService _envio;
     private readonly ILogger<ListasCatalogosController> _log;
+    private readonly FileStorageService _storage;
 
     public ListasCatalogosController(AppDbContext db, CafeListasCustomController listas, EnvioComprobanteService envio,
-        ILogger<ListasCatalogosController> log)
+        ILogger<ListasCatalogosController> log, FileStorageService storage)
     {
-        _db = db; _listas = listas; _envio = envio; _log = log;
+        _db = db; _listas = listas; _envio = envio; _log = log; _storage = storage;
     }
 
     public record ItemDto(string Tipo, int Id, string Nombre, string Detalle, DateTime Fecha, string Extension);
@@ -123,6 +124,53 @@ public class ListasCatalogosController : ControllerBase
         });
         await _db.SaveChangesAsync();
         return Ok(new { url = $"{Request.Scheme}://{Request.Host}/api/whatsapp/twilio/files/{token}{ext}" });
+    }
+
+    public record ANubeReq(string? Por);
+
+    /// <summary>30/11/2026: "📦 Mandar al depósito". Guarda el archivo (la lista con los precios de HOY) en la
+    /// ☁ Nube, sección "Para depósito", y devuelve el archivo para abrir la ventana de Compartir.
+    /// Solo admin / oficina (igual que subir a la Nube).</summary>
+    [HttpPost("{tipo}/{id:int}/a-nube")]
+    public async Task<IActionResult> ANube(string tipo, int id, [FromBody] ANubeReq? r)
+    {
+        var uidTxt = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value;
+        if (!int.TryParse(uidTxt, out var uid)) return Unauthorized();
+        var u = await _db.Users.AsNoTracking().Include(x => x.RoleNav).FirstOrDefaultAsync(x => x.Id == uid);
+        if (u is null) return Unauthorized();
+        var esAdmin = (u.RoleNav?.Name ?? u.Role).Equals("admin", StringComparison.OrdinalIgnoreCase);
+        if (!esAdmin && !await _db.RolePermissions.AsNoTracking().AnyAsync(rp => rp.RoleId == u.RoleId && rp.MenuKey == "oficina"))
+            return Forbid();
+
+        var a = await TraerAsync(tipo, id);
+        if (a is null) return NotFound(new { error = "No se encontró" });
+        var sec = await _db.NubeSecciones.AsNoTracking().Where(s => s.Nombre == "Para depósito").Select(s => (int?)s.Id).FirstOrDefaultAsync()
+                  ?? await _db.NubeSecciones.AsNoTracking().OrderBy(s => s.Orden).Select(s => (int?)s.Id).FirstOrDefaultAsync();
+        if (sec is null) return BadRequest(new { error = "La Nube no tiene secciones" });
+
+        var esLista = tipo.Equals("LISTA", StringComparison.OrdinalIgnoreCase);
+        var ext = Path.GetExtension(a.Value.Nombre);
+        if (string.IsNullOrEmpty(ext)) ext = a.Value.ContentType.Contains("pdf") ? ".pdf" : "";
+        // La lista lleva la fecha: es la foto de los precios de ese día.
+        var nombre = NombreSinExtension(a.Value.Nombre) + (esLista ? " " + PanoramaService.AhoraAr().ToString("dd-MM") : "") + ext;
+        nombre = string.Concat(nombre.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
+        if (nombre.Length > 200) nombre = nombre[^200..];
+        var rel = $"Nube/{sec}/{Guid.NewGuid():N}_{nombre}";
+        var full = _storage.ResolveSafe(rel);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        await System.IO.File.WriteAllBytesAsync(full, a.Value.Bytes);
+
+        var quien = (r?.Por ?? "").Trim();
+        if (quien.Length == 0) { var fn = $"{u.FirstName} {u.LastName}".Trim(); quien = fn.Length == 0 ? u.Username : fn; }
+        var na = new NubeArchivo
+        {
+            SeccionId = sec.Value, Nombre = nombre, Archivo = rel, Tamano = a.Value.Bytes.Length,
+            Nota = esLista ? "Lista de precios con los precios del día en que se mandó" : null,
+            SubidoPor = quien.Length > 120 ? quien[..120] : quien, SubidoAt = DateTime.UtcNow
+        };
+        _db.NubeArchivos.Add(na);
+        await _db.SaveChangesAsync();
+        return Ok(new { archivoId = na.Id, nombre = na.Nombre, detalle = $"{Tamano(na.Tamano)} · Para depósito" });
     }
 
     public record MailSugeridoDto(string Cliente, string Email);

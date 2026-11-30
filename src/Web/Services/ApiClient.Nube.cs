@@ -22,6 +22,10 @@ public partial class ApiClient
     public async Task<NubeEstadoDto?> GetNubeAsync() => await GetAsync<NubeEstadoDto>($"{NubeBase}/secciones");
     public async Task<List<NubeArchivoDto>> GetNubeArchivosAsync(int seccionId)
         => await GetAsync<List<NubeArchivoDto>>($"{NubeBase}/archivos?seccionId={seccionId}") ?? new();
+    /// <summary>30/11: "📦 Mandar al depósito" de Listas: guarda la lista de hoy (o el catálogo) en la Nube.</summary>
+    public record LcANubeDto(int ArchivoId, string Nombre, string Detalle);
+    public async Task<LcANubeDto?> LcANubeAsync(string tipo, int id, string? por)
+        => await PostAsync<LcANubeDto>($"/api/listas-catalogos/{tipo}/{id}/a-nube", new { por });
     public async Task<NubeSeccionDto?> CrearNubeSeccionAsync(string nombre, string? emoji)
         => await PostAsync<NubeSeccionDto>($"{NubeBase}/secciones", new { nombre, emoji });
     public async Task EditarNubeSeccionAsync(int id, string nombre, string? emoji)

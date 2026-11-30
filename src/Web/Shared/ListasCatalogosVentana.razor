@@ -7,6 +7,8 @@
 @inject ToastService Toast
 @inject IJSRuntime JS
 @inject NavigationManager Nav
+@inject CompartirService Compartir
+@inject OperatorService Operator
 
 @if (abierta)
 {
@@ -91,6 +93,11 @@
                     else if (abiertoEste && acc == "compartir")
                     {
                         <div class="lcv-panel">
+                            @* 30/11/2026: al depósito, para imprimir (le queda en Pedidos para armar con 🖨 Imprimir y ✓ Listo) *@
+                            <button type="button" class="lcv-op" disabled="@aDeposito" @onclick="() => MandarADeposito(it)">
+                                <span class="lcv-op-i">📦</span>
+                                <span><b>@(aDeposito ? "Preparando…" : "Mandar al depósito para imprimir")</b><small>Les queda arriba de los pedidos para armar, con 🖨 Imprimir · se guarda en la ☁ Nube</small></span>
+                            </button>
                             <button type="button" class="lcv-op" @onclick="() => waBuscando = !waBuscando">
                                 <span class="lcv-op-i">💬</span>
                                 <span><b>Por el WhatsApp del sistema</b><small>Elegís el chat y se abre con el archivo listo para mandar</small></span>
@@ -337,6 +344,23 @@
     }
 
     // ───── Compartir ─────
+    private bool aDeposito;
+
+    private async Task MandarADeposito(ApiClient.LcItemDto it)
+    {
+        aDeposito = true;
+        try
+        {
+            var r = await Api.LcANubeAsync(it.Tipo, it.Id, Operator.Current);
+            if (r is null) { Toast.Error("No se pudo preparar el archivo"); return; }
+            Cerrar();
+            Compartir.Compartir(new CompartirService.Item("archivo", r.Nombre, r.Detalle, ApiClient.NubeBajarUrl(r.ArchivoId), r.ArchivoId,
+                Accion: "imprimir"));
+        }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+        finally { aDeposito = false; }
+    }
+
     private async Task CopiarLink(ApiClient.LcItemDto it)
     {
         var url = await Api.CrearLcLinkAsync(it.Tipo, it.Id);
