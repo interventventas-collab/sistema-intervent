@@ -40,6 +40,7 @@
     .isla.noti { width: min(470px, 92%); animation: islaPop .45s cubic-bezier(.2,.9,.3,1.3); }
     .isla.open { width: min(580px, 94%); border-radius: 16px; cursor: default; }
     @@keyframes islaPop { 0% { transform: translateX(-50%) scale(.6); opacity: .4; } 100% { transform: translateX(-50%) scale(1); opacity: 1; } }
+    .isla-fila { flex: 0 0 auto; align-self: center; display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.9rem; white-space: nowrap; background: #0b0b0b; color: #fff; border-radius: 22px; cursor: pointer; font-size: 0.82rem; box-shadow: 0 2px 8px rgba(0,0,0,0.18); }
     .isla-min { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.9rem; white-space: nowrap; }
     .isla-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; flex: 0 0 auto; animation: islaLate 1.8s infinite; }
     @@keyframes islaLate { 0% { box-shadow: 0 0 0 0 rgba(34,197,94,.7); } 70% { box-shadow: 0 0 0 7px rgba(34,197,94,0); } 100% { box-shadow: 0 0 0 0 rgba(34,197,94,0); } }
@@ -1342,7 +1343,10 @@
     </div>
     <div class="mapeo-map" style="position:relative;">
         @* 2026-11-20: la "isla" de novedades — avisa lo que va entrando mientras mapean. *@
-        @if (!SoloLectura && !dibujandoZona && !modoOrden && !modoGuiada && !modoAsignacion && !modoArmar && islaDia is not null)
+        @* 2026-11-30: chiquita ("En vivo · lun 30/11") ya no flota arriba del mapa: tapaba el buscador
+           y la estrella. Ahora vive en la fila del buscador (ver IslaVisible más abajo). Flota solo
+           cuando avisa algo nuevo o cuando la abrís. *@
+        @if (IslaVisible && islaModo != "min")
         {
             var nPend = NovPendientes.Count();
             <div class="isla @islaModo" @onclick="AbrirIsla">
@@ -2510,6 +2514,16 @@
                        style="flex:1 1 240px; min-width:0; font-size:1.05rem; padding:0.7rem 0.95rem; border:1.5px solid @((editandoPinStopId is not null || corrigiendoDomicilioStopId is not null) ? "#f59e0b" : (verDireccionAlTocar ? "#2563eb" : "#d1d5db")); border-radius:8px;" />
                 @* La mitad derecha se esconde mientras estás corrigiendo una ubicación: ahí el buscador
                    de la izquierda tiene otro trabajo (mover el pin) y no corresponde sumar nada nuevo. *@
+                @* 2026-11-30: el "En vivo" chiquito, en el hueco entre el buscador y la estrella. *@
+                @if (IslaVisible && islaModo == "min")
+                {
+                    var nPendMin = NovPendientes.Count();
+                    <div class="isla-fila" @onclick="AbrirIsla" title="Lo que va entrando para este día — tocá para verlo">
+                        <span class="isla-dot"></span>
+                        <span>En vivo · @FechaMapa.ToString("ddd dd/MM", EsAr)</span>
+                        @if (nPendMin > 0) { <span class="isla-cnt" title="Para este día y todavía no están en el mapa">@nPendMin</span> }
+                    </div>
+                }
                 @if (editandoPinStopId is null && corrigiendoDomicilioStopId is null && !SoloLectura)
                 {
                     @* 2026-08-15 (2da pasada): los dos botones van JUNTOS Y DEL MISMO TAMAÑO, justo
@@ -8815,6 +8829,7 @@
     private List<MapeoNovedadDto> novedades = new();
     private readonly HashSet<string> islaVistos = new();
     private DateTime? islaDia;
+    private bool IslaVisible => !SoloLectura && !dibujandoZona && !modoOrden && !modoGuiada && !modoAsignacion && !modoArmar && islaDia is not null;
     private string islaModo = "min";            // min | noti | open
     private MapeoNovedadDto? islaNoti;
     private string islaTab = "flex";
