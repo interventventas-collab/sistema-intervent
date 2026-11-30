@@ -43,4 +43,10 @@ public partial class ApiClient
 
     public async Task<bool> BorrarArchivoPagoProveedorAsync(int pagoId, int archivoId)
         => await DeleteAsync($"/api/cafe/pagos-proveedor/{pagoId}/archivos/{archivoId}");
+
+    // ── 30/11/2026: Nueva cobranza: último dólar del día usado (para completarlo solo) ──
+    /// <summary>Origen: "ultimo" (el último que se usó, de esta semana) o "bna" (dólar BNA venta de hoy).</summary>
+    public record UltimoDolarDto(decimal? Dolar, string? Origen);
+    public async Task<UltimoDolarDto?> GetUltimoDolarCobranzaAsync()
+        => await GetAsync<UltimoDolarDto>("/api/cafe/cobranzas/ultimo-dolar");
 }

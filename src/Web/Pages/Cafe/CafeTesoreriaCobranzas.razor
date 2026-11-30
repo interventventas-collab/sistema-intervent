@@ -865,7 +865,7 @@
                                     <span>Dólar del día: $</span>
                                     <input class="form-input" type="text" inputmode="decimal" data-monto placeholder="1.450" style="width:110px; text-align:right;"
                                            @bind="DolarDelDiaTexto" @bind:event="onchange" @bind:after="RecalcularTotal" />
-                                    <span style="font-size:0.75rem; color:#6b7280;">con esto se pasan los dólares a pesos (el recibo y las cajas van en pesos)</span>
+                                    <span style="font-size:0.75rem; color:#6b7280;">@(dolarAuto ? dolarAutoTexto : "con esto se pasan los dólares a pesos (el recibo y las cajas van en pesos)")</span>
                                 </div>
                             }
                         }
@@ -892,7 +892,14 @@
                                 <span style="font-weight:600; color:#1f2937;">$@TotalImputado.ToString("N2")</span>
                             </div>
                             <hr style="margin:0.2rem 0; border:none; border-top:1px solid #d1d5db;" />
-                            @if (!hayMedios && Math.Abs(TotalImputado) > 0.01m)
+                            @* 30/11/2026: con dólares y sin dólar del día todo vale $0 y "cuadraba" en cero: no era verdad. *@
+                            @if ((HayMaquinaUsdTildada || formMedios.Any(x => x.EsDolares)) && dolarDelDia <= 0m)
+                            {
+                                <div style="text-align:center; padding:0.5rem; background:#fee2e2; border:2px solid #dc2626; border-radius:6px; color:#991b1b; font-weight:700; font-size:0.95rem;">
+                                    ⚠ Falta el dólar del día para pasar los dólares a pesos
+                                </div>
+                            }
+                            else if (!hayMedios && Math.Abs(TotalImputado) > 0.01m)
                             {
                                 <div style="text-align:center; padding:0.4rem; background:#fef3c7; border-radius:5px; color:#78350f; font-size:0.85rem; font-weight:600;">
                                     ⚠ Cargá una forma de cobro abajo para ver cuánto te queda por imputar
@@ -1028,6 +1035,7 @@
                                         <span>Dólar del día: $</span>
                                         <input class="form-input" type="text" inputmode="decimal" data-monto placeholder="1.450" style="width:110px; text-align:right;"
                                                @bind="DolarDelDiaTexto" @bind:event="onchange" @bind:after="RecalcularTotal" />
+                                        @if (dolarAuto) { <span style="font-size:0.75rem;">(@dolarAutoTexto)</span> }
                                     }
                                     <span>
                                         @(m.ImporteUsd > 0 && dolarDelDia > 0
@@ -2282,7 +2290,7 @@
     private string DolarDelDiaTexto
     {
         get => MontoInput.Formato(dolarDelDia);
-        set { MontoInput.TryParse(value, out dolarDelDia); }
+        set { MontoInput.TryParse(value, out dolarDelDia); dolarAuto = false; }
     }
     private class MaquinaImput
     {
@@ -2758,7 +2766,7 @@
         alqPendienteOrigen = null;
         rediOrigen = null;
         formFecha = HoyAr; fechaOrigen = null; fechaTocadaAMano = false;
-        maquinasPend = new(); maqImput = new(); dolarDelDia = 0m;   // 2026-10-06
+        maquinasPend = new(); maqImput = new(); dolarDelDia = 0m; dolarAuto = false;   // 2026-10-06
         LimpiarRepartir();
         filtroDeuda = "deben"; verTodosClientes = false;
         showNueva = true;
@@ -3293,8 +3301,34 @@
         catch (Exception ex) { ToastService.Error("Error: " + ex.Message); }
     }
 
+    /// <summary>30/11/2026: el último dólar del día usado. Si hay dólares en juego y el casillero está vacío,
+    /// se completa solo: dólares billete contra cuota en dólares cuadra sin tener que poner la cotización.</summary>
+    private decimal? ultimoDolar;
+    private bool ultimoDolarPedido;
+    private bool dolarAuto;
+    private string dolarAutoTexto = "el último que se usó; cambialo si hoy es otro";
+    private async Task TraerUltimoDolarAsync()
+    {
+        if (ultimoDolarPedido) return;
+        ultimoDolarPedido = true;
+        try
+        {
+            var r = await Api.GetUltimoDolarCobranzaAsync();
+            ultimoDolar = r?.Dolar;
+            dolarAutoTexto = r?.Origen == "bna" ? "dólar BNA de hoy; cambialo si es otro" : "el último que se usó; cambialo si hoy es otro";
+        }
+        catch { ultimoDolar = null; }
+        RecalcularTotal();
+        StateHasChanged();
+    }
+
     private void RecalcularTotal()
     {
+        if (dolarDelDia <= 0m && (HayMaquinaUsdTildada || formMedios.Any(x => x.EsDolares)))
+        {
+            if (ultimoDolar is > 0m) { dolarDelDia = ultimoDolar.Value; dolarAuto = true; }
+            else if (!ultimoDolarPedido) _ = TraerUltimoDolarAsync();
+        }
         // 2026-10-06: lo que entra a la caja de dólares, en pesos = USD × dólar del día (lo vuelve a
         // calcular el servidor igual, con redondeo a centavos).
         foreach (var m in formMedios.Where(x => x.EsDolares))

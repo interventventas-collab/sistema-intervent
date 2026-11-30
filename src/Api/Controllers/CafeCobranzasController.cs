@@ -390,6 +390,37 @@ public class CafeCobranzasController : ControllerBase
     /// <summary>25/11/2026 (pedido del dueño): TODAS las máquinas financiadas que todavía deben, de todos los
     /// clientes, para el botón "Máquinas" de Nueva cobranza (al lado de Ventas / Alquileres). Misma cuenta
     /// que maquinas-pendientes. CuotaActual = cuotas enteras ya pagadas + 1 (null si no tiene plan de cuotas).</summary>
+    /// <summary>30/11/2026: el último dólar del día que se usó en una cobranza vigente (caja de dólares o
+    /// cuota de máquina en USD). Lo usa Nueva cobranza para completarlo solo: si pagan en dólares billete
+    /// una cuota en dólares, dólares contra dólares cuadra sin que nadie tenga que poner la cotización.</summary>
+    [HttpGet("ultimo-dolar")]
+    public async Task<IActionResult> UltimoDolar([FromServices] QuotesService quotes)
+    {
+        var medio = await _db.CafeCobranzasMedios.AsNoTracking()
+            .Where(m => m.CotizacionUsd > 0m && m.Cobranza!.Estado == "VIGENTE")
+            .OrderByDescending(m => m.CobranzaId).ThenByDescending(m => m.Id)
+            .Select(m => new { m.CobranzaId, m.Cobranza!.Fecha, Cotiz = m.CotizacionUsd!.Value })
+            .FirstOrDefaultAsync();
+        var maq = await _db.CafeCobranzasComprobantes.AsNoTracking()
+            .Where(c => c.ComodatoId != null && c.ImporteUsd > 0m && c.Importe > 0m && c.Cobranza!.Estado == "VIGENTE")
+            .OrderByDescending(c => c.CobranzaId).ThenByDescending(c => c.Id)
+            .Select(c => new { c.CobranzaId, c.Cobranza!.Fecha, c.Importe, Usd = c.ImporteUsd!.Value })
+            .FirstOrDefaultAsync();
+        decimal? ultimo = null; DateTime? fecha = null;
+        if (medio is not null && (maq is null || medio.CobranzaId >= maq.CobranzaId)) { ultimo = medio.Cotiz; fecha = medio.Fecha; }
+        else if (maq is not null) { ultimo = Math.Round(maq.Importe / maq.Usd, 2); fecha = maq.Fecha; }
+
+        // Si el último es de esta semana, ese. Si no (o nunca se usó), el dólar BNA de hoy (venta).
+        if (ultimo is > 0m && fecha >= DateTime.UtcNow.AddDays(-7)) return Ok(new { dolar = ultimo, origen = "ultimo" });
+        try
+        {
+            var bna = await quotes.GetDolarBnaAsync();
+            if (bna.Venta is > 0m) return Ok(new { dolar = (decimal?)Math.Round(bna.Venta.Value, 2), origen = "bna" });
+        }
+        catch { /* sin internet: queda el último que haya */ }
+        return Ok(new { dolar = ultimo, origen = ultimo is > 0m ? "ultimo" : null });
+    }
+
     [HttpGet("maquinas-deudores")]
     public async Task<IActionResult> MaquinasDeudores()
     {
