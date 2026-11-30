@@ -392,6 +392,14 @@
                     <button @onclick="@(() => Agregar("tacho"))"><svg width="44" height="26"><circle cx="22" cy="13" r="10" fill="#1f2937" /><circle cx="22" cy="13" r="7" fill="#f8fafc" /></svg>Tacho</button>
                     <button @onclick="@(() => Agregar("mesada"))"><svg width="44" height="26"><rect x="2" y="8" width="40" height="10" fill="#a8a29e" stroke="#57534e" /></svg>Mesada</button>
                 </div>
+                @* 2026-11-30: vecinos de cada pared, para ubicarse (se ven en el plano y en el 3D) *@
+                <div class="pd-g" style="margin:10px 0 4px;font-weight:700">Vecinos (para ubicarse)</div>
+                <div style="display:grid;grid-template-columns:auto 1fr;gap:4px 6px;align-items:center;font-size:.85rem;margin-bottom:8px">
+                    <span>Arriba</span><input value="@vecinos[0]" maxlength="40" @onchange="@(ev => CambiarVecino(0, ev))" />
+                    <span>Abajo</span><input value="@vecinos[1]" maxlength="40" @onchange="@(ev => CambiarVecino(1, ev))" />
+                    <span>Derecha</span><input value="@vecinos[2]" maxlength="40" @onchange="@(ev => CambiarVecino(2, ev))" />
+                    <span>Izquierda</span><input value="@vecinos[3]" maxlength="40" @onchange="@(ev => CambiarVecino(3, ev))" />
+                </div>
                 <div class="pd-nota">Lo nuevo aparece en el medio de lo que se ve. Tocás una cosa del plano para moverla (arrastrando), girarla ⟳, cambiarle las medidas o borrarla. Se acomoda sola a la cuadrícula de 10 cm.</div>
             }
         </div>
@@ -407,7 +415,7 @@
                     {
                         var (bx, by, bw, bh) = Limites(false);
                         <g><text x="@F(bx - 0.6)" y="@F(by + bh / 2)" font-size="0.75" font-weight="700" fill="#374151" text-anchor="middle"
-                              transform="rotate(-90 @F(bx - 0.6) @F(by + bh / 2))" pointer-events="none">CALLE</text></g>
+                              transform="rotate(-90 @F(bx - 0.6) @F(by + bh / 2))" pointer-events="none">@vecinos[3].ToUpperInvariant()</text></g>
                     }
                     @foreach (var e in Ordenados())
                     {
@@ -700,6 +708,42 @@
                         var r = Rect(t);
                         <rect x="@F(r.X)" y="@F(r.Y)" width="@F(r.W)" height="@F(r.H)" fill="none" stroke="#111" stroke-width="0.1" pointer-events="none" />
                     }
+                    @* 2026-11-30: para ubicarse: vecinos de cada pared, carteles de cada zona arriba y el nombre de cada calle *@
+                    @if (elementos.Count > 0)
+                    {
+                        var (vx, vy, vw, vh) = Limites(false);
+                        var vfs = 0.75;
+                        @if (!string.IsNullOrWhiteSpace(vecinos[0]))
+                        {
+                            <rect x="@F(vx)" y="@F(vy - 1.3)" width="@F(vw)" height="1.1" rx="0.12" fill="none" stroke="#9ca3af" stroke-width="0.04" stroke-dasharray="0.25 0.15" pointer-events="none" />
+                            <g><text x="@F(vx + vw / 2)" y="@F(vy - 0.75 + vfs * 0.35)" font-size="@F(vfs)" font-weight="700" fill="#4b5563" text-anchor="middle" letter-spacing="0.08" paint-order="stroke" stroke="#fff" stroke-width="0.16" pointer-events="none">↑ @vecinos[0].ToUpperInvariant()</text></g>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(vecinos[1]))
+                        {
+                            <rect x="@F(vx)" y="@F(vy + vh + 0.2)" width="@F(vw)" height="1.1" rx="0.12" fill="none" stroke="#9ca3af" stroke-width="0.04" stroke-dasharray="0.25 0.15" pointer-events="none" />
+                            <g><text x="@F(vx + vw / 2)" y="@F(vy + vh + 0.75 + vfs * 0.35)" font-size="@F(vfs)" font-weight="700" fill="#4b5563" text-anchor="middle" letter-spacing="0.08" pointer-events="none">↓ @vecinos[1].ToUpperInvariant()</text></g>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(vecinos[2]))
+                        {
+                            var rxv = vx + vw + 0.75;
+                            <rect x="@F(vx + vw + 0.2)" y="@F(vy)" width="1.1" height="@F(vh)" rx="0.12" fill="none" stroke="#9ca3af" stroke-width="0.04" stroke-dasharray="0.25 0.15" pointer-events="none" />
+                            <g><text x="@F(rxv)" y="@F(vy + vh / 2)" font-size="@F(vfs)" font-weight="700" fill="#4b5563" text-anchor="middle" dominant-baseline="central" transform="rotate(90 @F(rxv) @F(vy + vh / 2))" letter-spacing="0.08" pointer-events="none">@vecinos[2].ToUpperInvariant() →</text></g>
+                        }
+                        @foreach (var cz in CartelesZonas(vy))
+                        {
+                            var top = vy - 3.4;
+                            <rect x="@F(cz.X - cz.W / 2)" y="@F(top)" width="@F(cz.W)" height="1.2" rx="0.6" fill="#fff" stroke="#334155" stroke-width="0.06" pointer-events="none" />
+                            <g><text x="@F(cz.X)" y="@F(top + 0.6 + 0.7 * 0.35)" font-size="0.7" font-weight="800" fill="#111827" text-anchor="middle" pointer-events="none">@cz.Txt</text></g>
+                            <line x1="@F(cz.X)" y1="@F(top + 1.2)" x2="@F(cz.X)" y2="@F(vy - 0.25)" stroke="#334155" stroke-width="0.06" pointer-events="none" />
+                            <path d="M@F(cz.X - 0.2) @F(vy - 0.3) L@F(cz.X + 0.2) @F(vy - 0.3) L@F(cz.X) @F(vy - 0.02) Z" fill="#334155" pointer-events="none" />
+                        }
+                        @foreach (var ct in EtiquetasCalles())
+                        {
+                            <g><text x="@F(ct.X)" y="@F(ct.Y)" font-size="0.7" font-weight="800" fill="#1f2937" text-anchor="middle" dominant-baseline="central"
+                                     paint-order="stroke" stroke="#fff" stroke-width="0.22" stroke-linejoin="round" letter-spacing="0.03"
+                                     transform="@(ct.Vert ? $"rotate(-90 {F(ct.X)} {F(ct.Y)})" : "")" pointer-events="none">@ct.Txt</text></g>
+                        }
+                    }
 
                     @* rack elegido / buscado: recuadro azul y cartelito *@
                     @if (!editar && rack is not null && elementos.FirstOrDefault(x => x.Id == rack.Elemento.Id) is { } rs)
@@ -970,16 +1014,17 @@
                     @(np > 1 ? $"{np} posiciones (A–{ApiClient.LetraPosicion(np)}) · " : "")@nn @(nn == 1 ? "nivel" : "niveles") · @M(Largo(el)) × @M(Ancho(el))@(el.Alto is decimal alto ? $" · {M(alto)} de alto" : "")@(string.IsNullOrWhiteSpace(el.Notas) ? "" : " · " + el.Notas)
                 </div>
                 <div class="pd-frente">
-                    @for (var n = nn; n >= 1; n--)
+                    @* 2026-11-30: abajo de todo, el piso de la calle frente al rack (nivel 0) *@
+                    @for (var n = nn; n >= (estCara.Any(x => x.Nivel == 0) ? 0 : 1); n--)
                     {
-                        <div class="pd-fila" style="@cols">
-                            <div class="pd-niv">@n</div>
-                            @for (var p = 1; p <= np; p++)
+                        <div class="pd-fila" style="@(n == 0 ? "grid-template-columns:34px minmax(0, 1fr)" : cols)">
+                            <div class="pd-niv" title="@(n == 0 ? "En el piso, frente al rack" : "")">@(n == 0 ? "⬇" : n.ToString())</div>
+                            @for (var p = 1; p <= (n == 0 ? 1 : np); p++)
                             {
                                 var est = estCara.FirstOrDefault(x => x.Posicion == p && x.Nivel == n);
                                 var cod = est?.Codigo ?? ApiClient.CodigoEstante(el, caraVista, p, n);
                                 var hit = string.Equals(cod, celdaSel, StringComparison.OrdinalIgnoreCase);
-                                <button class="pd-cel @(hit ? "hit" : "")" title="@(est?.Desglose ?? ApiClient.DesgloseEstante(cod))" @onclick="@(() => ElegirCelda(cod))">
+                                <button class="pd-cel @(hit ? "hit" : "")" style="@(n == 0 ? "border-style:dashed" : "")" title="@(est?.Desglose ?? ApiClient.DesgloseEstante(cod))" @onclick="@(() => ElegirCelda(cod))">
                                     <span class="pd-cod">@cod</span>@if (!string.IsNullOrWhiteSpace(est?.Nota)) { <span title="@est!.Nota"> 📝</span> }<br />
                                     @if (est?.Dibujo is not null)
                                     {
@@ -1162,6 +1207,8 @@
     private bool esAdmin, editar, cargando = true, imprimiendo;
     private string planta = "PB";
     private List<PlanoElementoDto> elementos = new();
+    /// <summary>2026-11-30: vecinos de cada pared: arriba, abajo, derecha, izquierda (la calle).</summary>
+    private string[] vecinos = { "", "", "", "Calle" };
 
     // modo ver
     private PlanoRackDto? rack;          // rack abierto a la derecha
@@ -1359,6 +1406,7 @@
         {
             var r = await Api.GetPlanoDepositoAsync(planta);
             elementos = r?.Elementos ?? new();
+            if (r?.Vecinos is { Count: >= 4 } vv) vecinos = vv.Take(4).ToArray();
             ActualizarAnchoTerreno();
         }
         catch (Exception ex) { ToastService.Error(ex.Message); elementos = new(); }
@@ -1530,6 +1578,7 @@
                     buscar = false,
                     plantas,
                     items,
+                    vecinos,
                 });
                 return;
             }
@@ -1554,6 +1603,7 @@
                 plantas,
                 items,
                 inicio,
+                vecinos,
             });
         }
         catch (Exception ex) { ToastService.Error(ex.Message); }
@@ -2242,6 +2292,99 @@
         return p is null ? null : string.Join(" ", p.Select(q => $"{F(q[1])},{F(WT - q[0])}"));
     }
 
+    // ───────────── 2026-11-30: referencias para ubicarse ─────────────
+    private async Task CambiarVecino(int i, ChangeEventArgs ev)
+    {
+        var v = (ev.Value?.ToString() ?? "").Trim();
+        var nuevo = vecinos.ToArray(); nuevo[i] = v;
+        try
+        {
+            await Api.GuardarVecinosPlanoAsync(nuevo[0], nuevo[1], nuevo[2], nuevo[3]);
+            vecinos = nuevo;
+        }
+        catch (Exception ex) { ToastService.Error("No pude guardar el vecino: " + ex.Message); }
+    }
+
+    private readonly record struct CartelZona(double X, double W, string Txt);
+
+    /// <summary>Un cartel arriba del plano con flecha para cada zona grande que toca la pared de arriba
+    /// (Casa, Oficina, Depósito…), sin que se pisen entre ellos.</summary>
+    private List<CartelZona> CartelesZonas(double techo)
+    {
+        var res = new List<CartelZona>();
+        // el depósito (los racks que no caen adentro de ningún ambiente dibujado) también lleva su cartel, primero
+        if (!elementos.Any(z => z.Tipo == "zona" && string.Equals(z.Nombre?.Trim(), "Depósito", StringComparison.OrdinalIgnoreCase)))
+        {
+            var zonasR = elementos.Where(z => z.Tipo == "zona").Select(Rect).ToList();
+            var sueltos = elementos.Where(x => x.Tipo == "rack" && !x.EsPiso && !x.EsEstanteria).Select(Rect)
+                .Where(r => !zonasR.Any(z => r.CX >= z.X && r.CX <= z.X + z.W && r.CY >= z.Y && r.CY <= z.Y + z.H)).ToList();
+            if (sueltos.Count > 0)
+                res.Add(new CartelZona((sueltos.Min(r => r.X) + sueltos.Max(r => r.X + r.W)) / 2, "Depósito".Length * 0.42 + 1.2, "Depósito"));
+        }
+        var zonas = elementos.Where(z => z.Tipo == "zona" && !string.IsNullOrWhiteSpace(z.Nombre) && Visible(z))
+            .Select(z => (Z: z, R: Rect(z))).Where(t => t.R.Y <= techo + 0.4 && t.R.W >= 3)
+            .OrderByDescending(t => t.R.W);
+        foreach (var (z, r) in zonas)
+        {
+            var txt = z.Nombre!.Trim();
+            var w = txt.Length * 0.42 + 1.2;
+            var (cx, _) = CentroZona(z, r);
+            if (res.Any(q => Math.Abs(q.X - cx) < (q.W + w) / 2 + 0.2)) continue;
+            res.Add(new CartelZona(cx, w, txt));
+        }
+        return res;
+    }
+
+    private readonly record struct CalleTxt(double X, double Y, bool Vert, string Txt);
+    private readonly record struct CaraCalle(int Calle, bool Vert, double P, int Dir, double A0, double A1);
+
+    /// <summary>"Calle 3" escrito en el medio de cada calle. La calle se arma con los lados de los racks que
+    /// dan a ella (mismo criterio que el 3D: lado 1 mira abajo en pantalla, o a la izquierda si el rack
+    /// está parado; las puntas a los costados). Lados separados (ej. pasillo y depósito) = un cartel cada uno.</summary>
+    private List<CalleTxt> EtiquetasCalles()
+    {
+        var caras = new List<CaraCalle>();
+        foreach (var e in elementos.Where(x => x.Tipo == "rack" && !x.EsPiso && !x.EsEstanteria && (editar || Visible(x))))
+        {
+            var r = Rect(e); var gir = Girado(e); var largoX = r.W >= r.H;
+            void Add(int? calle, int cara)
+            {
+                if (calle is not int c) return;
+                bool vert; double p; int dir;
+                if (cara <= 2)
+                {
+                    if (largoX) { vert = false; dir = cara == 1 ? 1 : -1; p = cara == 1 ? r.Y + r.H : r.Y; }
+                    else { vert = true; dir = cara == 1 ? -1 : 1; p = cara == 1 ? r.X : r.X + r.W; }
+                }
+                else if (!gir) { vert = true; dir = cara == 3 ? -1 : 1; p = cara == 3 ? r.X : r.X + r.W; }
+                else { vert = false; dir = cara == 3 ? 1 : -1; p = cara == 3 ? r.Y + r.H : r.Y; }
+                caras.Add(new CaraCalle(c, vert, p, dir, vert ? r.Y : r.X, vert ? r.Y + r.H : r.X + r.W));
+            }
+            Add(e.Calle1, 1); Add(e.Calle2, 2); Add(e.CallePunta1, 3); Add(e.CallePunta2, 4);
+        }
+        var res = new List<CalleTxt>();
+        foreach (var g in caras.GroupBy(x => (x.Calle, x.Vert)))
+        {
+            var tramos = new List<List<CaraCalle>>();
+            foreach (var f in g.OrderBy(x => x.A0))
+            {
+                var t = tramos.FirstOrDefault(q => f.A0 <= q.Max(z => z.A1) + 6 && Math.Abs(q.Average(z => z.P) - f.P) < 3);
+                if (t is null) tramos.Add(new() { f }); else t.Add(f);
+            }
+            foreach (var q in tramos)
+            {
+                var mas = q.Where(z => z.Dir > 0).ToList();
+                var menos = q.Where(z => z.Dir < 0).ToList();
+                var pc = mas.Count > 0 && menos.Count > 0 ? (mas.Average(z => z.P) + menos.Average(z => z.P)) / 2
+                       : mas.Count > 0 ? mas.Average(z => z.P) + 0.5 : menos.Average(z => z.P) - 0.5;
+                var a = (q.Min(z => z.A0) + q.Max(z => z.A1)) / 2;
+                var txt = $"Calle {g.Key.Calle}";
+                res.Add(g.Key.Vert ? new CalleTxt(pc, a, true, txt) : new CalleTxt(a, pc, false, txt));
+            }
+        }
+        return res;
+    }
+
     private static (double, double) CentroZona(PlanoElementoDto e, R r)
     {
         var p = LeerPuntos(e);
@@ -2276,7 +2419,8 @@
         }
         if (minX == double.MaxValue) { minX = 0; minY = 0; maxX = 42; maxY = 10; }
         if (!conMargen) return (minX, minY, maxX - minX, maxY - minY);
-        return (minX - 1.4, minY - 0.8, maxX - minX + 2.0, maxY - minY + 1.6);
+        // 2026-11-30: lugar para los vecinos (arriba, abajo, derecha) y los carteles de las zonas
+        return (minX - 1.4, minY - 3.7, maxX - minX + 3.0, maxY - minY + 5.3);
     }
 
     // ───────────── textos ─────────────

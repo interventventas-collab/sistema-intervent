@@ -161,14 +161,14 @@ public class DepoRecorridoController : ControllerBase
         var notas = await _db.DepositoEstanteNotas.AsNoTracking().Where(n => n.ElementoId == rack.Id).ToListAsync();
         var nota = notas.FirstOrDefault(n => n.Cara == cara && n.Posicion == pos && n.Nivel == niv);
         var alturas = new List<object>();
-        for (int n = 1; n <= (rack.Niveles ?? 1); n++)
+        for (int n = DepositoPlanoController.NivelMin(rack, cara); n <= (rack.Niveles ?? 1); n++)
             alturas.Add(new
             {
                 nivel = n,
-                codigo = DepositoPlanoController.CodigoEstante(rack, cara, pos, n),
-                revisado = revisados.Contains((rack.Id, cara, pos, n)),
-                productos = porNivel.Count(a => DepositoPlanoController.NormCara(rack, a.Cara) == cara && a.Posicion == pos && a.Nivel == n),
-                nota = notas.Any(x => x.Cara == cara && x.Posicion == pos && x.Nivel == n && x.Nota != ""),
+                codigo = DepositoPlanoController.CodigoEstante(rack, cara, n == 0 ? 1 : pos, n),
+                revisado = revisados.Contains((rack.Id, cara, n == 0 ? 1 : pos, n)),
+                productos = porNivel.Count(a => DepositoPlanoController.NormCara(rack, a.Cara) == cara && a.Posicion == (n == 0 ? 1 : pos) && a.Nivel == n),
+                nota = notas.Any(x => x.Cara == cara && x.Posicion == (n == 0 ? 1 : pos) && x.Nivel == n && x.Nota != ""),
             });
 
         // el que sigue: la altura de arriba; si es la última, el próximo rack de la calle

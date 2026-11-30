@@ -180,8 +180,8 @@
                 {
                     var aa = a;
                     <button class="@(a.Revisado ? "ok" : "")" @onclick="() => AbrirEstante(aa.Codigo)">
-                        <span class="a">A@(a.Nivel)@(est.Posiciones > 1 ? $"·P{a.Posicion}" : "")</span>
-                        <span class="b">@(a.Nivel == est.Niveles && a.Nivel > 1 ? "arriba · " : a.Nivel == 1 && est.Fila is not null ? "el piso · " : "")@(a.Revisado ? "✓ " : "")@(a.Productos == 0 ? "vacío" : a.Productos == 1 ? "1 producto" : a.Productos + " productos")@(a.Nota ? " · 📝" : "")</span>
+                        <span class="a">@(a.Nivel == 0 ? "⬇ Piso" : $"A{a.Nivel}")@(est.Posiciones > 1 && a.Nivel > 0 ? $"·P{a.Posicion}" : "")</span>
+                        <span class="b">@(a.Nivel == est.Niveles && a.Nivel > 1 ? "arriba · " : a.Nivel == 0 ? "frente al rack · " : a.Nivel == 1 && est.Fila is not null ? "abajo · " : "")@(a.Revisado ? "✓ " : "")@(a.Productos == 0 ? "vacío" : a.Productos == 1 ? "1 producto" : a.Productos + " productos")@(a.Nota ? " · 📝" : "")</span>
                     </button>
                 }
             </div>
@@ -191,9 +191,9 @@
     else if (est is not null)
     {
         <div class="rc-bar">
-            <div class="t"><span>@(est.Fila is not null ? $"Calle {est.Calle} · fila {est.Fila} · rack {est.Nro} · altura {est.Nivel} de {est.Niveles}" : est.Calle is not null ? $"Calle {est.Calle} · lugar en el piso" : $"{est.NombreRack} · altura {est.Nivel} de {est.Niveles}")</span><button @onclick="VolverACalles">calles</button></div>
+            <div class="t"><span>@(est.Fila is not null && est.Nivel == 0 ? $"Calle {est.Calle} · fila {est.Fila} · rack {est.Nro} · en el piso" : est.Fila is not null ? $"Calle {est.Calle} · fila {est.Fila} · rack {est.Nro} · altura {est.Nivel} de {est.Niveles}" : est.Calle is not null ? $"Calle {est.Calle} · lugar en el piso" : $"{est.NombreRack} · altura {est.Nivel} de {est.Niveles}")</span><button @onclick="VolverACalles">calles</button></div>
             <div class="rc-cod">@est.Codigo</div>
-            <div class="rc-desg">@est.Desglose@(est.Nivel == 1 && est.Fila is not null ? " (el piso)" : "")@(est.Planta == "P1" ? " · planta alta" : "")</div>
+            <div class="rc-desg">@est.Desglose@(est.Planta == "P1" ? " · planta alta" : "")</div>
         </div>
         <div class="rc-cont">
             @if (error is not null) { <div class="rc-error">@error</div> }
@@ -204,7 +204,7 @@
                     var aa = a;
                     var esta = a.Nivel == est.Nivel;
                     <button class="@(esta ? "ac" : a.Revisado ? "ok" : "")" @onclick="() => AbrirEstante(aa.Codigo)">
-                        <span class="a">A@(a.Nivel)</span>
+                        <span class="a">@(a.Nivel == 0 ? "⬇ Piso" : $"A{a.Nivel}")</span>
                         <span class="b">@(esta ? "← estás acá" : a.Revisado ? $"✓ {(a.Productos == 0 ? "vacío" : a.Productos + " productos")}" : a.Productos > 0 ? $"{a.Productos} productos · sin revisar" : "sin revisar")@(a.Nota ? " · 📝" : "")</span>
                     </button>
                 }

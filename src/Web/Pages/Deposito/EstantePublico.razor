@@ -371,6 +371,7 @@
 
     private string EtiquetaAltura(AlturaPub a)
         => (est?.Forma ?? rack?.Forma) == "piso" ? $"P{a.Posicion}"
+           : a.Nivel == 0 ? "⬇ Piso"
            : $"A{a.Nivel}" + ((rack?.Posiciones ?? est?.Posiciones ?? 1) > 1 ? $"·P{a.Posicion}" : "");
 
     private static string NombreDibujo(string d) => d switch
