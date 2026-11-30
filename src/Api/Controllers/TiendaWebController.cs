@@ -124,13 +124,14 @@ public class TiendaWebController : ControllerBase
         var cat = await TiendaWebService.LeerCatalogoAsync();
         var det = (await _svc.DetalleAsync()).ToDictionary(d => d.id);
         var aj = await _db.TiendaProductos.AsNoTracking().ToDictionaryAsync(t => t.ProductoId);
+        var ivas = await IvasAsync();
         return Ok(cat.Select(p =>
         {
             det.TryGetValue(p.id, out var d); aj.TryGetValue(p.id, out var a);
             return new
             {
                 p.id, p.sku, p.n, p.m, p.img, p.p, p.v,
-                origen = d?.o, cc = d?.cc,
+                origen = d?.o, cc = d?.cc, iva = ivas.GetValueOrDefault(p.id, 21m),
                 oculto = a?.Oculto ?? false, destacado = a?.Destacado ?? false,
                 precioPropio = a?.PrecioPropio, oferta = a?.Oferta ?? false,
             };
@@ -184,9 +185,10 @@ public class TiendaWebController : ControllerBase
         var ws = q.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var cat = await TiendaWebService.LeerCatalogoAsync();
         var det = (await _svc.DetalleAsync()).ToDictionary(d => d.id);
+        var ivas = await IvasAsync();
         var res = cat.Where(p => p.sku.ToLowerInvariant() == q || ws.All(w => (p.n + " " + p.m + " " + p.sku).ToLowerInvariant().Contains(w)))
             .OrderByDescending(p => p.sku.ToLowerInvariant() == q).ThenByDescending(p => p.v).Take(15)
-            .Select(p => new { p.id, p.sku, p.n, p.m, p.img, p.p, cc = det.GetValueOrDefault(p.id)?.cc });
+            .Select(p => new { p.id, p.sku, p.n, p.m, p.img, p.p, cc = det.GetValueOrDefault(p.id)?.cc, iva = ivas.GetValueOrDefault(p.id, 21m) });
         return Ok(res);
     }
 
@@ -199,6 +201,7 @@ public class TiendaWebController : ControllerBase
         var cat = (await TiendaWebService.LeerCatalogoAsync()).ToDictionary(p => p.id);
         var det = (await _svc.DetalleAsync()).ToDictionary(d => d.id);
         var hoy = PanoramaService.AhoraAr().Date;
+        var ivas = await IvasAsync();
         return Ok(rem.Select(r =>
         {
             var cods = TiendaWebService.PartirCodigos(r.Codigos);
@@ -206,6 +209,7 @@ public class TiendaWebController : ControllerBase
             {
                 x!.Id, sku = x.Sku, n = x.Nombre,
                 img = cat.GetValueOrDefault(x.Id)?.img, p = cat.GetValueOrDefault(x.Id)?.p, cc = det.GetValueOrDefault(x.Id)?.cc,
+                iva = ivas.GetValueOrDefault(x.Id, 21m),
             }).ToList();
             return new
             {
@@ -296,6 +300,11 @@ public class TiendaWebController : ControllerBase
         }
         return dict;
     }
+
+    /// <summary>IVA de cada producto (21 si no tiene), para que el dueño pueda escribir precios sin IVA.</summary>
+    private async Task<Dictionary<int, decimal>> IvasAsync() =>
+        await _db.CafeProductos.AsNoTracking().Select(p => new { p.Id, p.IvaPct })
+            .ToDictionaryAsync(p => p.Id, p => p.IvaPct > 0 ? p.IvaPct : 21m);
 
     private static List<string> Fotos(string? s) =>
         (s ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();

@@ -45,6 +45,7 @@ else if (tab == "precios")
         {
             <button class="tw-fil @(filtro == k ? "on" : "")" @onclick="() => { filtro = k; lim = 60; }">@t (@Contar(k))</button>
         }
+        <span style="margin-left:auto" class="tw-mute tw-chico">Precio propio escrito: @ToggleIva()</span>
     </div>
 
     @if (productos is null)
@@ -80,7 +81,8 @@ else if (tab == "precios")
                         }
                         else { @p.Origen }
                     </td>
-                    <td><input class="tw-in tw-pp @(p.PrecioPropio is null ? "" : "set")" placeholder="—" value="@(p.PrecioPropio is decimal v ? v.ToString("N0", Ar) : "")" @onchange="e => CambiarPrecio(p, e.Value?.ToString())" /></td>
+                    <td><input class="tw-in tw-pp @(p.PrecioPropio is null ? "" : "set")" placeholder="—" value="@(p.PrecioPropio is decimal v ? (sinIva ? SinIva(v, p.Iva) : v).ToString("N0", Ar) : "")" @onchange="e => CambiarPrecio(p, e.Value?.ToString())" />
+                        @if (sinIva && p.PrecioPropio is decimal vi) { <div class="tw-mute tw-chico">= @Pesos(vi) con IVA (@p.Iva.ToString("0.#", Ar)%)</div> }</td>
                     <td><input type="checkbox" checked="@p.Oferta" disabled="@(p.PrecioPropio is null)" title="@(p.PrecioPropio is null ? "Primero poné un precio propio" : "Mostrar con el precio normal tachado")" @onchange="e => { p.Oferta = (bool)(e.Value ?? false); _ = GuardarProd(p); }" /></td>
                     <td><button class="tw-star @(p.Destacado ? "on" : "")" title="Sale en la portada" @onclick="() => { p.Destacado = !p.Destacado; _ = GuardarProd(p); }">★</button></td>
                     <td><label class="tw-sw"><input type="checkbox" checked="@(!p.Oculto)" @onchange="e => { p.Oculto = !(bool)(e.Value ?? false); _ = GuardarProd(p); }" /><i></i></label></td>
@@ -116,10 +118,12 @@ else if (tab == "rematar")
                         }
                     </div>
                 }
-                <input class="tw-in" style="margin-top:6px" placeholder="Códigos (ej. C945, F1)" @bind="rf.Codigos" />
+                <input class="tw-in" style="margin-top:6px" placeholder="Códigos (ej. C945, F1)" @bind="rf.Codigos" @bind:after="CargarRef" />
             </div>
-            <div class="tw-f"><label>Precio de remate</label><input class="tw-in" style="width:120px" placeholder="$" @bind="rf.Precio" /></div>
-            <div class="tw-f"><label>Precio de antes (opcional)</label><input class="tw-in" style="width:130px" placeholder="@(RefAntes is int ra ? Pesos(ra) : "precio web")" @bind="rf.Antes" /></div>
+            <div class="tw-f"><label>Precio de remate @(sinIva ? "(sin IVA)" : "")</label><input class="tw-in" style="width:120px" placeholder="$" @bind="rf.Precio" />
+                @if (sinIva && MontoInput.TryParse(rf.Precio, out var prv) && prv > 0) { <span class="tw-mute tw-chico">= @Pesos(ConIva(prv, IvaRef)) con IVA</span> }</div>
+            <div class="tw-f"><label>Precio de antes (opcional@(sinIva ? ", sin IVA" : ""))</label><input class="tw-in" style="width:130px" placeholder="@(RefAntes is int ra ? Pesos(sinIva ? SinIva(ra, IvaRef) : ra) : "precio web")" @bind="rf.Antes" /></div>
+            <div class="tw-f"><label>Los precios que escribo son</label>@ToggleIva()</div>
             <div class="tw-f"><label>Quedan</label><input class="tw-in" style="width:80px" type="number" min="0" @bind="rf.Quedan" /></div>
             <div class="tw-f"><label>Hasta (opcional)</label><input class="tw-in" type="date" @bind="rf.Hasta" /></div>
         </div>
@@ -343,6 +347,9 @@ else if (tab == "colores")
 .tw-p.on{border-color:#111}
 .tw-p .s{display:flex;height:34px;border-radius:4px;overflow:hidden;margin-bottom:6px}.tw-p .s i{flex:1}
 .tw-logo{height:40px;max-width:120px;object-fit:contain}
+.tw-iva{display:inline-flex;border:1px solid #bbb;border-radius:6px;overflow:hidden}
+.tw-iva button{border:0;background:#fff;padding:7px 10px;font-size:12px;cursor:pointer;color:#555}
+.tw-iva button.on{background:#111;color:#fff;font-weight:600}
 </style>
 
 @code {
@@ -457,7 +464,7 @@ else if (tab == "colores")
     private async Task CambiarPrecio(TiendaProductoDto p, string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) { p.PrecioPropio = null; p.Oferta = false; }
-        else if (MontoInput.TryParse(raw, out var v) && v > 0) p.PrecioPropio = Math.Round(v);
+        else if (MontoInput.TryParse(raw, out var v) && v > 0) p.PrecioPropio = Math.Round(sinIva ? ConIva(v, p.Iva) : v);
         else { Toast.Error("Ese precio no lo entiendo"); return; }
         await GuardarProd(p);
     }
@@ -525,7 +532,8 @@ else if (tab == "colores")
             var r = RefsActuales;
             if (r.Count == 0) return null;
             MontoInput.TryParse(rf.Precio, out var pr);
-            int? antes = MontoInput.TryParse(rf.Antes, out var a) && a > 0 ? (int)a : RefAntes;
+            if (sinIva) pr = Math.Round(ConIva(pr, IvaRef));
+            int? antes = MontoInput.TryParse(rf.Antes, out var a) && a > 0 ? (int)(sinIva ? Math.Round(ConIva(a, IvaRef)) : a) : RefAntes;
             int? costo = r.All(x => x.Cc is > 0) ? r.Sum(x => x.Cc!.Value) : null;
             return (pr, antes, costo, r.Count > 1);
         }
@@ -538,13 +546,15 @@ else if (tab == "colores")
     private void EditarRem(TiendaRemateDto r)
     {
         editId = r.Id;
+        var iv = r.Prods.FirstOrDefault()?.Iva ?? 21m;
+        decimal Ver(decimal x) => sinIva ? SinIva(x, iv) : x;
         rf = new RemForm
         {
-            Codigos = r.Codigos, Precio = r.Precio.ToString("N0", Ar), Antes = r.PrecioAntes is decimal a ? a.ToString("N0", Ar) : "",
+            Codigos = r.Codigos, Precio = Ver(r.Precio).ToString("N0", Ar), Antes = r.PrecioAntes is decimal a ? Ver(a).ToString("N0", Ar) : "",
             Frase = r.Frase, Titulo = r.Titulo, Quedan = r.Quedan, Hasta = r.Hasta is null ? null : DateTime.Parse(r.Hasta),
             Visible = r.Visible, Fotos = r.Fotos.ToList(),
         };
-        foreach (var p in r.Prods) if (p.Sku is not null) refProds[p.Sku] = new TiendaBuscarDto { Id = p.Id, Sku = p.Sku, N = p.N, Img = p.Img ?? "", P = p.P, Cc = p.Cc };
+        foreach (var p in r.Prods) if (p.Sku is not null) refProds[p.Sku] = new TiendaBuscarDto { Id = p.Id, Sku = p.Sku, N = p.N, Img = p.Img ?? "", P = p.P, Cc = p.Cc, Iva = p.Iva };
     }
 
     private TiendaRemateGuardarDto Dto(TiendaRemateDto r, int? quedan = null, bool? visible = null) =>
@@ -556,6 +566,7 @@ else if (tab == "colores")
         if (!MontoInput.TryParse(rf.Precio, out var precio) || precio <= 0) { Toast.Error("Poné el precio de remate"); return; }
         decimal? antes = null;
         if (!string.IsNullOrWhiteSpace(rf.Antes)) { if (MontoInput.TryParse(rf.Antes, out var a) && a > 0) antes = a; else { Toast.Error("El precio de antes no lo entiendo"); return; } }
+        if (sinIva) { precio = Math.Round(ConIva(precio, IvaRef)); if (antes is decimal an) antes = Math.Round(ConIva(an, IvaRef)); }
         guardandoRem = true;
         try
         {
@@ -659,6 +670,23 @@ else if (tab == "colores")
         if (nuevo is not null) { sitio = nuevo; Toast.Success("Datos guardados: ya se ven en la web"); }
         else Toast.Error(err ?? "No se pudo guardar");
     }
+
+    // ---------- con IVA / sin IVA ----------
+    // 30/11: el dueño puede escribir los precios sin IVA; se guardan SIEMPRE con IVA (es lo que paga el cliente en la web).
+    private bool sinIva;
+    private static decimal ConIva(decimal v, decimal iva) => v * (1 + iva / 100m);
+    private static decimal SinIva(decimal v, decimal iva) => Math.Round(v / (1 + iva / 100m));
+    /// <summary>IVA del primer producto del remate (en un lote se toma ese).</summary>
+    private decimal IvaRef => RefsActuales.FirstOrDefault()?.Iva ?? 21m;
+    private RenderFragment ToggleIva() => __b =>
+    {
+        __b.OpenElement(0, "span"); __b.AddAttribute(1, "class", "tw-iva");
+        __b.OpenElement(2, "button"); __b.AddAttribute(3, "class", sinIva ? "" : "on");
+        __b.AddAttribute(4, "onclick", EventCallback.Factory.Create(this, () => sinIva = false)); __b.AddContent(5, "con IVA"); __b.CloseElement();
+        __b.OpenElement(6, "button"); __b.AddAttribute(7, "class", sinIva ? "on" : "");
+        __b.AddAttribute(8, "onclick", EventCallback.Factory.Create(this, () => sinIva = true)); __b.AddContent(9, "sin IVA"); __b.CloseElement();
+        __b.CloseElement();
+    };
 
     private static string Pesos(decimal v) => "$" + Math.Round(v).ToString("N0", Ar);
     private static string N(int v) => v.ToString("N0", Ar);

@@ -81,6 +81,7 @@ public class TiendaProductoDto
     public int V { get; set; }
     public string? Origen { get; set; }
     public int? Cc { get; set; }
+    public decimal Iva { get; set; } = 21m;
     public bool Oculto { get; set; }
     public bool Destacado { get; set; }
     public decimal? PrecioPropio { get; set; }
@@ -96,6 +97,7 @@ public class TiendaBuscarDto
     public string Img { get; set; } = "";
     public int? P { get; set; }
     public int? Cc { get; set; }
+    public decimal Iva { get; set; } = 21m;
 }
 
 public class TiendaRemateProdDto
@@ -106,6 +108,7 @@ public class TiendaRemateProdDto
     public string? Img { get; set; }
     public int? P { get; set; }
     public int? Cc { get; set; }
+    public decimal Iva { get; set; } = 21m;
 }
 
 public class TiendaRemateDto
