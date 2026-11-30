@@ -9524,3 +9524,61 @@ BEGIN
     );
 END
 GO
+-- 2026-11-30: ☁ Nube (archivos por secciones) + 📤 Compartir (tarjeta que le salta al otro)
+IF OBJECT_ID('Nube_Secciones','U') IS NULL
+BEGIN
+    CREATE TABLE Nube_Secciones (
+        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        Nombre NVARCHAR(80) NOT NULL,
+        Emoji NVARCHAR(16) NULL,
+        Orden INT NOT NULL CONSTRAINT DF_Nube_Secciones_Orden DEFAULT 0,
+        CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_Nube_Secciones_Created DEFAULT SYSUTCDATETIME()
+    );
+    INSERT INTO Nube_Secciones (Nombre, Emoji, Orden) VALUES (N'Programas', N'💻', 1), (N'Para depósito', N'📄', 2), (N'Varios', N'📁', 3);
+END
+GO
+IF OBJECT_ID('Nube_Archivos','U') IS NULL
+BEGIN
+    CREATE TABLE Nube_Archivos (
+        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        SeccionId INT NOT NULL,
+        Nombre NVARCHAR(255) NOT NULL,
+        Archivo NVARCHAR(400) NOT NULL,
+        Tamano BIGINT NOT NULL CONSTRAINT DF_Nube_Archivos_Tamano DEFAULT 0,
+        Nota NVARCHAR(1000) NULL,
+        SubidoPor NVARCHAR(120) NULL,
+        SubidoAt DATETIME2 NOT NULL CONSTRAINT DF_Nube_Archivos_At DEFAULT SYSUTCDATETIME(),
+        Descargas INT NOT NULL CONSTRAINT DF_Nube_Archivos_Desc DEFAULT 0
+    );
+END
+GO
+IF OBJECT_ID('Compartidos','U') IS NULL
+BEGIN
+    CREATE TABLE Compartidos (
+        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        DeUserId INT NOT NULL,
+        DeNombre NVARCHAR(120) NOT NULL,
+        Tipo NVARCHAR(20) NOT NULL,
+        Titulo NVARCHAR(200) NOT NULL,
+        Detalle NVARCHAR(2000) NULL,
+        Url NVARCHAR(500) NULL,
+        ArchivoId INT NULL,
+        VentaId INT NULL,
+        Mensaje NVARCHAR(1000) NULL,
+        Urgente BIT NOT NULL CONSTRAINT DF_Compartidos_Urgente DEFAULT 0,
+        CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_Compartidos_Created DEFAULT SYSUTCDATETIME()
+    );
+END
+GO
+IF OBJECT_ID('Compartidos_Destinos','U') IS NULL
+BEGIN
+    CREATE TABLE Compartidos_Destinos (
+        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        CompartidoId INT NOT NULL,
+        UserId INT NOT NULL,
+        VistoAt DATETIME2 NULL,
+        VistoPor NVARCHAR(120) NULL
+    );
+    CREATE INDEX IX_Compartidos_Destinos_User ON Compartidos_Destinos (UserId, VistoAt);
+END
+GO

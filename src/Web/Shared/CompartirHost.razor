@@ -1,0 +1,265 @@
+@* 2026-11-30: 📤 Compartir + ☁ Nube. Vive una sola vez en MainLayout:
+   - Tarjeta al CENTRO cuando alguien te compartió algo (pide cada 20 s, "ding"; urgente suena fuerte
+     y repite cada 15 s hasta que lo abran). Abrir / Ya lo vi → queda visto (con el PIN de esa compu).
+   - Ventana de Compartir (la abren el ☁ del panel mágico, Ventas, la Nube…): a quién, mensaje, urgente.
+   - Menú chico del ☁: Abrir la Nube / Compartir esta pantalla. *@
+@implements IDisposable
+@inject ApiClient Api
+@inject AuthService Auth
+@inject OperatorService Operator
+@inject CompartirService Svc
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject ToastService Toast
+
+<style>
+    .cmp-velo { position: fixed; inset: 0; background: rgba(0,0,0,.38); z-index: 4000; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    .cmp-card { background: #fff; width: 420px; max-width: 100%; border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,.3); overflow: hidden; animation: cmp-in .18s ease-out; }
+    @@keyframes cmp-in { from { transform: scale(.94); opacity: 0 } to { transform: none; opacity: 1 } }
+    .cmp-de { padding: 1rem 1.2rem .2rem; font-size: .85rem; color: #6b7280; display: flex; justify-content: space-between; gap: .5rem; }
+    .cmp-de b { color: #111; }
+    .cmp-urg { color: #b91c1c; font-weight: 700; }
+    .cmp-tit { padding: .2rem 1.2rem .6rem; font-size: 1.45rem; font-weight: 700; color: #111; line-height: 1.25; word-break: break-word; }
+    .cmp-det { margin: 0 1.2rem; border: 1px solid #eee; border-radius: 8px; padding: .6rem .8rem; font-size: .9rem; line-height: 1.5; white-space: pre-line; color: #333; max-height: 220px; overflow: auto; }
+    .cmp-msg { margin: .7rem 1.2rem 0; background: #fff8d6; border-radius: 8px; padding: .6rem .8rem; font-size: .98rem; white-space: pre-line; }
+    .cmp-acts { display: flex; gap: .5rem; padding: 1rem 1.2rem 1.1rem; }
+    .cmp-acts button { flex: 1; padding: .8rem; border-radius: 9px; font-size: 1rem; cursor: pointer; }
+    .cmp-a1 { background: #111; color: #fff; border: none; font-weight: 600; }
+    .cmp-a2 { background: #fff; color: #333; border: 1px solid #ccc; }
+    .cmp-cola { font-size: .78rem; color: #9ca3af; }
+
+    .cmp-win { background: #fff; width: 440px; max-width: 100%; border-radius: 12px; box-shadow: 0 18px 50px rgba(0,0,0,.25); padding: 1.1rem 1.2rem 1.2rem; }
+    .cmp-win h3 { margin: 0 0 .8rem; font-size: 1.15rem; display: flex; justify-content: space-between; align-items: center; }
+    .cmp-x { background: none; border: none; font-size: 1.1rem; cursor: pointer; color: #6b7280; }
+    .cmp-f { font-size: .78rem; color: #6b7280; margin: .75rem 0 .3rem; }
+    .cmp-que { border: 1px solid #e5e7eb; border-radius: 8px; padding: .55rem .7rem; font-size: .92rem; }
+    .cmp-que small { display: block; color: #9ca3af; white-space: pre-line; max-height: 4.5em; overflow: hidden; }
+    .cmp-chip { display: inline-block; border: 1px solid #d1d5db; border-radius: 16px; padding: .28rem .75rem; font-size: .88rem; margin: 0 .3rem .35rem 0; background: #fff; cursor: pointer; }
+    .cmp-chip.on { background: #111; color: #fff; border-color: #111; }
+    .cmp-win textarea { width: 100%; box-sizing: border-box; border: 1px solid #d1d5db; border-radius: 7px; padding: .5rem; font: inherit; font-size: .92rem; resize: vertical; min-height: 58px; }
+    .cmp-urg-lbl { display: flex; gap: .45rem; align-items: center; font-size: .88rem; color: #374151; margin-top: .7rem; cursor: pointer; }
+    .cmp-mandar { width: 100%; margin-top: 1rem; background: #111; color: #fff; border: none; border-radius: 8px; padding: .75rem; font-size: 1rem; font-weight: 600; cursor: pointer; }
+    .cmp-mandar:disabled { opacity: .45; cursor: default; }
+    .cmp-menu { background: #fff; width: 320px; border-radius: 12px; box-shadow: 0 18px 50px rgba(0,0,0,.25); padding: .6rem; }
+    .cmp-menu button { display: block; width: 100%; text-align: left; background: none; border: none; border-radius: 8px; padding: .85rem .9rem; font-size: 1rem; cursor: pointer; }
+    .cmp-menu button:hover { background: #f3f4f6; }
+    .cmp-menu small { display: block; color: #9ca3af; font-size: .8rem; margin-top: .1rem; }
+</style>
+
+@if (menu)
+{
+    <div class="cmp-velo" @onclick="() => menu = false">
+        <div class="cmp-menu" @onclick:stopPropagation="true">
+            <button @onclick="AbrirNube">☁ Abrir la Nube<small>Programas, archivos y lo que te compartieron</small></button>
+            @if (puedeEditar)
+            {
+                <button @onclick="() => { menu = false; _ = AbrirCompartir(null); }">📤 Compartir esta pantalla<small>Le salta a quien elijas, con tu mensaje</small></button>
+            }
+        </div>
+    </div>
+}
+
+@if (item is not null)
+{
+    <div class="cmp-velo" @onclick="CerrarCompartir">
+        <div class="cmp-win" @onclick:stopPropagation="true">
+            <h3>📤 Compartir <button class="cmp-x" title="Cerrar" @onclick="CerrarCompartir">✕</button></h3>
+            <div class="cmp-f">Qué</div>
+            <div class="cmp-que">@Icono(item.Tipo) @item.Titulo
+                @if (!string.IsNullOrEmpty(item.Detalle)) { <small>@item.Detalle</small> }
+            </div>
+            <div class="cmp-f">Con quién</div>
+            @if (destinatarios is null) { <span class="cmp-cola">Cargando…</span> }
+            else
+            {
+                <button class="cmp-chip @(todos ? "on" : "")" @onclick="ToggleTodos">👥 Todos</button>
+                @foreach (var d in destinatarios)
+                {
+                    var id = d.Id;
+                    <button class="cmp-chip @(elegidos.Contains(id) ? "on" : "")" @onclick="() => Toggle(id)">@(d.EsDeposito ? "📦 " : "")@d.Nombre</button>
+                }
+            }
+            <div class="cmp-f">Mensaje (opcional)</div>
+            <textarea @bind="mensaje" @bind:event="oninput" maxlength="1000" placeholder="Ej. Prepárenla primero, pasa a buscar 11 hs"></textarea>
+            <label class="cmp-urg-lbl"><input type="checkbox" @bind="urgente" /> Urgente (suena fuerte y repite hasta que lo abran)</label>
+            <button class="cmp-mandar" disabled="@(mandando || elegidos.Count == 0)" @onclick="Mandar">@(mandando ? "Mandando…" : "Mandar")</button>
+        </div>
+    </div>
+}
+else if (Actual is { } a && !menu)
+{
+    <div class="cmp-velo">
+        <div class="cmp-card" role="dialog" aria-modal="true">
+            <div class="cmp-de">
+                <span>📨 <b>@Nombre(a.DeNombre)</b> te compartió · @Hace(a.CreatedAt)</span>
+                @if (a.Urgente) { <span class="cmp-urg">URGENTE</span> }
+                else if (cola.Count > 1) { <span class="cmp-cola">1 de @cola.Count</span> }
+            </div>
+            <div class="cmp-tit">@Icono(a.Tipo) @a.Titulo</div>
+            @if (!string.IsNullOrWhiteSpace(a.Detalle)) { <div class="cmp-det">@a.Detalle</div> }
+            @if (!string.IsNullOrWhiteSpace(a.Mensaje)) { <div class="cmp-msg">💬 “@a.Mensaje”</div> }
+            <div class="cmp-acts">
+                @if (!string.IsNullOrEmpty(a.Url))
+                {
+                    <button class="cmp-a1" @onclick="() => Abrir(a)">@(a.Tipo == "archivo" ? "⬇ Descargar" : a.Tipo == "venta" ? "📍 Ver en el depósito" : "Abrir")</button>
+                }
+                <button class="@(string.IsNullOrEmpty(a.Url) ? "cmp-a1" : "cmp-a2")" @onclick="() => Visto(a)">Ya lo vi</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private System.Threading.Timer? timer;
+    private bool logueado, puedeEditar, menu, todos, urgente, mandando;
+    private List<ApiClient.NubeRecibidoDto> cola = new();
+    private ApiClient.NubeRecibidoDto? Actual => cola.FirstOrDefault();
+    private readonly HashSet<int> sonados = new();
+    private DateTime ultimoDingUrgente = DateTime.MinValue;
+
+    private CompartirService.Item? item;
+    private List<ApiClient.NubeDestinatarioDto>? destinatarios;
+    private readonly HashSet<int> elegidos = new();
+    private string? mensaje;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Svc.OnCompartir += AlCompartir;
+        Svc.OnMenu += AlMenu;
+        try { logueado = await Auth.GetUserAsync() is not null; } catch { }
+        if (!logueado) return;
+        _ = CargarPermiso();
+        timer = new System.Threading.Timer(async _ => await InvokeAsync(Cargar), null, 3_000, 20_000);
+    }
+
+    private async Task CargarPermiso()
+    {
+        try { puedeEditar = (await Api.GetNubeAsync())?.PuedeEditar == true; } catch { }
+    }
+
+    private async Task Cargar()
+    {
+        if (!logueado) return;
+        try
+        {
+            var l = await Api.GetNubePendientesAsync();
+            // Los urgentes primero; después el orden en que llegaron.
+            l = l.OrderByDescending(x => x.Urgente).ThenBy(x => x.CreatedAt).ToList();
+            var nuevos = l.Where(x => !sonados.Contains(x.Id)).ToList();
+            var antes = cola.Count;
+            cola = l;
+            if (nuevos.Count > 0)
+            {
+                foreach (var n in nuevos) sonados.Add(n.Id);
+                await JS.InvokeVoidAsync("nubeDing", nuevos.Any(n => n.Urgente));
+                if (nuevos.Any(n => n.Urgente)) ultimoDingUrgente = DateTime.UtcNow;
+                Svc.Cambio();
+            }
+            else if (Actual is { Urgente: true } && (DateTime.UtcNow - ultimoDingUrgente).TotalSeconds >= 15)
+            {
+                ultimoDingUrgente = DateTime.UtcNow;
+                await JS.InvokeVoidAsync("nubeDing", true);
+            }
+            if (nuevos.Count > 0 || antes != cola.Count) StateHasChanged();
+        }
+        catch { }
+    }
+
+    private async Task Visto(ApiClient.NubeRecibidoDto a)
+    {
+        cola.Remove(a);
+        StateHasChanged();
+        try { await Api.NubeVistoAsync(a.Id, Operator.Current); } catch { }
+        Svc.Cambio();
+    }
+
+    private async Task Abrir(ApiClient.NubeRecibidoDto a)
+    {
+        await Visto(a);
+        if (string.IsNullOrEmpty(a.Url)) return;
+        if (a.Tipo == "archivo") await JS.InvokeVoidAsync("nubeBajar", a.Url);
+        else Nav.NavigateTo(a.Url);
+    }
+
+    // ───── Menú ☁ ─────
+    private void AlMenu() => InvokeAsync(() => { menu = true; StateHasChanged(); });
+    private void AbrirNube() { menu = false; Nav.NavigateTo("/nube"); }
+
+    // ───── Ventana Compartir ─────
+    private void AlCompartir(CompartirService.Item? it) => InvokeAsync(() => AbrirCompartir(it));
+
+    private async Task AbrirCompartir(CompartirService.Item? it)
+    {
+        if (it is null)
+        {
+            // "Esta pantalla": la dirección de ahora + el título de la pestaña.
+            var url = "/" + Nav.ToBaseRelativePath(Nav.Uri);
+            string titulo;
+            try { titulo = await JS.InvokeAsync<string>("eval", "document.title"); } catch { titulo = ""; }
+            titulo = (titulo ?? "").Split(new[] { " - ", " | ", " · " }, StringSplitOptions.None)[0].Trim();
+            if (titulo.Length == 0) titulo = "Pantalla del sistema";
+            it = new CompartirService.Item("pantalla", titulo, null, url);
+        }
+        item = it;
+        elegidos.Clear(); todos = false; urgente = false; mensaje = null; mandando = false;
+        StateHasChanged();
+        if (destinatarios is null)
+        {
+            try { destinatarios = await Api.GetNubeDestinatariosAsync(); } catch { destinatarios = new(); }
+            // Por defecto, el depósito ya elegido (para eso se usa casi siempre).
+            foreach (var d in destinatarios.Where(d => d.EsDeposito)) elegidos.Add(d.Id);
+        }
+        else foreach (var d in destinatarios.Where(d => d.EsDeposito)) elegidos.Add(d.Id);
+        StateHasChanged();
+    }
+
+    private void CerrarCompartir() => item = null;
+
+    private void Toggle(int id)
+    {
+        if (!elegidos.Remove(id)) elegidos.Add(id);
+        todos = destinatarios is not null && destinatarios.Count > 0 && destinatarios.All(d => elegidos.Contains(d.Id));
+    }
+
+    private void ToggleTodos()
+    {
+        todos = !todos;
+        elegidos.Clear();
+        if (todos && destinatarios is not null) foreach (var d in destinatarios) elegidos.Add(d.Id);
+    }
+
+    private async Task Mandar()
+    {
+        if (item is null || elegidos.Count == 0) return;
+        mandando = true;
+        try
+        {
+            var de = string.IsNullOrWhiteSpace(Operator.Current) ? null : Nombre(Operator.Current!);
+            await Api.NubeCompartirAsync(new ApiClient.NubeCompartirReq(item.Tipo, item.Titulo, item.Detalle, item.Url,
+                item.ArchivoId, item.VentaId, mensaje, urgente, elegidos.ToList(), de));
+            var a = destinatarios?.Where(d => elegidos.Contains(d.Id)).Select(d => d.Nombre).ToList() ?? new();
+            Toast.Success(a.Count == 1 ? $"Listo: le salta a {a[0]}" : $"Listo: le salta a {a.Count} personas");
+            item = null;
+            Svc.Cambio();
+        }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+        finally { mandando = false; }
+    }
+
+    // ───── Ayudas ─────
+    private static string Icono(string tipo) => tipo switch { "archivo" => "📎", "venta" => "🧾", _ => "🖥" };
+    private static string Nombre(string n)
+        => string.IsNullOrWhiteSpace(n) ? "" : n == n.ToUpperInvariant() && n.Length > 1 ? char.ToUpper(n[0]) + n[1..].ToLowerInvariant() : n;
+    private static string Hace(DateTime utc)
+    {
+        var min = (int)(DateTime.UtcNow - DateTime.SpecifyKind(utc, DateTimeKind.Utc)).TotalMinutes;
+        return min < 1 ? "recién" : min < 60 ? $"hace {min} min" : min < 1440 ? $"hace {min / 60} h" : $"hace {min / 1440} días";
+    }
+
+    public void Dispose()
+    {
+        timer?.Dispose();
+        Svc.OnCompartir -= AlCompartir;
+        Svc.OnMenu -= AlMenu;
+    }
+}

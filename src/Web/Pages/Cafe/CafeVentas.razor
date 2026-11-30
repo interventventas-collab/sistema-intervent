@@ -9,6 +9,7 @@
 @inject NuevaVentaSignal NuevaVentaSignal
 @inject NavigationManager Navigation
 @inject CpService CpService
+@inject CompartirService Compartir
 
 <style>
     /* Tooltip en la celda Cliente: detalle del comprobante al hacer hover. */
@@ -1053,6 +1054,9 @@
                                     @* 2026-11-29: dónde está cada producto de esta venta, con globitos en el plano del depósito *@
                                     <a class="btn-icon" href="/deposito/plano?ventas=@v.Id" target="_blank" style="text-decoration:none;"
                                        title="Ver en el depósito: el plano con un globito arriba de cada estante donde está cada producto de esta venta">📍</a>
+                                    @* 2026-11-30: 📤 mandársela al depósito (le salta una tarjeta con cliente, productos y tu mensaje) *@
+                                    <button class="btn-icon" @onclick="@(() => Compartir.Compartir(new CompartirService.Item("venta", $"Venta {v.Numero}", v.ClienteNombre, null, null, v.Id)))"
+                                            title="Compartir: le salta una tarjeta al depósito (o a quien elijas) con esta venta y tu mensaje">📤</button>
                                     @* ═══ 2026-08-20: mandarle el comprobante al cliente ═══
                                        Los dos iconitos (mail arriba, WhatsApp abajo) son a la vez el
                                        SEMAFORO y el BOTON: el color dice cómo le fue por ese canal y

@@ -173,6 +173,11 @@ public class AppDbContext : DbContext
     // Chat interno entre usuarios (2026-07-02)
     public DbSet<ChatMensaje> ChatMensajes => Set<ChatMensaje>();
     public DbSet<ChatLectura> ChatLecturas => Set<ChatLectura>();
+    // 2026-11-30: ☁ Nube + 📤 Compartir
+    public DbSet<NubeSeccion> NubeSecciones => Set<NubeSeccion>();
+    public DbSet<NubeArchivo> NubeArchivos => Set<NubeArchivo>();
+    public DbSet<Compartido> Compartidos => Set<Compartido>();
+    public DbSet<CompartidoDestino> CompartidosDestinos => Set<CompartidoDestino>();
     // Visibilidad granular del sidebar por rol — admin controla qué ven los demás (2026-05-28)
     public DbSet<MenuVisibility> MenuVisibility => Set<MenuVisibility>();
     // Modulo Cafe (independiente)

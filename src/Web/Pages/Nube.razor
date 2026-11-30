@@ -1,0 +1,494 @@
+@page "/nube"
+@attribute [Authorize]
+@implements IDisposable
+@inject ApiClient Api
+@inject OperatorService Operator
+@inject CompartirService Compartir
+@inject IJSRuntime JS
+@inject ToastService Toast
+
+@* 2026-11-30: ☁ Nube. Secciones a la izquierda (Programas, Para depósito…) + "Compartido conmigo"
+   y (oficina) "Lo que mandé" con quién lo vio. Subir/borrar/armar secciones: admin y oficina.
+   Bajar: todos. Los archivos se suben con nube.js (el navegador los manda directo, con barrita). *@
+
+<PageTitle>Nube</PageTitle>
+
+<style>
+    .nb-wrap { max-width: 1100px; margin: 0 auto; padding: .5rem; }
+    .nb-win { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; box-shadow: 0 4px 18px rgba(0,0,0,.05); }
+    .nb-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .9rem 1.1rem; border-bottom: 1px solid #f0f0f0; flex-wrap: wrap; }
+    .nb-head h2 { margin: 0; font-size: 1.3rem; }
+    .nb-btn { background: #111; color: #fff; border: none; border-radius: 7px; padding: .5rem .95rem; font-size: .9rem; cursor: pointer; }
+    .nb-btn2 { background: #fff; color: #333; border: 1px solid #d1d5db; border-radius: 7px; padding: .45rem .85rem; font-size: .88rem; cursor: pointer; }
+    .nb-btn:disabled, .nb-btn2:disabled { opacity: .45; cursor: default; }
+    .nb-body { display: flex; min-height: 420px; }
+    .nb-secs { width: 220px; flex-shrink: 0; border-right: 1px solid #f0f0f0; padding: .5rem 0; }
+    .nb-sec { display: flex; justify-content: space-between; align-items: center; width: 100%; background: none; border: none; border-left: 3px solid transparent; padding: .6rem 1rem; font-size: .95rem; color: #444; cursor: pointer; text-align: left; }
+    .nb-sec:hover { background: #fafafa; }
+    .nb-sec.on { background: #f3f4f6; font-weight: 600; color: #111; border-left-color: #111; }
+    .nb-sec span.n { color: #9ca3af; font-size: .8rem; font-weight: 400; }
+    .nb-sec .rojo { background: #dc2626; color: #fff; border-radius: 10px; padding: 0 .45rem; font-size: .75rem; font-weight: 700; }
+    .nb-sep { border-top: 1px solid #f0f0f0; margin: .5rem 0; }
+    .nb-list { flex: 1; padding: .4rem 1.1rem 1rem; min-width: 0; }
+    .nb-drop { border: 2px dashed #d1d5db; border-radius: 8px; padding: 1rem; text-align: center; color: #888; font-size: .88rem; margin: .7rem 0 .5rem; cursor: pointer; }
+    .nb-drop.nube-drop-on { border-color: #111; background: #f9fafb; color: #111; }
+    .nb-row { display: flex; align-items: flex-start; gap: .7rem; padding: .75rem 0; border-bottom: 1px solid #f3f4f6; }
+    .nb-ic { font-size: 1.35rem; width: 30px; text-align: center; padding-top: .1rem; }
+    .nb-nm { flex: 1; min-width: 0; }
+    .nb-nm b { display: block; font-weight: 600; word-break: break-word; }
+    .nb-nm small { color: #8a8f98; font-size: .8rem; }
+    .nb-nota { font-size: .85rem; color: #555; background: #fafafa; padding: .45rem .6rem; border-radius: 6px; margin-top: .35rem; white-space: pre-line; }
+    .nb-acc { display: flex; gap: .35rem; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+    .nb-mini { background: none; border: 1px solid #e5e7eb; border-radius: 6px; padding: .3rem .5rem; cursor: pointer; font-size: .85rem; color: #555; }
+    .nb-vacio { color: #9ca3af; padding: 2rem 0; text-align: center; }
+    .nb-sub { background: #f9fafb; border-radius: 8px; padding: .7rem .8rem; margin: .6rem 0; font-size: .9rem; }
+    .nb-sub textarea, .nb-sub input[type=text] { width: 100%; box-sizing: border-box; border: 1px solid #d1d5db; border-radius: 6px; padding: .45rem; font: inherit; font-size: .9rem; margin: .3rem 0; }
+    .nb-barra { height: 6px; background: #e5e7eb; border-radius: 3px; overflow: hidden; margin-top: .3rem; }
+    .nb-barra div { height: 100%; background: #111; transition: width .2s; }
+    .nb-ok { color: #15803d; }
+    .nb-gris { color: #9ca3af; }
+    .nb-nuevo { width: 8px; height: 8px; border-radius: 50%; background: #dc2626; margin-top: .55rem; flex-shrink: 0; }
+    .nb-msg { font-size: .85rem; color: #555; font-style: italic; }
+    @@media (max-width: 760px) {
+        .nb-body { flex-direction: column; }
+        .nb-secs { width: auto; border-right: none; border-bottom: 1px solid #f0f0f0; display: flex; overflow-x: auto; padding: 0; }
+        .nb-sec { border-left: none; border-bottom: 3px solid transparent; white-space: nowrap; gap: .4rem; }
+        .nb-sec.on { border-bottom-color: #111; }
+        .nb-sep { display: none; }
+        .nb-row { flex-wrap: wrap; }
+    }
+</style>
+
+<div class="nb-wrap">
+    <div class="nb-win">
+        <div class="nb-head">
+            <h2>☁ Nube</h2>
+            @if (puedeEditar && vista == "sec" && SeccionActual is not null)
+            {
+                <div style="display:flex; gap:.4rem; flex-wrap:wrap;">
+                    <button class="nb-btn2" @onclick="NuevaSeccion">+ Sección</button>
+                    <button class="nb-btn2" @onclick="EditarSeccion" title="Cambiarle el nombre o borrarla">✏ Sección</button>
+                    <button class="nb-btn" disabled="@subiendo" @onclick="ElegirArchivos">⬆ Subir archivo</button>
+                </div>
+            }
+        </div>
+        <div class="nb-body">
+            <div class="nb-secs">
+                @if (estado is not null)
+                {
+                    @foreach (var s in estado.Secciones)
+                    {
+                        var sid = s.Id;
+                        <button class="nb-sec @(vista == "sec" && seccionId == sid ? "on" : "")" @onclick="() => IrSeccion(sid)">
+                            <span>@(s.Emoji ?? "📁") @s.Nombre</span><span class="n">@s.Cantidad</span>
+                        </button>
+                    }
+                }
+                <div class="nb-sep"></div>
+                <button class="nb-sec @(vista == "conmigo" ? "on" : "")" @onclick="IrConmigo">
+                    <span>📨 Compartido conmigo</span>
+                    @if (SinVer > 0) { <span class="rojo">@SinVer</span> }
+                </button>
+                @if (puedeEditar)
+                {
+                    <button class="nb-sec @(vista == "enviados" ? "on" : "")" @onclick="IrEnviados"><span>📤 Lo que mandé</span></button>
+                }
+            </div>
+
+            <div class="nb-list">
+                @if (estado is null)
+                {
+                    <div class="nb-vacio">Cargando…</div>
+                }
+                else if (vista == "sec")
+                {
+                    @if (SeccionActual is null)
+                    {
+                        <div class="nb-vacio">Todavía no hay secciones.@(puedeEditar ? " Tocá + Sección para crear la primera." : "")</div>
+                        @if (puedeEditar) { <button class="nb-btn2" @onclick="NuevaSeccion">+ Sección</button> }
+                    }
+                    else
+                    {
+                        <input type="file" id="nube-input" multiple style="display:none" @onchange="AlElegir" />
+                        @if (puedeEditar)
+                        {
+                            <div id="nube-drop" class="nb-drop" @onclick="ElegirArchivos">
+                                Arrastrá acá cualquier archivo (programa, PDF, foto, Excel…) para subirlo a <b>@SeccionActual.Nombre</b>
+                            </div>
+                        }
+                        @if (porSubir.Count > 0 || subiendo)
+                        {
+                            <div class="nb-sub">
+                                @if (!subiendo)
+                                {
+                                    <div><b>Subir a @SeccionActual.Nombre:</b> @string.Join(", ", porSubir)</div>
+                                    <textarea rows="2" maxlength="1000" placeholder="Notita (opcional). Ej: Cómo instalarlo: descargar → doble clic → Instalar" @bind="notaNueva" @bind:event="oninput"></textarea>
+                                    <button class="nb-btn" @onclick="Subir">⬆ Subir</button>
+                                    <button class="nb-btn2" @onclick="() => { porSubir.Clear(); desdeDrop = false; }">Cancelar</button>
+                                }
+                                else
+                                {
+                                    <div>Subiendo <b>@subiendoNombre</b>… @avance%</div>
+                                    <div class="nb-barra"><div style="width:@(avance)%"></div></div>
+                                }
+                            </div>
+                        }
+                        @if (archivos is null) { <div class="nb-vacio">Cargando…</div> }
+                        else if (archivos.Count == 0) { <div class="nb-vacio">No hay archivos en esta sección.</div> }
+                        else
+                        {
+                            @foreach (var a in archivos)
+                            {
+                                var ar = a;
+                                <div class="nb-row">
+                                    <div class="nb-ic">@IconoArchivo(a.Nombre)</div>
+                                    <div class="nb-nm">
+                                        <b>@a.Nombre</b>
+                                        <small>@Tamano(a.Tamano)@(string.IsNullOrEmpty(a.SubidoPor) ? "" : " · subió " + a.SubidoPor) · @a.SubidoAt.ToArTime().ToString("dd/MM HH:mm")@(a.Descargas > 0 ? $" · bajado {a.Descargas} {(a.Descargas == 1 ? "vez" : "veces")}" : "")</small>
+                                        @if (editandoNota == a.Id)
+                                        {
+                                            <div class="nb-sub">
+                                                <input type="text" @bind="nombreEdit" maxlength="255" />
+                                                <textarea rows="2" maxlength="1000" placeholder="Notita (cómo instalarlo, para qué es…)" @bind="notaEdit"></textarea>
+                                                <button class="nb-btn" @onclick="() => GuardarNota(ar)">Guardar</button>
+                                                <button class="nb-btn2" @onclick="() => editandoNota = null">Cancelar</button>
+                                            </div>
+                                        }
+                                        else if (!string.IsNullOrWhiteSpace(a.Nota))
+                                        {
+                                            <div class="nb-nota">@a.Nota</div>
+                                        }
+                                    </div>
+                                    <div class="nb-acc">
+                                        <a class="nb-btn2" style="text-decoration:none;" href="@ApiClient.NubeBajarUrl(a.Id)" download @onclick="() => SumarDescarga(ar)">⬇ Descargar</a>
+                                        @if (puedeEditar)
+                                        {
+                                            <button class="nb-mini" title="Compartir: le salta una tarjeta a quien elijas" @onclick="() => CompartirArchivo(ar)">📤</button>
+                                            <button class="nb-mini" title="Cambiar nombre o notita" @onclick="() => EmpezarNota(ar)">✏</button>
+                                            <button class="nb-mini" title="Borrar" @onclick="() => Borrar(ar)">🗑</button>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        }
+                    }
+                }
+                else if (vista == "conmigo")
+                {
+                    @if (conmigo is null) { <div class="nb-vacio">Cargando…</div> }
+                    else if (conmigo.Count == 0) { <div class="nb-vacio">Todavía no te compartieron nada.</div> }
+                    else
+                    {
+                        @foreach (var r in conmigo)
+                        {
+                            var rr = r;
+                            <div class="nb-row">
+                                @if (r.VistoAt is null) { <div class="nb-nuevo" title="Sin ver"></div> } else { <div style="width:8px"></div> }
+                                <div class="nb-ic">@Icono(r.Tipo)</div>
+                                <div class="nb-nm">
+                                    <b>@r.Titulo</b>
+                                    <small>@r.DeNombre · @r.CreatedAt.ToArTime().ToString("dd/MM HH:mm")@(r.Urgente ? " · urgente" : "")</small>
+                                    @if (!string.IsNullOrWhiteSpace(r.Mensaje)) { <div class="nb-msg">“@r.Mensaje”</div> }
+                                    @if (!string.IsNullOrWhiteSpace(r.Detalle)) { <div class="nb-nota">@r.Detalle</div> }
+                                </div>
+                                <div class="nb-acc">
+                                    @if (!string.IsNullOrEmpty(r.Url))
+                                    {
+                                        <button class="nb-btn2" @onclick="() => AbrirRecibido(rr)">@(r.Tipo == "archivo" ? "⬇ Descargar" : r.Tipo == "venta" ? "📍 Ver en el depósito" : "Abrir")</button>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    }
+                }
+                else if (vista == "enviados")
+                {
+                    @if (enviados is null) { <div class="nb-vacio">Cargando…</div> }
+                    else if (enviados.Count == 0) { <div class="nb-vacio">Todavía no se compartió nada. Usá 📤 en un archivo, en una venta o en el ☁ del panel.</div> }
+                    else
+                    {
+                        @foreach (var e in enviados)
+                        {
+                            <div class="nb-row">
+                                <div class="nb-ic">@Icono(e.Tipo)</div>
+                                <div class="nb-nm">
+                                    <b>@e.Titulo</b>
+                                    <small>mandó @e.DeNombre · @e.CreatedAt.ToArTime().ToString("dd/MM HH:mm")@(e.Urgente ? " · urgente" : "")</small>
+                                    @if (!string.IsNullOrWhiteSpace(e.Mensaje)) { <div class="nb-msg">“@e.Mensaje”</div> }
+                                    <div style="font-size:.86rem; margin-top:.3rem;">
+                                        @foreach (var d in e.Destinos)
+                                        {
+                                            @if (d.VistoAt is DateTime v)
+                                            {
+                                                <div class="nb-ok">✓ Visto por @(string.IsNullOrEmpty(d.VistoPor) ? d.Nombre : $"{Lindo(d.VistoPor)} ({d.Nombre})") · @v.ToArTime().ToString("dd/MM HH:mm")</div>
+                                            }
+                                            else
+                                            {
+                                                <div class="nb-gris">· Sin ver: @d.Nombre</div>
+                                            }
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    }
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private ApiClient.NubeEstadoDto? estado;
+    private bool puedeEditar, subiendo, desdeDrop;
+    private string vista = "sec";
+    private int seccionId;
+    private List<ApiClient.NubeArchivoDto>? archivos;
+    private List<ApiClient.NubeRecibidoDto>? conmigo;
+    private List<ApiClient.NubeEnviadoDto>? enviados;
+    private List<string> porSubir = new();
+    private string? notaNueva, subiendoNombre;
+    private int avance;
+    private int? editandoNota;
+    private string? notaEdit, nombreEdit;
+    private DotNetObjectReference<Nube>? yo;
+    private bool dropEnganchado;
+
+    private ApiClient.NubeSeccionDto? SeccionActual => estado?.Secciones.FirstOrDefault(s => s.Id == seccionId);
+    private int SinVer => conmigo?.Count(c => c.VistoAt is null) ?? 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        yo = DotNetObjectReference.Create(this);
+        Compartir.OnCambio += AlCambio;
+        await CargarEstado();
+        _ = CargarConmigo();
+        if (SeccionActual is not null) await CargarArchivos();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (!dropEnganchado && puedeEditar && vista == "sec" && SeccionActual is not null)
+        {
+            dropEnganchado = true;
+            try { await JS.InvokeVoidAsync("nubeEngancharDrop", "nube-drop", yo); } catch { dropEnganchado = false; }
+        }
+    }
+
+    private async Task CargarEstado()
+    {
+        try
+        {
+            estado = await Api.GetNubeAsync();
+            puedeEditar = estado?.PuedeEditar == true;
+            if (estado is not null && (seccionId == 0 || SeccionActual is null))
+                seccionId = estado.Secciones.FirstOrDefault()?.Id ?? 0;
+        }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+    }
+
+    private async Task CargarArchivos()
+    {
+        archivos = null;
+        StateHasChanged();
+        try { archivos = await Api.GetNubeArchivosAsync(seccionId); } catch { archivos = new(); }
+    }
+
+    private async Task CargarConmigo()
+    {
+        try { conmigo = await Api.GetNubeConmigoAsync(); } catch { conmigo ??= new(); }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void AlCambio() => InvokeAsync(async () =>
+    {
+        await CargarConmigo();
+        if (vista == "enviados") { enviados = await Api.GetNubeEnviadosAsync(); StateHasChanged(); }
+    });
+
+    private async Task IrSeccion(int id)
+    {
+        vista = "sec"; seccionId = id; porSubir.Clear(); editandoNota = null; dropEnganchado = false;
+        await CargarArchivos();
+    }
+    private async Task IrConmigo() { vista = "conmigo"; await CargarConmigo(); }
+    private async Task IrEnviados()
+    {
+        vista = "enviados"; enviados = null;
+        try { enviados = await Api.GetNubeEnviadosAsync(); } catch { enviados = new(); }
+    }
+
+    // ───── Secciones ─────
+    private async Task NuevaSeccion()
+    {
+        var nombre = await JS.InvokeAsync<string?>("prompt", "Nombre de la sección nueva (ej. Programas, Fotos, Listas de precios):", "");
+        if (string.IsNullOrWhiteSpace(nombre)) return;
+        var emoji = await JS.InvokeAsync<string?>("prompt", "Un dibujito para la sección (podés dejarlo vacío):", "📁");
+        try
+        {
+            var s = await Api.CrearNubeSeccionAsync(nombre.Trim(), emoji);
+            await CargarEstado();
+            if (s is not null) await IrSeccion(s.Id);
+        }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+    }
+
+    private async Task EditarSeccion()
+    {
+        var s = SeccionActual;
+        if (s is null) return;
+        var nombre = await JS.InvokeAsync<string?>("prompt", $"Nuevo nombre para \"{s.Nombre}\".\nPara BORRAR la sección (tiene que estar vacía) escribí: BORRAR", s.Nombre);
+        if (string.IsNullOrWhiteSpace(nombre) || nombre.Trim() == s.Nombre) return;
+        try
+        {
+            if (nombre.Trim().Equals("BORRAR", StringComparison.OrdinalIgnoreCase))
+            {
+                await Api.BorrarNubeSeccionAsync(s.Id);
+                seccionId = 0;
+                await CargarEstado();
+                await CargarArchivos();
+                Toast.Success("Sección borrada");
+                return;
+            }
+            var emoji = await JS.InvokeAsync<string?>("prompt", "Dibujito de la sección:", s.Emoji ?? "📁");
+            await Api.EditarNubeSeccionAsync(s.Id, nombre.Trim(), emoji ?? s.Emoji);
+            await CargarEstado();
+        }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+    }
+
+    // ───── Subir ─────
+    private async Task ElegirArchivos()
+    {
+        if (!puedeEditar || subiendo) return;
+        await JS.InvokeVoidAsync("nubeElegir", "nube-input");
+    }
+
+    private async Task AlElegir(ChangeEventArgs _)
+    {
+        // Solo los nombres, para mostrarlos; el archivo lo manda nube.js directo.
+        var nombres = await JS.InvokeAsync<string[]>("eval", "Array.from(document.getElementById('nube-input').files).map(f => f.name)");
+        porSubir = nombres.ToList();
+        desdeDrop = false;
+        notaNueva = null;
+    }
+
+    [JSInvokable]
+    public Task Soltaron(string[] nombres) => InvokeAsync(() =>
+    {
+        porSubir = nombres.ToList();
+        desdeDrop = true;
+        notaNueva = null;
+        StateHasChanged();
+    });
+
+    [JSInvokable]
+    public Task Avance(string nombre, int pct) => InvokeAsync(() =>
+    {
+        subiendoNombre = nombre; avance = pct;
+        StateHasChanged();
+    });
+
+    private record Resultado(string Nombre, bool Ok, string? Error);
+
+    private async Task Subir()
+    {
+        if (porSubir.Count == 0) return;
+        subiendo = true; avance = 0; subiendoNombre = porSubir[0];
+        try
+        {
+            var por = string.IsNullOrWhiteSpace(Operator.Current) ? null : Lindo(Operator.Current!);
+            var res = await JS.InvokeAsync<Resultado[]>("nubeSubir", TimeSpan.FromHours(2),
+                desdeDrop ? null : "nube-input", seccionId, notaNueva ?? "", por ?? "", yo);
+            var mal = res.Where(r => !r.Ok).ToList();
+            if (mal.Count > 0) Toast.Error(string.Join(" · ", mal.Select(m => $"{m.Nombre}: {m.Error}")));
+            var bien = res.Count(r => r.Ok);
+            if (bien > 0) Toast.Success(bien == 1 ? "Archivo subido" : $"{bien} archivos subidos");
+        }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+        finally
+        {
+            subiendo = false; porSubir.Clear(); desdeDrop = false; notaNueva = null;
+            await CargarEstado();
+            await CargarArchivos();
+        }
+    }
+
+    // ───── Archivo ─────
+    private void EmpezarNota(ApiClient.NubeArchivoDto a) { editandoNota = a.Id; notaEdit = a.Nota; nombreEdit = a.Nombre; }
+
+    private async Task GuardarNota(ApiClient.NubeArchivoDto a)
+    {
+        try
+        {
+            await Api.EditarNubeArchivoAsync(a.Id, notaEdit, nombreEdit, null);
+            editandoNota = null;
+            await CargarArchivos();
+        }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+    }
+
+    private async Task Borrar(ApiClient.NubeArchivoDto a)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"¿Borrar \"{a.Nombre}\" de la Nube? Nadie más lo va a poder bajar.")) return;
+        try
+        {
+            await Api.BorrarNubeArchivoAsync(a.Id);
+            await CargarEstado();
+            await CargarArchivos();
+        }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+    }
+
+    private void SumarDescarga(ApiClient.NubeArchivoDto a)
+    {
+        var i = archivos?.IndexOf(a) ?? -1;
+        if (i >= 0) archivos![i] = a with { Descargas = a.Descargas + 1 };
+    }
+
+    private void CompartirArchivo(ApiClient.NubeArchivoDto a)
+        => Compartir.Compartir(new CompartirService.Item("archivo", a.Nombre,
+            $"{Tamano(a.Tamano)} · {SeccionActual?.Nombre}{(string.IsNullOrEmpty(a.Nota) ? "" : "\n" + a.Nota)}", null, a.Id));
+
+    private async Task AbrirRecibido(ApiClient.NubeRecibidoDto r)
+    {
+        if (r.VistoAt is null) { try { await Api.NubeVistoAsync(r.Id, Operator.Current); } catch { } }
+        if (r.Tipo == "archivo") await JS.InvokeVoidAsync("nubeBajar", r.Url);
+        else Nav.NavigateTo(r.Url!);
+        await CargarConmigo();
+    }
+
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    // ───── Ayudas ─────
+    private static string Icono(string tipo) => tipo switch { "archivo" => "📎", "venta" => "🧾", _ => "🖥" };
+    private static string Lindo(string n) => n.Length > 1 && n == n.ToUpperInvariant() ? char.ToUpper(n[0]) + n[1..].ToLowerInvariant() : n;
+    private static string Tamano(long b) => b switch
+    {
+        >= 1024L * 1024 * 1024 => $"{b / 1024d / 1024 / 1024:0.#} GB",
+        >= 1024L * 1024 => $"{b / 1024d / 1024:0.#} MB",
+        >= 1024 => $"{b / 1024d:0} KB",
+        _ => $"{b} bytes"
+    };
+    private static string IconoArchivo(string n)
+    {
+        var e = System.IO.Path.GetExtension(n).ToLowerInvariant();
+        return e switch
+        {
+            ".exe" or ".msi" or ".apk" or ".dmg" => "💻",
+            ".pdf" => "📄",
+            ".xls" or ".xlsx" or ".csv" => "📊",
+            ".doc" or ".docx" or ".txt" => "📝",
+            ".jpg" or ".jpeg" or ".png" or ".gif" or ".webp" => "🖼",
+            ".zip" or ".rar" or ".7z" => "🗜",
+            ".mp4" or ".mov" or ".avi" => "🎬",
+            _ => "📎"
+        };
+    }
+
+    public void Dispose()
+    {
+        Compartir.OnCambio -= AlCambio;
+        yo?.Dispose();
+    }
+}
