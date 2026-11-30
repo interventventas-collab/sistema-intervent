@@ -1211,6 +1211,18 @@ public class DepositoPlanoController : ControllerBase
             var itemIds = ords.Select(o => o.ItemId).Distinct().ToList();
             var comps = await _db.MeliItemComponentes.AsNoTracking().Where(c => itemIds.Contains(c.MeliItemId))
                 .Select(c => new { c.MeliItemId, c.MeliVariationId, c.CafeProductoId, c.Cantidad, c.Formato }).ToListAsync();
+            // si la publicación no está atada a un producto, se prueba por el SKU de la publicación = SKU nuestro
+            var sinComp = itemIds.Where(id => !comps.Any(c => c.MeliItemId == id)).ToList();
+            var skuDe = sinComp.Count == 0 ? new Dictionary<string, string>() : (await _db.MeliItems.AsNoTracking()
+                    .Where(m => sinComp.Contains(m.MeliItemId) && m.Sku != null && m.Sku != "")
+                    .Select(m => new { m.MeliItemId, m.Sku }).ToListAsync())
+                .GroupBy(m => m.MeliItemId).ToDictionary(g => g.Key, g => g.First().Sku!.Trim());
+            var skus = skuDe.Values.Distinct().ToList();
+            var prodPorSku = skus.Count == 0 ? new Dictionary<string, int>() : (await _db.CafeProductos.AsNoTracking()
+                    .Where(p => p.Sku != null && skus.Contains(p.Sku))
+                    .Select(p => new { p.Id, p.Sku, p.IsActive }).ToListAsync())
+                .GroupBy(p => p.Sku!, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(p => p.IsActive).First().Id, StringComparer.OrdinalIgnoreCase);
             foreach (var num in meliNums)
             {
                 var deEste = ords.Where(o => o.ShippingId == num).ToList();
@@ -1220,6 +1232,8 @@ public class DepositoPlanoController : ControllerBase
                 foreach (var o in deEste)
                 {
                     var cs = comps.Where(c => c.MeliItemId == o.ItemId && (c.MeliVariationId == null || c.MeliVariationId == o.VariationId)).ToList();
+                    if (cs.Count == 0 && skuDe.TryGetValue(o.ItemId, out var sku) && prodPorSku.TryGetValue(sku, out var pidSku))
+                        lista.Add((pidSku, o.Quantity.ToString(), o.ItemTitle));
                     foreach (var c in cs)
                     {
                         var n = o.Quantity * c.Cantidad;
