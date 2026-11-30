@@ -8,7 +8,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<!-- 2026-11-29: sin menciones a MercadoLibre (pedido del dueño): ni carteles, ni precio tachado, ni "vs MeLi".
+<!-- 2026-11-29: Tienda web: la web lee /api/tienda/web (ajustes por producto, portada, colores, 🔥 remate)
+     y catalogo-auto.json (precios que arma el sistema cada noche). Se maneja en Productos y precios -> Tienda web.
+     2026-11-29: sin menciones a MercadoLibre (pedido del dueño): ni carteles, ni precio tachado, ni "vs MeLi".
      2026-09-28: tienda por marcas. Los productos salen de catalogo.json, que genera
      scripts/generar_catalogo_frikaf.py desde la base (precio siempre por 1 unidad).
      2026-10-29: rediseño negro + amarillo (colores de las bolsas Frikaf), estilo de las
@@ -106,6 +108,45 @@ nav .it.mar{color:var(--y)}
 .marcas .l{display:flex;flex-wrap:wrap;justify-content:center;gap:14px;margin-top:22px}
 .marcas .l button{width:96px;height:96px;border-radius:50%;background:var(--ink);color:#fff;border:0;display:flex;align-items:center;justify-content:center;font-family:'Big Shoulders Display';font-weight:800;font-size:16px;text-transform:uppercase;line-height:1;padding:6px}
 .marcas .l button:hover{background:var(--y);color:var(--ink)}
+/* 2026-11-29: 🔥 Remate (se carga desde el sistema: Productos y precios -> Rematar). Sin nada cargado no se muestra. */
+:root{--r:#e3262f}
+nav .it.rem{color:#fff;background:var(--r);padding:14px 12px;font-weight:800}
+.marq .rr{background:var(--r);color:#fff;padding:2px 8px;margin-right:6px}
+.remsec{background:var(--r);color:#fff}
+.remsec .in{max-width:1280px;margin:auto;display:grid;grid-template-columns:340px 1fr;gap:36px;padding:56px 24px}
+.remsec .k{display:inline-block;background:var(--ink);color:var(--y);font-weight:800;font-size:12px;letter-spacing:2px;padding:6px 12px;text-transform:uppercase}
+.remsec h2{font-size:104px;line-height:.82;font-weight:900;margin-top:14px}
+.remsec h2 em{font-style:normal;color:var(--y);display:block}
+.remsec p{margin-top:16px;font-size:16px;line-height:1.5;color:#ffe3e3}
+.reloj{display:flex;gap:8px;margin-top:20px}
+.reloj div{background:var(--ink);padding:9px 11px;text-align:center;min-width:60px}
+.reloj b{font-family:'Big Shoulders Display';font-size:32px;display:block;line-height:1;color:var(--y)}
+.reloj small{font-size:10px;letter-spacing:1px;text-transform:uppercase}
+.remsec .verall{margin-top:22px;background:var(--y);color:var(--ink);font-weight:800;padding:15px 22px;font-size:14px;letter-spacing:1px;text-transform:uppercase;border:0}
+.rgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;align-content:start}
+.rc{background:#fff;color:var(--ink);display:flex;flex-direction:column;min-width:0}
+.rc .img{position:relative;aspect-ratio:4/5;display:flex;align-items:center;justify-content:center;padding:24px;background:#fff;border-bottom:1px solid var(--line);overflow:hidden}
+.rc .img img{max-width:100%;max-height:100%;object-fit:contain}
+.rc .img img.ft{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:cover}
+.rc .pct{position:absolute;top:0;left:0;background:var(--ink);color:var(--y);font-family:'Big Shoulders Display';font-weight:900;font-size:38px;line-height:1;padding:8px 12px;z-index:1}
+.rc .mot{position:absolute;bottom:10px;left:10px;right:10px;background:var(--ink);color:#fff;font-size:11px;font-weight:700;padding:6px 8px;z-index:1}
+.rc .bd{padding:14px;display:flex;flex-direction:column;flex:1}
+.rc h3{font-size:14px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.rc .antes{font-size:13px;color:var(--mute);text-decoration:line-through;margin-top:8px}
+.rc .ahora{font-family:'Big Shoulders Display';font-weight:900;font-size:36px;line-height:1;color:var(--r)}
+.rc .quedan{font-size:12px;font-weight:700;margin-top:6px}
+.rc .bar2{height:6px;background:var(--gray);margin-top:5px}.rc .bar2 i{display:block;height:100%;background:var(--r)}
+.rc .rad{margin-top:auto;padding-top:12px;width:100%}
+.rc .rad button{width:100%;border:0;background:var(--y);font-weight:800;font-size:13px;padding:11px}
+.rc.agot{opacity:.6}.rc.agot .rad button{background:#ccc;cursor:default}
+.rc .sello{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:2}
+.rc .sello span{transform:rotate(-14deg);border:4px solid var(--r);color:var(--r);font-family:'Big Shoulders Display';font-weight:900;font-size:40px;padding:2px 14px;background:rgba(255,255,255,.85)}
+.res .rgrid{grid-template-columns:repeat(4,1fr)}
+.res.remres{background:var(--r);color:#fff;max-width:none}
+.res.remres>*{max-width:1232px;margin-left:auto;margin-right:auto}
+.res.remres .sub{color:#ffe3e3;margin:10px auto 26px}
+.p .of{background:var(--r);color:#fff}
+.precio s.ofs{color:var(--mute)}
 /* resultados (categoria, marca o busqueda) */
 .res{max-width:1280px;margin:auto;padding:40px 24px 60px}
 .res h2{font-size:56px;line-height:.9;font-weight:900;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
@@ -140,7 +181,7 @@ footer a{color:#fff;font-weight:600;text-decoration:none;margin:0 8px}
 .cx{align-self:flex-end;color:var(--mute);background:none;border:0;font-size:14px}
 .nota{font-size:12px;color:var(--mute);text-align:center}
 .fab{position:fixed;right:20px;bottom:20px;width:58px;height:58px;border-radius:50%;background:var(--wa);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:4}
-@media(max-width:900px){.fila{grid-template-columns:1fr}.grid{grid-template-columns:repeat(3,1fr)}.split{grid-template-columns:1fr}.split .ph{min-height:260px}.hero .bag{display:none}.ben{grid-template-columns:1fr}.ben>div{border-right:0;border-bottom:1px solid var(--line)}}
+@media(max-width:900px){.remsec .in{grid-template-columns:1fr}.rgrid,.res .rgrid{grid-template-columns:repeat(2,1fr)}.fila{grid-template-columns:1fr}.grid{grid-template-columns:repeat(3,1fr)}.split{grid-template-columns:1fr}.split .ph{min-height:260px}.hero .bag{display:none}.ben{grid-template-columns:1fr}.ben>div{border-right:0;border-bottom:1px solid var(--line)}}
 @media(max-width:700px){
   .bar{flex-wrap:wrap;gap:10px;padding:10px 16px}.search{order:5;flex-basis:100%}.cart{margin-left:auto}
   nav .in{padding:0 16px;gap:22px}.cols{columns:2}
@@ -149,6 +190,7 @@ footer a{color:#fff;font-weight:600;text-decoration:none;margin:0 8px}
   .p .img{padding:14px}.precio{font-size:17px}.add{padding:10px 16px}
   .split .tx{padding:40px 22px}.split h2{font-size:58px}
   .res{padding:28px 16px 40px}.res h2{font-size:42px}
+  .remsec .in{padding:40px 16px}.remsec h2{font-size:72px}.rgrid{gap:10px}.rc .pct{font-size:28px}.rc .ahora{font-size:30px}
   .wasec h2{font-size:48px}.marcas .l button{width:76px;height:76px;font-size:14px}
 }
 </style>
@@ -197,22 +239,29 @@ gtag('config', 'G-X50FDED10B');
 </header>
 
 <div id="home">
-  <section class="hero">
+  <section class="hero" id="hero">
     <div class="in">
       <div>
         <span class="eb" id="eyebrow">Café de especialidad · Argentina</span>
-        <h1 class="D">Tostado<br>por <em>nosotros.</em></h1>
-        <p>Café en grano y molido, y todo lo que necesita tu cafetería, tu negocio o tu casa. Directo de nosotros, sin intermediarios.</p>
+        <h1 class="D" id="htit">Tostado<br>por <em>nosotros.</em></h1>
+        <p id="htxt">Café en grano y molido, y todo lo que necesita tu cafetería, tu negocio o tu casa. Directo de nosotros, sin intermediarios.</p>
         <div class="bt"><button class="by" onclick="pickCat('Café')">Ver nuestros cafés</button><a class="bo" id="hwa" target="_blank" rel="noopener">Pedir por WhatsApp</a></div>
       </div>
       <div class="bag" id="bag"></div>
     </div>
   </section>
   <div class="ben">
-    <div><i>🔥</i><p><b>Directo del tostador</b><span>Sin intermediarios: le comprás directo a Frikaf.</span></p></div>
-    <div><i>☕</i><p><b id="bcafe">Nuestros cafés</b><span>Blends y cafés de origen tostados por Frikaf.</span></p></div>
-    <div><i>💬</i><p><b>Pedido por WhatsApp</b><span>Armás el pedido y coordinamos pago y entrega.</span></p></div>
+    <div><i>🔥</i><p><b id="b1t">Directo del tostador</b><span id="b1s">Sin intermediarios: le comprás directo a Frikaf.</span></p></div>
+    <div><i>☕</i><p><b id="bcafe">Nuestros cafés</b><span id="b2s">Blends y cafés de origen tostados por Frikaf.</span></p></div>
+    <div><i>💬</i><p><b id="b3t">Pedido por WhatsApp</b><span id="b3s">Armás el pedido y coordinamos pago y entrega.</span></p></div>
   </div>
+  <section class="remsec" id="remsec" style="display:none"><div class="in">
+    <div><span class="k">Solo hasta agotar stock</span><h2 class="D">Remate<em>Frikaf</em></h2>
+      <p>Productos que dejamos de traer y últimas unidades. Cuando se terminan, no vuelven más.</p>
+      <div class="reloj" id="reloj" style="display:none"></div>
+      <button class="verall" id="remall" onclick="pickRem()">Ver todo el remate</button></div>
+    <div class="rgrid" id="grem"></div>
+  </div></section>
   <section class="fila">
     <div><h2 class="D">Nuestro<br><em>café</em></h2><p class="lead">Blends y cafés de origen, tostados por Frikaf. Precio por kilo.</p><button class="ver" id="vcafe" onclick="pickCat('Café')">Ver todos los cafés →</button></div>
     <div class="grid" id="gcafe"></div>
@@ -267,6 +316,8 @@ gtag('config', 'G-X50FDED10B');
 <script>
 let P=[],WA='5491122525458',sel={c:null,m:null,q:''},lim=24,cart=[];
 let vendM={},cntM={},topM={},cats=[];
+// 2026-11-29: lo que se maneja desde el sistema (Tienda web): ajustes por producto, portada, colores y remate.
+let TW=null,TWP={},REM=[],relojT=null;
 const f=n=>'$'+Math.round(n).toLocaleString('es-AR');
 const nf=n=>n.toLocaleString('es-AR');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -274,8 +325,61 @@ const waLink=t=>'https://wa.me/'+WA+'?text='+encodeURIComponent(t);
 const $=id=>document.getElementById(id);
 try{cart=JSON.parse(localStorage.getItem('fk_pedido')||'[]')}catch(e){cart=[]}
 function guardar(){try{localStorage.setItem('fk_pedido',JSON.stringify(cart))}catch(e){}}
-const mq='<span>☕ <b>Directo del tostador</b> · Precio siempre por unidad · Pedí por WhatsApp</span>';
-$('marq').innerHTML=mq.repeat(6);
+function marquee(){
+  const fr=(TWP.franja||'Directo del tostador · Precio siempre por unidad · Pedí por WhatsApp').split('·').map(t=>t.trim()).filter(Boolean);
+  let h='☕ <b>'+esc(fr[0]||'')+'</b>'+fr.slice(1).map(t=>' · '+esc(t)).join('');
+  const vivos=REM.filter(r=>r.q!==0),mx=Math.max(0,...vivos.filter(r=>r.a>r.p).map(r=>Math.round((r.a-r.p)/r.a*100)));
+  if(vivos.length)h=`<span class="rr">🔥 Remate</span> <b>${mx>=5?'Hasta '+mx+'% off':'Últimas unidades'}</b> · `+h;
+  $('marq').innerHTML=('<span>'+h+'</span>').repeat(6);
+}
+marquee();
+// Aplica lo del sistema (GET /api/tienda/web). Si la API no contesta, la web queda como siempre.
+function aplicar(){
+  if(!TW)return;
+  const pal={'cafe-crema':['#e8d3b0','#2a1a12'],'verde-lima':['#9be15d','#0f2b22'],'negro-naranja':['#ff6a2b','#1a1a1a'],'navidad':['#f4c542','#7a0f16']}[TW.paleta];
+  if(pal){document.documentElement.style.setProperty('--y',pal[0]);document.documentElement.style.setProperty('--ink',pal[1])}
+  const byId={};P.forEach(x=>byId[x.id]=x);
+  const A={};(TW.ajustes||[]).forEach(a=>A[a.id]=a);
+  P.forEach(x=>{const a=A[x.id];if(!a)return;if(a.d)x.d=1;if(a.p>0){const n=x.p;x.p=Math.round(a.p);if(a.of&&n&&n>x.p)x.antes=n}});
+  P=P.filter(x=>!(A[x.id]&&A[x.id].o));
+  TWP=TW.portada||{};
+  const big=u=>u?u.replace('-I.','-O.'):'';
+  REM=(TW.remate||[]).map(r=>{
+    const ps=r.prods.map(i=>byId[i]).filter(Boolean),norm=x=>x.antes||x.p;
+    const a=r.antes||(ps.length&&ps.length==r.prods.length&&ps.every(norm)?ps.reduce((s,x)=>s+norm(x),0):null);
+    const fotos=r.fotos||[];
+    return {id:r.id,t:r.titulo,fr:r.frase,p:r.precio,a,q:r.quedan,tot:r.total,h:r.hasta,img:fotos[0]||big((ps.find(x=>x.img)||{}).img),ft:!!fotos.length};
+  }).sort((x,y)=>(x.q===0)-(y.q===0));
+  if(TWP.titulo)$('htit').innerHTML=esc(TWP.titulo).replace(/\*(.+?)\*/g,'<em>$1</em>');
+  if(TWP.texto)$('htxt').textContent=TWP.texto;
+  if(TWP.eyebrow)$('eyebrow').textContent=TWP.eyebrow;
+  if(TWP.foto)$('hero').style.backgroundImage=`url("${encodeURI(TWP.foto)}")`;
+  ['b1t','b1s','b2s','b3t','b3s'].forEach(k=>{if(TWP[k])$(k).textContent=TWP[k]});
+  marquee();
+}
+function rcard(r){
+  const ag=r.q===0,pct=r.a&&r.a>r.p?Math.round((r.a-r.p)/r.a*100):0,bar=r.q!=null&&r.tot?Math.max(4,Math.round(r.q/r.tot*100)):null;
+  return `<div class="rc${ag?' agot':''}"><div class="img">${pct>=1?`<span class="pct">-${pct}%</span>`:''}${r.img?`<img class="${r.ft?'ft':''}" loading="lazy" src="${esc(r.img)}" alt="${esc(r.t)}">`:'<span class="ph">sin foto</span>'}${r.fr&&!ag?`<span class="mot">${esc(r.fr)}</span>`:''}${ag?'<div class="sello"><span>Vendido</span></div>':''}</div>
+ <div class="bd"><h3>${esc(r.t)}</h3>${pct>=1?`<div class="antes">${f(r.a)}</div>`:''}<div class="ahora">${f(r.p)}</div>
+ ${r.q!=null?`<div class="quedan">${ag?'Se agotó':r.q==1?'¡Queda 1!':`¡Quedan ${r.q}!`}</div>${bar!=null?`<div class="bar2"><i style="width:${ag?0:bar}%"></i></div>`:''}`:''}
+ <div class="rad">${ag?'<button disabled>Agotado</button>':`<button data-rem="${r.id}">Agregar</button>`}</div></div></div>`;
+}
+function engRem(g){g.querySelectorAll('[data-rem]').forEach(b=>b.onclick=()=>addRem(+b.dataset.rem))}
+function drawRem(){
+  $('remsec').style.display=REM.length?'':'none';
+  if(!REM.length)return;
+  $('grem').innerHTML=REM.slice(0,4).map(rcard).join('');engRem($('grem'));
+  $('remall').style.display=REM.length>4?'':'none';$('remall').textContent=`Ver todo el remate (${REM.length}) →`;
+  // Cuenta regresiva: la fecha "hasta" más cercana de lo que sigue en venta (fin de ese día, hora argentina).
+  const hs=REM.filter(r=>r.h&&r.q!==0).map(r=>new Date(r.h+'T23:59:59-03:00')).sort((a,b)=>a-b);
+  clearInterval(relojT);
+  if(!hs.length){$('reloj').style.display='none';return}
+  const tick=()=>{const ms=hs[0]-new Date();if(ms<=0){$('reloj').style.display='none';return}
+    const d=Math.floor(ms/864e5),h=Math.floor(ms/36e5)%24,m=Math.floor(ms/6e4)%60,z=n=>String(n).padStart(2,'0');
+    $('reloj').innerHTML=`<div><b>${z(d)}</b><small>días</small></div><div><b>${z(h)}</b><small>horas</small></div><div><b>${z(m)}</b><small>min</small></div>`;$('reloj').style.display=''};
+  tick();relojT=setInterval(tick,30000);
+}
+function pickRem(){sel={c:null,m:null,q:'',r:true};$('q').value='';draw();scrollTo(0,0)}
 
 function preparar(){
   vendM={};cntM={};topM={};
@@ -304,10 +408,10 @@ function pickCat(c){sel={c:c=='Todo'?null:c,m:null,q:''};$('q').value='';lim=24;
 function reset(){pickCat('Todo')}
 function card(x,star){
   const precio=x.p
-    ?`<div class="precio">${f(x.p)}</div><div class="uni">por unidad${x.k?' · '+esc(x.k):''}</div><button class="add" data-add="${x.id}">Agregar</button>`
+    ?`<div class="precio">${f(x.p)}${x.antes?`<s class="ofs">${f(x.antes)}</s>`:''}</div><div class="uni">por unidad${x.k?' · '+esc(x.k):''}</div><button class="add" data-add="${x.id}">Agregar</button>`
     :`<div class="consulta">Consultá precio</div><div class="uni"></div><button class="add cons" data-cons="${x.id}">Consultar por WhatsApp</button>`;
   return `<div class="p">
- <div class="img${x.c=='Café'&&x.m=='Frikaf'?' z':''}">${star?'<div class="bdg"><span class="star">★ Más vendido</span></div>':''}${x.img?`<img loading="lazy" src="${esc(x.img)}" alt="${esc(x.n)}">`:'<span class="ph">sin foto</span>'}</div>
+ <div class="img${x.c=='Café'&&x.m=='Frikaf'?' z':''}">${x.antes||star?`<div class="bdg">${x.antes?'<span class="of">Oferta</span>':''}${star?'<span class="star">★ Más vendido</span>':''}</div>`:''}${x.img?`<img loading="lazy" src="${esc(x.img)}" alt="${esc(x.n)}">`:'<span class="ph">sin foto</span>'}</div>
  <div class="mk" data-m="${esc(x.m)}">${esc(x.m)}</div>
  <h3>${esc(x.n)}</h3>${precio}</div>`}
 function enganchar(g){
@@ -317,16 +421,17 @@ function enganchar(g){
 }
 // Portada: elige solos los productos de cada fila (con precio y foto; los de centavos no van en la vidriera).
 function vidriera(filtro,n,unoPor){
-  const L=P.filter(x=>x.p>=90&&x.img&&filtro(x)).sort((a,b)=>b.v-a.v),out=[],vistos=new Set();
+  const L=P.filter(x=>x.p>=90&&x.img&&filtro(x)).sort((a,b)=>(!!b.d-!!a.d)||(b.v-a.v)),out=[],vistos=new Set();
   for(const x of L){const k=unoPor?unoPor(x):x.id;if(vistos.has(k))continue;vistos.add(k);out.push(x);if(out.length==n)break}
   return out;
 }
 function drawHome(){
   const cafes=P.filter(x=>x.c=='Café');
   const nc=vidriera(x=>x.c=='Café'&&x.m=='Frikaf',4);
-  const top=nc[0];
+  const top=(TWP.recuadro&&P.find(x=>x.sku.toUpperCase()==TWP.recuadro.toUpperCase()&&x.p&&x.img))||nc[0];
   if(top)$('bag').innerHTML=`<img src="${esc(top.img.replace('-I.','-O.'))}" alt="${esc(top.n)}"><div class="tag"><small>${esc(top.n)}${top.k?' · '+esc(top.k):''}</small>${f(top.p)}</div>`,$('bag').onclick=()=>pickCat('Café');
-  $('bcafe').textContent=`Más de ${Math.floor(cafes.length/10)*10} cafés`;
+  $('bcafe').textContent=TWP.b2t||`Más de ${Math.floor(cafes.length/10)*10} cafés`;
+  drawRem();
   $('vcafe').textContent=`Ver los ${cafes.length} cafés →`;
   $('gcafe').innerHTML=nc.map(x=>card(x)).join('');
   $('gbar').innerHTML=vidriera(x=>['Vasos y descartables','Azúcar y edulcorante','Alimentos y snacks','Té e infusiones'].includes(x.c),4,x=>x.m).map(x=>card(x)).join('');
@@ -339,13 +444,17 @@ function drawHome(){
   ['gcafe','gbar','gtop'].forEach(id=>enganchar($(id)));
 }
 function draw(){
-  $('cats').innerHTML=cats.map((c,i)=>(i==1?'<button class="it mar" id="bmar">Marcas ▾</button>':'')+`<button class="it ${(sel.c||'Todo')==c&&!sel.m&&!sel.q?'on':''}" data-c="${esc(c)}">${esc(c)}</button>`).join('');
+  $('cats').innerHTML=(REM.length?`<button class="it rem${sel.r?' on':''}" id="brem">🔥 Remate</button>`:'')+cats.map((c,i)=>(i==1?'<button class="it mar" id="bmar">Marcas ▾</button>':'')+`<button class="it ${(sel.c||'Todo')==c&&!sel.m&&!sel.q&&!sel.r?'on':''}" data-c="${esc(c)}">${esc(c)}</button>`).join('');
   document.querySelectorAll('#cats [data-c]').forEach(el=>el.onclick=()=>pickCat(el.dataset.c));
-  $('bmar').onclick=tg;
+  $('bmar').onclick=tg;if($('brem'))$('brem').onclick=pickRem;
   const q=sel.q.toLowerCase().trim();
-  const enHome=!sel.m&&!q&&!sel.c;
+  const enHome=!sel.m&&!q&&!sel.c&&!sel.r;
+  $('res').classList.toggle('remres',!!sel.r);
   $('home').style.display=enHome?'':'none';$('res').style.display=enHome?'none':'';
   if(enHome)return;
+  const g0=$('grid');g0.className=sel.r?'rgrid':'grid';
+  if(sel.r){$('tit').innerHTML='🔥 Remate';$('subt').textContent=`${REM.length} productos · últimas unidades: cuando se terminan, no vuelven`;
+    g0.innerHTML=REM.map(rcard).join('')||'<div class="vacio">Ahora no hay nada en remate.</div>';engRem(g0);$('mas').style.display='none';return}
   let L,tit,sub,first=null,tops=null;
   const ord=(a,b)=>(!!b.p-!!a.p)||(b.v-a.v);
   if(sel.m){L=P.filter(x=>x.m==sel.m).sort(ord);tit=`${esc(sel.m)} <button class="x" onclick="reset()">✕ quitar marca</button>`;sub=`${cntM[sel.m]} productos · ordenados por lo que más se vende`;first=L[0]}
@@ -365,6 +474,12 @@ function add(id){
   const l=cart.find(c=>c.id==id);if(l)l.q++;else cart.push({id,n:x.n,m:x.m,p:x.p,k:x.k,q:1});
   guardar();drawCart();dr(true);
   try{fbq('track','AddToCart',{value:x.p,currency:'ARS'})}catch(e){}
+}
+function addRem(rid){
+  const r=REM.find(x=>x.id==rid);if(!r||r.q===0)return;const id=-rid;
+  const l=cart.find(c=>c.id==id);if(l){if(r.q!=null&&l.q>=r.q)return;l.q++}else cart.push({id,n:'🔥 '+r.t,m:'Remate',p:r.p,k:'',q:1});
+  guardar();drawCart();dr(true);
+  try{fbq('track','AddToCart',{value:r.p,currency:'ARS'})}catch(e){}
 }
 function cant(id,d){const l=cart.find(c=>c.id==id);if(!l)return;l.q+=d;if(l.q<=0)cart=cart.filter(c=>c!==l);guardar();drawCart()}
 function drawCart(){
@@ -392,7 +507,7 @@ fetch('/api/sitios/by-host/'+location.hostname).then(r=>r.ok?r.json():null).then
   if(!s)return;
   if(s.whatsApp)WA=s.whatsApp.replace(/\D/g,'');
   if(s.logoUrl)$('logo').innerHTML=`<img src="${esc(s.logoUrl)}" alt="${esc(s.nombre||'')}">`;
-  if(s.eyebrow)$('eyebrow').textContent=s.eyebrow;
+  if(s.eyebrow&&!TWP.eyebrow)$('eyebrow').textContent=s.eyebrow;
   if(s.nombre)$('fnom').textContent=s.nombre;
   let lk=`<a href="${waLink('Hola!')}" target="_blank" rel="noopener">WhatsApp</a>`;
   if(s.instagram)lk+=`<a href="${esc(s.instagram)}" target="_blank" rel="noopener">Instagram</a>`;
@@ -400,10 +515,14 @@ fetch('/api/sitios/by-host/'+location.hostname).then(r=>r.ok?r.json():null).then
   $('flinks').innerHTML=lk;
 }).catch(()=>{}).finally(linksWa);
 
-fetch('catalogo.json',{cache:'no-cache'}).then(r=>r.json()).then(d=>{
-  P=d.productos||[];
-  // el carrito guardado se actualiza con los precios de hoy
-  cart=cart.map(c=>{const x=P.find(p=>p.id==c.id);return x&&x.p?{...c,p:x.p,n:x.n,m:x.m,k:x.k}:null}).filter(Boolean);guardar();
+// 2026-11-29: catalogo-auto.json lo arma el sistema solo cada noche (Tienda web); si no está, el viejo.
+const cargaCat=fetch('catalogo-auto.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).catch(()=>fetch('catalogo.json',{cache:'no-cache'}).then(r=>r.json()));
+const cargaTw=fetch('/api/tienda/web',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);
+Promise.all([cargaCat,cargaTw]).then(([d,tw])=>{
+  P=d.productos||[];TW=tw;aplicar();
+  // el carrito guardado se actualiza con los precios de hoy (id negativo = tarjeta del remate)
+  cart=cart.map(c=>{if(c.id<0){const r=REM.find(x=>-x.id==c.id);return r&&r.q!==0?{...c,p:r.p,n:'🔥 '+r.t}:null}
+    const x=P.find(p=>p.id==c.id);return x&&x.p?{...c,p:x.p,n:x.n,m:x.m,k:x.k}:null}).filter(Boolean);guardar();
   preparar();drawHome();draw();drawCart();
 }).catch(()=>{$('home').style.display='none';$('res').style.display='';$('tit').textContent='No pudimos cargar los productos';$('subt').textContent='Escribinos por WhatsApp y te ayudamos.'});
 drawCart();
