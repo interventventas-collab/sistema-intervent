@@ -5,6 +5,7 @@
 @inject NavigationManager Nav
 @inject PantallaDepositoState Pantalla
 @inject Me1SaleHoySignal Me1SaleHoy
+@inject CompartirService Compartir
 
 @* 2026-11-09: pastillas grandes a la derecha de la pantalla de armado (maqueta aprobada por el dueño).
    Cada pastilla muestra en vivo una tarea del depósito (ME1, ventas MeLi, tareas, faltantes por marca
@@ -20,6 +21,7 @@
     .dp-big.tar { background:linear-gradient(135deg,#bbf7d0,#ecfdf5); }
     .dp-big.fal { background:linear-gradient(135deg,#a5f3fc,#ecfeff); }
     .dp-big.alq { background:linear-gradient(135deg,#e9d5ff,#faf5ff); }
+    .dp-big.cmp { background:#fff; border:2px solid #111827; }
     /* 2026-11-16: cartel "TAREA NUEVA" (queda hasta que tocan Ver o Después) */
     .dp-tn { position:fixed; top:110px; left:50%; transform:translateX(-50%); z-index:960; width:min(460px, calc(100vw - 32px));
              background:#fff7d6; border:2px solid #e0a800; border-radius:14px; box-shadow:0 14px 40px rgba(0,0,0,.3); padding:0.9rem 1.1rem; color:#111827; }
@@ -184,6 +186,17 @@
 </style>
 
 <aside class="dp-col @(ventana is null ? "" : "sin-prev")">
+    @* 30/11/2026: lo que la oficina mandó para imprimir/instalar (la lista está arriba de los pedidos). *@
+    @if (!Oficina)
+    {
+        var ph = Compartir.ParaHacer;
+        var nImp = ph.Count(x => x.Accion == "imprimir");
+        var nIns = ph.Count - nImp;
+        <div class="dp-big cmp" @onclick="IrACompartido">
+            <div class="dp-t">📎 Compartido conmigo <span class="dp-n @(ph.Count == 0 ? "cero" : "")">@ph.Count</span></div>
+            <div class="dp-l gris">@(ph.Count == 0 ? "Nada para imprimir ni instalar" : string.Join(" · ", new[] { nImp > 0 ? $"{nImp} imprimir" : null, nIns > 0 ? $"{nIns} instalar" : null }.Where(x => x != null)))</div>
+        </div>
+    }
     @* 2026-11-09: las pastillas muestran solo cantidades; el detalle se ve al pasar el cursor y tocando se abre la ventana. *@
     <div class="dp-big me1 @Marcas("me1")" @onclick='() => Tocar("me1")'>
         <div class="dp-t">🚚 ME1 @Nuevo("me1") <span class="dp-n @(Me1SinImprimir.Count == 0 ? "cero" : "")">@Me1ParaDespachar.Count</span></div>
@@ -890,8 +903,17 @@
         .GroupBy(f => string.IsNullOrWhiteSpace(f.Marca) ? "Sin marca" : f.Marca!.Trim(), StringComparer.OrdinalIgnoreCase)
         .OrderByDescending(g => g.Count()).ThenBy(g => g.Key).ToList();
 
+    private void AlParaHacer() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task IrACompartido()
+    {
+        if (Compartir.ParaHacer.Count == 0) { Nav.NavigateTo("/nube?ver=conmigo"); return; }
+        try { await JS.InvokeVoidAsync("eval", "document.getElementById('cph-lista')?.scrollIntoView({behavior:'smooth',block:'start'})"); } catch { }
+    }
+
     protected override void OnInitialized()
     {
+        Compartir.OnParaHacer += AlParaHacer;
         Pantalla.Cambio += AlCambiarPantalla;
         // Cada 15 s mira qué toca: MeLi y preguntas cada 45 s, faltantes cada 90 s.
         timer = new System.Threading.Timer(async _ =>
@@ -1335,5 +1357,6 @@
         cerrado = true;
         timer?.Dispose();
         Pantalla.Cambio -= AlCambiarPantalla;
+        Compartir.OnParaHacer -= AlParaHacer;
     }
 }

@@ -9,12 +9,13 @@ public partial class ApiClient
     public record NubeArchivoDto(int Id, int SeccionId, string Nombre, long Tamano, string? Nota, string? SubidoPor, DateTime SubidoAt, int Descargas);
     public record NubeDestinatarioDto(int Id, string Nombre, bool EsDeposito);
     public record NubeRecibidoDto(int Id, string DeNombre, string Tipo, string Titulo, string? Detalle, string? Url, int? ArchivoId,
-        int? VentaId, string? Mensaje, bool Urgente, DateTime CreatedAt, DateTime? VistoAt);
-    public record NubeDestinoEstadoDto(string Nombre, DateTime? VistoAt, string? VistoPor);
+        int? VentaId, string? Mensaje, bool Urgente, DateTime CreatedAt, DateTime? VistoAt,
+        string Accion = "ver", int? Copias = null, DateTime? HechoAt = null);
+    public record NubeDestinoEstadoDto(string Nombre, DateTime? VistoAt, string? VistoPor, DateTime? HechoAt = null, string? HechoPor = null);
     public record NubeEnviadoDto(int Id, string DeNombre, string Tipo, string Titulo, string? Mensaje, bool Urgente, DateTime CreatedAt,
-        List<NubeDestinoEstadoDto> Destinos);
+        List<NubeDestinoEstadoDto> Destinos, string Accion = "ver", int? Copias = null);
     public record NubeCompartirReq(string Tipo, string? Titulo, string? Detalle, string? Url, int? ArchivoId, int? VentaId,
-        string? Mensaje, bool Urgente, List<int> Para, string? DeNombre);
+        string? Mensaje, bool Urgente, List<int> Para, string? DeNombre, string? Accion = null, int? Copias = null);
 
     private const string NubeBase = "/api/nube";
 
@@ -30,12 +31,17 @@ public partial class ApiClient
         => await NubeSend(HttpMethod.Put, $"{NubeBase}/archivos/{id}", new { nota, nombre, seccionId });
     public async Task BorrarNubeArchivoAsync(int id) => await NubeSend(HttpMethod.Delete, $"{NubeBase}/archivos/{id}", null);
     public static string NubeBajarUrl(int archivoId) => $"{NubeBase}/archivos/{archivoId}/bajar";
+    /// <summary>Para 🖨 Imprimir: PDF y fotos se abren en el navegador.</summary>
+    public static string NubeVerUrl(int archivoId) => $"{NubeBase}/archivos/{archivoId}/ver";
 
     public async Task<List<NubeDestinatarioDto>> GetNubeDestinatariosAsync()
         => await GetAsync<List<NubeDestinatarioDto>>($"{NubeBase}/destinatarios") ?? new();
     public async Task NubeCompartirAsync(NubeCompartirReq r) => await NubeSend(HttpMethod.Post, $"{NubeBase}/compartir", r);
     public async Task<List<NubeRecibidoDto>> GetNubePendientesAsync()
         => await GetAsync<List<NubeRecibidoDto>>($"{NubeBase}/compartir/pendientes") ?? new();
+    public async Task<List<NubeRecibidoDto>> GetNubeParaHacerAsync()
+        => await GetAsync<List<NubeRecibidoDto>>($"{NubeBase}/compartir/parahacer") ?? new();
+    public async Task NubeListoAsync(int id, string? por) => await NubeSend(HttpMethod.Post, $"{NubeBase}/compartir/{id}/listo", new { por });
     public async Task<List<NubeRecibidoDto>> GetNubeConmigoAsync()
         => await GetAsync<List<NubeRecibidoDto>>($"{NubeBase}/compartir/conmigo") ?? new();
     public async Task<List<NubeEnviadoDto>> GetNubeEnviadosAsync()

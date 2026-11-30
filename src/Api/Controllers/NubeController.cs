@@ -202,6 +202,29 @@ public class NubeController : ControllerBase
         return PhysicalFile(full, "application/octet-stream", a.Nombre, enableRangeProcessing: true);
     }
 
+    /// <summary>30/11: para 🖨 Imprimir. Solo PDF y fotos se muestran en el navegador (nada de html/svg,
+    /// que podría correr código); el resto baja igual que Descargar.</summary>
+    [HttpGet("archivos/{id:int}/ver")]
+    public async Task<IActionResult> Ver(int id)
+    {
+        var a = await _db.NubeArchivos.FindAsync(id);
+        if (a is null) return NotFound();
+        string full;
+        try { full = _storage.ResolveSafe(a.Archivo); } catch { return NotFound(); }
+        if (!System.IO.File.Exists(full)) return NotFound(new { error = "El archivo ya no está" });
+        var tipo = Path.GetExtension(a.Nombre).ToLowerInvariant() switch
+        {
+            ".pdf" => "application/pdf", ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg",
+            ".gif" => "image/gif", ".webp" => "image/webp", _ => null
+        };
+        a.Descargas++;
+        await _db.SaveChangesAsync();
+        if (tipo is null) return PhysicalFile(full, "application/octet-stream", a.Nombre, enableRangeProcessing: true);
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers["Content-Disposition"] = $"inline; filename*=UTF-8''{Uri.EscapeDataString(a.Nombre)}";
+        return PhysicalFile(full, tipo, enableRangeProcessing: true);
+    }
+
     private static string? Recortar(string? s, int max)
     {
         var t = (s ?? "").Trim();
@@ -228,7 +251,7 @@ public class NubeController : ControllerBase
     }
 
     public record CompartirReq(string Tipo, string? Titulo, string? Detalle, string? Url, int? ArchivoId, int? VentaId,
-        string? Mensaje, bool Urgente, List<int> Para, string? DeNombre);
+        string? Mensaje, bool Urgente, List<int> Para, string? DeNombre, string? Accion = null, int? Copias = null);
 
     [HttpPost("compartir")]
     public async Task<IActionResult> Compartir([FromBody] CompartirReq r)
@@ -242,8 +265,10 @@ public class NubeController : ControllerBase
         var c = new Compartido
         {
             DeUserId = yo, Tipo = r.Tipo is "archivo" or "venta" ? r.Tipo : "pantalla",
-            Mensaje = Recortar(r.Mensaje, 1000), Urgente = r.Urgente, CreatedAt = DateTime.UtcNow
+            Mensaje = Recortar(r.Mensaje, 1000), Urgente = r.Urgente, CreatedAt = DateTime.UtcNow,
+            Accion = r.Accion is "imprimir" or "instalar" ? r.Accion : "ver"
         };
+        if (c.Accion == "imprimir") c.Copias = Math.Clamp(r.Copias ?? 1, 1, 99);
         var u = await _db.Users.AsNoTracking().FirstAsync(x => x.Id == yo);
         c.DeNombre = Recortar(r.DeNombre, 120) ?? NombreDe(u);
 
@@ -298,7 +323,8 @@ public class NubeController : ControllerBase
     };
 
     public record RecibidoDto(int Id, string DeNombre, string Tipo, string Titulo, string? Detalle, string? Url, int? ArchivoId,
-        int? VentaId, string? Mensaje, bool Urgente, DateTime CreatedAt, DateTime? VistoAt);
+        int? VentaId, string? Mensaje, bool Urgente, DateTime CreatedAt, DateTime? VistoAt,
+        string Accion = "ver", int? Copias = null, DateTime? HechoAt = null);
 
     private IQueryable<RecibidoDto> RecibidosQuery(int yo, DateTime? sinVerDesde = null) =>
         from d in _db.CompartidosDestinos
@@ -306,13 +332,56 @@ public class NubeController : ControllerBase
         where d.UserId == yo && (sinVerDesde == null || (d.VistoAt == null && c.CreatedAt >= sinVerDesde))
         orderby c.CreatedAt descending
         select new RecibidoDto(c.Id, c.DeNombre, c.Tipo, c.Titulo, c.Detalle, c.Url, c.ArchivoId, c.VentaId, c.Mensaje, c.Urgente,
-            c.CreatedAt, d.VistoAt);
+            c.CreatedAt, d.VistoAt, c.Accion, c.Copias, d.HechoAt);
 
     private static RecibidoDto Utc(RecibidoDto r) => r with
     {
         CreatedAt = DateTime.SpecifyKind(r.CreatedAt, DateTimeKind.Utc),
-        VistoAt = r.VistoAt is DateTime v ? DateTime.SpecifyKind(v, DateTimeKind.Utc) : null
+        VistoAt = r.VistoAt is DateTime v ? DateTime.SpecifyKind(v, DateTimeKind.Utc) : null,
+        HechoAt = r.HechoAt is DateTime h ? DateTime.SpecifyKind(h, DateTimeKind.Utc) : null
     };
+
+    /// <summary>30/11: lo que me mandaron para IMPRIMIR o INSTALAR y todavía no toqué ✓ Listo (últimos 30 días).
+    /// Va arriba de "Pedidos para armar" del depósito, como una venta más.</summary>
+    [HttpGet("compartir/parahacer")]
+    public async Task<IActionResult> ParaHacer()
+    {
+        Response.Headers["Cache-Control"] = "no-store";
+        var yo = Yo();
+        if (yo is null) return Unauthorized();
+        var desde = DateTime.UtcNow.AddDays(-30);
+        var l = await (from d in _db.CompartidosDestinos
+                       join c in _db.Compartidos on d.CompartidoId equals c.Id
+                       where d.UserId == yo && d.HechoAt == null && c.Accion != "ver" && c.CreatedAt >= desde
+                       orderby c.CreatedAt
+                       select new RecibidoDto(c.Id, c.DeNombre, c.Tipo, c.Titulo, c.Detalle, c.Url, c.ArchivoId, c.VentaId,
+                           c.Mensaje, c.Urgente, c.CreatedAt, d.VistoAt, c.Accion, c.Copias, d.HechoAt))
+                      .Take(30).ToListAsync();
+        return Ok(l.Select(Utc).ToList());
+    }
+
+    /// <summary>✓ Listo: lo saca de la lista. Si era para imprimir, con que uno lo imprima alcanza (se cierra
+    /// para todos a los que se les mandó); si era para instalar, cada uno marca lo suyo (cada PC).</summary>
+    [HttpPost("compartir/{id:int}/listo")]
+    public async Task<IActionResult> Listo(int id, [FromBody] VistoReq? r)
+    {
+        var yo = Yo();
+        if (yo is null) return Unauthorized();
+        var c = await _db.Compartidos.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id);
+        if (c is null) return NotFound();
+        if (!await _db.CompartidosDestinos.AnyAsync(d => d.CompartidoId == id && d.UserId == yo)) return Forbid();
+        var q = _db.CompartidosDestinos.Where(d => d.CompartidoId == id && d.HechoAt == null);
+        if (c.Accion != "imprimir") q = q.Where(d => d.UserId == yo);
+        var ahora = DateTime.UtcNow;
+        var por = Recortar(r?.Por, 120);
+        foreach (var d in await q.ToListAsync())
+        {
+            d.HechoAt = ahora; d.HechoPor = por;
+            if (d.UserId == yo && d.VistoAt == null) { d.VistoAt = ahora; d.VistoPor = por; }
+        }
+        await _db.SaveChangesAsync();
+        return Ok();
+    }
 
     /// <summary>Lo que me mandaron y todavía no vi (últimos 7 días): la tarjeta que salta.</summary>
     [HttpGet("compartir/pendientes")]
@@ -348,9 +417,9 @@ public class NubeController : ControllerBase
         return Ok();
     }
 
-    public record DestinoEstadoDto(string Nombre, DateTime? VistoAt, string? VistoPor);
+    public record DestinoEstadoDto(string Nombre, DateTime? VistoAt, string? VistoPor, DateTime? HechoAt = null, string? HechoPor = null);
     public record EnviadoDto(int Id, string DeNombre, string Tipo, string Titulo, string? Mensaje, bool Urgente, DateTime CreatedAt,
-        List<DestinoEstadoDto> Destinos);
+        List<DestinoEstadoDto> Destinos, string Accion = "ver", int? Copias = null);
 
     /// <summary>Lo que mandó la oficina (todos los admin/oficina lo ven) con quién lo vio y a qué hora.</summary>
     [HttpGet("compartir/enviados")]
@@ -362,14 +431,15 @@ public class NubeController : ControllerBase
         var ds = await (from d in _db.CompartidosDestinos
                         join u in _db.Users on d.UserId equals u.Id
                         where ids.Contains(d.CompartidoId)
-                        select new { d.CompartidoId, u.Username, u.FirstName, u.LastName, d.VistoAt, d.VistoPor }).ToListAsync();
+                        select new { d.CompartidoId, u.Username, u.FirstName, u.LastName, d.VistoAt, d.VistoPor, d.HechoAt, d.HechoPor }).ToListAsync();
         return Ok(cs.Select(c => new EnviadoDto(c.Id, c.DeNombre, c.Tipo, c.Titulo, c.Mensaje, c.Urgente,
             DateTime.SpecifyKind(c.CreatedAt, DateTimeKind.Utc),
             ds.Where(d => d.CompartidoId == c.Id).Select(d =>
             {
                 var n = $"{d.FirstName} {d.LastName}".Trim();
                 return new DestinoEstadoDto(n.Length == 0 ? d.Username : n,
-                    d.VistoAt is DateTime v ? DateTime.SpecifyKind(v, DateTimeKind.Utc) : null, d.VistoPor);
-            }).ToList())).ToList());
+                    d.VistoAt is DateTime v ? DateTime.SpecifyKind(v, DateTimeKind.Utc) : null, d.VistoPor,
+                    d.HechoAt is DateTime h ? DateTime.SpecifyKind(h, DateTimeKind.Utc) : null, d.HechoPor);
+            }).ToList(), c.Accion, c.Copias)).ToList());
     }
 }

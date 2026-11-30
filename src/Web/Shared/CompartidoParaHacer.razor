@@ -1,0 +1,108 @@
+@* 30/11/2026: lo que la oficina le mandó al depósito para IMPRIMIR o INSTALAR aparece arriba de
+   "Pedidos para armar", como una venta más, hasta que tocan ✓ Listo (maqueta aprobada por el dueño:
+   scratchpad/Nube_para_imprimir_PROPUESTA.png). La oficina ve "✓ Impreso por … 10:43" en la Nube. *@
+@implements IDisposable
+@inject ApiClient Api
+@inject CompartirService Svc
+@inject OperatorService Operator
+@inject IJSRuntime JS
+@inject ToastService Toast
+
+<style>
+    .cph { display: flex; flex-direction: column; gap: .6rem; margin-bottom: .75rem; scroll-margin-top: 80px; }
+    .cph-c { background: #fff; border: 1px solid #e5e7eb; border-left: 5px solid #111; border-radius: 10px; padding: .75rem 1rem;
+             display: flex; gap: .9rem; align-items: center; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
+    .cph-c.urg { border-left-color: #dc2626; }
+    .cph-ic { font-size: 1.9rem; line-height: 1; }
+    .cph-t { flex: 1; min-width: 0; }
+    .cph-tag { font-size: .72rem; font-weight: 700; letter-spacing: .5px; color: #111; background: #f3f4f6; border-radius: 4px; padding: 2px 6px; }
+    .cph-tag.urg { background: #fee2e2; color: #b91c1c; margin-left: .3rem; }
+    .cph-t b { display: block; font-size: 1.05rem; margin: .3rem 0 .1rem; word-break: break-word; }
+    .cph-t small { color: #6b7280; font-size: .8rem; }
+    .cph-m { background: #fff8d6; border-radius: 6px; padding: .3rem .6rem; font-size: .88rem; margin-top: .4rem; display: inline-block; white-space: pre-line; }
+    .cph-b1 { background: #111; color: #fff; border: none; border-radius: 8px; padding: .65rem 1rem; font: inherit; font-weight: 600; font-size: .92rem; cursor: pointer; white-space: nowrap; }
+    .cph-b2 { background: #fff; color: #111; border: 1px solid #ccc; border-radius: 8px; padding: .6rem .9rem; font: inherit; font-size: .92rem; cursor: pointer; white-space: nowrap; }
+    .cph-b2:hover { background: #f0fdf4; border-color: #16a34a; }
+    @@media (max-width: 700px) { .cph-c { flex-wrap: wrap; } }
+</style>
+
+@if (Svc.ParaHacer.Count > 0)
+{
+    <div class="cph" id="cph-lista">
+        @foreach (var c in Svc.ParaHacer)
+        {
+            var it = c;
+            <div class="cph-c @(c.Urgente ? "urg" : "")" @key="c.Id">
+                <div class="cph-ic">@(c.Accion == "imprimir" ? "🖨" : "💻")</div>
+                <div class="cph-t">
+                    <span class="cph-tag">@(c.Accion == "imprimir" ? "PARA IMPRIMIR" + (c.Copias > 1 ? $" · {c.Copias} COPIAS" : "") : "PARA INSTALAR")</span>
+                    @if (c.Urgente) { <span class="cph-tag urg">URGENTE</span> }
+                    <b>@c.Titulo</b>
+                    <small>@Nombre(c.DeNombre) · @Hace(c.CreatedAt)</small>
+                    @if (!string.IsNullOrWhiteSpace(c.Mensaje)) { <br /><span class="cph-m">💬 “@c.Mensaje”</span> }
+                </div>
+                @if (!string.IsNullOrEmpty(c.Url))
+                {
+                    <button class="cph-b1" @onclick="() => Hacer(it)">@(c.Accion == "imprimir" ? "🖨 Imprimir" : "⬇ Descargar")</button>
+                }
+                <button class="cph-b2" @onclick="() => Listo(it)" title="Ya está @(c.Accion == "imprimir" ? "impreso" : "instalado"): lo saca de la lista">✓ Listo</button>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private System.Threading.Timer? timer;
+
+    protected override void OnInitialized()
+    {
+        Svc.OnCambio += AlCambio;
+        Svc.OnParaHacer += Redibujar;
+        timer = new System.Threading.Timer(async _ => await InvokeAsync(Cargar), null, 0, 20_000);
+    }
+
+    private void AlCambio() => _ = InvokeAsync(Cargar);
+    private void Redibujar() => _ = InvokeAsync(StateHasChanged);
+
+    private async Task Cargar()
+    {
+        try { Svc.SetParaHacer(await Api.GetNubeParaHacerAsync()); } catch { }
+    }
+
+    private async Task Hacer(ApiClient.NubeRecibidoDto c)
+    {
+        try
+        {
+            if (c.Accion == "imprimir" && c.ArchivoId is int aid)
+            {
+                var imprimio = await JS.InvokeAsync<bool>("nubeImprimir", ApiClient.NubeVerUrl(aid), c.Url, c.Titulo);
+                if (!imprimio) Toast.Info("Se descargó: abrilo e imprimilo desde su programa");
+            }
+            else await JS.InvokeVoidAsync("nubeBajar", c.Url);
+            if (c.VistoAt is null) await Api.NubeVistoAsync(c.Id, Operator.Current);
+        }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+    }
+
+    private async Task Listo(ApiClient.NubeRecibidoDto c)
+    {
+        Svc.SetParaHacer(Svc.ParaHacer.Where(x => x.Id != c.Id).ToList());
+        try { await Api.NubeListoAsync(c.Id, Operator.Current); Toast.Success("Listo ✓ — en la oficina ya lo ven"); }
+        catch (Exception ex) { Toast.Error(ex.Message); await Cargar(); }
+    }
+
+    private static string Nombre(string n)
+        => string.IsNullOrWhiteSpace(n) ? "" : n == n.ToUpperInvariant() && n.Length > 1 ? char.ToUpper(n[0]) + n[1..].ToLowerInvariant() : n;
+    private static string Hace(DateTime utc)
+    {
+        var min = (int)(DateTime.UtcNow - DateTime.SpecifyKind(utc, DateTimeKind.Utc)).TotalMinutes;
+        return min < 1 ? "recién" : min < 60 ? $"hace {min} min" : min < 1440 ? $"hace {min / 60} h" : min < 2880 ? "ayer" : $"hace {min / 1440} días";
+    }
+
+    public void Dispose()
+    {
+        timer?.Dispose();
+        Svc.OnCambio -= AlCambio;
+        Svc.OnParaHacer -= Redibujar;
+    }
+}

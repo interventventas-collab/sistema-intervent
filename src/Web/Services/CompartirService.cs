@@ -17,4 +17,10 @@ public class CompartirService
     /// <summary>El ☁ del panel mágico: menú chico con "Abrir la Nube" / "Compartir esta pantalla".</summary>
     public void AbrirMenu() => OnMenu?.Invoke();
     public void Cambio() => OnCambio?.Invoke();
+
+    /// <summary>30/11: lo que el depósito tiene para imprimir/instalar (lo carga CompartidoParaHacer,
+    /// lo muestra también la pastilla "📎 Compartido conmigo").</summary>
+    public List<ApiClient.NubeRecibidoDto> ParaHacer { get; private set; } = new();
+    public event Action? OnParaHacer;
+    public void SetParaHacer(List<ApiClient.NubeRecibidoDto> l) { ParaHacer = l; OnParaHacer?.Invoke(); }
 }

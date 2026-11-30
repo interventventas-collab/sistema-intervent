@@ -9584,3 +9584,14 @@ BEGIN
     CREATE INDEX IX_Compartidos_Destinos_User ON Compartidos_Destinos (UserId, VistoAt);
 END
 GO
+
+-- 30/11/2026: qué tienen que hacer con lo compartido (ver/imprimir/instalar) + ✓ Listo del depósito
+IF COL_LENGTH('Compartidos','Accion') IS NULL
+    ALTER TABLE Compartidos ADD Accion NVARCHAR(20) NOT NULL CONSTRAINT DF_Compartidos_Accion DEFAULT 'ver';
+GO
+IF COL_LENGTH('Compartidos','Copias') IS NULL
+    ALTER TABLE Compartidos ADD Copias INT NULL;
+GO
+IF COL_LENGTH('Compartidos_Destinos','HechoAt') IS NULL
+    ALTER TABLE Compartidos_Destinos ADD HechoAt DATETIME2 NULL, HechoPor NVARCHAR(120) NULL;
+GO

@@ -48,6 +48,10 @@ public class Compartido
     [MaxLength(1000)] public string? Mensaje { get; set; }
     public bool Urgente { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>30/11: qué tienen que hacer: ver | imprimir | instalar. Imprimir/instalar quedan en la lista
+    /// de "Pedidos para armar" del depósito hasta que tocan ✓ Listo.</summary>
+    [MaxLength(20)] public string Accion { get; set; } = "ver";
+    public int? Copias { get; set; }
 }
 
 [Table("Compartidos_Destinos")]
@@ -59,4 +63,7 @@ public class CompartidoDestino
     public DateTime? VistoAt { get; set; }
     /// <summary>Quién lo abrió (el PIN de esa compu, ej. WALTER en el usuario del depósito).</summary>
     [MaxLength(120)] public string? VistoPor { get; set; }
+    /// <summary>Cuándo tocaron ✓ Listo (impreso / instalado).</summary>
+    public DateTime? HechoAt { get; set; }
+    [MaxLength(120)] public string? HechoPor { get; set; }
 }
