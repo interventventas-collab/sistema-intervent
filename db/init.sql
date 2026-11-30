@@ -9476,3 +9476,51 @@ GO
 IF NOT EXISTS (SELECT 1 FROM Deposito_Ajustes WHERE Clave = 'PinEstantePublico')
     INSERT INTO Deposito_Ajustes (Clave, Valor, Por) VALUES ('PinEstantePublico', '6138', 'sistema');
 GO
+
+-- 29/11/2026: Tienda web (frikaf.com.ar) manejada desde el sistema: lo que el dueño cambia por producto
+-- (ocultar, destacar, precio propio, oferta), las tarjetas del 🔥 Remate y los ajustes (portada, colores,
+-- precios automáticos). ⚠ En PROD correr a mano ANTES de publicar la API.
+IF OBJECT_ID('Tienda_Productos','U') IS NULL
+BEGIN
+    CREATE TABLE Tienda_Productos (
+        ProductoId INT NOT NULL PRIMARY KEY,
+        Oculto BIT NOT NULL CONSTRAINT DF_Tienda_Productos_Oculto DEFAULT 0,
+        Destacado BIT NOT NULL CONSTRAINT DF_Tienda_Productos_Destacado DEFAULT 0,
+        PrecioPropio DECIMAL(18,2) NULL,
+        Oferta BIT NOT NULL CONSTRAINT DF_Tienda_Productos_Oferta DEFAULT 0,
+        UpdatedAt DATETIME2 NOT NULL CONSTRAINT DF_Tienda_Productos_At DEFAULT SYSUTCDATETIME(),
+        Por NVARCHAR(100) NULL
+    );
+END
+GO
+IF OBJECT_ID('Tienda_Remate','U') IS NULL
+BEGIN
+    CREATE TABLE Tienda_Remate (
+        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        Codigos NVARCHAR(500) NOT NULL,
+        Titulo NVARCHAR(200) NULL,
+        Frase NVARCHAR(300) NULL,
+        Precio DECIMAL(18,2) NOT NULL,
+        PrecioAntes DECIMAL(18,2) NULL,
+        Quedan INT NULL,
+        Total INT NULL,
+        Hasta DATETIME2 NULL,
+        Visible BIT NOT NULL CONSTRAINT DF_Tienda_Remate_Visible DEFAULT 1,
+        Fotos NVARCHAR(MAX) NULL,
+        Orden INT NOT NULL CONSTRAINT DF_Tienda_Remate_Orden DEFAULT 0,
+        CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_Tienda_Remate_Created DEFAULT SYSUTCDATETIME(),
+        UpdatedAt DATETIME2 NOT NULL CONSTRAINT DF_Tienda_Remate_Updated DEFAULT SYSUTCDATETIME(),
+        Por NVARCHAR(100) NULL
+    );
+END
+GO
+IF OBJECT_ID('Tienda_Ajustes','U') IS NULL
+BEGIN
+    CREATE TABLE Tienda_Ajustes (
+        Clave NVARCHAR(50) NOT NULL PRIMARY KEY,
+        Valor NVARCHAR(MAX) NOT NULL,
+        At DATETIME2 NOT NULL CONSTRAINT DF_Tienda_Ajustes_At DEFAULT SYSUTCDATETIME(),
+        Por NVARCHAR(100) NULL
+    );
+END
+GO
