@@ -2262,6 +2262,9 @@
         // Varias cámaras a la vez: una conexión por <video>. camLive.play(id, nombre) / stop(id).
         window.camLive = (function () {
             var activos = {};
+            // 2026-11-30: sonido SIEMPRE apagado de entrada (el atributo "muted" que pone Blazor no
+            // silencia el video, solo lo marca, y se escuchaba de fondo). Se prende con la perilla de la tele.
+            var conSonido = {};
             var CODECS = ['avc1.640029', 'avc1.64002A', 'avc1.640033', 'avc1.42E01E', 'avc1.4D401F',
                 'hvc1.1.6.L153.B0', 'mp4a.40.2', 'mp4a.40.5', 'flac', 'opus'];
             function stop(id) {
@@ -2281,6 +2284,7 @@
                 stop(id);
                 var video = document.getElementById(id);
                 if (!video) return;
+                video.muted = !conSonido[id];
                 var MS = window.ManagedMediaSource || window.MediaSource;
                 if (!MS) { if (onEstado) onEstado('Este navegador no puede mostrar el video en vivo.'); return; }
                 var ms = new MS();
@@ -2381,7 +2385,14 @@
                     cam ? 'popup=yes,width=560,height=500' : 'popup=yes,width=1100,height=650');
                 if (w) w.focus();
             }
-            return { play: play, stop: stop, ventana: ventana, stopAll: function () { Object.keys(activos).forEach(stop); } };
+            // perilla: sonido(id, true/false) prende/apaga el sonido de esa tele
+            function sonido(id, on) {
+                if (on) conSonido[id] = true; else delete conSonido[id];
+                var v = document.getElementById(id);
+                if (v) { v.muted = !on; if (on && v.paused) { var p = v.play(); if (p && p.catch) p.catch(function () { }); } }
+                return !!on;
+            }
+            return { play: play, stop: stop, ventana: ventana, sonido: sonido, stopAll: function () { Object.keys(activos).forEach(stop); } };
         })();
     </script>
     <script>
@@ -2411,6 +2422,7 @@
                     parar();
                     var v = document.getElementById(videoId);
                     if (!v) return 'No se encontró el reproductor.';
+                    v.muted = true; // 2026-11-30: sin sonido de entrada (se prende con los controles)
                     try { await cargarHls(); } catch (e) { return 'No se pudo cargar el reproductor de video.'; }
                     if (window.Hls && window.Hls.isSupported()) {
                         hls = new window.Hls({ liveDurationInfinity: true });

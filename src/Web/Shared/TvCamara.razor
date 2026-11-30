@@ -1,6 +1,9 @@
 @* 2026-11-28: una cámara en vivo dentro de un televisor violeta "tipo Simpsons" (pedido de Osmar).
    Sin señal muestra cielo con nubes y "LOS SIMPSONS"; camLive pone el estado en data-txt y lo oculta
-   cuando llega el video. Estilos en app.css (.tv…). El padre tiene que tener container-type: size. *@
+   cuando llega el video. Estilos en app.css (.tv…). El padre tiene que tener container-type: size.
+   2026-11-30: la perilla de arriba prende/apaga el sonido de ESA tele; siempre arranca apagado. *@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
 <div class="tv" @onclick="OnClick" title="@Titulo">
     <div class="tv-arriba"><span class="tv-antena"><b></b><b></b></span><div class="tv-cartel">@Nombre</div><i></i><i></i></div>
     <div class="tv-caja">
@@ -14,7 +17,7 @@
             </div>
         </div>
         <div class="tv-panel">
-            <span class="tv-perilla"></span>
+            <span class="tv-perilla tv-sonido @(sonido ? "on" : "")" title="@(sonido ? "Apagar el sonido" : "Prender el sonido")" @onclick="Sonido" @onclick:stopPropagation="true"><em>@(sonido ? "🔊" : "🔇")</em></span>
             <span class="tv-perilla"></span>
             <span class="tv-rejilla"></span>
         </div>
@@ -28,4 +31,18 @@
     [Parameter] public string EstadoId { get; set; } = "";
     [Parameter] public string? Titulo { get; set; }
     [Parameter] public EventCallback OnClick { get; set; }
+
+    private bool sonido = false;
+
+    private async Task Sonido()
+    {
+        sonido = !sonido;
+        try { await JS.InvokeAsync<bool>("camLive.sonido", VideoId, sonido); } catch { }
+    }
+
+    // al cerrar la tele se olvida el sonido: la próxima vez vuelve a arrancar apagada
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeAsync<bool>("camLive.sonido", VideoId, false); } catch { }
+    }
 }
