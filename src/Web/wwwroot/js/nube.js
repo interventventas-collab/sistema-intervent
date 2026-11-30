@@ -87,4 +87,37 @@
     const a = document.createElement('a');
     a.href = url; a.download = ''; document.body.appendChild(a); a.click(); a.remove();
   };
+
+  // 30/11: 🖨 Imprimir. PDF y fotos abren directo la ventana de imprimir de la compu (iframe escondido);
+  // lo demás (Excel, Word…) se descarga para abrirlo e imprimirlo desde su programa. Devuelve si imprimió.
+  window.nubeImprimir = function (verUrl, bajarUrl, nombre) {
+    const ext = ((nombre || '').split('.').pop() || '').toLowerCase();
+    const esPdf = ext === 'pdf';
+    const esFoto = ['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext);
+    if (!esPdf && !esFoto) { window.nubeBajar(bajarUrl); return false; }
+    const viejo = document.getElementById('nube-print-frame');
+    if (viejo) viejo.remove();
+    const f = document.createElement('iframe');
+    f.id = 'nube-print-frame';
+    f.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;';
+    const imprimir = () => {
+      try { f.contentWindow.focus(); f.contentWindow.print(); }
+      catch { window.open(verUrl, '_blank'); }
+    };
+    if (esPdf) {
+      f.onload = () => setTimeout(imprimir, 400);
+      f.src = verUrl;
+    } else {
+      f.onload = () => {
+        const d = f.contentDocument;
+        const img = d.querySelector('img');
+        if (img && !img.complete) img.onload = imprimir; else imprimir();
+      };
+      f.srcdoc = '<!doctype html><html><head><style>@page{margin:8mm}html,body{margin:0;height:100%}' +
+        'img{max-width:100%;max-height:100%;display:block;margin:auto;object-fit:contain}</style></head>' +
+        '<body><img src="' + verUrl.replace(/"/g, '&quot;') + '"></body></html>';
+    }
+    document.body.appendChild(f);
+    return true;
+  };
 })();

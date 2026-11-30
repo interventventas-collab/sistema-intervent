@@ -1078,8 +1078,9 @@
            Top-level para que la vean tambien los usuarios de depósito (no ven el grupo Café). *@
         @if (!MenuNuevo && HasPerm("compartido"))
         {
-            <NavItem Href="/compartido" Label="📂 Compartido" Icon="@SvgIcons.Folder"
-                     IsActive="@IsActive("/compartido")" OnClick="@(() => NavigateTo("/compartido"))" />
+            @* 30/11/2026: la carpeta "Compartido" ahora está adentro de la ☁ Nube (sección 📂 Carpetas) *@
+            <NavItem Href="/nube?ver=carpetas" Label="☁ Nube" Icon="@SvgIcons.Folder"
+                     IsActive="@(IsActive("/nube") || IsActive("/compartido"))" OnClick="@(() => NavigateTo("/nube?ver=carpetas"))" />
         }
 
         @* ═════════════ 1B. CAFE (modulo independiente, debajo de Dashboard) ═════════════
@@ -3400,7 +3401,7 @@
         var r = new List<DepoTab>();
         foreach (var k in MenuVisibility.GetEnabledKeys(GetEffectiveRoleForVisibility()))
             if (MenuCatalog.TryGetValue(k, out var e)) r.Add(new DepoTab(k, e.Href, e.Emoji, e.Label));
-        if (HasPerm("compartido")) r.Add(new DepoTab("compartido", "/compartido", "📂", "Compartido"));
+        // 30/11/2026: la pestaña "📂 Compartido" se sacó: esas carpetas están adentro de "☁ Nube" (botón de al lado).
         return r;
     }
 

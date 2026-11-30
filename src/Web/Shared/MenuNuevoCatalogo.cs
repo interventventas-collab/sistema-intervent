@@ -474,7 +474,8 @@ public static class MenuNuevoCatalogo
         // 2026-11-29: WhatsApp, Llamadas y Chat se mudaron a la sección 📨 Comunicaciones.
         new("Mis alertas", "/mis-alertas", SoloCelu: true),
         new("Automatizaciones y alertas", "/automatizaciones"),
-        new("Compartido", "/compartido", "compartido"),
+        // 30/11/2026: "Compartido" ahora es la sección 📂 Carpetas de la ☁ Nube.
+        new("Nube", "/nube?ver=carpetas", "compartido"),
         new("Documentación", "/documentacion"),
     };
 

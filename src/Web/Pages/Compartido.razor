@@ -170,10 +170,13 @@
 </style>
 
 <div class="doc-wrap">
+    @if (!Embebido)
+    {
     <div class="doc-header">
         <h1>📂 Compartido</h1>
         <p>Carpeta compartida del equipo. Todos los que tienen acceso pueden subir, ver y eliminar archivos.</p>
     </div>
+    }
 
     <div class="doc-toolbar">
         @if (!string.Equals(currentPath, CarpetaFija, StringComparison.OrdinalIgnoreCase))
@@ -411,6 +414,8 @@
 }
 
 @code {
+    /// <summary>30/11/2026: adentro de la ☁ Nube (sección "📂 Carpetas"), sin el título grande.</summary>
+    [Parameter] public bool Embebido { get; set; }
     private const string CarpetaFija = "Compartido";
 
     private List<FileEntryDto> archivos = new();

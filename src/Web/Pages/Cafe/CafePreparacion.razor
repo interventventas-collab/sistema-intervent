@@ -841,6 +841,8 @@
         @* ── PEDIDOS PARA ARMAR (todos los que están subidos a Drive y no están listos) ── *@
         <div class="prep-layout">
             <div class="prep-layout-main">
+                @* 30/11/2026: lo que la oficina mandó para imprimir / instalar, arriba de los pedidos *@
+                <Web.Shared.CompartidoParaHacer />
                 @if (ParaArmar.Count == 0 && alqPrep.Count == 0)
                 {
                     <div class="prep-empty" style="padding:2rem; font-size:1rem;">

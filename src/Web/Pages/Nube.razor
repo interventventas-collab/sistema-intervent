@@ -6,6 +6,7 @@
 @inject CompartirService Compartir
 @inject IJSRuntime JS
 @inject ToastService Toast
+@inject AuthService Auth
 
 @* 2026-11-30: ☁ Nube. Secciones a la izquierda (Programas, Para depósito…) + "Compartido conmigo"
    y (oficina) "Lo que mandé" con quién lo vio. Subir/borrar/armar secciones: admin y oficina.
@@ -83,6 +84,14 @@
                             <span>@(s.Emoji ?? "📁") @s.Nombre</span><span class="n">@s.Cantidad</span>
                         </button>
                     }
+                }
+                @if (verCarpetas)
+                {
+                    @* 30/11/2026: la carpeta vieja "📂 Compartido" ahora vive acá (mismos archivos, mismo lugar del
+                       disco: la contadora lee "facturas meli" de ahí, por eso no se mueven). *@
+                    <button class="nb-sec @(vista == "carpetas" ? "on" : "")" @onclick='() => vista = "carpetas"'>
+                        <span>📂 Carpetas</span>
+                    </button>
                 }
                 <div class="nb-sep"></div>
                 <button class="nb-sec @(vista == "conmigo" ? "on" : "")" @onclick="IrConmigo">
@@ -173,6 +182,10 @@
                         }
                     }
                 }
+                else if (vista == "carpetas")
+                {
+                    <Compartido Embebido="true" />
+                }
                 else if (vista == "conmigo")
                 {
                     @if (conmigo is null) { <div class="nb-vacio">Cargando…</div> }
@@ -187,14 +200,14 @@
                                 <div class="nb-ic">@Icono(r.Tipo)</div>
                                 <div class="nb-nm">
                                     <b>@r.Titulo</b>
-                                    <small>@r.DeNombre · @r.CreatedAt.ToArTime().ToString("dd/MM HH:mm")@(r.Urgente ? " · urgente" : "")</small>
+                                    <small>@r.DeNombre · @r.CreatedAt.ToArTime().ToString("dd/MM HH:mm")@(r.Urgente ? " · urgente" : "")@QueHacer(r.Accion, r.Copias)@(r.Accion != "ver" ? (r.HechoAt is null ? " · falta ✓ Listo" : " · ✓ listo") : "")</small>
                                     @if (!string.IsNullOrWhiteSpace(r.Mensaje)) { <div class="nb-msg">“@r.Mensaje”</div> }
                                     @if (!string.IsNullOrWhiteSpace(r.Detalle)) { <div class="nb-nota">@r.Detalle</div> }
                                 </div>
                                 <div class="nb-acc">
                                     @if (!string.IsNullOrEmpty(r.Url))
                                     {
-                                        <button class="nb-btn2" @onclick="() => AbrirRecibido(rr)">@(r.Tipo == "archivo" ? "⬇ Descargar" : r.Tipo == "venta" ? "📍 Ver en el depósito" : "Abrir")</button>
+                                        <button class="nb-btn2" @onclick="() => AbrirRecibido(rr)">@(r.Accion == "imprimir" ? "🖨 Imprimir" : r.Tipo == "archivo" ? "⬇ Descargar" : r.Tipo == "venta" ? "📍 Ver en el depósito" : "Abrir")</button>
                                     }
                                 </div>
                             </div>
@@ -213,14 +226,18 @@
                                 <div class="nb-ic">@Icono(e.Tipo)</div>
                                 <div class="nb-nm">
                                     <b>@e.Titulo</b>
-                                    <small>mandó @e.DeNombre · @e.CreatedAt.ToArTime().ToString("dd/MM HH:mm")@(e.Urgente ? " · urgente" : "")</small>
+                                    <small>mandó @e.DeNombre · @e.CreatedAt.ToArTime().ToString("dd/MM HH:mm")@(e.Urgente ? " · urgente" : "")@QueHacer(e.Accion, e.Copias)</small>
                                     @if (!string.IsNullOrWhiteSpace(e.Mensaje)) { <div class="nb-msg">“@e.Mensaje”</div> }
                                     <div style="font-size:.86rem; margin-top:.3rem;">
                                         @foreach (var d in e.Destinos)
                                         {
-                                            @if (d.VistoAt is DateTime v)
+                                            @if (d.HechoAt is DateTime h)
                                             {
-                                                <div class="nb-ok">✓ Visto por @(string.IsNullOrEmpty(d.VistoPor) ? d.Nombre : $"{Lindo(d.VistoPor)} ({d.Nombre})") · @v.ToArTime().ToString("dd/MM HH:mm")</div>
+                                                <div class="nb-ok">✓ @(e.Accion == "imprimir" ? "Impreso" : "Instalado") por @(string.IsNullOrEmpty(d.HechoPor) ? d.Nombre : $"{Lindo(d.HechoPor)} ({d.Nombre})") · @h.ToArTime().ToString("dd/MM HH:mm")</div>
+                                            }
+                                            else if (d.VistoAt is DateTime v)
+                                            {
+                                                <div class="@(e.Accion == "ver" ? "nb-ok" : "nb-gris")">@(e.Accion == "ver" ? "✓" : "👀") Visto por @(string.IsNullOrEmpty(d.VistoPor) ? d.Nombre : $"{Lindo(d.VistoPor)} ({d.Nombre})") · @v.ToArTime().ToString("dd/MM HH:mm")@(e.Accion == "imprimir" ? " · falta imprimir" : e.Accion == "instalar" ? " · falta instalar" : "")</div>
                                             }
                                             else
                                             {
@@ -242,6 +259,8 @@
     private ApiClient.NubeEstadoDto? estado;
     private bool puedeEditar, subiendo, desdeDrop;
     private string vista = "sec";
+    private bool verCarpetas;
+    [SupplyParameterFromQuery(Name = "ver")] public string? Ver { get; set; }
     private int seccionId;
     private List<ApiClient.NubeArchivoDto>? archivos;
     private List<ApiClient.NubeRecibidoDto>? conmigo;
@@ -261,7 +280,15 @@
     {
         yo = DotNetObjectReference.Create(this);
         Compartir.OnCambio += AlCambio;
+        if (Ver is "conmigo" or "carpetas") vista = Ver;
         await CargarEstado();
+        try
+        {
+            var u = await Auth.GetUserAsync();
+            verCarpetas = puedeEditar || (u?.Permissions?.Contains("compartido") ?? false);
+        }
+        catch { }
+        if (vista == "carpetas" && !verCarpetas) vista = "sec";
         _ = CargarConmigo();
         if (SeccionActual is not null) await CargarArchivos();
     }
@@ -453,10 +480,19 @@
     private async Task AbrirRecibido(ApiClient.NubeRecibidoDto r)
     {
         if (r.VistoAt is null) { try { await Api.NubeVistoAsync(r.Id, Operator.Current); } catch { } }
-        if (r.Tipo == "archivo") await JS.InvokeVoidAsync("nubeBajar", r.Url);
+        if (r.Tipo == "archivo" && r.Accion == "imprimir" && r.ArchivoId is int aid)
+            await JS.InvokeAsync<bool>("nubeImprimir", ApiClient.NubeVerUrl(aid), r.Url, r.Titulo);
+        else if (r.Tipo == "archivo") await JS.InvokeVoidAsync("nubeBajar", r.Url);
         else Nav.NavigateTo(r.Url!);
         await CargarConmigo();
     }
+
+    private static string QueHacer(string accion, int? copias) => accion switch
+    {
+        "imprimir" => copias > 1 ? $" · 🖨 imprimir {copias} copias" : " · 🖨 imprimir",
+        "instalar" => " · 💻 instalar",
+        _ => ""
+    };
 
     [Inject] private NavigationManager Nav { get; set; } = default!;
 

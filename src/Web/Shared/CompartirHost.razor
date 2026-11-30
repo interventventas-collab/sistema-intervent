@@ -37,6 +37,9 @@
     .cmp-chip { display: inline-block; border: 1px solid #d1d5db; border-radius: 16px; padding: .28rem .75rem; font-size: .88rem; margin: 0 .3rem .35rem 0; background: #fff; cursor: pointer; }
     .cmp-chip.on { background: #111; color: #fff; border-color: #111; }
     .cmp-win textarea { width: 100%; box-sizing: border-box; border: 1px solid #d1d5db; border-radius: 7px; padding: .5rem; font: inherit; font-size: .92rem; resize: vertical; min-height: 58px; }
+    .cmp-tag { display: inline-block; margin: 0 1.2rem .1rem; font-size: .75rem; font-weight: 700; letter-spacing: .5px; background: #111; color: #fff; border-radius: 4px; padding: 2px 7px; }
+    .cmp-cop { display: inline-flex; align-items: center; gap: .4rem; margin-top: .45rem; font-size: .88rem; color: #374151; }
+    .cmp-cop input { width: 64px; border: 1px solid #d1d5db; border-radius: 7px; padding: .3rem .4rem; font: inherit; text-align: center; }
     .cmp-urg-lbl { display: flex; gap: .45rem; align-items: center; font-size: .88rem; color: #374151; margin-top: .7rem; cursor: pointer; }
     .cmp-mandar { width: 100%; margin-top: 1rem; background: #111; color: #fff; border: none; border-radius: 8px; padding: .75rem; font-size: 1rem; font-weight: 600; cursor: pointer; }
     .cmp-mandar:disabled { opacity: .45; cursor: default; }
@@ -79,6 +82,22 @@
                     <button class="cmp-chip @(elegidos.Contains(id) ? "on" : "")" @onclick="() => Toggle(id)">@(d.EsDeposito ? "📦 " : "")@d.Nombre</button>
                 }
             }
+            @if (item.Tipo == "archivo")
+            {
+                @* 30/11: imprimir / instalar le queda en la lista de "Pedidos para armar" hasta que toquen ✓ Listo *@
+                <div class="cmp-f">Qué tienen que hacer</div>
+                <button class="cmp-chip @(accion == "ver" ? "on" : "")" @onclick='() => accion = "ver"'>👀 Solo verlo</button>
+                <button class="cmp-chip @(accion == "imprimir" ? "on" : "")" @onclick='() => accion = "imprimir"'>🖨 Imprimirlo</button>
+                <button class="cmp-chip @(accion == "instalar" ? "on" : "")" @onclick='() => accion = "instalar"'>💻 Instalarlo</button>
+                @if (accion == "imprimir")
+                {
+                    <div><label class="cmp-cop">Copias <input type="number" min="1" max="99" @bind="copias" /></label></div>
+                }
+                @if (accion != "ver")
+                {
+                    <div class="cmp-cola" style="margin-top:.2rem;">Les queda en <b>Pedidos para armar</b> hasta que toquen ✓ Listo.</div>
+                }
+            }
             <div class="cmp-f">Mensaje (opcional)</div>
             <textarea @bind="mensaje" @bind:event="oninput" maxlength="1000" placeholder="Ej. Prepárenla primero, pasa a buscar 11 hs"></textarea>
             <label class="cmp-urg-lbl"><input type="checkbox" @bind="urgente" /> Urgente (suena fuerte y repite hasta que lo abran)</label>
@@ -95,15 +114,18 @@ else if (Actual is { } a && !menu)
                 @if (a.Urgente) { <span class="cmp-urg">URGENTE</span> }
                 else if (cola.Count > 1) { <span class="cmp-cola">1 de @cola.Count</span> }
             </div>
+            @if (a.Accion == "imprimir") { <span class="cmp-tag">🖨 PARA IMPRIMIR@(a.Copias > 1 ? $" · {a.Copias} COPIAS" : "")</span> }
+            else if (a.Accion == "instalar") { <span class="cmp-tag">💻 PARA INSTALAR</span> }
             <div class="cmp-tit">@Icono(a.Tipo) @a.Titulo</div>
             @if (!string.IsNullOrWhiteSpace(a.Detalle)) { <div class="cmp-det">@a.Detalle</div> }
             @if (!string.IsNullOrWhiteSpace(a.Mensaje)) { <div class="cmp-msg">💬 “@a.Mensaje”</div> }
             <div class="cmp-acts">
                 @if (!string.IsNullOrEmpty(a.Url))
                 {
-                    <button class="cmp-a1" @onclick="() => Abrir(a)">@(a.Tipo == "archivo" ? "⬇ Descargar" : a.Tipo == "venta" ? "📍 Ver en el depósito" : "Abrir")</button>
+                    <button class="cmp-a1" @onclick="() => Abrir(a)">@(a.Accion == "imprimir" ? "🖨 Imprimir" : a.Tipo == "archivo" ? "⬇ Descargar" : a.Tipo == "venta" ? "📍 Ver en el depósito" : "Abrir")</button>
                 }
-                <button class="@(string.IsNullOrEmpty(a.Url) ? "cmp-a1" : "cmp-a2")" @onclick="() => Visto(a)">Ya lo vi</button>
+                <button class="@(string.IsNullOrEmpty(a.Url) ? "cmp-a1" : "cmp-a2")" @onclick="() => Visto(a)"
+                        title="@(a.Accion == "ver" ? "" : "Queda en Pedidos para armar hasta que toquen ✓ Listo")">@(a.Accion == "ver" ? "Ya lo vi" : "Después")</button>
             </div>
         </div>
     </div>
@@ -121,6 +143,8 @@ else if (Actual is { } a && !menu)
     private List<ApiClient.NubeDestinatarioDto>? destinatarios;
     private readonly HashSet<int> elegidos = new();
     private string? mensaje;
+    private string accion = "ver";
+    private int copias = 1;
 
     protected override async Task OnInitializedAsync()
     {
@@ -177,7 +201,9 @@ else if (Actual is { } a && !menu)
     {
         await Visto(a);
         if (string.IsNullOrEmpty(a.Url)) return;
-        if (a.Tipo == "archivo") await JS.InvokeVoidAsync("nubeBajar", a.Url);
+        if (a.Tipo == "archivo" && a.Accion == "imprimir" && a.ArchivoId is int aid)
+            await JS.InvokeVoidAsync("nubeImprimir", ApiClient.NubeVerUrl(aid), a.Url, a.Titulo);
+        else if (a.Tipo == "archivo") await JS.InvokeVoidAsync("nubeBajar", a.Url);
         else Nav.NavigateTo(a.Url);
     }
 
@@ -201,7 +227,10 @@ else if (Actual is { } a && !menu)
             it = new CompartirService.Item("pantalla", titulo, null, url);
         }
         item = it;
-        elegidos.Clear(); todos = false; urgente = false; mensaje = null; mandando = false;
+        elegidos.Clear(); todos = false; urgente = false; mensaje = null; mandando = false; copias = 1;
+        // Un instalador (.exe/.msi) arranca en "Instalarlo"; lo demás en "Solo verlo".
+        var ext = System.IO.Path.GetExtension(it.Titulo ?? "").ToLowerInvariant();
+        accion = it.Tipo == "archivo" && ext is ".exe" or ".msi" ? "instalar" : "ver";
         StateHasChanged();
         if (destinatarios is null)
         {
@@ -236,7 +265,8 @@ else if (Actual is { } a && !menu)
         {
             var de = string.IsNullOrWhiteSpace(Operator.Current) ? null : Nombre(Operator.Current!);
             await Api.NubeCompartirAsync(new ApiClient.NubeCompartirReq(item.Tipo, item.Titulo, item.Detalle, item.Url,
-                item.ArchivoId, item.VentaId, mensaje, urgente, elegidos.ToList(), de));
+                item.ArchivoId, item.VentaId, mensaje, urgente, elegidos.ToList(), de,
+                item.Tipo == "archivo" ? accion : "ver", accion == "imprimir" ? Math.Clamp(copias, 1, 99) : null));
             var a = destinatarios?.Where(d => elegidos.Contains(d.Id)).Select(d => d.Nombre).ToList() ?? new();
             Toast.Success(a.Count == 1 ? $"Listo: le salta a {a[0]}" : $"Listo: le salta a {a.Count} personas");
             item = null;
