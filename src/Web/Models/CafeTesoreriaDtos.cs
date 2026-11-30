@@ -15,6 +15,8 @@ public class CafeCajaDto
     public DateTime? UltimoArqueo { get; set; }
     /// <summary>2026-10-06: caja "Dólares (efectivo)". Saldo y movimientos en USD: no se suma con los pesos.</summary>
     public bool EnDolares { get; set; }
+    /// <summary>30/11/2026: sin la clave de Nitro los saldos vienen en 0 y esto en true.</summary>
+    public bool Oculto { get; set; }
 }
 
 // Movimientos de caja: todo lo que mueve plata y NO es una cobranza (05/09/2026).

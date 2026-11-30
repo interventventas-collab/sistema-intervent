@@ -5,6 +5,10 @@
 
 @* Pantalla pensada para que sirva igual en la compu y en el celular: las cajas son tarjetas que
    se acomodan solas en una o varias columnas, y los botones son grandes para el dedo. *@
+@* 30/11/2026: todo con el ojito: sin la clave de Nitro no se ve ninguna caja (el servidor tampoco manda saldos). *@
+<CandadoNitro @ref="candado" Titulo="💰 Cajas" Texto="Ver cajas"
+              Ayuda="Los saldos y movimientos están ocultos. Apretá el ojo y poné la clave de Nitro."
+              OnAbierto="Abierto">
 
 <div class="card">
     <div class="card-header cajas-header">
@@ -20,6 +24,7 @@
             </span>
         }
         <button class="btn btn-secondary" @onclick="ShowCreate">+ Nueva caja</button>
+        <button class="btn btn-secondary" @onclick="() => candado!.Cerrar()" title="Ocultar de nuevo">🔒 Cerrar</button>
     </div>
     <div class="card-body">
         @if (loading)
@@ -259,6 +264,8 @@
     </div>
 }
 
+</CandadoNitro>
+
 <style>
     .cajas-header { display:flex; justify-content:space-between; align-items:center; gap:0.6rem; flex-wrap:wrap; }
     .cajas-total { color:#374151; font-size:0.95rem; margin-left:auto; margin-right:0.6rem; }
@@ -332,15 +339,23 @@
             : $"{quien} el {ar:dd/MM} a las {ar:HH:mm}";
     }
 
-    protected override async Task OnInitializedAsync() => await Load();
+    private CandadoNitro? candado;
+    private string? Tk => candado?.Token;
+
+    private async Task Abierto(string token) => await Load();
 
     private async Task Load()
     {
         loading = true;
-        try { cajas = await Api.GetCafeCajasAsync(incluirInactivas: true) ?? new(); }
-        catch { ToastService.Error("Error al cargar las cajas"); cajas = new(); }
-        try { movs = await Api.GetCafeCajaMovimientosAsync() ?? new(); }
-        catch { movs = new(); }
+        try
+        {
+            cajas = await Api.GetCafeCajasConClaveAsync(Tk, incluirInactivas: true) ?? new();
+            movs = await Api.GetCafeCajaMovimientosConClaveAsync(Tk) ?? new();
+            // Si el servidor ya la cerró sola (minutos sin uso), vuelve el ojito.
+            if (cajas.Any(c => c.Oculto)) { cajas = null; movs = null; if (candado is not null) await candado.Cerrar(false); }
+        }
+        catch (ApiClient.VaultLockedException) { cajas = null; movs = null; if (candado is not null) await candado.Cerrar(false); }
+        catch { ToastService.Error("Error al cargar las cajas"); cajas ??= new(); movs ??= new(); }
         loading = false;
     }
 
@@ -402,7 +417,7 @@
         saving = true;
         try
         {
-            var r = await Api.CafeCajaArqueoAsync(cajaElegida!.Id, fFecha, imp.Value, fMotivo);
+            var r = await Api.CafeCajaArqueoConClaveAsync(Tk, cajaElegida!.Id, fFecha, imp.Value, fMotivo);
             if (r is not null && r.SinCambios) ToastService.Success("Justo: el saldo ya era ese");
             else if (r is not null)
                 ToastService.Success(r.Diferencia < 0
@@ -456,7 +471,7 @@
             if (editing is null)
                 await Api.CrearCafeCajaAsync(formNombre, formTipo, formSaldoInicial, null, formNotas);
             else
-                await Api.EditarCafeCajaAsync(editing.Id, formNombre, formTipo, formSaldoInicial, editing.Orden, formIsActive, formNotas);
+                await Api.EditarCafeCajaConClaveAsync(Tk, editing.Id, formNombre, formTipo, formSaldoInicial, editing.Orden, formIsActive, formNotas);
             ToastService.Success("Caja guardada");
             showForm = false;
             await Load();

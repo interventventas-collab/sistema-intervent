@@ -1,0 +1,183 @@
+@page "/dina"
+@attribute [Authorize]
+@inject ApiClient Api
+@inject ToastService ToastService
+@inject IJSRuntime JS
+
+@* 30/11/2026: DINA (ahorro). Como Nitro: se abre con la clave de Nitro y TODO se guarda cifrado con esa clave
+   (cantidad, Green/Argentos, ubicación, nota y fecha). Green = dólares, Argentos = pesos: en pantalla nunca
+   dice "dólares" ni "pesos". Está aparte de las cajas: no toca ningún total del sistema. *@
+
+<CandadoNitro @ref="candado" Titulo="DINA" Texto="Abrir DINA"
+              Ayuda="Apretá el ojo y poné la clave de Nitro."
+              OnAbierto="_ => Cargar()">
+    <div class="card">
+        <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
+            <h3 style="margin:0;">DINA</h3>
+            <button class="btn btn-secondary" @onclick="() => candado!.Cerrar()">🔒 Cerrar</button>
+        </div>
+        <div class="card-body">
+            @if (items is null)
+            {
+                <p class="text-muted">Cargando...</p>
+            }
+            else
+            {
+                <div style="display:flex; gap:2rem; margin-bottom:0.6rem; color:#4b5563; font-size:0.9rem;">
+                    <div>Green<b style="display:block; font-size:1.5rem; color:#1f2430;">@N(Total("green"))</b></div>
+                    <div>Argentos<b style="display:block; font-size:1.5rem; color:#1f2430;">@N(Total("argentos"))</b></div>
+                </div>
+                @if (PorUbicacion.Any())
+                {
+                    <div style="font-size:0.85rem; color:#4b5563; margin-bottom:0.8rem; display:flex; flex-wrap:wrap; gap:0.35rem; align-items:center;">
+                        Por ubicación:
+                        @foreach (var u in PorUbicacion)
+                        {
+                            <span style="border:1px solid #e5e7eb; border-radius:20px; padding:0.05rem 0.6rem;">@u</span>
+                        }
+                    </div>
+                }
+
+                @* Alta / edición *@
+                <div style="display:grid; grid-template-columns: 120px 120px 140px 140px minmax(150px,1fr) minmax(150px,1fr) auto; gap:0.5rem; align-items:end; padding:0.7rem 0; border-top:1px dashed #e5e7eb; border-bottom:1px dashed #e5e7eb; margin-bottom:0.8rem;">
+                    <div><label class="form-label">Fecha</label><input class="form-input" type="date" @bind="fFecha" /></div>
+                    <div>
+                        <label class="form-label">Movimiento</label>
+                        <select class="form-input" @bind="fMov"><option value="ingreso">+ Ingreso</option><option value="retiro">− Retiro</option></select>
+                    </div>
+                    <div>
+                        <label class="form-label">Qué</label>
+                        <select class="form-input" @bind="fQue"><option value="green">Green</option><option value="argentos">Argentos</option></select>
+                    </div>
+                    <div><label class="form-label">Cantidad</label><input class="form-input" type="text" inputmode="decimal" data-monto style="text-align:right;" @bind="fCantidad" @bind:event="oninput" /></div>
+                    <div>
+                        <label class="form-label">Ubicación</label>
+                        <input class="form-input" list="dina-ubic" @bind="fUbic" @bind:event="oninput" placeholder="Ej: caja fuerte" />
+                        <datalist id="dina-ubic">
+                            @foreach (var u in items.Select(x => x.Ubicacion).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x))
+                            {
+                                <option value="@u"></option>
+                            }
+                        </datalist>
+                    </div>
+                    <div><label class="form-label">Nota (opcional)</label><input class="form-input" @bind="fNota" @bind:event="oninput" /></div>
+                    <div style="display:flex; gap:0.3rem;">
+                        @if (editId is not null)
+                        {
+                            <button class="btn btn-secondary" @onclick="Limpiar" disabled="@guardando">Cancelar</button>
+                        }
+                        <button class="btn btn-primary" @onclick="Guardar" disabled="@guardando">@(guardando ? "..." : editId is null ? "Guardar" : "Guardar cambio")</button>
+                    </div>
+                </div>
+
+                @if (items.Count == 0)
+                {
+                    <p class="text-muted">Todavía no hay nada anotado.</p>
+                }
+                else
+                {
+                    <table style="width:100%; border-collapse:collapse; font-size:0.9rem;">
+                        <thead>
+                            <tr style="text-align:left; font-size:0.72rem; letter-spacing:.04em; color:#6b7280; text-transform:uppercase;">
+                                <th style="padding:0.4rem;">Fecha</th><th></th><th style="text-align:right; padding:0.4rem;">Cantidad</th>
+                                <th style="padding:0.4rem;">Ubicación</th><th style="padding:0.4rem;">Nota</th><th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var x in items)
+                            {
+                                var it = x;
+                                <tr style="border-top:1px solid #f1f2f4;">
+                                    <td style="padding:0.45rem 0.4rem; white-space:nowrap;">@FechaCorta(it.Fecha)</td>
+                                    <td style="color:@(it.Mov == "ingreso" ? "#047857" : "#b91c1c");">@(it.Mov == "ingreso" ? "+ Ingreso" : "− Retiro")</td>
+                                    <td style="text-align:right; font-weight:700; white-space:nowrap; padding:0 0.4rem;">@(it.Que == "green" ? "G" : "A") @N(it.Cantidad)</td>
+                                    <td style="padding:0 0.4rem;">@it.Ubicacion</td>
+                                    <td style="padding:0 0.4rem; color:#6b7280;">@(it.Nota ?? "—")</td>
+                                    <td style="white-space:nowrap; text-align:right;">
+                                        <button class="btn-icon" title="Editar" @onclick="() => Editar(it)">✎</button>
+                                        <button class="btn-icon" title="Borrar" @onclick="() => Borrar(it)">✕</button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            }
+        </div>
+    </div>
+</CandadoNitro>
+
+@code {
+    private CandadoNitro? candado;
+    private List<ApiClient.DinaItemDto>? items;
+    private DateTime fFecha = DateTime.UtcNow.AddHours(-3).Date;
+    private string fMov = "ingreso", fQue = "green", fCantidad = "", fUbic = "", fNota = "";
+    private int? editId;
+    private bool guardando;
+    private static readonly System.Globalization.CultureInfo Ar = new("es-AR");
+
+    private static string N(decimal v) => v.ToString(v == Math.Round(v) ? "N0" : "N2", Ar);
+    private static string FechaCorta(string f) => DateTime.TryParse(f, out var d) ? d.ToString("dd/MM/yyyy") : f;
+    private static decimal Signo(ApiClient.DinaItemDto x) => x.Mov == "retiro" ? -x.Cantidad : x.Cantidad;
+    private decimal Total(string que) => items?.Where(x => x.Que == que).Sum(Signo) ?? 0m;
+
+    /// <summary>"Caja fuerte · G 12.500 · A 1.400.000" — lo que queda en cada ubicación (sin las que quedaron en 0).</summary>
+    private IEnumerable<string> PorUbicacion => (items ?? new())
+        .GroupBy(x => x.Ubicacion.Trim(), StringComparer.OrdinalIgnoreCase)
+        .Select(g =>
+        {
+            var gr = g.Where(x => x.Que == "green").Sum(Signo);
+            var ar = g.Where(x => x.Que == "argentos").Sum(Signo);
+            var partes = new List<string>();
+            if (gr != 0m) partes.Add($"G {N(gr)}");
+            if (ar != 0m) partes.Add($"A {N(ar)}");
+            return partes.Count == 0 ? null : $"{g.First().Ubicacion} · {string.Join(" · ", partes)}";
+        })
+        .Where(x => x is not null)!;
+
+    private async Task Cargar()
+    {
+        try { items = await Api.GetDinaAsync(candado?.Token) ?? new(); }
+        catch (ApiClient.VaultLockedException) { items = null; if (candado is not null) await candado.Cerrar(false); }
+        catch (Exception ex) { ToastService.Error(ex.Message); items ??= new(); }
+    }
+
+    private void Limpiar()
+    {
+        editId = null; fCantidad = ""; fNota = ""; fMov = "ingreso";
+        fFecha = DateTime.UtcNow.AddHours(-3).Date;
+    }
+
+    private void Editar(ApiClient.DinaItemDto x)
+    {
+        editId = x.Id; fMov = x.Mov; fQue = x.Que; fCantidad = N(x.Cantidad); fUbic = x.Ubicacion; fNota = x.Nota ?? "";
+        fFecha = DateTime.TryParse(x.Fecha, out var d) ? d : fFecha;
+    }
+
+    private async Task Guardar()
+    {
+        if (!MontoInput.TryParse(fCantidad, out var cant) || cant <= 0) { ToastService.Error("Poné la cantidad"); return; }
+        if (string.IsNullOrWhiteSpace(fUbic)) { ToastService.Error("Escribí la ubicación"); return; }
+        guardando = true;
+        try
+        {
+            var r = new ApiClient.DinaReq(fFecha.ToString("yyyy-MM-dd"), fMov, fQue, cant, fUbic.Trim(), string.IsNullOrWhiteSpace(fNota) ? null : fNota.Trim());
+            if (editId is null) await Api.CrearDinaAsync(candado?.Token, r);
+            else await Api.EditarDinaAsync(candado?.Token, editId.Value, r);
+            ToastService.Success("Guardado ✓");
+            Limpiar();
+            await Cargar();
+        }
+        catch (ApiClient.VaultLockedException) { items = null; if (candado is not null) await candado.Cerrar(false); ToastService.Error("Se cerró sola: volvé a poner la clave"); }
+        catch (Exception ex) { ToastService.Error(ex.Message); }
+        finally { guardando = false; }
+    }
+
+    private async Task Borrar(ApiClient.DinaItemDto x)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "¿Borrar este movimiento?")) return;
+        try { await Api.BorrarDinaAsync(candado?.Token, x.Id); await Cargar(); }
+        catch (ApiClient.VaultLockedException) { items = null; if (candado is not null) await candado.Cerrar(false); }
+        catch (Exception ex) { ToastService.Error(ex.Message); }
+    }
+}

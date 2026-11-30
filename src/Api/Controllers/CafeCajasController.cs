@@ -27,7 +27,9 @@ public class CafeCajasController : ControllerBase
         DateTime? UltimoArqueo = null,
         // 2026-10-06: true en la caja "Dólares (efectivo)": su SaldoInicial, SaldoActual y movimientos van
         // en DÓLARES y no se suman con las cajas en pesos.
-        bool EnDolares = false);
+        bool EnDolares = false,
+        // 30/11/2026: true = cerrada con clave (sin token de Nitro): SaldoActual/SaldoInicial vienen en 0.
+        bool Oculto = false);
 
     /// <summary>2026-10-06: la caja de dólares (pagos de máquinas en USD, muy raros, siempre efectivo).</summary>
     public const string TipoCajaUsd = "EFECTIVO_USD";
@@ -37,8 +39,11 @@ public class CafeCajasController : ControllerBase
 
     /// <summary>Lista todas las cajas con su saldo actual calculado.</summary>
     [HttpGet]
-    public async Task<IActionResult> List([FromQuery] bool incluirInactivas = false)
+    public async Task<IActionResult> List([FromQuery] bool incluirInactivas = false, [FromServices] Api.Services.VaultService? vault = null)
     {
+        // 30/11/2026: los saldos solo con la clave de Nitro (header X-Vault-Token). Sin ella la lista
+        // sirve igual para ELEGIR caja (cobrar, pagar), pero sin plata.
+        var abierto = vault?.SesionAbierta(Request.Headers.TryGetValue("X-Vault-Token", out var tk) ? tk.ToString() : null) ?? false;
         var query = _db.CafeCajas.AsQueryable();
         if (!incluirInactivas) query = query.Where(c => c.IsActive);
         var cajas = await query.OrderBy(c => c.Orden).ThenBy(c => c.Nombre).ToListAsync();
@@ -50,10 +55,11 @@ public class CafeCajasController : ControllerBase
             .Select(g => new { CajaId = g.Key, Fecha = g.Max(m => m.Fecha) })
             .ToDictionaryAsync(x => x.CajaId, x => x.Fecha);
         var result = cajas.Select(c => new CajaDto(
-            c.Id, c.Nombre, c.Tipo, c.SaldoInicial, c.Orden, c.IsActive, c.Notas,
-            c.SaldoInicial + (saldos.TryGetValue(c.Id, out var t) ? t : 0m),
+            c.Id, c.Nombre, c.Tipo, abierto ? c.SaldoInicial : 0m, c.Orden, c.IsActive, c.Notas,
+            abierto ? c.SaldoInicial + (saldos.TryGetValue(c.Id, out var t) ? t : 0m) : 0m,
             arqueos.TryGetValue(c.Id, out var fa) ? fa : null,
-            c.Tipo == TipoCajaUsd
+            c.Tipo == TipoCajaUsd,
+            !abierto
         )).ToList();
         return Ok(result);
     }
@@ -63,6 +69,7 @@ public class CafeCajasController : ControllerBase
     {
         var c = await _db.CafeCajas.FindAsync(id);
         if (c is null) return NotFound();
+        c.SaldoInicial = 0m;   // 30/11/2026: sin plata por acá (los saldos van con la clave de Nitro)
         return Ok(c);
     }
 
@@ -86,8 +93,9 @@ public class CafeCajasController : ControllerBase
     }
 
     [HttpPut("{id:int}")]
-    public async Task<IActionResult> Editar(int id, [FromBody] EditarCajaRequest req)
+    public async Task<IActionResult> Editar(int id, [FromBody] EditarCajaRequest req, [FromServices] Api.Services.VaultService? vault = null)
     {
+        var abierto = vault?.SesionAbierta(Request.Headers.TryGetValue("X-Vault-Token", out var tk) ? tk.ToString() : null) ?? false;
         var c = await _db.CafeCajas.FindAsync(id);
         if (c is null) return NotFound();
         if (string.IsNullOrWhiteSpace(req.Nombre)) return BadRequest(new { error = "Nombre vacio" });
@@ -96,7 +104,7 @@ public class CafeCajasController : ControllerBase
             return BadRequest(new { error = "Ya existe otra caja con ese nombre" });
         c.Nombre = req.Nombre.Trim();
         c.Tipo = (req.Tipo ?? c.Tipo).Trim().ToUpperInvariant();
-        c.SaldoInicial = req.SaldoInicial;
+        if (abierto) c.SaldoInicial = req.SaldoInicial;   // 30/11/2026: cerrada no se toca (viene en 0)
         if (req.Orden.HasValue) c.Orden = req.Orden.Value;
         c.IsActive = req.IsActive;
         c.Notas = req.Notas;
@@ -215,8 +223,11 @@ public class CafeCajasController : ControllerBase
 
     /// <summary>Movimientos cargados a mano, el mas nuevo primero.</summary>
     [HttpGet("movimientos")]
-    public async Task<IActionResult> Movimientos([FromQuery] int? cajaId = null, [FromQuery] int dias = 60)
+    public async Task<IActionResult> Movimientos([FromQuery] int? cajaId = null, [FromQuery] int dias = 60, [FromServices] Api.Services.VaultService? vault = null)
     {
+        // 30/11/2026: los movimientos (con importes) también, solo con la clave de Nitro. 423 = cerrada.
+        if (!(vault?.SesionAbierta(Request.Headers.TryGetValue("X-Vault-Token", out var tk) ? tk.ToString() : null) ?? false))
+            return StatusCode(423, new { error = "Cajas cerradas: poné la clave de Nitro." });
         var desde = HoyAr().AddDays(-Math.Max(1, dias));
         var q = _db.CafeCajaMovimientos.Include(m => m.Caja).Where(m => m.Fecha >= desde);
         if (cajaId.HasValue) q = q.Where(m => m.CajaId == cajaId.Value);
@@ -296,8 +307,11 @@ public class CafeCajasController : ControllerBase
     /// de cargar una salida.
     /// </summary>
     [HttpPost("{id:int}/arqueo")]
-    public async Task<IActionResult> Arqueo(int id, [FromBody] ArqueoRequest req)
+    public async Task<IActionResult> Arqueo(int id, [FromBody] ArqueoRequest req, [FromServices] Api.Services.VaultService? vault = null)
     {
+        // 30/11/2026: el arqueo devuelve cuánto dice el sistema: también va con la clave de Nitro.
+        if (!(vault?.SesionAbierta(Request.Headers.TryGetValue("X-Vault-Token", out var tk) ? tk.ToString() : null) ?? false))
+            return StatusCode(423, new { error = "Cajas cerradas: poné la clave de Nitro." });
         var caja = await _db.CafeCajas.FindAsync(id);
         if (caja is null) return NotFound(new { error = "No existe esa caja" });
 

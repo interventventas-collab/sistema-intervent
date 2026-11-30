@@ -167,6 +167,7 @@ public class AppDbContext : DbContext
     // Boveda de contraseñas (independiente)
     public DbSet<VaultSetting> VaultSettings => Set<VaultSetting>();
     public DbSet<VaultEntry> VaultEntries => Set<VaultEntry>();
+    public DbSet<DinaMovimiento> DinaMovimientos => Set<DinaMovimiento>();  // 30/11/2026 DINA (ahorro cifrado)
     // Postits del dashboard
     public DbSet<Postit> Postits => Set<Postit>();
     // Recibos de Visita / cambios (2026-08-05)

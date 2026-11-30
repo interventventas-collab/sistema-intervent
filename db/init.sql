@@ -9622,3 +9622,17 @@ BEGIN
     CREATE INDEX IX_CafePagoProvArch_Pago ON Cafe_PagoProveedorArchivos (PagoId);
 END
 GO
+
+-- 30/11/2026: DINA (ahorro). Todo va cifrado en DatosEnc con la clave de Nitro (AES-256-GCM).
+-- ⚠ En PROD correr a mano ANTES de publicar la API (sqlcmd con -I).
+IF OBJECT_ID('Dina_Movimientos','U') IS NULL
+BEGIN
+    CREATE TABLE Dina_Movimientos (
+        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        DatosEnc NVARCHAR(MAX) NOT NULL,
+        CreatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+        CreatedBy NVARCHAR(120) NULL,
+        UpdatedAt DATETIME2 NULL
+    );
+END
+GO

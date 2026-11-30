@@ -171,7 +171,7 @@
                     @* 2026-10-06: la caja de dólares no paga en pesos. *@
                     @foreach (var c in cajas.Where(x => x.IsActive && !x.EnDolares))
                     {
-                        <option value="@c.Id">@c.Nombre (@c.Tipo · saldo: $ @c.SaldoActual.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("es-AR")))</option>
+                        <option value="@c.Id">@c.Nombre (@c.Tipo)</option>
                     }
                 </select>
             }

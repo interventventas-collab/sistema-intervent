@@ -156,6 +156,7 @@ public static class MenuNuevoCatalogo
             new("Extracto banco", "/cafe/tesoreria/extracto-banco", "cafe-tesoreria"),
             new("Resumen tesorería", "/cafe/tesoreria/resumen", "cafe-tesoreria"),
             new("Nitro", "/vault"),
+            new("DINA", "/dina"),   // 30/11/2026: ahorro cifrado (clave de Nitro)
         }),
         // 18/11/2026: tarjeta propia de Impuestos (antes "Impuestos y VEP" estaba en Plata). Solo admin.
         new("Impuestos", "", false, new Item[]

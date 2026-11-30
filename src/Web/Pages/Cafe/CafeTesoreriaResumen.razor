@@ -3,6 +3,10 @@
 @inject ApiClient Api
 @inject ToastService ToastService
 
+@* 30/11/2026: los saldos de las cajas van con el ojito (clave de Nitro), como en Cajas. *@
+<CandadoNitro @ref="candado" Titulo="📊 Resumen de Tesorería" Texto="Ver resumen"
+              Ayuda="Los saldos de las cajas están ocultos. Apretá el ojo y poné la clave de Nitro."
+              OnAbierto="_ => Recargar()">
 <div class="card">
     <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
         <h3 style="margin:0;">📊 Resumen de Tesorería</h3>
@@ -79,6 +83,8 @@
     </div>
 </div>
 
+</CandadoNitro>
+
 @code {
     private List<CafeCajaDto>? cajas;
     private List<CobranzaListDto>? cobranzasUlt30;
@@ -92,7 +98,7 @@
     private decimal TotalPagado => pagosUlt30?.Where(p => p.Estado == "VIGENTE").Sum(p => p.Total) ?? 0m;
     private decimal TotalChequesCartera => chequesCartera?.Sum(c => c.Importe) ?? 0m;
 
-    protected override async Task OnInitializedAsync() => await Recargar();
+    private CandadoNitro? candado;
 
     private async Task Recargar()
     {
@@ -100,13 +106,15 @@
         try
         {
             var desde30 = DateTime.UtcNow.AddDays(-30);
-            cajas = await Api.GetCafeCajasAsync() ?? new();
+            cajas = await Api.GetCafeCajasConClaveAsync(candado?.Token) ?? new();
+            if (cajas.Any(c => c.Oculto)) { cajas = null; if (candado is not null) await candado.Cerrar(false); return; }
             cobranzasUlt30 = await Api.GetCafeCobranzasAsync(desde: desde30) ?? new();
             pagosUlt30 = await Api.GetCafePagosProveedorAsync(desde: desde30) ?? new();
             chequesCartera = await Api.GetCafeChequesAsync("EN_CARTERA") ?? new();
         }
+        catch (ApiClient.VaultLockedException) { cajas = null; if (candado is not null) await candado.Cerrar(false); }
         catch (Exception ex) { ToastService.Error(ex.Message); }
-        loading = false;
+        finally { loading = false; }
     }
 
     private static string FormatTipo(string t) => t switch
