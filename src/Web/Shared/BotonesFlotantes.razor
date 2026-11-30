@@ -15,6 +15,7 @@
 @inject ToastService Toast
 @inject IJSRuntime JS
 @inject Web.Services.ComunicacionesService Com
+@inject Web.Services.CompartirService Compartir
 
 @{ var items = Visibles(); }
 @* 2026-11-11: siempre se dibuja (aunque no tenga botones, queda el ✏ para elegir). *@
@@ -385,6 +386,7 @@
     private string? HrefDe(Item it)
     {
         if (EsCom(it.Clave)) return "/comunicaciones";
+        if (it.Clave == "nube") return null; // 2026-11-30: abre el menú ☁ (no es una pantalla)
         if (string.IsNullOrEmpty(it.Clave) || Ventanitas.Contains(it.Clave) || it.Icono == "•") return null;
         if (it.Clave == "preguntas") return "/meli/preguntas";
         if (it.Clave.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return it.Clave.Split('¦')[0];
@@ -511,9 +513,11 @@
     }
 
     // ───────── Qué se dibuja ─────────
+    // 2026-11-30: ☁ Nube y compartir: fijo para todos los que ven el panel (no se guarda en lo de cada uno).
     private List<Item> Visibles()
         => MisItems().Select(Describir).Where(d => d.Clave != "")
-            .DistinctBy(d => EsCom(d.Clave) ? "comunicaciones" : d.Clave).ToList();
+            .DistinctBy(d => EsCom(d.Clave) ? "comunicaciones" : d.Clave)
+            .Append(new Item("nube", "Nube y compartir", "☁", "", 0)).ToList();
 
     /// <summary>Convierte lo guardado en un botón. Clave "" = no disponible para esta persona/pantalla (no se dibuja).</summary>
     private Item Describir(string k)
@@ -584,6 +588,7 @@
         if (EsCom(it.Clave)) { Nav.NavigateTo("/comunicaciones"); return; }
         switch (it.Clave)
         {
+            case "nube": Compartir.AbrirMenu(); return;
             case "bienvenida": if (Bienvenida is not null) await Bienvenida.Abrir(); return;
             case "asistente": if (Asistente is not null) await Asistente.Abrir(); return;
             case "preguntas": Nav.NavigateTo("/meli/preguntas"); return;

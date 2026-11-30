@@ -1976,6 +1976,9 @@
                     <button class="ta-acomodar" @onclick="EmpezarDepoTabs" title="Mover las pestañas de lugar y ponerles color">✏ Acomodar</button>
                 }
             </nav>
+            @* 2026-11-30: ☁ Nube (el depósito no tiene el panel mágico): programas para bajar + lo que les compartieron *@
+            <button class="ta-chat-btn @(IsActive("/nube") ? "on" : "")" @onclick="@(() => NavigateTo("/nube"))"
+                    title="Programas y archivos para descargar, y lo que te compartió la oficina">☁ Nube</button>
             <button class="ta-chat-btn @(chatEquipoAbierto ? "on" : "")" @onclick="() => chatEquipoAbierto = !chatEquipoAbierto"
                     title="Abrir / cerrar el chat del equipo">💬 Chat equipo</button>
             <button class="ta-salir" @onclick="Logout" title="Cerrar la sesión de este usuario">⎋ Salir</button>
@@ -2609,6 +2612,10 @@
 <PlanoEmergenteHost />
 <Me1SaleHoyModal />   @* 2026-11-18: "¿Sale hoy?" al imprimir etiquetas ME1 *@
 <AlertaMeliModal />   @* 2026-11-23: alerta al centro (solo admin): entró stock y la publi MeLi no se activó *@
+@if (!IsEmbedded)
+{
+    <CompartirHost />   @* 2026-11-30: 📤 Compartir: tarjeta al centro cuando te mandan algo + ventana de Compartir + menú ☁ *@
+}
 
 @* 2026-06-30: Asistente flotante SOLO en el dashboard (antes aparecia en todas las pantallas
    y tapaba el boton "Emitir cotizacion" del modal de Nueva Venta). *@
@@ -3994,6 +4001,7 @@
                 "deposito/ordenes-meli", // 2026-09-21: botón "Órdenes MeLi" del armado (sin plata)
                 "cafe/fotos-chroma",   // 2026-10-02: fotos con fondo verde/azul (botón 📷 Fotos del inicio)
                 "stock",
+                "nube",                // 2026-11-30: ☁ Nube (programas y archivos para bajar + lo que les compartieron)
             };
             // sumar las pantallas que el admin le habilitó desde el panel de menú (MenuVisibility)
             foreach (var k in MenuVisibility.GetEnabledKeys("deposito"))

@@ -29,6 +29,7 @@ builder.Services.AddScoped<Web.Services.WaAparienciaService>();
 builder.Services.AddScoped<SyncProgressTracker>();
 builder.Services.AddScoped<BrandSettingsService>();
 builder.Services.AddScoped<OperatorService>();
+builder.Services.AddScoped<Web.Services.CompartirService>(); // 2026-11-30: 📤 Compartir + ☁ Nube
 // 2026-10-29: botón "Traer movimientos" de Shell + Galicia en la bienvenida (sigue aunque se cierre la ventanita)
 builder.Services.AddScoped<Web.Services.TraerBancosService>();
 builder.Services.AddScoped<NuevaVentaSignal>();
