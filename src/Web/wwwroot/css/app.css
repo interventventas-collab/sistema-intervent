@@ -5554,3 +5554,11 @@ tr.om-franja-tr > td { padding: 0 0.5rem 0.8rem !important; border-top: none !im
 @keyframes nube { from { transform: translateX(0); } 50% { transform: translateX(8cqw); } to { transform: translateX(0); } }
 .tv-titulo { position: relative; color: #fed90f; font: 900 17cqh/1.05 "Comic Sans MS", "Chalkboard SE", "Comic Neue", cursive; text-align: center; letter-spacing: 0.04em;
     -webkit-text-stroke: 1.5px #7a4a00; text-shadow: 2px 3px 0 #b8860b; transform: rotate(-3deg); }
+
+/* 2026-11-30: perilla de sonido de la tele (la de arriba). Apagado = 🔇 chiquito; prendido = 🔊 y la perilla girada en amarillo */
+.tv-sonido { cursor: pointer; }
+.tv-sonido::after { transition: transform 0.2s; }
+.tv-sonido.on { background: #fed90f; }
+.tv-sonido.on::after { transform: rotate(55deg); }
+.tv-sonido:hover { filter: brightness(1.15); }
+.tv-sonido em { position: absolute; left: 50%; top: 108%; transform: translateX(-50%); font-style: normal; font-size: clamp(8px, 3.6cqh, 15px); line-height: 1; z-index: 1; pointer-events: none; }
