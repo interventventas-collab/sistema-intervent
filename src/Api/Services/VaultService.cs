@@ -22,7 +22,7 @@ namespace Api.Services;
 ///    de sesión, con expiración deslizante (auto-lock). Si el proceso reinicia, la clave
 ///    se pierde — el usuario tiene que volver a tipear la maestra.
 /// </summary>
-public class VaultService
+public partial class VaultService
 {
     private readonly AppDbContext _db;
     private readonly ILogger<VaultService> _logger;
@@ -459,6 +459,13 @@ public class VaultService
             e.EnlaceEnc = EncOpt(enlace, newKey);
             e.NotasEnc = EncOpt(not, newKey);
             e.UpdatedAt = DateTime.UtcNow;
+        }
+
+        // 30/11/2026: DINA usa la misma clave: también se re-cifra (si no, quedaría ilegible).
+        foreach (var d in await _db.DinaMovimientos.ToListAsync())
+        {
+            d.DatosEnc = Encrypt(Decrypt(d.DatosEnc, key), newKey);
+            d.UpdatedAt = DateTime.UtcNow;
         }
 
         s.MasterPasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword, workFactor: 12);

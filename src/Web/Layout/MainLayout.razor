@@ -1639,6 +1639,8 @@
                 {
                     <NavItem Href="/vault" Label="Nitro" Icon="@SvgIcons.Shield"
                              IsActive="@IsActive("/vault")" OnClick="@(() => NavigateTo("/vault"))" />
+                    <NavItem Href="/dina" Label="DINA" Icon="@SvgIcons.Shield"
+                             IsActive="@IsActive("/dina")" OnClick="@(() => NavigateTo("/dina"))" />
                 }
                 @if (HasPerm("config"))
                 {
@@ -3770,6 +3772,7 @@
         { "nominas/vacaciones", "nominas" },
         { "nominas/liquidaciones", "nominas" },
         { "vault", "vault" },
+        { "dina", "vault" },
         { "cafe", "cafe" },
         { "cafe/ventas", "cafe" },
         { "cafe/compras", "cafe" },
