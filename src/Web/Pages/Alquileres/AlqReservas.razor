@@ -39,6 +39,8 @@
     .alq-strip { display:flex; padding:0 1.25rem 14px; overflow-x:auto; }
     .alq-dia { flex:0 0 auto; min-width:175px; max-width:260px; padding:6px 16px; border-left:1px solid #e5e7eb; }
     .alq-dia:first-child { border-left:0; padding-left:0; }
+    .alq-dia.alq-tot { border-left:2px solid #111; margin-left:6px; }
+    .alq-tot-plata { font-size:0.78rem; color:#374151; margin-top:6px; white-space:nowrap; } .alq-tot-plata span { color:#6b7280; }
     .alq-dh { font-weight:600; font-size:0.78rem; color:#374151; margin-bottom:5px; white-space:nowrap; }
     .alq-dia.hoy .alq-dh { color:#111; }
     .alq-dia.rojo .alq-dh, .alq-dia.rojo .alq-ln b { color:#dc2626; }
@@ -202,6 +204,22 @@
                                 }
                             </div>
                         }
+                    </div>
+                }
+                @* 2026-11-30: con un rango de fechas elegido, al final el TOTAL de todo el rango. *@
+                @if (rangoDesde.HasValue && rangoHasta.HasValue && cols.Count > 1)
+                {
+                    var tot = TotalRango();
+                    <div class="alq-dia alq-tot">
+                        <div class="alq-dh">TOTAL @rangoDesde.Value.ToString("dd/MM") al @rangoHasta.Value.ToString("dd/MM")</div>
+                        @foreach (var l in tot.Lineas)
+                        {
+                            <div class="alq-ln">
+                                <b>@l.Cant.ToString("N0", Ar)</b>
+                                <span>@l.Nombre <i>@l.Resto</i>@if (l.Libre) {<i> (escrito a mano)</i>}</span>
+                            </div>
+                        }
+                        <div class="alq-tot-plata">@tot.Eventos @(tot.Eventos == 1 ? "evento" : "eventos") · <b>$@FormatMoney(tot.Plata)</b>@if (tot.Cobrado > 0) {<span> · ya cobrado $@FormatMoney(tot.Cobrado)</span>}</div>
                     </div>
                 }
             </div>
@@ -1881,6 +1899,13 @@
                 cols.Add(new ColumnaResumen(TituloDia(g.Key), false, g.Key == hoy, Sumar(g, false, g.Key >= hoy ? g.Key : null)));
         }
         return cols.Where(c => c.Lineas.Count > 0).ToList();
+    }
+
+    // 2026-11-30: total de todo el rango de fechas elegido (lo mismo que las columnas, sumado) + la plata.
+    private (List<LineaResumen> Lineas, int Eventos, decimal Plata, decimal Cobrado) TotalRango()
+    {
+        var lista = FiltrarVista(vista).ToList();
+        return (Sumar(lista, vista == "retiro", null), lista.Count(r => r.Estado != "cancelado"), lista.Where(r => r.Estado != "cancelado").Sum(r => r.MontoTotal), lista.Where(r => r.Estado != "cancelado").Sum(r => r.MontoCobrado));
     }
 
     // Por equipo del catálogo: cuántas hay afuera ahora (lo que falta volver) contra el stock.
