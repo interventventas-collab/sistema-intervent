@@ -896,14 +896,20 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
             if (frenteDe) return; // de frente: sin pines ni globo (lo dice arriba)
             const porRack = {};
             // 2026-11-29: un globito por rack y por color (varias ventas en el mismo rack → uno al lado del otro)
-            items.forEach((it, idx) => { if (it.ok && it.pl === plantaVista) { const kk = it.p.rack + '|' + (it.col || ''); (porRack[kk] = porRack[kk] || []).push(idx); } });
+            // 2026-11-30: lo que está en el piso (…-PISO) va en la calle, frente al lado del rack
+            items.forEach((it, idx) => { if (it.ok && it.pl === plantaVista) { const kk = it.p.rack + '|' + (it.col || '') + '|' + (it.p.suelo ? 'S' + (it.p.calle ?? '') : ''); (porRack[kk] = porRack[kk] || []).push(idx); } });
             const vecesRack = {};
             for (const [kk, idx] of Object.entries(porRack)) {
-                const rk = kk.split('|')[0], k = e.racks[rk];
-                const j = vecesRack[rk] = (vecesRack[rk] ?? -1) + 1;
-                const m = h('div', 'p3-marca', { left: (k.r.x + k.r.w / 2 + j * 34) + 'px', top: (k.r.y + k.r.h / 2) + 'px' }, e.mundo);
-                const c = h('div', 'p3-cartel', null, m); c.dataset.z = k.H + 26;
-                c.style.transform = `translateZ(${k.H + 26}px) ` + contra();
+                const [rk, , su] = kk.split('|'), k = e.racks[rk];
+                const j = vecesRack[rk + su] = (vecesRack[rk + su] ?? -1) + 1;
+                let px = k.r.x + k.r.w / 2 + j * 34, py = k.r.y + k.r.h / 2, pz = k.H + 26;
+                if (su) {
+                    const nn = normal(k, caraDe(k, items[idx[0]].p));
+                    px += nn.nx * (k.r.w / 2 + 0.55 * S); py += nn.ny * (k.r.h / 2 + 0.55 * S); pz = 6;
+                }
+                const m = h('div', 'p3-marca', { left: px + 'px', top: py + 'px' }, e.mundo);
+                const c = h('div', 'p3-cartel', null, m); c.dataset.z = pz;
+                c.style.transform = `translateZ(${pz}px) ` + contra();
                 const esAct = !arriba && idx.includes(act);
                 const p = h('div', 'p3-pin toca' + (esAct ? ' act' : idx.every(i => hechos.has(i)) ? ' ok' : ''), null, c);
                 p.dataset.ir = idx[0];

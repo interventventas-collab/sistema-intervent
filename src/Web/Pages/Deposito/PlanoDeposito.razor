@@ -36,6 +36,18 @@
     .pd-res { display: block; width: 100%; text-align: left; font: inherit; border: 1px solid #e5e7eb; border-radius: 8px; padding: 9px 10px; margin-bottom: 8px; font-size: .9rem; background: #fff; cursor: pointer; color: #111827; }
     .pd-res.on { border-color: #2563eb; background: #eff6ff; }
     /* 2026-11-29: globitos (ventas / pedidos / productos marcados) */
+    .pd-lle { border: 2px solid #2563eb; border-radius: 12px; padding: 10px; margin-bottom: 14px; background: #eff6ff; }
+    .pd-lle h3 { margin: 0; color: #1e3a8a; flex: 1; }
+    .pd-lle-it { display: flex; gap: 6px; align-items: center; font-size: .82rem; padding: 3px 0; border-top: 1px solid #dbeafe; }
+    .pd-lle-it span { flex: 1; }
+    .pd-lle-box { background: #fff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 8px; margin-top: 8px; }
+    .pd-lle-alts { display: grid; gap: 5px; margin-top: 6px; }
+    .pd-lle-alts button { border: 1px solid #94a3b8; background: #fff; border-radius: 8px; padding: 8px; font-weight: 800; font-size: .95rem; cursor: pointer; text-align: left; display: flex; justify-content: space-between; }
+    .pd-lle-alts button:hover { border-color: #2563eb; background: #eff6ff; }
+    .pd-lle-alts button.piso { border-style: dashed; }
+    .pd-lle-chips { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+    .pd-lle-chips button { border: 1px solid #94a3b8; background: #fff; border-radius: 99px; padding: 3px 10px; font-size: .8rem; cursor: pointer; }
+    .pd-lle-chips button.on { background: #1e3a8a; color: #fff; border-color: #1e3a8a; }
     .pd-mk { border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px; margin-bottom: 14px; background: #fff; }
     .pd-mk-cab { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
     .pd-mk-cab h3 { margin: 0; flex: 1; }
@@ -240,6 +252,96 @@
                         <button class="pd-x" title="Cancelar" @onclick="() => enMano = null">✕</button>
                     </div>
                 }
+                @* 2026-11-30: llevando productos: tocar un rack (y la altura) o el piso de una calle *@
+                @if (llevar.Count > 0)
+                {
+                    <div class="pd-lle">
+                        <div class="pd-mk-cab">
+                            <h3>📦 Llevando @llevar.Count @(llevar.Count == 1 ? "producto" : "productos")</h3>
+                            <button class="pd-x" title="Cancelar" @onclick="CancelarLlevar">✕</button>
+                        </div>
+                        @foreach (var it in llevar)
+                        {
+                            var itc = it;
+                            <div class="pd-lle-it"><span>@it.Nombre@(it.Lugares.Count > 0 ? $" · hoy en {string.Join(", ", it.Lugares.Select(l => l.Codigo))}" : "")</span>
+                                @if (llevar.Count > 1) { <button class="pd-x" title="Sacar de la lista" @onclick="() => llevar.Remove(itc)">✕</button> }
+                            </div>
+                        }
+                        @if (llevar.Any(i => i.Lugares.Count > 0))
+                        {
+                            <label style="display:flex;gap:6px;align-items:center;font-size:.8rem;margin-top:6px;color:#1e3a8a">
+                                <input type="checkbox" @bind="llevarMover" /> Sacarlos de donde están hoy (cambiar de lugar)
+                            </label>
+                        }
+                        @if (llevarPiso is { } lp)
+                        {
+                            var codP = ApiClient.CodigoEstante(lp.Rack, lp.Cara, 1, 0);
+                            <div class="pd-lle-box">
+                                <div style="font-weight:800">⬇ Piso · @(ApiClient.DesgloseEstante(codP))</div>
+                                <div class="pd-g" style="font-family:monospace">@codP</div>
+                                <button class="pd-btn" style="width:100%;margin-top:6px;background:#2563eb;color:#fff;border-color:#2563eb;font-weight:800" disabled="@guardandoLlevar" @onclick="() => GuardarLlevar(codP)">
+                                    @(guardandoLlevar ? "Guardando…" : llevar.Count == 1 ? "Guardar acá" : $"Guardar los {llevar.Count} acá")
+                                </button>
+                            </div>
+                        }
+                        else if (llevarRack is { } lr)
+                        {
+                            var carasL = ApiClient.CarasDe(lr);
+                            var cv = llevarCara ?? carasL[0].Cara;
+                            <div class="pd-lle-box">
+                                <div style="font-weight:800">@(lr.EsPiso ? "Lugar en el piso " + ApiClient.CodigoPiso(lr) : lr.EsEstanteria ? ApiClient.TituloLugar(lr) : "Rack " + ApiClient.NombreRack(lr))</div>
+                                @if (carasL.Count > 1)
+                                {
+                                    <div class="pd-g" style="margin-top:4px">¿De qué lado?</div>
+                                    <div class="pd-lle-chips">
+                                        @foreach (var c in carasL)
+                                        {
+                                            var cc = c.Cara;
+                                            <button class="@(cc == cv ? "on" : "")" @onclick="() => { llevarCara = cc; llevarPos = 1; }">@c.Titulo</button>
+                                        }
+                                    </div>
+                                }
+                                @if (lr.EsPiso)
+                                {
+                                    var codLp = ApiClient.CodigoEstante(lr, 1, 1, 1);
+                                    <div class="pd-lle-alts"><button disabled="@guardandoLlevar" @onclick="() => GuardarLlevar(codLp)"><span>Guardar acá</span><span class="pd-g">@codLp</span></button></div>
+                                }
+                                else
+                                {
+                                    var npos = cv >= 3 ? 1 : Math.Max(1, lr.Posiciones ?? 1);
+                                    @if (npos > 1)
+                                    {
+                                        <div class="pd-g" style="margin-top:6px">¿Qué lugar del rack? (A = punta de la calle)</div>
+                                        <div class="pd-lle-chips">
+                                            @for (var p = 1; p <= npos; p++)
+                                            {
+                                                var pp = p;
+                                                <button class="@(pp == llevarPos ? "on" : "")" @onclick="() => llevarPos = pp">@ApiClient.LetraPosicion(pp)</button>
+                                            }
+                                        </div>
+                                    }
+                                    <div class="pd-g" style="margin-top:6px">Tocá la altura y queda guardado:</div>
+                                    <div class="pd-lle-alts">
+                                        @for (var n = Math.Max(1, lr.Niveles ?? 1); n >= 1; n--)
+                                        {
+                                            var codN = ApiClient.CodigoEstante(lr, cv, Math.Min(llevarPos, npos), n);
+                                            <button disabled="@guardandoLlevar" @onclick="() => GuardarLlevar(codN)"><span>A@(n)@(n == (lr.Niveles ?? 1) && n > 1 ? " · arriba" : n == 1 ? " · abajo" : "")</span><span class="pd-g">@codN</span></button>
+                                        }
+                                        @if (lr.Fila is not null && !lr.EsEstanteria && cv <= 2)
+                                        {
+                                            var codPi = ApiClient.CodigoEstante(lr, cv, 1, 0);
+                                            <button class="piso" disabled="@guardandoLlevar" @onclick="() => GuardarLlevar(codPi)"><span>⬇ Piso · frente al rack</span><span class="pd-g">@codPi</span></button>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="pd-g" style="margin-top:8px;color:#1e3a8a">👆 Tocá en el plano un <b>rack</b> (después elegís la altura) o el <b>piso de una calle</b> (se guarda frente al rack más cercano).</div>
+                        }
+                    </div>
+                }
                 @if (cargandoMarcas)
                 {
                     <div class="pd-g" style="margin-bottom:10px">Buscando dónde está todo…</div>
@@ -252,6 +354,10 @@
                             <button class="pd-x" title="Sacar todos los globitos" @onclick="LimpiarMarcas">✕</button>
                         </div>
                         <button class="pd-btn" style="width:100%;background:#0f172a;color:#fdba74;border-color:#0f172a;font-weight:800;margin-bottom:4px" @onclick="Ver3D">🧭 Ver en 3D desde arriba</button>
+                        @if (llevar.Count == 0 && marcas.Any())
+                        {
+                            <button class="pd-btn" style="width:100%;margin-bottom:4px" title="Tocás en el plano dónde van y quedan guardados ahí" @onclick="LlevarMarcados">📦 Guardar estos en otro lugar</button>
+                        }
                         @for (var gi = 0; gi < grupos.Count; gi++)
                         {
                             var g = grupos[gi];
@@ -759,6 +865,25 @@
                             <g><text x="@F(r.CX)" y="@F(cy + 0.65)" font-size="0.48" font-weight="700" fill="#fff" text-anchor="middle" pointer-events="none">@cartel</text></g>
                         }
                     }
+                    @* 2026-11-30: llevando: el rack elegido (azul) o el punto del piso donde va *@
+                    @if (!editar && llevar.Count > 0)
+                    {
+                        @if (llevarRack is not null)
+                        {
+                            var rl = Rect(llevarRack);
+                            <rect x="@F(rl.X - 0.15)" y="@F(rl.Y - 0.15)" width="@F(rl.W + 0.3)" height="@F(rl.H + 0.3)" rx="0.15" fill="none" stroke="#2563eb" stroke-width="0.14" stroke-dasharray="0.35 0.2" pointer-events="none" />
+                        }
+                        @if (llevarPiso is { } lpp)
+                        {
+                            var (qx, qy) = PlanoDibujo.PuntoLugar(lpp.Rack, lpp.Cara, 0, WT);
+                            var rq = Rect(lpp.Rack);
+                            <rect x="@F(rq.X - 0.1)" y="@F(rq.Y - 0.1)" width="@F(rq.W + 0.2)" height="@F(rq.H + 0.2)" rx="0.1" fill="none" stroke="#93c5fd" stroke-width="0.08" pointer-events="none" />
+                            <g transform="translate(@F(qx) @F(qy)) scale(1.6)" pointer-events="none">
+                                <path d="M0 0 C-0.16 -0.32 -0.5 -0.55 -0.5 -0.95 A0.5 0.5 0 1 1 0.5 -0.95 C0.5 -0.55 0.16 -0.32 0 0Z" fill="#2563eb" stroke="#fff" stroke-width="0.07" />
+                                <circle cx="0" cy="-0.95" r="0.2" fill="#fff" />
+                            </g>
+                        }
+                    }
                     @* 2026-11-29: globitos de lo marcado (ventas, pedidos o productos), como en Mapeo *@
                     @if (!editar && marcas.Count > 0)
                     {
@@ -766,12 +891,13 @@
                         {
                             var r = Rect(gl.Rack);
                             var k = 1.6;
-                            var px = r.CX + (r.Horiz ? gl.J * 1.3 * k : 0);
-                            var py = r.CY + (r.Horiz ? 0 : gl.J * 1.3 * k);
+                            // 2026-11-30: lo que está en el piso va en la calle, frente al rack (no arriba del rack)
+                            var px = gl.BX + (r.Horiz ? gl.J * 1.3 * k : 0);
+                            var py = gl.BY + (r.Horiz ? 0 : gl.J * 1.3 * k);
                             var nums = NumerosGlobito(gl.Cosas);
                             var primero = gl.Cosas[0];
                             var fs = nums.Length <= 2 ? 0.5 : nums.Length <= 4 ? 0.36 : 0.28;
-                            <g class="pd-glob" style="cursor:pointer" transform="translate(@F(px) @F(py)) scale(@F(k))" @onclick="@(() => IrAMarca(primero.M, primero.L))">
+                            <g class="pd-glob" style="cursor:pointer;@(llevar.Count > 0 ? "pointer-events:none;opacity:.55" : "")" transform="translate(@F(px) @F(py)) scale(@F(k))" @onclick="@(() => IrAMarca(primero.M, primero.L))">
                                 <title>@TituloGlobito(gl.Cosas)</title>
                                 <path d="M0 0 C-0.16 -0.32 -0.5 -0.55 -0.5 -0.95 A0.5 0.5 0 1 1 0.5 -0.95 C0.5 -0.55 0.16 -0.32 0 0Z" fill="@gl.Color" stroke="#fff" stroke-width="0.07" />
                                 <text x="0" y="@F(-0.95 + fs * 0.36)" font-size="@F(fs)" font-weight="800" fill="#fff" text-anchor="middle" pointer-events="none">@nums</text>
@@ -1197,6 +1323,8 @@
     /// <summary>2026-11-29: ?meli=4600123,4600456 (nº de envío, pack u orden de MercadoLibre).</summary>
     [SupplyParameterFromQuery(Name = "meli")] public string? MeliQ { get; set; }
     [SupplyParameterFromQuery(Name = "vista")] public string? VistaQ { get; set; }
+    /// <summary>2026-11-30: ?llevar=3,4 → esos productos "en la mano": se tocan un rack o el piso y se guardan ahí.</summary>
+    [SupplyParameterFromQuery(Name = "llevar")] public string? LlevarQ { get; set; }
 
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -1365,6 +1493,12 @@
             ToastService.Warning($"No encontré el estante {cod}");
         }
         await CargarPlanta("PB");
+        if (Ids(LlevarQ) is { Count: > 0 } lIds)
+        {
+            await CargarMarcas(new(), lIds);
+            EmpezarLlevar();
+            return;
+        }
         var vIds = Ids(VentasQ); var pIds = Ids(ProductosQ);
         meliNums = (MeliQ ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(x => long.TryParse(x, out var n) ? n : 0).Where(n => n > 0).Distinct().ToList();
@@ -1675,18 +1809,20 @@
     }
 
     /// <summary>Globitos del plano: uno por rack y por venta (color), con los números de lo que hay.</summary>
-    private List<(PlanoElementoDto Rack, string Color, List<(Marca M, UbicarLugarDto L)> Cosas, int J)> Globitos()
+    private List<(PlanoElementoDto Rack, string Color, List<(Marca M, UbicarLugarDto L)> Cosas, int J, double BX, double BY)> Globitos()
     {
-        var res = new List<(PlanoElementoDto, string, List<(Marca, UbicarLugarDto)>, int)>();
+        var res = new List<(PlanoElementoDto, string, List<(Marca, UbicarLugarDto)>, int, double, double)>();
+        // un globito por rack (estantes) y otro por cada piso frente al rack (nivel 0, uno por lado)
         var porRack = marcas.SelectMany(m => m.It.Lugares.Where(l => string.Equals(l.Planta, planta, StringComparison.OrdinalIgnoreCase)).Select(l => (M: m, L: l)))
-            .GroupBy(x => x.L.RackId);
+            .GroupBy(x => (x.L.RackId, Piso: x.L.Nivel == 0 ? x.L.Cara : 0));
         foreach (var gr in porRack)
         {
-            var e = elementos.FirstOrDefault(x => x.Id == gr.Key);
+            var e = elementos.FirstOrDefault(x => x.Id == gr.Key.RackId);
             if (e is null) continue;
+            var (bx, by) = PlanoDibujo.PuntoLugar(e, gr.Key.Piso == 0 ? 1 : gr.Key.Piso, gr.Key.Piso == 0 ? 1 : 0, WT);
             var j = 0;
             foreach (var c in gr.GroupBy(x => x.M.Grupo).OrderBy(x => x.Key))
-                res.Add((e, c.First().M.Color, c.DistinctBy(x => x.M.Nro).ToList(), j++));
+                res.Add((e, c.First().M.Color, c.DistinctBy(x => x.M.Nro).ToList(), j++, bx, by));
         }
         return res;
     }
@@ -1845,6 +1981,108 @@
     public async Task Cambio3D(int rackId)
     {
         if (rack?.Elemento.Id == rackId) await AbrirRack(rackId, celdaSel);
+        StateHasChanged();
+    }
+
+    /// <summary>2026-11-30: cualquier toque (sin arrastrar) del plano, con el punto en metros de pantalla.</summary>
+    [JSInvokable]
+    public async Task PuntoTocado(int id, double x, double y)
+    {
+        if (llevar.Count > 0 && !editar) { TocadoLlevando(id, x, y); StateHasChanged(); return; }
+        if (id > 0) await ElementoTocado(id);
+        else FondoTocado();
+    }
+
+    // ───────────── 2026-11-30: llevar productos a un rack o al piso tocando el plano ─────────────
+    private List<UbicarItemDto> llevar = new();
+    private PlanoElementoDto? llevarRack;
+    private int? llevarCara;
+    private int llevarPos = 1;
+    private (PlanoElementoDto Rack, int Cara)? llevarPiso;
+    private bool llevarMover = true;
+    private bool guardandoLlevar;
+
+    private void EmpezarLlevar()
+    {
+        llevar = grupos.SelectMany(g => g.Items).Where(i => i.ProductoId > 0).DistinctBy(i => i.ProductoId).ToList();
+        llevarRack = null; llevarPiso = null; llevarCara = null; llevarPos = 1;
+        llevarMover = true;
+        rack = null; celdaSel = null; cartel = null; infoSel = null;
+    }
+
+    private void LlevarMarcados() => EmpezarLlevar();
+
+    private void CancelarLlevar() { llevar = new(); llevarRack = null; llevarPiso = null; }
+
+    private void TocadoLlevando(int id, double x, double y)
+    {
+        llevarRack = null; llevarPiso = null; llevarCara = null; llevarPos = 1;
+        var e = elementos.FirstOrDefault(z => z.Id == id);
+        // si se tocó encima de un rack (aunque arriba haya un globito o un nombre), es el rack
+        if (e is null || e.Tipo != "rack")
+            e = elementos.Where(z => z.Tipo == "rack").Select(z => (Z: z, R: Rect(z)))
+                .Where(t => x >= t.R.X && x <= t.R.X + t.R.W && y >= t.R.Y && y <= t.R.Y + t.R.H)
+                .OrderBy(t => t.R.W * t.R.H).Select(t => t.Z).FirstOrDefault() ?? e;
+        if (e is not null && e.Tipo == "rack")
+        {
+            llevarRack = e;
+            var caras = ApiClient.CarasDe(e);
+            // el lado de donde se tocó (si da a dos calles)
+            var r = Rect(e);
+            var lado = r.W >= r.H ? (y > r.CY ? 1 : 2) : (x < r.CX ? 1 : 2);
+            llevarCara = caras.Any(c => c.Cara == lado) ? lado : caras[0].Cara;
+            return;
+        }
+        var cerca = PisoCercano(x, y);
+        if (cerca is null) { ToastService.Info("Tocá un rack, o el piso de una calle cerca de un rack (queda guardado frente al rack más cercano)."); return; }
+        llevarPiso = cerca;
+    }
+
+    /// <summary>El lado de rack (1 o 2, con fila) más cercano al punto tocado, mirando hacia afuera del rack.</summary>
+    private (PlanoElementoDto Rack, int Cara)? PisoCercano(double x, double y)
+    {
+        (PlanoElementoDto, int)? mejor = null; var dm = 3.5;
+        foreach (var e in elementos.Where(z => z.Tipo == "rack" && !z.EsPiso && !z.EsEstanteria && z.Fila is not null && z.NroFila is not null))
+        {
+            var r = Rect(e);
+            foreach (var c in ApiClient.CarasDe(e).Select(c => c.Cara).Where(c => c <= 2))
+            {
+                double d;
+                if (r.W >= r.H)
+                {
+                    if (x < r.X - 0.5 || x > r.X + r.W + 0.5) continue;
+                    d = c == 2 ? r.Y - y : y - (r.Y + r.H);
+                }
+                else
+                {
+                    if (y < r.Y - 0.5 || y > r.Y + r.H + 0.5) continue;
+                    d = c == 2 ? x - (r.X + r.W) : r.X - x;
+                }
+                if (d < -0.1 || d >= dm) continue;
+                dm = d; mejor = (e, c);
+            }
+        }
+        return mejor;
+    }
+
+    private async Task GuardarLlevar(string cod)
+    {
+        if (guardandoLlevar || llevar.Count == 0) return;
+        guardandoLlevar = true; StateHasChanged();
+        var ok = 0; var errores = new List<string>();
+        foreach (var it in llevar.ToList())
+        {
+            try { await Api.GuardarProductoEnEstanteAsync(cod, it.ProductoId, null, null, llevarMover && it.Lugares.Count > 0); ok++; }
+            catch (Exception ex) { errores.Add($"{it.Nombre}: {ex.Message}"); }
+        }
+        guardandoLlevar = false;
+        if (ok > 0) ToastService.Success(ok == 1 ? $"Guardado en {cod}" : $"Guardados {ok} en {cod}");
+        foreach (var er in errores.Take(3)) ToastService.Error(er);
+        var ids = llevar.Select(i => i.ProductoId).ToList();
+        CancelarLlevar();
+        // se ven los globitos en el lugar nuevo
+        await CargarMarcas(new(), ids);
+        try { elementos = (await Api.GetPlanoDepositoAsync(planta))?.Elementos ?? elementos; } catch { }
         StateHasChanged();
     }
 

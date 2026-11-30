@@ -47,11 +47,11 @@ public partial class ApiClient
         return await resp.Content.ReadFromJsonAsync<PlanoEstanteDetalleDto>();
     }
 
-    public async Task<PlanoAsignacionDto?> GuardarProductoEnEstanteAsync(string codigo, int productoId, string? cantidad, string? nota)
+    public async Task<PlanoAsignacionDto?> GuardarProductoEnEstanteAsync(string codigo, int productoId, string? cantidad, string? nota, bool mover = false)
     {
         await SetAuthHeaderAsync();
         var resp = await _http.PostAsJsonAsync($"/api/deposito/plano/estante/{Uri.EscapeDataString(codigo)}/productos",
-            new { productoId, cantidad, nota });
+            new { productoId, cantidad, nota, mover });
         await ThrowIfErrorAsync(resp);
         return await resp.Content.ReadFromJsonAsync<PlanoAsignacionDto>();
     }

@@ -96,7 +96,7 @@ else if (puedeEditar)
 @if (planoAbierto is not null)
 {
     @* solo si el layout no tiene el lugar fijo del planito (PlanoEmergenteHost) *@
-    <Web.Pages.Deposito.PlanoEmergente Codigo="@planoAbierto" OnCerrar="() => planoAbierto = null" />
+    <Web.Pages.Deposito.PlanoEmergente Codigo="@planoAbierto" ProductoId="ProductoId" OnCerrar="() => planoAbierto = null" />
 }
 
 @code {
@@ -132,7 +132,7 @@ else if (puedeEditar)
     private async Task AbrirPlano(string codigo)
     {
         if (OnVerPlano.HasDelegate) { await OnVerPlano.InvokeAsync(codigo); return; }
-        if (PlanoSvc.HayHost) PlanoSvc.Abrir(codigo);
+        if (PlanoSvc.HayHost) PlanoSvc.Abrir(codigo, ProductoId);
         else planoAbierto = codigo;
     }
 
