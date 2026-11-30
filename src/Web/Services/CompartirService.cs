@@ -5,7 +5,9 @@ namespace Web.Services;
 public class CompartirService
 {
     /// <summary>Qué se comparte. Tipo: archivo | venta | pantalla.</summary>
-    public record Item(string Tipo, string Titulo, string? Detalle = null, string? Url = null, int? ArchivoId = null, int? VentaId = null);
+    /// Accion: con qué arranca elegido "Qué tienen que hacer" (ver | imprimir | instalar); null = según el archivo.
+    public record Item(string Tipo, string Titulo, string? Detalle = null, string? Url = null, int? ArchivoId = null, int? VentaId = null,
+        string? Accion = null);
 
     public event Action<Item?>? OnCompartir;
     public event Action? OnMenu;
