@@ -149,7 +149,10 @@ public partial class ApiClient
         new(@"^C(\d{1,2})-R(\d{1,2})-A(\d{1,2})(?:-P(\d{1,2}))?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     /// <summary>¿es un código con calle/fila (C3-F4-R2-A3, F4-R2-A3 o el anterior C3-R4-A3)?</summary>
-    public static bool EsCodigoCalle(string? cod) => !string.IsNullOrWhiteSpace(cod) && (ReFila.IsMatch(cod.Trim()) || ReCalle.IsMatch(cod.Trim()));
+    public static bool EsCodigoCalle(string? cod) => !string.IsNullOrWhiteSpace(cod) && (ReFila.IsMatch(cod.Trim()) || ReCalle.IsMatch(cod.Trim()) || RePisoRack.IsMatch(cod.Trim()));
+    // 2026-11-30: piso de la calle frente al rack (C5-F3-R2-PISO)
+    private static readonly System.Text.RegularExpressions.Regex RePisoRack =
+        new(@"^(?:C(\d{1,2})-)?F(\d{1,2})-R(\d{1,2})-PISO$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     /// <summary>2026-11-27: el código escrito para leerlo — "C3-F4-R2-A3" → "Calle 3 · Fila 4 · Rack 2 · Altura 3"
     /// ("(el piso)" si es 1); el viejo "D2-3" → "Rack D2 · Altura 3". Para el cartelito al pasar el cursor.

@@ -36,7 +36,7 @@
                 <div class="pe-cod">@Codigo</div>
                 @if (est is not null)
                 {
-                    <div class="pe-sub">@(est.Desglose ?? ApiClient.TextoEstante(est.Rack, est.Posiciones, est.Posicion, est.Nivel))@(est.Nivel == 1 && est.Desglose is not null && est.Forma is null ? " (el piso)" : "")@(est.Planta == "P1" ? " · planta alta" : " · planta baja")</div>
+                    <div class="pe-sub">@(est.Desglose ?? ApiClient.TextoEstante(est.Rack, est.Posiciones, est.Posicion, est.Nivel))@(est.Planta == "P1" ? " · planta alta" : " · planta baja")</div>
                 }
             </div>
             @if (est is not null && rack is not null)
@@ -65,7 +65,9 @@
             var pos = Math.Max(1, rack.Posiciones ?? 1);
             var niv = Math.Max(1, rack.Niveles ?? 1);
             const int CW = 74, CH = 34, M = 26;
-            var w = M + pos * CW + 6; var h = niv * CH + 26;
+            // 2026-11-30: abajo, el piso de la calle frente al rack (C5-F3-R2-PISO)
+            var pisoAd = rack.Fila is not null && rack.Forma is null && est.Cara <= 2;
+            var w = Math.Max(M + pos * CW + 6, pisoAd ? 250 : 0); var h = niv * CH + 26 + (pisoAd ? CH : 0);
             <div class="pe-lbl">@(ApiClient.CarasDe(rack).FirstOrDefault(c => c.Cara == est.Cara).Titulo ?? $"Rack {rack.Codigo}") · de frente</div>
             <div class="pe-frente">
                 <svg width="@w" height="@h" viewBox="0 0 @w @h" xmlns="http://www.w3.org/2000/svg">
@@ -84,7 +86,16 @@
                         }
                     }
                     <line x1="@(M - 2)" y1="@(niv * CH + 2)" x2="@(w - 4)" y2="@(niv * CH + 2)" stroke="#374151" stroke-width="2" />
-                    <text x="@M" y="@(h - 4)" font-size="10" fill="#6b7280">@(pos > 1 ? "piso · lugar A = punta de la calle" : "piso")</text>
+                    @if (pisoAd)
+                    {
+                        var yp = niv * CH + 8;
+                        var mp = est.Nivel == 0;
+                        <rect class="@(mp ? "pe-tit" : null)" x="@M" y="@yp" width="@(pos * CW - 4)" height="@(CH - 6)" rx="4"
+                              fill="@(mp ? "#f97316" : "#fff")" stroke="@(mp ? "#9a3412" : "#d6b35a")" stroke-width="1.2" stroke-dasharray="@(mp ? "" : "4 3")" />
+                        <g><text x="@(M + (pos * CW - 4) / 2)" y="@(yp + (CH - 6) / 2 + 4)" font-size="11" font-weight="@(mp ? "800" : "400")" text-anchor="middle"
+                              fill="@(mp ? "#fff" : "#92400e")" font-family="monospace">PISO</text></g>
+                    }
+                    <text x="@M" y="@(h - 4)" font-size="10" fill="#6b7280">@(pisoAd ? "PISO = en el piso de la calle, frente al rack" : pos > 1 ? "piso · lugar A = punta de la calle" : "piso")</text>
                 </svg>
                 @if (est.Productos.Count > 0)
                 {
