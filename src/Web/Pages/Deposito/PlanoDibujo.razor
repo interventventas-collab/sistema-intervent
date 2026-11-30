@@ -110,9 +110,46 @@
             </g>
         }
     }
+    @* 2026-11-30: globitos tipo Maps (la punta en el lugar; piso = en la calle frente al rack) *@
+    @if (Pines is not null)
+    {
+        @foreach (var pn in Pines)
+        {
+            var k = PinTam;
+            var fs = pn.Txt.Length <= 2 ? 0.5 : pn.Txt.Length <= 4 ? 0.36 : 0.28;
+            <g transform="translate(@F(pn.X) @F(pn.Y)) scale(@F(k))">
+                <path d="M0 0 C-0.16 -0.32 -0.5 -0.55 -0.5 -0.95 A0.5 0.5 0 1 1 0.5 -0.95 C0.5 -0.55 0.16 -0.32 0 0Z" fill="@(pn.Color ?? "#dc2626")" stroke="#fff" stroke-width="0.07" />
+                @if (string.IsNullOrEmpty(pn.Txt))
+                {
+                    <circle cx="0" cy="-0.95" r="0.2" fill="#fff" />
+                }
+                else
+                {
+                    <g><text x="0" y="@F(-0.95 + fs * 0.36)" font-size="@F(fs)" font-weight="800" fill="#fff" text-anchor="middle">@pn.Txt</text></g>
+                }
+            </g>
+        }
+    }
 </svg>
 
 @code {
+    /// <summary>2026-11-30: globitos a dibujar (coordenadas de pantalla, ver PuntoLugar).</summary>
+    [Parameter] public List<Pin>? Pines { get; set; }
+    [Parameter] public double PinTam { get; set; } = 1.2;
+    public record Pin(double X, double Y, string Txt, string? Color = null);
+
+    /// <summary>2026-11-30: dónde va la punta del globito de un lugar: en el estante = el centro del rack;
+    /// en el piso (nivel 0) = en la calle, pegado al lado del rack que da a esa calle (mismo criterio de
+    /// lados que el 3D: lado 1 mira abajo, o a la izquierda si el rack está parado).</summary>
+    public static (double X, double Y) PuntoLugar(PlanoElementoDto e, int cara, int nivel, double wt)
+    {
+        var r = RectDe(e, wt);
+        if (nivel != 0) return (r.CX, r.CY);
+        const double m = 0.55;
+        if (r.W >= r.H) return cara == 2 ? (r.CX, r.Y - m) : (r.CX, r.Y + r.H + m);
+        return cara == 2 ? (r.X + r.W + m, r.CY) : (r.X - m, r.CY);
+    }
+
     [Parameter] public List<PlanoElementoDto> Elementos { get; set; } = new();
     [Parameter] public (double X, double Y, double W, double H) Vista { get; set; }
     [Parameter] public int? RackMarcado { get; set; }

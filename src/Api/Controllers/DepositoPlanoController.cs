@@ -187,6 +187,8 @@ public class DepositoPlanoController : ControllerBase
         public int ProductoId { get; set; }
         public string? Cantidad { get; set; }
         public string? Nota { get; set; }
+        /// <summary>2026-11-30: true = se saca de los otros estantes / pisos donde estaba (cambiar de lugar).</summary>
+        public bool Mover { get; set; }
     }
 
     private static ElementoDto ADto(DepositoPlanoElemento e, int productos) => new(
@@ -1159,6 +1161,14 @@ public class DepositoPlanoController : ControllerBase
         prod.UbicacionPor = Usuario;
         prod.UbicacionDudosaAt = null;
         prod.UbicacionDudosaPor = null;
+
+        if (req.Mover)
+        {
+            // solo los lugares de ESTE producto, menos el nuevo
+            var viejos = (await _db.DepositoEstanteProductos.Where(x => x.ProductoId == prod.Id).ToListAsync())
+                .Where(x => !(x.ElementoId == rack.Id && x.Cara == cara && x.Posicion == pos && x.Nivel == niv)).ToList();
+            _db.DepositoEstanteProductos.RemoveRange(viejos);
+        }
 
         await _db.SaveChangesAsync();
         return Ok(new AsignacionDto(a.Id, prod.Id, prod.Sku, prod.Nombre, a.Cantidad, a.Nota, a.At, a.Por, prod.StockUnidades));

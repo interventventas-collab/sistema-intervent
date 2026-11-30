@@ -6,7 +6,7 @@
 
 @if (Svc.Codigo is string cod)
 {
-    <Web.Pages.Deposito.PlanoEmergente @key="cod" Codigo="@cod" OnCerrar="Svc.Cerrar" />
+    <Web.Pages.Deposito.PlanoEmergente @key="cod" Codigo="@cod" ProductoId="Svc.ProductoId" OnCerrar="Svc.Cerrar" />
 }
 
 @code {

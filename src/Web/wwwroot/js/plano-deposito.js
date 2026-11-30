@@ -121,8 +121,8 @@ window.planoDeposito = (function () {
       st.modo = null;
       if (e.type === 'pointercancel') { cancelarArrastre(m); return; }
       if (!m.movio) {
-        if (m.id != null && !isNaN(m.id)) st.ref.invokeMethodAsync('ElementoTocado', m.id);
-        else st.ref.invokeMethodAsync('FondoTocado');
+        // 2026-11-30: también el punto tocado (en metros de pantalla), para "llevar" productos al piso de una calle
+        st.ref.invokeMethodAsync('PuntoTocado', (m.id != null && !isNaN(m.id)) ? m.id : 0, m.p0 ? m.p0.x : 0, m.p0 ? m.p0.y : 0);
         return;
       }
       if (m.tipo === 'etiqueta' && m.g) {

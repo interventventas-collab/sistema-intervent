@@ -59,7 +59,9 @@
         {
             var (vx, vy, vw, vh, zonaNom) = Encuadre();
             <div class="pe-lbl">Dónde está@(zonaNom is null ? "" : " · " + zonaNom) <span style="text-transform:none; font-weight:400;">(la calle queda a la izquierda)</span></div>
-            <PlanoDibujo Elementos="elementos" Vista="(vx, vy, vw, vh)" RackMarcado="est.RackId" Clase="pe-svg"
+            var (pinX, pinY) = PlanoDibujo.PuntoLugar(rack, est.Cara, est.Nivel, PlanoDibujo.AnchoTerreno(elementos));
+            <PlanoDibujo Elementos="elementos" Vista="(vx, vy, vw, vh)" RackMarcado="@(est.Nivel == 0 ? null : est.RackId)" Clase="pe-svg"
+                         Pines="@(new List<PlanoDibujo.Pin> { new(pinX, pinY, "") })" PinTam="@Math.Clamp(vw / 14, 0.7, 2.2)"
                          Estilo="@($"aspect-ratio:{F(vw)} / {F(vh)}; max-height:46vh;")" />
 
             var pos = Math.Max(1, rack.Posiciones ?? 1);
@@ -109,12 +111,19 @@
                 }
             </div>
             <a class="pe-link" href="/deposito/plano?estante=@Uri.EscapeDataString(Codigo)" @onclick="Cerrar">🗺 Abrir el plano completo</a>
+            @if (ProductoId is int pid)
+            {
+                @* 2026-11-30: llevarlo a otro lugar tocando el plano *@
+                <a class="pe-link" style="margin-left:1.2rem" href="/deposito/plano?llevar=@pid" @onclick="Cerrar">📦 Cambiar de lugar</a>
+            }
         }
     </div>
 </div>
 
 @code {
     [Parameter, EditorRequired] public string Codigo { get; set; } = "";
+    /// <summary>2026-11-30: si viene, aparece "Cambiar de lugar" (lleva ese producto al plano).</summary>
+    [Parameter] public int? ProductoId { get; set; }
     [Parameter] public EventCallback OnCerrar { get; set; }
 
     private bool cargando = true;

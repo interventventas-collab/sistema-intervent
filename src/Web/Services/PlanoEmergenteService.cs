@@ -11,6 +11,9 @@ public class PlanoEmergenteService
     public bool HayHost { get; set; }
     public event Action? Cambio;
 
-    public void Abrir(string codigo) { Codigo = codigo; Cambio?.Invoke(); }
-    public void Cerrar() { Codigo = null; Cambio?.Invoke(); }
+    /// <summary>2026-11-30: el producto que se está mirando (para "Cambiar de lugar").</summary>
+    public int? ProductoId { get; private set; }
+
+    public void Abrir(string codigo, int? productoId = null) { Codigo = codigo; ProductoId = productoId; Cambio?.Invoke(); }
+    public void Cerrar() { Codigo = null; ProductoId = null; Cambio?.Invoke(); }
 }
