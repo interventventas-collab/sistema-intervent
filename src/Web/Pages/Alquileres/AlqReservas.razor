@@ -34,7 +34,10 @@
     .alq-plata b { color:#111827; font-weight:600; }
     .alq-plata-s { color:#9ca3af; margin:0 4px; }
     .alq-plata-g { color:#9ca3af; font-size:0.78rem; }
-    .alq-sec { padding:12px 1.25rem 6px; font-size:0.7rem; letter-spacing:.06em; color:#6b7280; font-weight:600; border-top:0.5px solid #f0f0f0; }
+    .alq-sec { padding:12px 1.25rem 6px; font-size:0.7rem; letter-spacing:.06em; color:#6b7280; font-weight:600; border-top:0.5px solid #f0f0f0; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+    .alq-pill { display:inline-flex; align-items:center; flex-wrap:wrap; gap:4px 9px; background:#1d4ed8; color:#fff; border-radius:999px; padding:4px 14px 4px 5px; font-size:0.82rem; letter-spacing:0; font-weight:500; }
+    .alq-pill-tag { background:rgba(255,255,255,.2); border-radius:999px; padding:2px 9px; font-weight:700; font-size:0.72rem; }
+    .alq-pill b { font-weight:800; font-size:1rem; } .alq-pill-s { opacity:.55; }
     .alq-vacio { padding:0 1.25rem 14px; color:#9ca3af; font-size:0.85rem; }
     .alq-strip { display:flex; padding:0 1.25rem 14px; overflow-x:auto; }
     .alq-dia { flex:0 0 auto; min-width:175px; max-width:260px; padding:6px 16px; border-left:1px solid #e5e7eb; }
@@ -179,7 +182,24 @@
     @if (!isLoading && !BuscandoAlgo && reservas is not null)
     {
         var cols = ColumnasResumen();
-        <div class="alq-sec">@TituloResumen()</div>
+        <div class="alq-sec">@TituloResumen()
+            @* 2026-11-30: con un rango de fechas elegido, el TOTAL de todo el rango en una pastilla
+               al lado del título (siempre en el mismo lugar, sean 2 días o 30). *@
+            @if (rangoDesde.HasValue && rangoHasta.HasValue && cols.Count > 1)
+            {
+                var tot = TotalRango();
+                <span class="alq-pill">
+                    <span class="alq-pill-tag">TOTAL @rangoDesde.Value.ToString("dd/MM") al @rangoHasta.Value.ToString("dd/MM")</span>
+                    @foreach (var (nom, cant) in tot.Cosas)
+                    {
+                        <span><b>@cant.ToString("N0", Ar)</b> @Plural(nom, cant)</span><span class="alq-pill-s">·</span>
+                    }
+                    <span>@tot.Eventos @(tot.Eventos == 1 ? "evento" : "eventos")</span><span class="alq-pill-s">·</span>
+                    <span><b>$@FormatMoney(tot.Plata)</b></span>
+                    @if (tot.Cobrado > 0) { <span class="alq-pill-s">·</span><span>ya cobrado $@FormatMoney(tot.Cobrado)</span> }
+                </span>
+            }
+        </div>
         @if (cols.Count == 0)
         {
             <div class="alq-vacio">Nada en estas fechas.</div>
@@ -1881,6 +1901,20 @@
                 cols.Add(new ColumnaResumen(TituloDia(g.Key), false, g.Key == hoy, Sumar(g, false, g.Key >= hoy ? g.Key : null)));
         }
         return cols.Where(c => c.Lineas.Count > 0).ToList();
+    }
+
+    // "mesa" → "mesas", "mantel" → "manteles"; si ya viene en plural ("sillas") queda igual.
+    private static string Plural(string nom, int cant) =>
+        cant == 1 || nom.Length == 0 || nom.EndsWith("s") ? nom : ("aeiouáéó".Contains(nom[^1]) ? nom + "s" : nom + "es");
+
+    // 2026-11-30: total de todo el rango de fechas elegido (lo mismo que las columnas, sumado) + la plata.
+    private (List<(string Nom, int Cant)> Cosas, int Eventos, decimal Plata, decimal Cobrado) TotalRango()
+    {
+        var lista = FiltrarVista(vista).ToList();
+        var cosas = Sumar(lista, vista == "retiro", null)
+            .GroupBy(l => l.Nombre).Select(g => (Nom: g.Key, Cant: g.Sum(l => l.Cant), Orden: g.Min(l => l.Orden)))
+            .OrderBy(x => x.Orden).ThenByDescending(x => x.Cant).Select(x => (x.Nom, x.Cant)).ToList();
+        return (cosas, lista.Count(r => r.Estado != "cancelado"), lista.Where(r => r.Estado != "cancelado").Sum(r => r.MontoTotal), lista.Where(r => r.Estado != "cancelado").Sum(r => r.MontoCobrado));
     }
 
     // Por equipo del catálogo: cuántas hay afuera ahora (lo que falta volver) contra el stock.
