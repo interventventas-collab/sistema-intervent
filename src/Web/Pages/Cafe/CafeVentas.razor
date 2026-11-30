@@ -2039,25 +2039,40 @@
                      Muestra los primeros 3 con su precio; el resto se despliega. *@
                 @* 2026-09-21: antes listaba acá TODOS los pactos (con 22 se comía media pantalla).
                    Ahora una sola línea; la lista entera vive en la pestaña "💲 Pactados". *@
-                @if (preciosEspecialesLista.Count > 0)
+                @* 2026-11-30: pactados + descuento por marca en UNA línea "Especial", y "ver y cambiar" abre la
+                   ventanita (EspecialesClienteVenta) para gestionarlos sin salir de la venta. Pedido de Osmar:
+                   que lo especial del cliente sea más fácil y gestionable desde la carga de la venta. *@
+                @if (formClienteId > 0)
                 {
-                    <div style="margin-top: 0.4rem; font-size: 0.78rem; color: #374151; line-height: 1.45;">
-                        <span style="font-weight: 700;">🏷 Tiene @preciosEspecialesLista.Count precio@(preciosEspecialesLista.Count == 1 ? "" : "s") pactado@(preciosEspecialesLista.Count == 1 ? "" : "s")</span>
-                        <span style="color: #6b7280;"> · </span>
-                        <button type="button" tabindex="-1" @onclick="EntrarModoPactados"
-                                style="background:none; border:none; padding:0; color:#1d4ed8; font-size:0.78rem; cursor:pointer; text-decoration:underline;">ver en 💲 Pactados</button>
-                    </div>
-                }
-                @* 2026-11-06: descuento fijo por marca del cliente (Precios y descuentos especiales). Texto plano. *@
-                @if (descMarcaResumen.Count > 0)
-                {
-                    <div id="nv-desc-marca" style="margin-top: 0.3rem; font-size: 0.78rem; color: #374151; line-height: 1.45;">
-                        <span style="font-weight: 700;">🏷 Tiene descuento por marca</span>
+                    var arEsp = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+                    <div id="nv-desc-marca" style="margin-top: 0.4rem; font-size: 0.78rem; color: #374151; line-height: 1.45;">
+                        <span style="font-weight: 700;">🏷 Especial</span>
+                        @if (descMarcaResumen.Count == 0 && preciosEspecialesLista.Count == 0)
+                        {
+                            <span style="color: #6b7280;"> · sin descuentos ni precios pactados</span>
+                        }
                         @foreach (var dr in descMarcaResumen)
                         {
-                            <span> · @dr.MarcaNombre @dr.DescuentoPct.ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))%@(dr.TodaLaMarca ? "" : $" ({dr.Productos} producto{(dr.Productos == 1 ? "" : "s")})")</span>
+                            <span> · @dr.MarcaNombre @dr.DescuentoPct.ToString("0.#", arEsp)%@(dr.TodaLaMarca ? "" : $" ({dr.Productos} producto{(dr.Productos == 1 ? "" : "s")})")</span>
                         }
+                        @if (preciosEspecialesLista.Count > 0)
+                        {
+                            <span> · </span>
+                            <button type="button" tabindex="-1" @onclick="EntrarModoPactados" title="Elegir productos pactados para agregar"
+                                    style="background:none; border:none; padding:0; color:#374151; font-size:0.78rem; cursor:pointer;">@preciosEspecialesLista.Count precio@(preciosEspecialesLista.Count == 1 ? "" : "s") pactado@(preciosEspecialesLista.Count == 1 ? "" : "s")</button>
+                        }
+                        <span style="color: #6b7280;"> · </span>
+                        <button type="button" tabindex="-1" @onclick="() => especialesAbierto = !especialesAbierto"
+                                style="background:none; border:none; padding:0; color:#1d4ed8; font-size:0.78rem; cursor:pointer; text-decoration:underline;">@(especialesAbierto ? "cerrar" : (descMarcaResumen.Count == 0 && preciosEspecialesLista.Count == 0 ? "agregar" : "ver y cambiar"))</button>
                     </div>
+                    @if (especialesAbierto)
+                    {
+                        <EspecialesClienteVenta ClienteId="formClienteId" ClienteNombre="@(clientes?.FirstOrDefault(x => x.Id == formClienteId)?.Nombre ?? "el cliente")"
+                                                Pactados="preciosEspecialesLista" Productos="productos"
+                                                OnCambio="RecargarEspecialesAsync"
+                                                OnAgregar="AgregarPactadoDesdeEspeciales"
+                                                OnCerrar="() => especialesAbierto = false" />
+                    }
                 }
 
                 @* ═══ 2026-09-29: PLAN DE BONIFICACIÓN del cliente (Núcleo) ═══
@@ -3227,6 +3242,13 @@
                                                                 title="Volver al precio del catálogo">✕</button>
                                                     </div>
                                                 }
+                                                @* 2026-11-30: precio escrito a mano → dejarlo pactado para este cliente con un toque. *@
+                                                @if (PuedeDejarPactado(formItem))
+                                                {
+                                                    <button type="button" tabindex="-1" class="nv-dejar-pactado" @onclick="() => DejarPactadoAsync(i)"
+                                                            title="Guardar este precio (sin IVA) como precio pactado de este cliente para este producto y formato. Las próximas ventas lo traen solo."
+                                                            style="background:none; border:none; padding:0; margin-top:0.15rem; color:#1d4ed8; font-size:0.68rem; cursor:pointer; text-decoration:underline;">dejar pactado</button>
+                                                }
                                                 @if (ci.DescuentoPct > 0)
                                                 {
                                                     <div style="font-size:0.7rem; color:#6b7280; margin-top:0.15rem;">
@@ -3246,6 +3268,13 @@
                                                     {
                                                         <div style="font-size:0.7rem; color:#b91c1c; margin-top:0.1rem;">⚠ deja @(((ci.Subtotal / (ci.CostoUnitario * ci.Cantidad) - 1m) * 100m).ToString("0", System.Globalization.CultureInfo.InvariantCulture))%, debajo del 40%</div>
                                                     }
+                                                }
+                                                @* 2026-11-30: % escrito a mano → dejarlo fijo para el cliente en toda la marca. *@
+                                                @if (MarcaParaDejarFijo(formItem) is (int dfMarcaId, string dfMarca))
+                                                {
+                                                    <button type="button" tabindex="-1" class="nv-dejar-fijo" @onclick="() => DejarDescMarcaFijoAsync(i, dfMarcaId, dfMarca)"
+                                                            title="Guardar este % como descuento fijo de este cliente en toda la marca @dfMarca. Las próximas ventas lo traen solo."
+                                                            style="background:none; border:none; padding:0; margin-top:0.15rem; color:#1d4ed8; font-size:0.68rem; cursor:pointer; text-decoration:underline;">dejar fijo en @dfMarca</button>
                                                 }
                                             </td>
                                             <td style="text-align: right; font-weight: 700;">
@@ -7238,6 +7267,77 @@
     private string? DescMarcaDeRenglon(CafeCotizarItemRequest fi)
         => descMarcaAplicado.TryGetValue(fi, out var ap) && fi.DescuentoPct == ap
            && descMarcaPorProducto.TryGetValue(fi.ProductoId, out var d) ? d.Marca : null;
+
+    // ═══ 2026-11-30: ventanita "Especial" y botones "dejar pactado" / "dejar fijo en <marca>" ═══
+    private bool especialesAbierto;
+
+    /// <summary>Se cambió un pacto o descuento del cliente: se vuelven a leer y se recotiza la venta.</summary>
+    private async Task RecargarEspecialesAsync()
+    {
+        // Los renglones a los que el sistema les había puesto el % solo se vuelven a mirar con lo nuevo
+        // (al editar una venta vieja, Ensure marca todo como "ya mirado").
+        var autoAntes = descMarcaAplicado.Keys.ToList();
+        preciosEspecialesClienteId = -1;
+        await EnsurePreciosEspecialesAsync();
+        foreach (var fi in autoAntes) descMarcaEvaluado.Remove(fi);
+        // Renglones que ya tenían a mano el mismo % que ahora es fijo: pasan a mostrarse como "del cliente".
+        foreach (var fi in formItems)
+            if (fi.DescuentoPct > 0m && !descMarcaAplicado.ContainsKey(fi)
+                && descMarcaPorProducto.TryGetValue(fi.ProductoId, out var d) && d.Pct == fi.DescuentoPct)
+                descMarcaAplicado[fi] = d.Pct;
+        await Cotizar();
+    }
+
+    private async Task AgregarPactadoDesdeEspeciales(CafePrecioEspecialDto p)
+        => await AbrirCantidadTopProduct(p.ProductoId, p.Formato, p.ProductoNombre);
+
+    private bool PuedeDejarPactado(CafeCotizarItemRequest fi)
+        => formClienteId > 0 && fi.PrecioUnitarioOverride is decimal v && v > 0m
+           && fi.ProductoId > 0 && !fi.EsConceptoLibre && (fi.ServicioId ?? 0) == 0 && fi.ComboOrigenId is null
+           && PrecioPactadoDe(fi.ProductoId, fi.Formato) != v;
+
+    private async Task DejarPactadoAsync(int idx)
+    {
+        if (idx < 0 || idx >= formItems.Count) return;
+        var fi = formItems[idx];
+        if (fi.PrecioUnitarioOverride is not decimal precio) return;
+        try
+        {
+            if (!await Api.GuardarPrecioEspecialAsync(formClienteId, fi.ProductoId, fi.Formato, precio, null))
+            { ToastService.Error("No se pudo guardar el precio pactado"); return; }
+            // Ahora el precio sale del pacto: el renglón deja de ser "manual".
+            fi.PrecioUnitarioOverride = null;
+            ToastService.Success($"Precio pactado: ${FormatMoney(precio)} sin IVA");
+            await RecargarEspecialesAsync();
+        }
+        catch (Exception ex) { ToastService.Error(ex.Message); }
+    }
+
+    /// <summary>Marca del producto si el % del renglón está puesto a mano y todavía no es el fijo del cliente.</summary>
+    private (int, string)? MarcaParaDejarFijo(CafeCotizarItemRequest fi)
+    {
+        if (formClienteId <= 0 || fi.DescuentoPct <= 0m || fi.DescuentoPct >= 100m || fi.ProductoId <= 0
+            || fi.EsConceptoLibre || (fi.ServicioId ?? 0) > 0 || fi.ComboOrigenId is not null) return null;
+        if (DescMarcaDeRenglon(fi) is not null) return null;
+        if (descMarcaPorProducto.TryGetValue(fi.ProductoId, out var d) && d.Pct == fi.DescuentoPct) return null;
+        var p = productos?.FirstOrDefault(x => x.Id == fi.ProductoId);
+        if (p?.MarcaId is not int mid) return null;
+        return (mid, p.MarcaNombre ?? p.Marca ?? "la marca");
+    }
+
+    private async Task DejarDescMarcaFijoAsync(int idx, int marcaId, string marca)
+    {
+        if (idx < 0 || idx >= formItems.Count) return;
+        var pct = formItems[idx].DescuentoPct;
+        try
+        {
+            if (!await Api.GuardarDescuentoMarcaAsync(new List<int> { formClienteId }, marcaId, pct, null))
+            { ToastService.Error("No se pudo guardar el descuento"); return; }
+            ToastService.Success($"{marca}: {pct.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))}% fijo para este cliente");
+            await RecargarEspecialesAsync();
+        }
+        catch (Exception ex) { ToastService.Error(ex.Message); }
+    }
 
     private void AplicarDescuentoMarca()
     {

@@ -1,0 +1,296 @@
+@inject ApiClient Api
+@inject ToastService ToastService
+
+@* 2026-11-30 — Ventanita "Especial" de Nueva venta. Pedido de Osmar: *"me cuesta lo de los descuentos
+   especiales a los clientes… necesito que sea más fácil y gestionable desde la carga de la venta"*.
+   Junta en un solo lugar lo que el cliente tiene especial: DESCUENTO POR MARCA (Cafe_DescuentosMarcaCliente)
+   y PRECIOS PACTADOS (Cafe_PreciosEspecialesCliente). Se ve, se cambia, se borra y se agrega sin salir
+   de la venta. Usa los mismos endpoints que Ventas → Precios y descuentos especiales.
+   Texto plano, sin cajitas de color (regla de la casa). *@
+
+<div style="border: 1px solid #d1d5db; border-radius: 8px; padding: 0.6rem 0.75rem; margin-top: 0.4rem; background: white; font-size: 0.82rem; color: #111827;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem;">
+        <strong>Especial de @ClienteNombre</strong>
+        <button type="button" class="btn btn-secondary" style="font-size: 0.72rem; padding: 0.15rem 0.5rem;" @onclick="Cerrar">Cerrar</button>
+    </div>
+
+    @if (cargando)
+    {
+        <div style="color: #6b7280;">Cargando…</div>
+    }
+    else
+    {
+        @* ── Descuento por marca ── *@
+        <div style="font-weight: 700; margin: 0.2rem 0 0.3rem;">Descuento por marca</div>
+        @if (marcasCliente.Count == 0)
+        {
+            <div style="color: #6b7280; margin-bottom: 0.3rem;">No tiene ninguna marca con descuento.</div>
+        }
+        @foreach (var d in marcasCliente)
+        {
+            var key = d.MarcaId;
+            <div style="display: flex; gap: 0.4rem; align-items: center; margin-bottom: 0.25rem; flex-wrap: wrap;">
+                <span style="min-width: 140px;">@d.MarcaNombre</span>
+                <input class="form-input" type="text" inputmode="decimal" style="width: 60px; padding: 0.15rem 0.35rem; text-align: right; font-size: 0.82rem;"
+                       value="@pctEdit.GetValueOrDefault(key)" @oninput="e => SetPct(key, e.Value)" /> %
+                <span style="color: #6b7280;">@(d.TodaLaMarca ? "toda la marca" : $"{d.Productos.Count} producto{(d.Productos.Count == 1 ? "" : "s")}")</span>
+                @if (pctEdit.GetValueOrDefault(key) != Pct(d.DescuentoPct))
+                {
+                    <button type="button" class="btn btn-primary" style="font-size: 0.7rem; padding: 0.1rem 0.45rem;" disabled="@guardando" @onclick="() => GuardarMarca(d)">Guardar</button>
+                }
+                <button type="button" class="btn-icon" style="color: #6b7280; font-size: 0.8rem;" title="Sacar el descuento de esta marca" disabled="@guardando" @onclick="() => BorrarMarca(d)">🗑</button>
+                @if (d.BajoPiso > 0)
+                {
+                    <div style="flex-basis: 100%; color: #b91c1c; font-size: 0.74rem; margin-left: 0.2rem;">
+                        @d.BajoPiso producto@(d.BajoPiso == 1 ? "" : "s") debajo del 40% de ganancia@(d.PeorNombre is null ? "" : $" (el peor: {d.PeorNombre}, deja {d.PeorDejaPct?.ToString("0", Ar)}%)")
+                    </div>
+                }
+            </div>
+        }
+        @if (agregandoMarca)
+        {
+            <div style="display: flex; gap: 0.4rem; align-items: center; margin: 0.2rem 0 0.3rem; flex-wrap: wrap;">
+                <select class="form-input" style="width: 180px; padding: 0.15rem 0.35rem; font-size: 0.82rem;" @bind="nuevaMarcaId">
+                    <option value="0">Elegí la marca</option>
+                    @foreach (var m in MarcasParaAgregar)
+                    {
+                        <option value="@m.Id">@m.Nombre</option>
+                    }
+                </select>
+                <input class="form-input" type="text" inputmode="decimal" style="width: 60px; padding: 0.15rem 0.35rem; text-align: right; font-size: 0.82rem;" @bind="nuevaMarcaPct" @bind:event="oninput" placeholder="20" /> %
+                <button type="button" class="btn btn-primary" style="font-size: 0.7rem; padding: 0.1rem 0.45rem;" disabled="@guardando" @onclick="AgregarMarca">Agregar</button>
+                <button type="button" class="btn btn-secondary" style="font-size: 0.7rem; padding: 0.1rem 0.45rem;" @onclick="() => agregandoMarca = false">✕</button>
+            </div>
+        }
+        else
+        {
+            <button type="button" style="background: none; border: none; padding: 0; color: #1d4ed8; cursor: pointer; font-size: 0.8rem;" @onclick="AbrirAgregarMarca">+ agregar marca</button>
+        }
+
+        @* ── Precios pactados ── *@
+        <div style="font-weight: 700; margin: 0.7rem 0 0.3rem; border-top: 1px solid #e5e7eb; padding-top: 0.5rem;">
+            Precios pactados <span style="font-weight: 400; color: #6b7280;">· sin IVA</span>
+        </div>
+        @if (Pactados.Count == 0)
+        {
+            <div style="color: #6b7280; margin-bottom: 0.3rem;">No tiene precios pactados.</div>
+        }
+        @foreach (var p in Pactados.OrderBy(x => x.ProductoNombre))
+        {
+            var key = p.Id;
+            <div style="display: flex; gap: 0.4rem; align-items: center; margin-bottom: 0.25rem; flex-wrap: wrap;">
+                <span style="min-width: 200px; flex: 1;" title="@(p.ListaNombre is null ? "" : $"Viene de la lista {p.ListaNombre}. Si lo cambiás acá, deja de seguir a la lista.")">
+                    @p.ProductoNombre <span style="color: #6b7280;">· @p.FormatoLabel@(p.ListaNombre is null ? "" : $" · lista {p.ListaNombre}")</span>
+                </span>
+                $ <input class="form-input" type="text" inputmode="decimal" data-monto style="width: 95px; padding: 0.15rem 0.35rem; text-align: right; font-size: 0.82rem;"
+                         value="@precioEdit.GetValueOrDefault(key)" @onchange="e => SetPrecio(key, e.Value)" />
+                <span style="color: @(p.ListaMasBarata ? "#b91c1c" : "#6b7280"); font-size: 0.74rem;" title="@(p.ListaMasBarata ? "La lista quedó más barata que lo pactado (igual se cobra lo pactado)" : "Lo que pagaría sin el pacto")">lista $@MontoInput.Formato(p.PrecioLista)</span>
+                @if (precioEdit.GetValueOrDefault(key) != MontoInput.Formato(p.Precio))
+                {
+                    <button type="button" class="btn btn-primary" style="font-size: 0.7rem; padding: 0.1rem 0.45rem;" disabled="@guardando" @onclick="() => GuardarPactado(p)">Guardar</button>
+                }
+                <button type="button" style="background: none; border: none; padding: 0; color: #1d4ed8; cursor: pointer; font-size: 0.78rem;" @onclick="() => OnAgregar.InvokeAsync(p)">agregar a la venta</button>
+                <button type="button" class="btn-icon" style="color: #6b7280; font-size: 0.8rem;" title="Sacar este precio pactado" disabled="@guardando" @onclick="() => BorrarPactado(p)">🗑</button>
+            </div>
+        }
+        @if (pactando)
+        {
+            <div style="margin: 0.2rem 0 0.3rem;">
+                @if (nuevoProd is null)
+                {
+                    <input class="form-input" style="width: 100%; max-width: 360px; padding: 0.2rem 0.4rem; font-size: 0.82rem;" @bind="buscarProd" @bind:event="oninput" placeholder="Buscá el producto por nombre o código" />
+                    @if (buscarProd.Trim().Length >= 2)
+                    {
+                        <div style="display: flex; flex-direction: column; gap: 0.15rem; margin-top: 0.25rem; max-width: 360px;">
+                            @foreach (var pr in ProductosEncontrados())
+                            {
+                                <button type="button" @onclick="() => ElegirProducto(pr)"
+                                        style="text-align: left; background: white; border: 1px solid #e5e7eb; border-radius: 6px; padding: 0.25rem 0.5rem; cursor: pointer; font-size: 0.8rem; color: #111827;">
+                                    @(string.IsNullOrWhiteSpace(pr.Sku) ? "" : pr.Sku + " · ")@pr.Nombre
+                                </button>
+                            }
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
+                        <span>@nuevoProd.Nombre</span>
+                        @if (nuevoOpciones is not null && nuevoOpciones.Formatos.Count > 0)
+                        {
+                            <select class="form-input" style="width: 150px; padding: 0.15rem 0.35rem; font-size: 0.82rem;" @bind="nuevoFormato">
+                                @foreach (var f in nuevoOpciones.Formatos)
+                                {
+                                    <option value="@f.Formato">@f.Label</option>
+                                }
+                            </select>
+                            if (nuevoOpciones.Formatos.FirstOrDefault(f => f.Formato == nuevoFormato) is { } fsel)
+                            {
+                                <span style="color: #6b7280; font-size: 0.74rem;">lista $@MontoInput.Formato(fsel.PrecioLista)</span>
+                            }
+                        }
+                        $ <input class="form-input" type="text" inputmode="decimal" data-monto style="width: 95px; padding: 0.15rem 0.35rem; text-align: right; font-size: 0.82rem;"
+                                 @bind="nuevoPrecio" placeholder="sin IVA" />
+                        <button type="button" class="btn btn-primary" style="font-size: 0.7rem; padding: 0.1rem 0.45rem;" disabled="@guardando" @onclick="GuardarNuevoPactado">Pactar</button>
+                        <button type="button" class="btn btn-secondary" style="font-size: 0.7rem; padding: 0.1rem 0.45rem;" @onclick="() => { nuevoProd = null; nuevoOpciones = null; }">cambiar</button>
+                    </div>
+                }
+                <button type="button" style="background: none; border: none; padding: 0; color: #6b7280; cursor: pointer; font-size: 0.76rem; margin-top: 0.2rem;" @onclick="() => pactando = false">cancelar</button>
+            </div>
+        }
+        else
+        {
+            <button type="button" style="background: none; border: none; padding: 0; color: #1d4ed8; cursor: pointer; font-size: 0.8rem;" @onclick="AbrirPactar">+ pactar otro producto</button>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public int ClienteId { get; set; }
+    [Parameter] public string ClienteNombre { get; set; } = "";
+    [Parameter] public List<CafePrecioEspecialDto> Pactados { get; set; } = new();
+    [Parameter] public List<CafeProductoDto>? Productos { get; set; }
+    /// <summary>Se guardó algo: la venta tiene que volver a leer pactos/descuentos y recotizar.</summary>
+    [Parameter] public EventCallback OnCambio { get; set; }
+    [Parameter] public EventCallback<CafePrecioEspecialDto> OnAgregar { get; set; }
+    [Parameter] public EventCallback OnCerrar { get; set; }
+
+    private static readonly System.Globalization.CultureInfo Ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+
+    private bool cargando = true;
+    private bool guardando;
+    private List<CafeDescMarcaDto> marcasCliente = new();
+    private List<CafeMarcaDto> marcas = new();
+    private readonly Dictionary<int, string> pctEdit = new();
+    private readonly Dictionary<int, string> precioEdit = new();
+    private int cargadoPara = -1;
+
+    private bool agregandoMarca;
+    private int nuevaMarcaId;
+    private string nuevaMarcaPct = "";
+
+    private bool pactando;
+    private string buscarProd = "";
+    private CafeProductoDto? nuevoProd;
+    private CafePrecioEspecialOpcionesDto? nuevoOpciones;
+    private string nuevoFormato = "UNIT";
+    private string nuevoPrecio = "";
+
+    private static string Pct(decimal v) => v.ToString("0.##", Ar);
+    private void SetPct(int k, object? v) => pctEdit[k] = v?.ToString() ?? "";
+    private void SetPrecio(int k, object? v) => precioEdit[k] = v?.ToString() ?? "";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (cargadoPara != ClienteId) { cargadoPara = ClienteId; await CargarMarcas(); }
+        // Los pactados vienen de la venta: refrescar lo que se ve en los inputs.
+        precioEdit.Clear();
+        foreach (var p in Pactados) precioEdit[p.Id] = MontoInput.Formato(p.Precio);
+    }
+
+    private async Task CargarMarcas()
+    {
+        cargando = true;
+        try
+        {
+            marcasCliente = (await Api.GetDescuentosMarcaAsync())
+                .Where(d => d.ClienteId == ClienteId).OrderBy(d => d.MarcaNombre).ToList();
+        }
+        catch { marcasCliente = new(); }
+        pctEdit.Clear();
+        foreach (var d in marcasCliente) pctEdit[d.MarcaId] = Pct(d.DescuentoPct);
+        cargando = false;
+    }
+
+    private IEnumerable<CafeMarcaDto> MarcasParaAgregar
+        => marcas.Where(m => m.IsActive && !m.BloqueaDescuento && marcasCliente.All(d => d.MarcaId != m.Id))
+                 .OrderBy(m => m.Nombre);
+
+    private async Task AbrirAgregarMarca()
+    {
+        agregandoMarca = true; nuevaMarcaId = 0; nuevaMarcaPct = "";
+        if (marcas.Count == 0)
+        {
+            try { marcas = await Api.GetCafeMarcasAsync(true) ?? new(); } catch { }
+        }
+    }
+
+    private static decimal? LeerPct(string? raw)
+        => decimal.TryParse((raw ?? "").Replace("%", "").Trim().Replace(",", "."),
+               System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var v)
+           && v > 0 && v < 100 ? v : null;
+
+    private async Task GuardarMarca(CafeDescMarcaDto d)
+    {
+        if (LeerPct(pctEdit.GetValueOrDefault(d.MarcaId)) is not decimal pct) { ToastService.Error("Poné un % entre 0 y 100"); return; }
+        var ids = d.TodaLaMarca ? null : d.Productos.Select(x => x.ProductoId).ToList();
+        await Hacer(() => Api.GuardarDescuentoMarcaAsync(new List<int> { ClienteId }, d.MarcaId, pct, ids),
+                    $"{d.MarcaNombre}: {Pct(pct)}% guardado", recargarMarcas: true);
+    }
+
+    private async Task AgregarMarca()
+    {
+        if (nuevaMarcaId <= 0) { ToastService.Error("Elegí la marca"); return; }
+        if (LeerPct(nuevaMarcaPct) is not decimal pct) { ToastService.Error("Poné un % entre 0 y 100"); return; }
+        var nombre = marcas.FirstOrDefault(m => m.Id == nuevaMarcaId)?.Nombre ?? "Marca";
+        if (await Hacer(() => Api.GuardarDescuentoMarcaAsync(new List<int> { ClienteId }, nuevaMarcaId, pct, null),
+                        $"{nombre}: {Pct(pct)}% guardado", recargarMarcas: true))
+            agregandoMarca = false;
+    }
+
+    private async Task BorrarMarca(CafeDescMarcaDto d)
+        => await Hacer(() => Api.BorrarDescuentoMarcaAsync(ClienteId, d.MarcaId), $"Sacado el descuento de {d.MarcaNombre}", recargarMarcas: true);
+
+    private async Task GuardarPactado(CafePrecioEspecialDto p)
+    {
+        if (!MontoInput.TryParse(precioEdit.GetValueOrDefault(p.Id), out var v) || v <= 0) { ToastService.Error("Poné el precio sin IVA"); return; }
+        await Hacer(() => Api.ActualizarPrecioEspecialAsync(p.Id, v, p.Notas), $"{p.ProductoNombre}: precio guardado");
+    }
+
+    private async Task BorrarPactado(CafePrecioEspecialDto p)
+        => await Hacer(() => Api.BorrarPrecioEspecialAsync(p.Id), $"Sacado el precio pactado de {p.ProductoNombre}");
+
+    private void AbrirPactar() { pactando = true; buscarProd = ""; nuevoProd = null; nuevoOpciones = null; nuevoPrecio = ""; }
+
+    private IEnumerable<CafeProductoDto> ProductosEncontrados()
+    {
+        var q = buscarProd.Trim();
+        return (Productos ?? new()).Where(p => p.IsActive && !p.EsCompuestoFake && !p.EsPackFake
+                && ((p.Nombre ?? "").Contains(q, StringComparison.OrdinalIgnoreCase)
+                    || (p.Sku ?? "").Contains(q, StringComparison.OrdinalIgnoreCase)))
+            .Take(8);
+    }
+
+    private async Task ElegirProducto(CafeProductoDto p)
+    {
+        nuevoProd = p; nuevoOpciones = null;
+        try { nuevoOpciones = await Api.GetPrecioEspecialOpcionesAsync(ClienteId, p.Id); } catch { }
+        nuevoFormato = nuevoOpciones?.Formatos.FirstOrDefault()?.Formato ?? "UNIT";
+    }
+
+    private async Task GuardarNuevoPactado()
+    {
+        if (nuevoProd is null) return;
+        if (!MontoInput.TryParse(nuevoPrecio, out var v) || v <= 0) { ToastService.Error("Poné el precio sin IVA"); return; }
+        var prod = nuevoProd;
+        if (await Hacer(() => Api.GuardarPrecioEspecialAsync(ClienteId, prod.Id, nuevoFormato, v, null), $"{prod.Nombre}: precio pactado"))
+            pactando = false;
+    }
+
+    private async Task<bool> Hacer(Func<Task<bool>> accion, string ok, bool recargarMarcas = false)
+    {
+        guardando = true;
+        try
+        {
+            if (!await accion()) { ToastService.Error("No se pudo guardar"); return false; }
+            ToastService.Success(ok);
+            if (recargarMarcas) await CargarMarcas();
+            await OnCambio.InvokeAsync();
+            return true;
+        }
+        catch (Exception ex) { ToastService.Error(ex.Message); return false; }
+        finally { guardando = false; }
+    }
+
+    private Task Cerrar() => OnCerrar.InvokeAsync();
+}
