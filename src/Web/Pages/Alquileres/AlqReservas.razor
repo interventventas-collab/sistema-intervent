@@ -36,6 +36,13 @@
     .alq-plata-g { color:#9ca3af; font-size:0.78rem; }
     .alq-sec { padding:12px 1.25rem 6px; font-size:0.7rem; letter-spacing:.06em; color:#6b7280; font-weight:600; border-top:0.5px solid #f0f0f0; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
     .alq-pill { display:inline-flex; align-items:center; flex-wrap:wrap; gap:4px 9px; background:#1d4ed8; color:#fff; border-radius:999px; padding:4px 14px 4px 5px; font-size:0.82rem; letter-spacing:0; font-weight:500; }
+    .alq-strip.oc { gap:0; }
+    .alq-dia.oc { flex:1 0 150px; max-width:none; padding:6px 14px; }
+    .alq-dia.pico { background:#eff6ff; border-radius:8px; } .alq-dia.pico .alq-dh { color:#1d4ed8; }
+    .oc-ln { margin:2px 0 9px; } .oc-ln > div:first-child { line-height:1.15; } .oc-ln b { font-size:1.4rem; font-weight:800; color:#111; } .oc-ln span { font-size:0.82rem; color:#1f2937; } .oc-ln i { font-style:normal; color:#6b7280; font-size:0.72rem; }
+    .oc-de { font-size:0.74rem; color:#6b7280; } .oc-de.falta { color:#dc2626; font-weight:600; }
+    .oc-bar { height:5px; background:#e5e7eb; border-radius:3px; margin:3px 0 2px; } .oc-bar div { height:5px; background:#1d4ed8; border-radius:3px; } .oc-bar div.rojo { background:#dc2626; }
+    .oc-ln em { display:block; font-style:normal; font-size:0.7rem; color:#9ca3af; } .oc-nada { font-size:0.78rem; color:#9ca3af; }
     .alq-pill-tag { background:rgba(255,255,255,.2); border-radius:999px; padding:2px 9px; font-weight:700; font-size:0.72rem; }
     .alq-pill b { font-weight:800; font-size:1rem; } .alq-pill-s { opacity:.55; }
     .alq-vacio { padding:0 1.25rem 14px; color:#9ca3af; font-size:0.85rem; }
@@ -181,25 +188,70 @@
     @* Resumen de cantidades: qué hay que armar cada día / qué tiene que volver. *@
     @if (!isLoading && !BuscandoAlgo && reservas is not null)
     {
-        var cols = ColumnasResumen();
-        <div class="alq-sec">@TituloResumen()
-            @* 2026-11-30: con un rango de fechas elegido, el TOTAL de todo el rango en una pastilla
-               al lado del título (siempre en el mismo lugar, sean 2 días o 30). *@
-            @if (rangoDesde.HasValue && rangoHasta.HasValue && cols.Count > 1)
+        @* 2026-11-30: "Para entregar" y "Todas" muestran QUÉ HAY ALQUILADO CADA DÍA (todo lo que está en
+           manos de clientes ese día, no solo lo que sale) y la pastilla dice cuál es el día más cargado.
+           "Pendientes de retiro" sigue con lo que tiene que volver por día de retiro. *@
+        @if (vista != "retiro")
+        {
+            var oc = OcupacionDias();
+            var pico = oc.Pico;
+            <div class="alq-sec">QUÉ HAY ALQUILADO · CADA DÍA
+                @if (pico is not null && oc.Dias.Count > 1)
+                {
+                    <span class="alq-pill">
+                        <span class="alq-pill-tag">MÁS CARGADO · @TituloDia(pico.Dia)</span>
+                        @foreach (var (nom, alq, stock) in oc.PicoCosas)
+                        {
+                            <span><b>@alq.ToString("N0", Ar)</b> @Plural(nom, alq)@(stock > 0 ? $" de {stock.ToString("N0", Ar)}" : "")</span><span class="alq-pill-s">·</span>
+                        }
+                        <span>@oc.Eventos @(oc.Eventos == 1 ? "evento" : "eventos") en estas fechas · <b>$@FormatMoney(oc.Plata)</b></span>
+                    </span>
+                }
+            </div>
+            @if (oc.Dias.Count == 0)
             {
-                var tot = TotalRango();
-                <span class="alq-pill">
-                    <span class="alq-pill-tag">TOTAL @rangoDesde.Value.ToString("dd/MM") al @rangoHasta.Value.ToString("dd/MM")</span>
-                    @foreach (var (nom, cant) in tot.Cosas)
-                    {
-                        <span><b>@cant.ToString("N0", Ar)</b> @Plural(nom, cant)</span><span class="alq-pill-s">·</span>
-                    }
-                    <span>@tot.Eventos @(tot.Eventos == 1 ? "evento" : "eventos")</span><span class="alq-pill-s">·</span>
-                    <span><b>$@FormatMoney(tot.Plata)</b></span>
-                    @if (tot.Cobrado > 0) { <span class="alq-pill-s">·</span><span>ya cobrado $@FormatMoney(tot.Cobrado)</span> }
-                </span>
+                <div class="alq-vacio">Nada alquilado en estas fechas.</div>
             }
-        </div>
+            else
+            {
+                <div class="alq-strip oc">
+                    @foreach (var d in oc.Dias)
+                    {
+                        <div class="alq-dia oc @(d.Dia == HoyAr ? "hoy" : "") @(pico is not null && d.Dia == pico.Dia && oc.Dias.Count > 1 ? "pico" : "")">
+                            <div class="alq-dh">@TituloDia(d.Dia)@(pico is not null && d.Dia == pico.Dia && oc.Dias.Count > 1 ? " · el más cargado" : "")</div>
+                            @if (d.Lineas.Count == 0)
+                            {
+                                <div class="oc-nada">nada alquilado</div>
+                            }
+                            @foreach (var l in d.Lineas)
+                            {
+                                var pct = l.Stock is int st && st > 0 ? Math.Min(100, l.Alq * 100 / st) : 0;
+                                <div class="oc-ln">
+                                    <div><b>@l.Alq.ToString("N0", Ar)</b> <span>@l.Nombre</span> <i>@l.Resto</i></div>
+                                    @if (l.Stock is int stk && stk > 0)
+                                    {
+                                        <div class="oc-de @(l.Alq > stk ? "falta" : "")">de @stk.ToString("N0", Ar) · @(l.Alq > stk ? $"faltan {(l.Alq - stk).ToString("N0", Ar)}" : $"quedan {(stk - l.Alq).ToString("N0", Ar)}")</div>
+                                        <div class="oc-bar"><div class="@(pct >= 90 ? "rojo" : "")" style="width:@(pct)%"></div></div>
+                                    }
+                                    else
+                                    {
+                                        <div class="oc-de">escrito a mano</div>
+                                    }
+                                    @if (l.Salen > 0 || l.Vuelven > 0)
+                                    {
+                                        <em>@(string.Join(" · ", new[] { l.Salen > 0 ? $"salen {l.Salen.ToString("N0", Ar)}" : null, l.Vuelven > 0 ? $"vuelven {l.Vuelven.ToString("N0", Ar)}" : null }.Where(x => x is not null)))</em>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        }
+        else
+        {
+        var cols = ColumnasResumen();
+        <div class="alq-sec">@TituloResumen()</div>
         @if (cols.Count == 0)
         {
             <div class="alq-vacio">Nada en estas fechas.</div>
@@ -225,6 +277,7 @@
                     </div>
                 }
             </div>
+        }
         }
         @if (vista == "retiro")
         {
@@ -1907,14 +1960,52 @@
     private static string Plural(string nom, int cant) =>
         cant == 1 || nom.Length == 0 || nom.EndsWith("s") ? nom : ("aeiouáéó".Contains(nom[^1]) ? nom + "s" : nom + "es");
 
-    // 2026-11-30: total de todo el rango de fechas elegido (lo mismo que las columnas, sumado) + la plata.
-    private (List<(string Nom, int Cant)> Cosas, int Eventos, decimal Plata, decimal Cobrado) TotalRango()
+    // 2026-11-30: QUÉ HAY ALQUILADO CADA DÍA. Un día cuenta todo lo que está en manos de clientes:
+    // reservas (no canceladas) con entrega <= día <= retiro. El día que vuelve cuenta como ocupado
+    // (llega tarde, no se puede volver a mandar). Las atrasadas NO se estiran: se supone que vuelven.
+    private record OcupLinea(string Nombre, string Resto, int Alq, int? Stock, int Salen, int Vuelven, int Orden);
+    private record OcupDia(DateTime Dia, List<OcupLinea> Lineas);
+    private record Ocupacion(List<OcupDia> Dias, OcupDia? Pico, List<(string Nom, int Alq, int Stock)> PicoCosas, int Eventos, decimal Plata);
+
+    private Ocupacion OcupacionDias()
     {
-        var lista = FiltrarVista(vista).ToList();
-        var cosas = Sumar(lista, vista == "retiro", null)
-            .GroupBy(l => l.Nombre).Select(g => (Nom: g.Key, Cant: g.Sum(l => l.Cant), Orden: g.Min(l => l.Orden)))
-            .OrderBy(x => x.Orden).ThenByDescending(x => x.Cant).Select(x => (x.Nom, x.Cant)).ToList();
-        return (cosas, lista.Count(r => r.Estado != "cancelado"), lista.Where(r => r.Estado != "cancelado").Sum(r => r.MontoTotal), lista.Where(r => r.Estado != "cancelado").Sum(r => r.MontoCobrado));
+        var vacia = new Ocupacion(new(), null, new(), 0, 0);
+        if (reservas is null) return vacia;
+        var vivas = reservas.Where(r => r.Estado != "cancelado").ToList();
+        var desde = rangoDesde ?? HoyAr;
+        var hasta = rangoHasta ?? (vivas.Where(r => r.FechaRetiro.Date >= desde).Select(r => (DateTime?)r.FechaRetiro.Date).Max() ?? desde);
+        if (hasta < desde) return vacia;
+        if ((hasta - desde).TotalDays > 61) hasta = desde.AddDays(61);   // tope: dos meses de columnas
+        var eq = (equipos ?? new()).ToDictionary(e => e.Id);
+        var dias = new List<OcupDia>();
+        for (var d = desde; d <= hasta; d = d.AddDays(1))
+        {
+            var dia = d;
+            var lineas = vivas.Where(r => r.FechaEntrega.Date <= dia && r.FechaRetiro.Date >= dia)
+                .SelectMany(r => r.Items.Select(i => (r, i)))
+                .GroupBy(x => x.i.EquipoId is int id ? $"E{id}" : "L" + (x.i.EquipoNombre ?? "").Trim().ToLowerInvariant())
+                .Select(g =>
+                {
+                    var f = g.First().i;
+                    var (nom, resto) = Corto(f.EquipoNombre);
+                    int? stock = null; var ord = 9999;
+                    if (f.EquipoId is int eid && eq.TryGetValue(eid, out var e)) { stock = e.StockTotal; ord = e.Orden; }
+                    return new OcupLinea(nom, resto, g.Sum(x => x.i.Cantidad), stock,
+                        g.Where(x => x.r.FechaEntrega.Date == dia).Sum(x => x.i.Cantidad),
+                        g.Where(x => x.r.FechaRetiro.Date == dia).Sum(x => x.i.Cantidad), ord);
+                })
+                .Where(l => l.Alq > 0)
+                .OrderBy(l => l.Orden).ThenByDescending(l => l.Alq).ToList();
+            dias.Add(new OcupDia(dia, lineas));
+        }
+        if (dias.All(x => x.Lineas.Count == 0)) return vacia;
+        // El más cargado: el que tiene más cosas del catálogo afuera (con stock).
+        var pico = dias.OrderByDescending(x => x.Lineas.Where(l => l.Stock.HasValue).Sum(l => l.Alq)).ThenBy(x => x.Dia).First();
+        var picoCosas = pico.Lineas.GroupBy(l => l.Nombre)
+            .Select(g => (Nom: g.Key, Alq: g.Sum(l => l.Alq), Stock: g.Sum(l => l.Stock ?? 0), Orden: g.Min(l => l.Orden)))
+            .OrderBy(x => x.Orden).ThenByDescending(x => x.Alq).Select(x => (x.Nom, x.Alq, x.Stock)).ToList();
+        var enRango = vivas.Where(r => r.FechaEntrega.Date >= desde && r.FechaEntrega.Date <= hasta).ToList();
+        return new Ocupacion(dias, pico, picoCosas, enRango.Count, enRango.Sum(r => r.MontoTotal));
     }
 
     // Por equipo del catálogo: cuántas hay afuera ahora (lo que falta volver) contra el stock.
