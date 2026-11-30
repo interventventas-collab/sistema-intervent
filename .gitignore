@@ -4,3 +4,7 @@
 **/bin/
 **/obj/
 .claude/
+
+# 2026-11-29: catalogo de frikaf.com.ar que arma la API sola cada noche (Tienda web)
+caddy/static/frikaf/catalogo-auto.json
+caddy/static/frikaf/catalogo-auto.json.tmp

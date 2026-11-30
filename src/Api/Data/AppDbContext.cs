@@ -245,6 +245,10 @@ public class AppDbContext : DbContext
     public DbSet<CafeTransporte> CafeTransportes => Set<CafeTransporte>();
     public DbSet<CafeRemitente> CafeRemitentes => Set<CafeRemitente>();
     public DbSet<CafeSitio> CafeSitios => Set<CafeSitio>();
+    // 2026-11-29: Tienda web (frikaf.com.ar) manejada desde el sistema: ajustes por producto, remate y portada.
+    public DbSet<TiendaProducto> TiendaProductos => Set<TiendaProducto>();
+    public DbSet<TiendaRemate> TiendaRemates => Set<TiendaRemate>();
+    public DbSet<TiendaAjuste> TiendaAjustes => Set<TiendaAjuste>();
     public DbSet<MeliItemSyncConfig> MeliItemSyncConfigs => Set<MeliItemSyncConfig>();
     public DbSet<MeliPisoMasivoResultado> MeliPisoMasivoResultados => Set<MeliPisoMasivoResultado>();
     public DbSet<MeliCommissionRate> MeliCommissionRates => Set<MeliCommissionRate>();

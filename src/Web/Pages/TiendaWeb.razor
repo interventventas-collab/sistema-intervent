@@ -1,0 +1,665 @@
+@page "/tienda-web"
+@attribute [Authorize(Roles = "admin")]
+@inject ApiClient Api
+@inject IJSRuntime JS
+@inject ToastService Toast
+@inject NavigationManager Nav
+@using System.Globalization
+
+@* 2026-11-29: Tienda web = manejar frikaf.com.ar desde el sistema (pedido del dueño). 4 pestañas:
+   precios y productos · 🔥 Rematar · portada · colores y datos. Se entra desde Productos y precios.
+   La web lee todo de /api/tienda/web (público) y el catálogo que arma TiendaWebService. *@
+
+<PageTitle>Tienda web</PageTitle>
+
+<div class="tw">
+<div class="tw-top">
+    <h1>Tienda web</h1>
+    <span class="tw-mute">frikaf.com.ar@(estado is null ? "" : $" · {N(estado.Total)} productos · {N(estado.Total - estado.SinPrecio)} con precio")</span>
+    <a class="tw-ver" href="https://frikaf.com.ar" target="_blank" rel="noopener">👁 Ver la web</a>
+</div>
+<div class="tw-tabs">
+    <button class="@(tab == "precios" ? "on" : "")" @onclick='() => IrTab("precios")'>💲 Precios y productos</button>
+    <button class="@(tab == "rematar" ? "on" : "")" @onclick='() => IrTab("rematar")'>🔥 Rematar@(remates is null ? "" : $" ({remates.Count(r => r.Visible && !r.Vencido)})")</button>
+    <button class="@(tab == "portada" ? "on" : "")" @onclick='() => IrTab("portada")'>🖼 Portada</button>
+    <button class="@(tab == "colores" ? "on" : "")" @onclick='() => IrTab("colores")'>🎨 Colores y datos</button>
+</div>
+
+@if (estado is null)
+{
+    <div class="tw-mute" style="margin-top:20px">Cargando…</div>
+}
+else if (tab == "precios")
+{
+    <div class="tw-estado">
+        Precios actualizados: <b class="@(Viejo ? "tw-alarma" : "")">@FechaLinda(estado.Generado)</b>
+        <button class="tw-btn" disabled="@actualizando" @onclick="Actualizar">@(actualizando ? "Actualizando…" : "Actualizar ahora")</button>
+        <br />
+        <label class="tw-sw-l"><input type="checkbox" checked="@estado.Auto" @onchange="CambiarAuto" /> Actualizar solos todas las noches (3 AM)</label>
+        <span class="tw-mute"> · regla: café = lista mayorista + IVA; el resto, el más barato entre el precio del sistema, MeLi −10% y OEM −10%, nunca debajo del costo + IVA</span>
+    </div>
+
+    <div class="tw-filtros">
+        <input class="tw-in" style="width:320px" placeholder="🔍 Buscar producto o código…" @bind="busca" @bind:event="oninput" @bind:after="() => lim = 60" />
+        @foreach (var (k, t) in Filtros)
+        {
+            <button class="tw-fil @(filtro == k ? "on" : "")" @onclick="() => { filtro = k; lim = 60; }">@t (@Contar(k))</button>
+        }
+    </div>
+
+    @if (productos is null)
+    {
+        <div class="tw-mute">Cargando productos…</div>
+    }
+    else
+    {
+        var lista = Filtrados().ToList();
+        <table class="tw-tabla">
+            <thead><tr><th></th><th>Producto</th><th>Código</th><th>Precio web</th><th>De dónde sale</th><th>Precio propio</th><th title="Mostrar con nuestro precio normal tachado">Oferta</th><th>Destacado</th><th>En la web</th></tr></thead>
+            <tbody>
+            @foreach (var p in lista.Take(lim))
+            {
+                <tr class="@(p.Oculto ? "oc" : "")" @key="p.Id">
+                    <td>@if (!string.IsNullOrEmpty(p.Img)) { <img src="@p.Img" loading="lazy" /> }</td>
+                    <td>@p.N<div class="tw-mute tw-chico">@p.M</div></td>
+                    <td class="tw-mute">@p.Sku</td>
+                    <td>
+                        @if (p.PrecioPropio is decimal pp)
+                        {
+                            <b>@Pesos(pp)</b>
+                            @if (p.Oferta && p.P is int pn && pn > pp) { <s class="tw-mute tw-chico" style="margin-left:6px">@Pesos(pn)</s> }
+                        }
+                        else if (p.P is int pw) { <b>@Pesos(pw)</b> }
+                        else { <span class="tw-mute">Consultá precio</span> }
+                    </td>
+                    <td class="tw-mute tw-chico">
+                        @if (p.PrecioPropio is decimal pp2)
+                        {
+                            <span>precio propio (la regla da @(p.P is int x ? Pesos(x) : "sin precio"))</span>
+                            @if (p.Cc is int cc && cc > 0 && pp2 < cc) { <div class="tw-alarma">debajo del costo + IVA (@Pesos(cc))</div> }
+                        }
+                        else { @p.Origen }
+                    </td>
+                    <td><input class="tw-in tw-pp @(p.PrecioPropio is null ? "" : "set")" placeholder="—" value="@(p.PrecioPropio is decimal v ? v.ToString("N0", Ar) : "")" @onchange="e => CambiarPrecio(p, e.Value?.ToString())" /></td>
+                    <td><input type="checkbox" checked="@p.Oferta" disabled="@(p.PrecioPropio is null)" title="@(p.PrecioPropio is null ? "Primero poné un precio propio" : "Mostrar con el precio normal tachado")" @onchange="e => { p.Oferta = (bool)(e.Value ?? false); _ = GuardarProd(p); }" /></td>
+                    <td><button class="tw-star @(p.Destacado ? "on" : "")" title="Sale en la portada" @onclick="() => { p.Destacado = !p.Destacado; _ = GuardarProd(p); }">★</button></td>
+                    <td><label class="tw-sw"><input type="checkbox" checked="@(!p.Oculto)" @onchange="e => { p.Oculto = !(bool)(e.Value ?? false); _ = GuardarProd(p); }" /><i></i></label></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+        @if (lista.Count > lim) { <button class="tw-mas" @onclick="() => lim += 100">Ver más (quedan @(lista.Count - lim))</button> }
+        @if (lista.Count == 0) { <div class="tw-mute" style="padding:20px">No hay productos con ese filtro.</div> }
+        <div class="tw-nota">★ Destacado = sale primero en la portada (si no marcás ninguno, los elige solo por lo más vendido).<br />
+            Precio propio = le gana a la regla automática; para volver a la regla, borralo. Oferta = sale con nuestro precio normal tachado y la etiqueta OFERTA.<br />
+            Ocultar no borra nada: el producto sigue en el sistema, solo deja de verse en la web. Los cambios se ven en la web al instante.</div>
+    }
+}
+else if (tab == "rematar")
+{
+    <div class="tw-caja">
+        <h2>@(editId is null ? "Agregar al remate" : "Editando")</h2>
+        <div class="tw-row">
+            <div class="tw-f" style="flex:1;min-width:300px;position:relative">
+                <label>Producto (buscalo por nombre o poné el código; varios = se venden juntos como lote)</label>
+                <input class="tw-in" placeholder="🔍 Buscar para agregar…" @bind="rbusca" @bind:event="oninput" @bind:after="BuscarRem" />
+                @if (rres.Count > 0)
+                {
+                    <div class="tw-pop">
+                        @foreach (var x in rres)
+                        {
+                            <div class="tw-pop-it" @onclick="() => AgregarCod(x)">
+                                @if (!string.IsNullOrEmpty(x.Img)) { <img src="@x.Img" /> }
+                                <span>@x.N <span class="tw-mute">· @x.M · @x.Sku</span></span>
+                                <b>@(x.P is int pp ? Pesos(pp) : "")</b>
+                            </div>
+                        }
+                    </div>
+                }
+                <input class="tw-in" style="margin-top:6px" placeholder="Códigos (ej. C945, F1)" @bind="rf.Codigos" />
+            </div>
+            <div class="tw-f"><label>Precio de remate</label><input class="tw-in" style="width:120px" placeholder="$" @bind="rf.Precio" /></div>
+            <div class="tw-f"><label>Precio de antes (opcional)</label><input class="tw-in" style="width:130px" placeholder="@(RefAntes is int ra ? Pesos(ra) : "precio web")" @bind="rf.Antes" /></div>
+            <div class="tw-f"><label>Quedan</label><input class="tw-in" style="width:80px" type="number" min="0" @bind="rf.Quedan" /></div>
+            <div class="tw-f"><label>Hasta (opcional)</label><input class="tw-in" type="date" @bind="rf.Hasta" /></div>
+        </div>
+        <div class="tw-row">
+            <div class="tw-f" style="flex:1"><label>Qué le decimos al cliente (lo escribís vos)</label><input class="tw-in" @bind="rf.Frase" placeholder="Este modelo no se repone más" /></div>
+            <div class="tw-f" style="flex:1"><label>Título (opcional: si lo dejás vacío va el nombre del producto)</label><input class="tw-in" @bind="rf.Titulo" /></div>
+        </div>
+        <div class="tw-chips">Frases rápidas:
+            @foreach (var fr in FrasesRapidas) { <button @onclick="() => rf.Frase = fr">@fr</button> }
+        </div>
+        <div class="tw-row" style="align-items:center">
+            <div class="tw-fotos">
+                @foreach (var u in rf.Fotos)
+                {
+                    <div class="tw-foto"><img src="@u" /><button title="Sacar foto" @onclick="() => rf.Fotos.Remove(u)">✕</button></div>
+                }
+                <label class="tw-subir">@(subiendo ? "Subiendo…" : "📷 Subir fotos")<InputFile OnChange="SubirFotos" multiple accept=".png,.jpg,.jpeg,.webp" style="display:none" /></label>
+                <span class="tw-mute tw-chico">Si no subís ninguna, va la foto del producto.</span>
+            </div>
+            <label class="tw-sw-l" style="margin-left:auto"><input type="checkbox" @bind="rf.Visible" /> Visible en la web</label>
+            @if (editId is not null) { <button class="tw-btn-l" @onclick="NuevoRem">Cancelar</button> }
+            <button class="tw-btn" disabled="@guardandoRem" @onclick="GuardarRem">@(editId is null ? "Agregar" : "Guardar")</button>
+        </div>
+        @if (Calc is { } c)
+        {
+            <div class="tw-hint">
+                @if (c.antes is int a && c.precio > 0 && a > c.precio)
+                {
+                    <span>Precio normal en la web @Pesos(a) → <b class="tw-ok">−@(Math.Round((a - c.precio) * 100m / a))%</b></span>
+                }
+                @if (c.costo is int co && co > 0 && c.precio > 0)
+                {
+                    var g = c.precio - co;
+                    <span> · Costo + IVA @Pesos(co) → <b class="@(g < 0 ? "tw-alarma" : "tw-ok")">@(g < 0 ? "perdés" : "ganás") @Pesos(Math.Abs(g))</b> por @(c.lote ? "lote" : "unidad")</span>
+                }
+            </div>
+        }
+    </div>
+
+    <div class="tw-caja">
+        <h2>En el remate (@(remates?.Count ?? 0))</h2>
+        @if (remates is null) { <div class="tw-mute">Cargando…</div> }
+        else if (remates.Count == 0) { <div class="tw-mute">Todavía no hay nada. Cuando agregues algo, aparece en la web debajo de la portada y en el menú (🔥 REMATE). Si no hay nada, no se muestra.</div> }
+        else
+        {
+            <table class="tw-tabla">
+                <thead><tr><th></th><th>Producto</th><th>Antes</th><th>Remate</th><th>Descuento</th><th>Quedan</th><th>Qué dice</th><th>Hasta</th><th>Visible</th><th></th></tr></thead>
+                <tbody>
+                @foreach (var r in remates)
+                {
+                    var antes = r.PrecioAntes ?? SumaWeb(r);
+                    <tr class="@(!r.Visible || r.Vencido || r.Quedan == 0 ? "oc" : "")" @key="r.Id">
+                        <td><img src="@(r.Fotos.FirstOrDefault() ?? r.Prods.FirstOrDefault()?.Img)" /></td>
+                        <td>@(r.Titulo ?? string.Join(" + ", r.Prods.Select(p => p.N)))<div class="tw-mute tw-chico">@r.Codigos</div>
+                            @if (r.Faltan.Count > 0) { <div class="tw-alarma tw-chico">no encuentro: @string.Join(", ", r.Faltan)</div> }</td>
+                        <td class="tw-mute">@(antes is decimal a ? Pesos(a) : "—")</td>
+                        <td><b>@Pesos(r.Precio)</b></td>
+                        <td class="tw-alarma">@(antes is decimal a2 && a2 > r.Precio ? $"−{Math.Round((a2 - r.Precio) * 100m / a2)}%" : "")</td>
+                        <td>
+                            @if (r.Quedan is int q)
+                            {
+                                @if (q == 0) { <span class="tw-mute">vendido</span> }
+                                else { <span>@q@(r.Total is int t ? $" de {t}" : "")</span> <button class="tw-mini" title="Vendí uno" @onclick="() => VendiUno(r)">−1</button> }
+                            }
+                            else { <span class="tw-mute">—</span> }
+                        </td>
+                        <td>@r.Frase</td>
+                        <td class="@(r.Vencido ? "tw-alarma" : "tw-mute")">@(r.Hasta is null ? "—" : DateTime.Parse(r.Hasta).ToString("dd/MM"))@(r.Vencido ? " (vencido)" : "")</td>
+                        <td><label class="tw-sw"><input type="checkbox" checked="@r.Visible" @onchange="e => VisibleRem(r, (bool)(e.Value ?? false))" /><i></i></label></td>
+                        <td class="tw-links"><a @onclick="() => EditarRem(r)">editar</a> · <a @onclick="() => BorrarRem(r)">sacar</a></td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        }
+    </div>
+}
+else if (tab == "portada")
+{
+    <div class="tw-cols">
+        <div>
+            @foreach (var (k, lbl, def) in CamposPortada)
+            {
+                <div class="tw-f2">
+                    <label>@lbl</label>
+                    @if (k == "texto") { <textarea class="tw-in" rows="3" placeholder="@def" @bind="portada[k]" @bind:event="oninput"></textarea> }
+                    else { <input class="tw-in" placeholder="@def" @bind="portada[k]" @bind:event="oninput" /> }
+                </div>
+            }
+            <div class="tw-f2">
+                <label>Foto de fondo</label>
+                <div class="tw-row" style="align-items:center">
+                    <img class="tw-fondo" src="@FotoFondoPreview" />
+                    <label class="tw-subir">@(subiendo ? "Subiendo…" : "📷 Cambiar foto")<InputFile OnChange="SubirFondo" accept=".png,.jpg,.jpeg,.webp" style="display:none" /></label>
+                    @if (!string.IsNullOrWhiteSpace(portada["foto"])) { <a class="tw-links" @onclick='() => portada["foto"] = ""'>volver a la de siempre</a> }
+                </div>
+            </div>
+            <div class="tw-row" style="margin-top:6px">
+                <span class="tw-mute tw-chico" style="flex:1">Lo que dejes vacío queda como está hoy (el texto gris). En el título, lo que va entre *asteriscos* sale en amarillo.</span>
+                <button class="tw-btn" disabled="@guardandoPortada" @onclick="GuardarPortada">Guardar portada</button>
+            </div>
+        </div>
+        <div class="tw-prev" style="--a:@ColorA;--b:@ColorB">
+            <small>Así queda (aproximado)</small>
+            <div class="mq">@Val("franja").ToUpperInvariant()</div>
+            <div class="h" style="background-image:url('@FotoFondoPreview')">
+                <span class="eb">@Val("eyebrow")</span>
+                <h3>@((MarkupString)TituloHtml)</h3>
+                <p>@Val("texto")</p>
+                <span class="bt">VER NUESTROS CAFÉS</span>
+            </div>
+            <div class="ben">
+                <div><b>@Val("b1t")</b><span>@Val("b1s")</span></div>
+                <div><b>@Val("b2t")</b><span>@Val("b2s")</span></div>
+                <div><b>@Val("b3t")</b><span>@Val("b3s")</span></div>
+            </div>
+        </div>
+    </div>
+}
+else if (tab == "colores")
+{
+    <div class="tw-f2"><label>Combinación de colores (ya probadas: siempre se lee bien). Se aplica al instante.</label></div>
+    <div class="tw-pal">
+        @foreach (var (k, nom, a, b, nota) in PaletasDef)
+        {
+            <button class="tw-p @(estado.Paleta == k ? "on" : "")" @onclick="() => ElegirPaleta(k)">
+                <span class="s"><i style="background:@b"></i><i style="background:@a"></i></span><b>@nom</b>@if (nota != "") { <br /><span class="tw-mute">@nota</span> }
+            </button>
+        }
+    </div>
+    @if (sitio is null)
+    {
+        <div class="tw-mute" style="margin-top:20px">No encuentro la marca de frikaf.com.ar en Sitios.</div>
+    }
+    else
+    {
+        <div class="tw-row" style="margin-top:24px;align-items:flex-end">
+            <div class="tw-f"><label>Logo</label>
+                <div class="tw-row" style="align-items:center">
+                    @if (!string.IsNullOrEmpty(sf.LogoUrl)) { <img class="tw-logo" src="@sf.LogoUrl" /> }
+                    <label class="tw-subir">@(subiendo ? "Subiendo…" : "Cambiar")<InputFile OnChange="SubirLogo" accept=".png,.jpg,.jpeg,.webp,.svg" style="display:none" /></label>
+                </div>
+            </div>
+            <div class="tw-f"><label>WhatsApp de la web</label><input class="tw-in" @bind="sf.WhatsApp" /></div>
+            <div class="tw-f"><label>Instagram</label><input class="tw-in" style="width:260px" @bind="sf.Instagram" placeholder="https://instagram.com/…" /></div>
+            <div class="tw-f"><label>Facebook</label><input class="tw-in" style="width:260px" @bind="sf.Facebook" placeholder="https://facebook.com/…" /></div>
+            <button class="tw-btn" @onclick="GuardarSitio">Guardar datos</button>
+        </div>
+    }
+}
+</div>
+
+<style>
+.tw{max-width:1300px}
+.tw-top{display:flex;align-items:baseline;gap:14px}
+.tw-top h1{font-size:22px;margin:0}
+.tw-mute{color:#888}.tw-chico{font-size:12px}
+.tw-ver{margin-left:auto;border:1px solid #bbb;background:#fff;border-radius:6px;padding:7px 14px;font-weight:600;color:#222;text-decoration:none}
+.tw-tabs{display:flex;gap:26px;border-bottom:1px solid #ddd;margin-top:14px}
+.tw-tabs button{background:none;border:0;padding:10px 0;color:#666;font-weight:600;font-size:14px;border-bottom:3px solid transparent;cursor:pointer}
+.tw-tabs button.on{color:#111;border-bottom-color:#111}
+.tw-estado{margin-top:16px;line-height:2}
+.tw-alarma{color:#c62828;font-weight:700}.tw-ok{color:#0f8a4b}
+.tw-btn{background:#111;color:#fff;border:0;border-radius:6px;padding:8px 14px;font-weight:600;margin-left:8px;cursor:pointer}
+.tw-btn:disabled{opacity:.5}
+.tw-btn-l{background:#fff;border:1px solid #bbb;border-radius:6px;padding:8px 14px;cursor:pointer}
+.tw-sw-l{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.tw-filtros{display:flex;gap:8px;align-items:center;margin-top:14px;flex-wrap:wrap}
+.tw-fil{background:none;border:0;color:#555;cursor:pointer;padding:4px 6px}
+.tw-fil.on{color:#111;font-weight:700;text-decoration:underline}
+.tw-in{border:1px solid #ccc;border-radius:6px;padding:8px 10px;background:#fff;font:inherit}
+.tw-tabla{width:100%;border-collapse:collapse;margin-top:10px;background:#fff}
+.tw-tabla th{text-align:left;font-size:12px;color:#888;font-weight:600;padding:8px;border-bottom:1px solid #eee}
+.tw-tabla td{padding:7px 8px;border-bottom:1px solid #f1f1f1;vertical-align:middle}
+.tw-tabla td img{width:38px;height:38px;object-fit:contain}
+.tw-tabla tr.oc td{color:#aaa}.tw-tabla tr.oc img{opacity:.35}
+.tw-pp{width:100px;padding:5px 8px}.tw-pp.set{border-color:#111;font-weight:700}
+.tw-star{background:none;border:0;font-size:19px;color:#ccc;cursor:pointer}.tw-star.on{color:#e0a800}
+.tw-sw{position:relative;display:inline-block;width:34px;height:18px;cursor:pointer}
+.tw-sw input{opacity:0;width:0;height:0}
+.tw-sw i{position:absolute;inset:0;border-radius:9px;background:#ccc;transition:.15s}
+.tw-sw i:after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:.15s}
+.tw-sw input:checked+i{background:#0f8a4b}.tw-sw input:checked+i:after{left:18px}
+.tw-mas{display:block;margin:14px auto;border:1px solid #bbb;background:#fff;border-radius:6px;padding:8px 18px;cursor:pointer}
+.tw-nota{margin-top:12px;color:#777;font-size:13px;line-height:1.6}
+.tw-caja{background:#fff;border:1px solid #e3e3e0;border-radius:10px;padding:16px;margin-top:16px}
+.tw-caja h2{font-size:15px;margin:0 0 10px}
+.tw-row{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.tw-f{display:flex;flex-direction:column;gap:4px}
+.tw-f label,.tw-f2 label{font-size:12px;color:#777}
+.tw-f2{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.tw-pop{position:absolute;top:58px;left:0;right:0;background:#fff;border:1px solid #ccc;border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.12);z-index:20;max-height:320px;overflow:auto}
+.tw-pop-it{display:flex;gap:8px;align-items:center;padding:6px 8px;cursor:pointer}
+.tw-pop-it:hover{background:#f4f4f2}.tw-pop-it img{width:32px;height:32px;object-fit:contain}.tw-pop-it span{flex:1}
+.tw-chips{font-size:12px;color:#777;margin-bottom:10px}
+.tw-chips button{border:1px solid #ccc;border-radius:14px;padding:3px 10px;margin:4px 4px 0 0;background:#fafafa;cursor:pointer;font-size:12px}
+.tw-fotos{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tw-foto{position:relative}.tw-foto img{width:56px;height:56px;object-fit:cover;border-radius:4px;border:1px solid #ddd}
+.tw-foto button{position:absolute;top:-6px;right:-6px;border:0;background:#111;color:#fff;border-radius:50%;width:18px;height:18px;font-size:10px;cursor:pointer}
+.tw-subir{border:1px dashed #aaa;border-radius:6px;padding:8px 12px;cursor:pointer;color:#333;background:#fafafa}
+.tw-hint{font-size:13px;color:#555}
+.tw-mini{border:1px solid #bbb;background:#fff;border-radius:4px;padding:0 6px;margin-left:6px;cursor:pointer;font-size:12px}
+.tw-links a{color:#2b6cff;cursor:pointer}
+.tw-cols{display:grid;grid-template-columns:1fr 470px;gap:30px;margin-top:18px}
+.tw-fondo{width:110px;height:64px;object-fit:cover;border-radius:4px}
+.tw-prev{position:sticky;top:10px;align-self:start}
+.tw-prev small{color:#888;display:block;margin-bottom:6px}
+.tw-prev .mq{background:var(--b);color:#fff;font-size:9px;font-weight:700;letter-spacing:1px;padding:6px 10px;white-space:nowrap;overflow:hidden}
+.tw-prev .h{position:relative;height:250px;background:#1b1410 center/cover;color:#fff;padding:26px;overflow:hidden}
+.tw-prev .h:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.85),rgba(0,0,0,.2))}
+.tw-prev .h *{position:relative}
+.tw-prev .eb{display:inline-block;background:var(--a);color:var(--b);font-size:9px;font-weight:700;letter-spacing:1.5px;padding:3px 7px;text-transform:uppercase}
+.tw-prev h3{font-weight:900;font-size:40px;line-height:.9;margin:8px 0 0;text-transform:uppercase;font-family:'Big Shoulders Display',Impact,sans-serif}
+.tw-prev h3 em{font-style:normal;color:var(--a)}
+.tw-prev p{font-size:10px;max-width:260px;margin-top:8px;color:#ddd}
+.tw-prev .bt{display:inline-block;background:var(--a);color:var(--b);font-size:9px;font-weight:800;padding:7px 10px;margin-top:8px}
+.tw-prev .ben{display:grid;grid-template-columns:repeat(3,1fr);background:#fff;font-size:10px;border:1px solid #eee}
+.tw-prev .ben div{padding:8px}.tw-prev .ben b{display:block}.tw-prev .ben span{color:#777}
+.tw-pal{display:flex;gap:12px;flex-wrap:wrap}
+.tw-p{background:#fff;border:2px solid #e2e2e2;border-radius:8px;padding:8px;width:130px;font-size:12px;text-align:center;cursor:pointer}
+.tw-p.on{border-color:#111}
+.tw-p .s{display:flex;height:34px;border-radius:4px;overflow:hidden;margin-bottom:6px}.tw-p .s i{flex:1}
+.tw-logo{height:40px;max-width:120px;object-fit:contain}
+</style>
+
+@code {
+    [SupplyParameterFromQuery(Name = "tab")] public string? TabQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "codigo")] public string? CodigoQuery { get; set; }
+
+    private static readonly CultureInfo Ar = new("es-AR");
+    private string tab = "precios";
+    private TiendaEstadoDto? estado;
+    private List<TiendaProductoDto>? productos;
+    private List<TiendaRemateDto>? remates;
+    private bool actualizando, subiendo, guardandoRem, guardandoPortada;
+    private string busca = "", filtro = "todos";
+    private int lim = 60;
+
+    private static readonly (string k, string t)[] Filtros =
+    {
+        ("todos", "Todos"), ("web", "En la web"), ("ocultos", "Ocultos"), ("destacados", "Destacados"),
+        ("propio", "Con precio propio"), ("ofertas", "En oferta"), ("sinprecio", "Sin precio"),
+    };
+
+    private static readonly string[] FrasesRapidas =
+        { "Este modelo no se repone más", "Última que nos queda", "Dejamos de trabajar esta marca", "Fin de temporada", "Sale el modelo nuevo", "Liquidamos el stock" };
+
+    // Mismos textos que trae la web (caddy/static/frikaf/index.html): vacío = queda ese.
+    private static readonly (string k, string lbl, string def)[] CamposPortada =
+    {
+        ("eyebrow", "Cartelito de arriba", "Café de especialidad — Argentina"),
+        ("titulo", "Título grande (lo que va entre * sale en amarillo)", "Tostado por *nosotros.*"),
+        ("texto", "Texto de abajo", "Café en grano y molido, y todo lo que necesita tu cafetería, tu negocio o tu casa. Directo de nosotros, sin intermediarios."),
+        ("recuadro", "Producto del recuadro (código; vacío = el café Frikaf más vendido)", "F1"),
+        ("franja", "Franja negra que se mueve (separá con ·)", "Directo del tostador · Precio siempre por unidad · Pedí por WhatsApp"),
+        ("b1t", "Cuadrito 1: título", "Directo del tostador"), ("b1s", "Cuadrito 1: texto", "Sin intermediarios: le comprás directo a Frikaf."),
+        ("b2t", "Cuadrito 2: título", "Más de 30 cafés"), ("b2s", "Cuadrito 2: texto", "Blends y cafés de origen tostados por Frikaf."),
+        ("b3t", "Cuadrito 3: título", "Pedido por WhatsApp"), ("b3s", "Cuadrito 3: texto", "Armás el pedido y coordinamos pago y entrega."),
+    };
+
+    public static readonly (string k, string nom, string a, string b, string nota)[] PaletasDef =
+    {
+        ("negro-amarillo", "Negro y amarillo", "#ffc629", "#111111", "la de siempre"),
+        ("cafe-crema", "Café y crema", "#e8d3b0", "#2a1a12", ""),
+        ("verde-lima", "Verde y lima", "#9be15d", "#0f2b22", ""),
+        ("negro-naranja", "Negro y naranja", "#ff6a2b", "#1a1a1a", ""),
+        ("navidad", "Navidad", "#f4c542", "#7a0f16", "temporada"),
+    };
+
+    private Dictionary<string, string> portada = new();
+    private SitioDto? sitio;
+    private SitioForm sf = new();
+    private class SitioForm { public string? LogoUrl, WhatsApp, Instagram, Facebook; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (TabQuery is "precios" or "rematar" or "portada" or "colores") tab = TabQuery;
+        estado = await Api.GetTiendaEstadoAsync();
+        portada = CamposPortada.Select(c => c.k).Append("foto").ToDictionary(k => k, k => estado?.Portada.GetValueOrDefault(k) ?? "");
+        remates = await Api.GetTiendaRemateAsync() ?? new();
+        if (!string.IsNullOrWhiteSpace(CodigoQuery)) { tab = "rematar"; rf.Codigos = CodigoQuery; _ = CargarRef(); }
+        StateHasChanged();
+        productos = await Api.GetTiendaProductosAsync() ?? new();
+        List<SitioDto> sitios;
+        try { sitios = await Api.GetSitiosAsync() ?? new(); } catch { sitios = new(); } // en dev no existe la tabla de Sitios
+        sitio = sitios.FirstOrDefault(s => (s.Dominios ?? "").Contains("frikaf.com.ar", StringComparison.OrdinalIgnoreCase));
+        if (sitio is not null) sf = new SitioForm { LogoUrl = sitio.LogoUrl, WhatsApp = sitio.WhatsApp, Instagram = sitio.Instagram, Facebook = sitio.Facebook };
+    }
+
+    private void IrTab(string t) { tab = t; Nav.NavigateTo($"/tienda-web?tab={t}", replace: true); }
+
+    // ---------- precios ----------
+    private bool Viejo => DateTime.TryParse(estado?.Generado, out var g) && (DateTime.UtcNow.ToArTime() - g).TotalHours > 30;
+    private static string FechaLinda(string g)
+    {
+        if (!DateTime.TryParse(g, out var d)) return g;
+        var dias = (DateTime.UtcNow.ToArTime().Date - d.Date).Days;
+        var cuando = dias == 0 ? "hoy" : dias == 1 ? "ayer" : dias < 60 ? $"hace {dias} días" : $"hace {dias / 30} meses";
+        return $"{d:dd/MM HH:mm} — {cuando}";
+    }
+
+    private IEnumerable<TiendaProductoDto> PorFiltro(string k) => (productos ?? new()).Where(p => k switch
+    {
+        "web" => !p.Oculto, "ocultos" => p.Oculto, "destacados" => p.Destacado, "propio" => p.PrecioPropio is not null,
+        "ofertas" => p.Oferta, "sinprecio" => p.P is null && p.PrecioPropio is null, _ => true,
+    });
+    private int Contar(string k) => PorFiltro(k).Count();
+    private IEnumerable<TiendaProductoDto> Filtrados()
+    {
+        var ws = (busca ?? "").ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return PorFiltro(filtro).Where(p => ws.Length == 0 || ws.All(w => (p.N + " " + p.M + " " + p.Sku).ToLowerInvariant().Contains(w)));
+    }
+
+    private async Task Actualizar()
+    {
+        actualizando = true;
+        try
+        {
+            var r = await Api.ActualizarTiendaAsync();
+            Toast.Success($"Precios actualizados: {N(r?.Total ?? 0)} productos");
+            estado = await Api.GetTiendaEstadoAsync();
+            productos = await Api.GetTiendaProductosAsync() ?? new();
+        }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+        actualizando = false;
+    }
+
+    private async Task CambiarAuto(ChangeEventArgs e)
+    {
+        var v = (bool)(e.Value ?? false);
+        try { await Api.SetTiendaAutoAsync(v); estado!.Auto = v; Toast.Success(v ? "Se actualizan solos cada noche" : "Ya no se actualizan solos"); }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+    }
+
+    private async Task CambiarPrecio(TiendaProductoDto p, string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) { p.PrecioPropio = null; p.Oferta = false; }
+        else if (MontoInput.TryParse(raw, out var v) && v > 0) p.PrecioPropio = Math.Round(v);
+        else { Toast.Error("Ese precio no lo entiendo"); return; }
+        await GuardarProd(p);
+    }
+
+    private async Task GuardarProd(TiendaProductoDto p)
+    {
+        try { await Api.GuardarTiendaProductoAsync(p.Id, p.Oculto, p.Destacado, p.PrecioPropio, p.Oferta); Toast.Success("Guardado: ya se ve en la web"); }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+        StateHasChanged();
+    }
+
+    // ---------- remate ----------
+    private class RemForm
+    {
+        public string Codigos = "", Precio = "", Antes = "";
+        public string? Frase, Titulo;
+        public int? Quedan;
+        public DateTime? Hasta;
+        public bool Visible = true;
+        public List<string> Fotos = new();
+    }
+    private RemForm rf = new();
+    private int? editId;
+    private string rbusca = "";
+    private List<TiendaBuscarDto> rres = new();
+    private Dictionary<string, TiendaBuscarDto> refProds = new(StringComparer.OrdinalIgnoreCase);
+
+    private async Task BuscarRem()
+    {
+        var q = rbusca;
+        if (q.Trim().Length < 2) { rres = new(); return; }
+        await Task.Delay(250);
+        if (q != rbusca) return;
+        rres = await Api.BuscarTiendaAsync(q) ?? new();
+    }
+
+    private void AgregarCod(TiendaBuscarDto x)
+    {
+        var cods = rf.Codigos.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        if (!cods.Contains(x.Sku, StringComparer.OrdinalIgnoreCase)) cods.Add(x.Sku);
+        rf.Codigos = string.Join(", ", cods);
+        refProds[x.Sku] = x;
+        rbusca = ""; rres = new();
+    }
+
+    private async Task CargarRef()
+    {
+        foreach (var c in rf.Codigos.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (refProds.ContainsKey(c)) continue;
+            var r = (await Api.BuscarTiendaAsync(c) ?? new()).FirstOrDefault(x => string.Equals(x.Sku, c, StringComparison.OrdinalIgnoreCase));
+            if (r is not null) refProds[c] = r;
+        }
+        StateHasChanged();
+    }
+
+    private List<TiendaBuscarDto> RefsActuales => rf.Codigos.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(c => refProds.GetValueOrDefault(c)).Where(x => x is not null).Select(x => x!).ToList();
+    private int? RefAntes { get { var r = RefsActuales; return r.Count > 0 && r.All(x => x.P is not null) ? r.Sum(x => x.P!.Value) : null; } }
+
+    private (decimal precio, int? antes, int? costo, bool lote)? Calc
+    {
+        get
+        {
+            var r = RefsActuales;
+            if (r.Count == 0) return null;
+            MontoInput.TryParse(rf.Precio, out var pr);
+            int? antes = MontoInput.TryParse(rf.Antes, out var a) && a > 0 ? (int)a : RefAntes;
+            int? costo = r.All(x => x.Cc is > 0) ? r.Sum(x => x.Cc!.Value) : null;
+            return (pr, antes, costo, r.Count > 1);
+        }
+    }
+
+    private static decimal? SumaWeb(TiendaRemateDto r) => r.Prods.Count > 0 && r.Prods.All(p => p.P is not null) ? r.Prods.Sum(p => (decimal)p.P!.Value) : null;
+
+    private void NuevoRem() { rf = new(); editId = null; }
+
+    private void EditarRem(TiendaRemateDto r)
+    {
+        editId = r.Id;
+        rf = new RemForm
+        {
+            Codigos = r.Codigos, Precio = r.Precio.ToString("N0", Ar), Antes = r.PrecioAntes is decimal a ? a.ToString("N0", Ar) : "",
+            Frase = r.Frase, Titulo = r.Titulo, Quedan = r.Quedan, Hasta = r.Hasta is null ? null : DateTime.Parse(r.Hasta),
+            Visible = r.Visible, Fotos = r.Fotos.ToList(),
+        };
+        foreach (var p in r.Prods) if (p.Sku is not null) refProds[p.Sku] = new TiendaBuscarDto { Id = p.Id, Sku = p.Sku, N = p.N, Img = p.Img ?? "", P = p.P, Cc = p.Cc };
+    }
+
+    private TiendaRemateGuardarDto Dto(TiendaRemateDto r, int? quedan = null, bool? visible = null) =>
+        new(r.Codigos, r.Titulo, r.Frase, r.Precio, r.PrecioAntes, quedan ?? r.Quedan, r.Total,
+            r.Hasta is null ? null : DateTime.Parse(r.Hasta), visible ?? r.Visible, r.Fotos);
+
+    private async Task GuardarRem()
+    {
+        if (!MontoInput.TryParse(rf.Precio, out var precio) || precio <= 0) { Toast.Error("Poné el precio de remate"); return; }
+        decimal? antes = null;
+        if (!string.IsNullOrWhiteSpace(rf.Antes)) { if (MontoInput.TryParse(rf.Antes, out var a) && a > 0) antes = a; else { Toast.Error("El precio de antes no lo entiendo"); return; } }
+        guardandoRem = true;
+        try
+        {
+            await Api.GuardarTiendaRemateAsync(editId, new TiendaRemateGuardarDto(rf.Codigos, rf.Titulo, rf.Frase, precio, antes, rf.Quedan, null, rf.Hasta, rf.Visible, rf.Fotos));
+            Toast.Success(editId is null ? "Agregado al remate: ya se ve en la web" : "Guardado");
+            NuevoRem();
+            remates = await Api.GetTiendaRemateAsync() ?? new();
+        }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+        guardandoRem = false;
+    }
+
+    private async Task VendiUno(TiendaRemateDto r)
+    {
+        try { await Api.GuardarTiendaRemateAsync(r.Id, Dto(r, quedan: Math.Max(0, (r.Quedan ?? 1) - 1))); remates = await Api.GetTiendaRemateAsync() ?? new(); }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+    }
+
+    private async Task VisibleRem(TiendaRemateDto r, bool v)
+    {
+        try { await Api.GuardarTiendaRemateAsync(r.Id, Dto(r, visible: v)); r.Visible = v; }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+    }
+
+    private async Task BorrarRem(TiendaRemateDto r)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "¿Sacar esto del remate? (el producto no se borra, solo sale del remate)")) return;
+        try { await Api.BorrarTiendaRemateAsync(r.Id); remates = await Api.GetTiendaRemateAsync() ?? new(); if (editId == r.Id) NuevoRem(); }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+    }
+
+    private async Task<string?> Subir(IBrowserFile f, string slug)
+    {
+        if (f.Size > 20_000_000) { Toast.Error("La foto es muy grande (máx 20 MB)"); return null; }
+        using var s = f.OpenReadStream(20_000_000);
+        var (url, err) = await Api.SubirImagenSitioAsync(s, f.Name, slug);
+        if (url is null) Toast.Error(err ?? "No se pudo subir");
+        return url;
+    }
+
+    private async Task SubirFotos(InputFileChangeEventArgs e)
+    {
+        subiendo = true;
+        try { foreach (var f in e.GetMultipleFiles(10)) { var u = await Subir(f, "remate"); if (u is not null) rf.Fotos.Add(u); } }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+        subiendo = false;
+    }
+
+    // ---------- portada ----------
+    private string Val(string k) => !string.IsNullOrWhiteSpace(portada.GetValueOrDefault(k)) ? portada[k] : CamposPortada.FirstOrDefault(c => c.k == k).def ?? "";
+    private string TituloHtml
+    {
+        get
+        {
+            var t = System.Net.WebUtility.HtmlEncode(Val("titulo"));
+            return System.Text.RegularExpressions.Regex.Replace(t, @"\*(.+?)\*", "<em>$1</em>");
+        }
+    }
+    private string FotoFondoPreview => !string.IsNullOrWhiteSpace(portada.GetValueOrDefault("foto")) ? portada["foto"] : "https://frikaf.com.ar/img/portada-tostadora.jpg";
+    private string ColorA => PaletasDef.FirstOrDefault(p => p.k == estado?.Paleta).a ?? "#ffc629";
+    private string ColorB => PaletasDef.FirstOrDefault(p => p.k == estado?.Paleta).b ?? "#111111";
+
+    private async Task SubirFondo(InputFileChangeEventArgs e)
+    {
+        subiendo = true;
+        try { var u = await Subir(e.File, "portada"); if (u is not null) portada["foto"] = u; }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+        subiendo = false;
+    }
+
+    private async Task GuardarPortada()
+    {
+        guardandoPortada = true;
+        try { await Api.GuardarTiendaPortadaAsync(portada.ToDictionary(k => k.Key, k => (string?)k.Value)); Toast.Success("Portada guardada: ya se ve en la web"); }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+        guardandoPortada = false;
+    }
+
+    // ---------- colores y datos ----------
+    private async Task ElegirPaleta(string k)
+    {
+        try { await Api.GuardarTiendaPortadaAsync(new() { ["paleta"] = k }); estado!.Paleta = k; Toast.Success("Colores cambiados: ya se ven en la web"); }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+    }
+
+    private async Task SubirLogo(InputFileChangeEventArgs e)
+    {
+        subiendo = true;
+        try { var u = await Subir(e.File, "logo"); if (u is not null) sf.LogoUrl = u; }
+        catch (Exception ex) { Toast.Error(ex.Message); }
+        subiendo = false;
+    }
+
+    private async Task GuardarSitio()
+    {
+        if (sitio is null) return;
+        var s = sitio;
+        var req = new SitioUpsertRequest(s.Nombre, s.Slug, s.Dominios, sf.LogoUrl, s.Eyebrow, s.Frase,
+            sf.WhatsApp, s.WhatsApp2, sf.Instagram, sf.Facebook, s.ColorPrimario, s.ColorAcento, s.IsActive);
+        var (nuevo, err) = await Api.ActualizarSitioAsync(s.Id, req);
+        if (nuevo is not null) { sitio = nuevo; Toast.Success("Datos guardados: ya se ven en la web"); }
+        else Toast.Error(err ?? "No se pudo guardar");
+    }
+
+    private static string Pesos(decimal v) => "$" + Math.Round(v).ToString("N0", Ar);
+    private static string N(int v) => v.ToString("N0", Ar);
+}

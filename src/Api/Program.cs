@@ -305,6 +305,9 @@ builder.Services.AddScoped<MeliPromocionesService>();
 builder.Services.AddScoped<MeliPisoMasivoService>();
 builder.Services.AddScoped<MeliFullStockSyncService>();
 builder.Services.AddHostedService<MeliAutoSyncBackgroundService>();
+// 2026-11-29: Tienda web (frikaf.com.ar): catálogo con precios que se actualizan solos cada noche.
+builder.Services.AddScoped<TiendaWebService>();
+builder.Services.AddHostedService<TiendaWebBackgroundService>();
 // 2026-07-08: trae los envios ME1 (manuales) solos cada 1 hora, ultimos 30 dias.
 builder.Services.AddHostedService<Me1AutoSyncBackgroundService>();
 builder.Services.AddHostedService<Me1AvisosBackgroundService>();   // 2026-11-18: En camino / Salió a distribución automáticos (ME1)

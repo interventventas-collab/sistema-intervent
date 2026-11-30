@@ -1,0 +1,40 @@
+# Central propia de RustDesk (acceso remoto a las PCs). Va aparte: no toca ni dev ni prod.
+# Levantar:   docker compose -f rustdesk/docker-compose.yml up -d
+# Clave publica (lo que se pega en "Key" en cada PC):
+#             docker run --rm -v aiml-rustdesk_rustdesk_data:/d alpine cat /d/id_ed25519.pub
+# En cada PC: Ajustes -> Red -> Servidor ID = 179.43.123.134 , Key = (la de arriba)
+# OJO: el firewall de DonWeb tiene que dejar pasar TCP 21115-21117 y UDP 21116.
+# El par de claves vive en el volume rustdesk_data: si se borra, hay que reconfigurar todas las PCs.
+name: aiml-rustdesk
+services:
+  hbbs:   # servidor de IDs: las PCs se anotan y se encuentran aca
+    image: rustdesk/rustdesk-server:latest
+    container_name: aiml-rustdesk-hbbs
+    command: hbbs -r 179.43.123.134:21117 -k _
+    ports:
+      - "21115:21115"
+      - "21116:21116"
+      - "21116:21116/udp"
+    volumes:
+      - rustdesk_data:/root
+    depends_on: [hbbr]
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
+
+  hbbr:   # relay: si las dos PCs no se ven directo, la imagen pasa por aca
+    image: rustdesk/rustdesk-server:latest
+    container_name: aiml-rustdesk-hbbr
+    command: hbbr -k _
+    ports:
+      - "21117:21117"
+    volumes:
+      - rustdesk_data:/root
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
+
+volumes:
+  rustdesk_data:
