@@ -23,9 +23,9 @@ public partial class GastosWhatsAppController
     /// <summary>Conceptos que salen siempre (además se suman los que se fueron creando con "otro…").</summary>
     public static readonly string[] ConceptosBase =
     {
-        "Mantenimiento › Ferretería", "Mantenimiento › Service y reparaciones", "Comida",
+        "Mantenimiento › Ferretería", "Service cafeteras", "Comida",
         "Mercadería", "Intereventos",
-        "Fletes y logística", "Combustible", "Limpieza", "Librería y oficina", "Varios",
+        "Fletes y logística", "Mantenimiento vehículos", "Limpieza", "Librería y oficina", "Varios",
     };
 
     private static readonly (string Regex, string Concepto)[] Palabras =
@@ -33,10 +33,10 @@ public partial class GastosWhatsAppController
         (@"mercader", "Mercadería"),
         (@"intereven|inter\s+eventos", "Intereventos"),
         (@"ferreter|tornill|bulon|pintur|cinta|candado|cerradur", "Mantenimiento › Ferretería"),
-        (@"service|repar|arregl|tecnic|plomer|electric|gasista|pulid|caldera|presostato|sensor|mantenim", "Mantenimiento › Service y reparaciones"),
+        (@"nafta|combustib|gasoil|diesel|\bypf\b|\bshell\b|axion|\bgnc\b|mecanic|gomer|cubierta|neumatic|\bvtv\b|camioneta|vehicul|\bauto\b|aceite", "Mantenimiento vehículos"),
+        (@"service|repar|arregl|tecnic|plomer|electric|gasista|pulid|caldera|presostato|sensor|mantenim|cafetera", "Service cafeteras"),
         (@"comida|almuerz|cena|pizza|empanad|sandwich|sanguch|asado|milanes|gaseosa|\bcoca\b|galletit|medialun|panaderia|desayun|vianda", "Comida"),
         (@"flete|logistic|envio|cadete|\bmoto\b|uber|remis|taxi|peaje|estacionam", "Fletes y logística"),
-        (@"nafta|combustib|gasoil|diesel|\bypf\b|\bshell\b|axion|\bgnc\b", "Combustible"),
         (@"limpiez|lavandin|detergent|trapo|escoba|desinfect", "Limpieza"),
         (@"librer|resma|papel|tinta|toner|birome|fotocop", "Librería y oficina"),
     };

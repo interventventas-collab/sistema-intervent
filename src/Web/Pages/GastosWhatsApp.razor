@@ -416,6 +416,8 @@
     private static string Emoji(string? c)
     {
         var g = SinAcento(GrupoDe(c ?? "")).ToLowerInvariant();
+        if (g.StartsWith("mantenimiento veh")) return "🚗";
+        if (g.StartsWith("service cafet")) return "☕";
         if (g.StartsWith("manten")) return "🔧";
         if (g.StartsWith("comida")) return "🍔";
         if (g.StartsWith("flete") || g.Contains("logist")) return "🚚";
