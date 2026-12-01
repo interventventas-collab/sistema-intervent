@@ -49,7 +49,7 @@
 
 <div class="cp-wrap">
     <div class="cp-header">
-        <h1 style="margin: 0;">💰 Cobranzas a aprobar</h1>
+        <h1 style="margin: 0;">💰 @(esAdmin ? "Cobranzas y gastos a aprobar" : "Cobranzas a aprobar")</h1>
         <p style="color: #6b7280; margin: 0.3rem 0 0; font-size: 0.9rem;">
             Lo que cobraron los repartidores con el QR de las ventas y de los alquileres, y las redirigidas que mandaron por WhatsApp. Revisalo y procesá lo correcto.
         </p>
@@ -62,9 +62,18 @@
         @* 2026-09-26: transferencias y e-cheqs que entraron y nadie cargó (lo de "Plata que entró"),
            a un toque de la bolsita de siempre. *@
         <button class="cp-tab cp-tab-banco @(tab == "BANCO" ? "activo" : "")" @onclick='() => CambiarTab("BANCO")'>🏦 Transferencias y cheques (@countBanco)</button>
+        @* 01/12/2026: Gastos.com — los gastos (WhatsApp o a mano) se aprueban acá mismo, junto con las cobranzas. Solo admin. *@
+        @if (esAdmin)
+        {
+            <button class="cp-tab @(tab == "GASTOS" ? "activo" : "")" @onclick='() => CambiarTab("GASTOS")'>💸 Gastos.com (@countGastos)</button>
+        }
     </div>
 
-    @if (tab == "BANCO")
+    @if (tab == "GASTOS" && esAdmin)
+    {
+        <GastosComPanel OnPendientes="n => countGastos = n" />
+    }
+    else if (tab == "BANCO")
     {
         <div style="background:white; border-radius:10px; padding:0.6rem 1rem; box-shadow:0 1px 4px rgba(0,0,0,0.07);">
             @if (loadingBanco)
@@ -447,10 +456,22 @@
     private DateTime? filtroHasta;
     private bool descargando;
 
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
+    private bool esAdmin;
+    private int countGastos;
+
     protected override async Task OnInitializedAsync()
     {
+        try { esAdmin = AuthState is not null && (await AuthState).User.IsInRole("admin"); } catch { }
+        if (esAdmin)
+        {
+            try { countGastos = (await Api.GetGastosWaAsync("PENDIENTE")).Count; } catch { }
+            // /cafe/cobranzas-pendientes?tab=gastos abre directo en Gastos.com
+            if (Navigation.Uri.Contains("tab=gastos", StringComparison.OrdinalIgnoreCase)) tab = "GASTOS";
+        }
         try { repartidores = await Api.GetRepartidoresAsync() ?? new(); }
         catch { }
+        if (tab == "GASTOS") { loading = false; return; }
         await Recargar();
     }
 
@@ -489,6 +510,7 @@
     private async Task CambiarTab(string t)
     {
         tab = t;
+        if (t == "GASTOS") return;
         if (t == "BANCO") { await CargarBanco(); return; }
         await Recargar();
     }

@@ -134,7 +134,7 @@ public static class MenuNuevoCatalogo
             new("Pagos a proveedores", "/cafe/tesoreria/pagos"),
             new("Compras", "/cafe/compras"),
             // 18/11/2026: "#gasto" por WhatsApp (pendientes, aplicados con ✅, rechazados, comentarios).
-            new("Gastos por WhatsApp", "/compras/gastos-whatsapp", "contadora"),
+            new("Gastos.com", "/compras/gastos-whatsapp", "contadora"),
         }, Nuevo: "compra"),
         new("Productos y precios", "", false, new Item[]
         {

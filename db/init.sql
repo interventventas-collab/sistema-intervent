@@ -9071,6 +9071,11 @@ GO
 IF COL_LENGTH('Gastos_WhatsApp','Concepto') IS NULL
     ALTER TABLE Gastos_WhatsApp ADD Concepto NVARCHAR(100) NULL, CajaId INT NULL, CajaMovimientoId INT NULL;
 GO
+-- 01/12/2026 (Gastos.com): proveedor del gasto (Mercadería) y origen (NULL = WhatsApp, 'MANUAL' = cargado en la compu).
+-- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente.
+IF COL_LENGTH('Gastos_WhatsApp','ProveedorId') IS NULL
+    ALTER TABLE Gastos_WhatsApp ADD ProveedorId INT NULL, Origen NVARCHAR(10) NULL;
+GO
 
 -- 2026-11-18: segunda sociedad en el Galicia. Cada movimiento/cheque del banco dice de qué
 -- cuenta (GaliciaAccounts.Id) vino. NULL = la cuenta principal (Palanica): todo lo viejo queda así.
