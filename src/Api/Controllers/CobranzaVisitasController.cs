@@ -26,7 +26,8 @@ public class CobranzaVisitasController : ControllerBase
     public record RepartidorOpcion(int Id, string Nombre);
     public record PrepararDto(int ClienteId, int? VentaId, string Nombre, string? Direccion,
         List<CobranzaVisitaService.ComprobanteDto> Comprobantes, decimal SaldoTodas, decimal SaldoSolo,
-        List<RepartidorOpcion> Repartidores, CobranzaVisitaService.AbiertaDto? Abierta, decimal SaldoAlquileres);
+        List<RepartidorOpcion> Repartidores, CobranzaVisitaService.AbiertaDto? Abierta, decimal SaldoAlquileres,
+        List<CobranzaVisitaService.MaquinaDto> Maquinas);
 
     /// <summary>Datos para la ventanita: lo que debe, los repartidores y si ya estaba mandada.</summary>
     [HttpGet("preparar")]
@@ -52,7 +53,7 @@ public class CobranzaVisitasController : ControllerBase
             .Where(x => !string.IsNullOrWhiteSpace(x)));
         return Ok(new PrepararDto(cid, ventaId, cli?.Nombre ?? venta?.ClienteNombreSnapshot ?? "Cliente",
             string.IsNullOrWhiteSpace(dir) ? null : dir, todas, saldoTodas, saldoSolo, reps, abierta,
-            await _svc.SaldoAlquileresAsync(cid)));
+            await _svc.SaldoAlquileresAsync(cid), await _svc.MaquinasAsync(cid)));
     }
 
     [HttpPost]

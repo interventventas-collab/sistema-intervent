@@ -15,6 +15,10 @@ namespace Api.Services;
 /// OriginRefId:
 ///   "{clienteId}"            → cobrar TODO lo que debe el cliente.
 ///   "{clienteId}:{ventaId}"  → cobrar solo esa venta (clienteId = 0 si la venta no tiene cliente).
+/// 01/12/2026: atrás pueden venir dos agregados (ver <see cref="ParseExtra"/>):
+///   "|$150000"        → cuánto cobrar de las FACTURAS (el que eligieron; $0 = solo la máquina).
+///   "|m45:120000"     → cobrar también la cuota de la MÁQUINA FINANCIADA 45, por ese monto (en su moneda).
+///   Sin agregados = como antes: todo el saldo de las facturas.
 ///
 /// Estados de la parada (InternalStatus): pending = mandada · entregado = el repartidor cargó el
 /// cobro · no_encontrado = fue y no pagó (con el motivo adelante en Notas).
@@ -37,7 +41,7 @@ public class CobranzaVisitaService
     public static (int clienteId, int? ventaId) ParseRef(string? r)
     {
         if (string.IsNullOrWhiteSpace(r)) return (0, null);
-        var partes = r.Split(':');
+        var partes = r.Split('|')[0].Split(':');
         int.TryParse(partes[0], out var c);
         int? v = partes.Length > 1 && int.TryParse(partes[1], out var vv) ? vv : null;
         return (c, v);
@@ -45,6 +49,110 @@ public class CobranzaVisitaService
 
     public static string ArmarRef(int clienteId, int? ventaId)
         => ventaId.HasValue ? $"{clienteId}:{ventaId.Value}" : clienteId.ToString();
+
+    private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+    private static readonly System.Globalization.CultureInfo EsAr = new("es-AR");
+
+    /// <summary>01/12/2026: lo elegido en la ventanita. Importe = de las facturas (null = todo el saldo).
+    /// MaquinaId/MaquinaMonto = la cuota de máquina que también se manda a cobrar (monto en la moneda de la máquina).</summary>
+    public sealed record RefExtra(decimal? Importe, int? MaquinaId, decimal? MaquinaMonto);
+
+    public static RefExtra ParseExtra(string? r)
+    {
+        decimal? imp = null; int? mid = null; decimal? mm = null;
+        if (string.IsNullOrWhiteSpace(r)) return new(null, null, null);
+        foreach (var p in r.Split('|').Skip(1))
+        {
+            if (p.StartsWith('$') && decimal.TryParse(p[1..], System.Globalization.NumberStyles.Number, Inv, out var d)) imp = d;
+            else if (p.StartsWith('m'))
+            {
+                var x = p[1..].Split(':');
+                if (int.TryParse(x[0], out var id)) mid = id;
+                if (x.Length > 1 && decimal.TryParse(x[1], System.Globalization.NumberStyles.Number, Inv, out var m)) mm = m;
+            }
+        }
+        return new(imp, mid, mm);
+    }
+
+    public static string ArmarRef(int clienteId, int? ventaId, decimal? importe, int? maquinaId, decimal? maquinaMonto)
+    {
+        var r = ArmarRef(clienteId, ventaId);
+        if (importe.HasValue) r += "|$" + Math.Round(importe.Value, 2).ToString("0.##", Inv);
+        if (maquinaId is > 0) r += $"|m{maquinaId.Value}:" + Math.Round(maquinaMonto ?? 0m, 2).ToString("0.##", Inv);
+        return r;
+    }
+
+    /// <summary>01/12/2026: máquinas FINANCIADAS del cliente que todavía deben (misma cuenta que Nueva cobranza →
+    /// Máquinas). Propuesto = la cuota (o lo que falta, si es menos).</summary>
+    public record MaquinaDto(int ComodatoId, string Nombre, string Moneda, decimal Saldo, decimal? ValorCuota,
+        int? CuotasTotales, int? CuotaActual, decimal Propuesto)
+    {
+        public bool EnDolares => Moneda == "USD";
+        public string Texto => Nombre + (CuotaActual is > 0 ? (CuotasTotales is > 0 ? $" · cuota {CuotaActual} de {CuotasTotales}" : $" · cuota {CuotaActual}") : "");
+    }
+
+    public async Task<List<MaquinaDto>> MaquinasAsync(int clienteId)
+    {
+        if (clienteId <= 0) return new();
+        var maquinas = await _db.CafeComodatos.AsNoTracking()
+            .Where(c => c.ClienteId == clienteId && c.Modalidad == "FINANCIADA" && c.Estado == "EN_CLIENTE")
+            .OrderBy(c => c.FechaEntrega).ThenBy(c => c.Id)
+            .Select(c => new { c.Id, c.Marca, c.Modelo, c.Moneda, c.PrecioVenta, c.ValorCuota, c.CuotasTotales })
+            .ToListAsync();
+        if (maquinas.Count == 0) return new();
+        var pagado = await CafeComodatoSaldoService.PagadoAsync(_db, maquinas.Select(m => m.Id));
+        return maquinas.Select(m =>
+            {
+                var pg = pagado.TryGetValue(m.Id, out var p) ? p : 0m;
+                var saldo = (m.PrecioVenta ?? 0m) - pg;
+                int? cuota = null;
+                if (m.ValorCuota is > 0m)
+                {
+                    var n = (int)Math.Floor((pg + 0.01m) / m.ValorCuota.Value) + 1;
+                    cuota = m.CuotasTotales is > 0 ? Math.Min(n, m.CuotasTotales.Value) : n;
+                }
+                var prop = m.ValorCuota is > 0m && m.ValorCuota.Value < saldo ? m.ValorCuota.Value : saldo;
+                return new MaquinaDto(m.Id, CafeComodatoSaldoService.Nombre(m.Marca, m.Modelo), m.Moneda == "USD" ? "USD" : "ARS",
+                    saldo, m.ValorCuota, m.CuotasTotales, cuota, prop);
+            })
+            .Where(m => m.Saldo > 0.01m)
+            .ToList();
+    }
+
+    /// <summary>01/12/2026: lo que el repartidor tiene que cobrar en esa parada, con lo elegido en la ventanita.
+    /// Pesos = facturas + máquina en pesos. Usd = la cuota de una máquina en dólares (va aparte).</summary>
+    public sealed record ACobrar(decimal Pesos, decimal? Usd, string Detalle, List<ComprobanteDto> Comps, decimal SaldoFacturas,
+        decimal ImporteFacturas, MaquinaDto? Maquina, decimal MaquinaMonto);
+
+    public async Task<ACobrar> ACobrarAsync(string? originRefId)
+    {
+        var (cid, vid) = ParseRef(originRefId);
+        var ex = ParseExtra(originRefId);
+        var comps = await ComprobantesAsync(cid, vid);
+        var saldoFact = await SaldoAsync(cid, vid, comps);
+        var impFact = ex.Importe.HasValue ? Math.Min(ex.Importe.Value, saldoFact) : saldoFact;
+        if (impFact < 0m) impFact = 0m;
+        MaquinaDto? mq = null; decimal mqMonto = 0m;
+        if (ex.MaquinaId is int mid)
+        {
+            mq = (await MaquinasAsync(cid)).FirstOrDefault(m => m.ComodatoId == mid);
+            if (mq is not null) mqMonto = Math.Min(ex.MaquinaMonto ?? mq.Propuesto, mq.Saldo);
+        }
+        var partes = new List<string>();
+        if (impFact > 0.01m)
+        {
+            var det = comps.Count == 1 ? $"{comps[0].Numero} · {comps[0].Fecha:dd/MM}"
+                : $"{comps.Count} comprobantes · el más viejo {comps[0].Fecha:dd/MM}";
+            if (impFact < saldoFact - 0.5m) det += " (a cuenta de $ " + saldoFact.ToString("N0", EsAr) + ")";
+            partes.Add(det);
+        }
+        if (mq is not null && mqMonto > 0.01m)
+            partes.Add($"{mq.Texto}: {(mq.EnDolares ? "USD " : "$ ")}" + mqMonto.ToString("N0", EsAr));
+        var pesos = impFact + (mq is not null && !mq.EnDolares ? mqMonto : 0m);
+        decimal? usd = mq is not null && mq.EnDolares && mqMonto > 0.01m ? mqMonto : null;
+        return new ACobrar(pesos, usd, partes.Count == 0 ? "ya no debe nada" : string.Join(" + ", partes),
+            comps, saldoFact, impFact, mq, mqMonto);
+    }
 
     /// <summary>¿La parada sigue abierta (mandada y sin resolver)?</summary>
     public static bool Abierta(MapeoStop s)
@@ -84,7 +192,8 @@ public class CobranzaVisitaService
         return neto > 0 && neto < suma ? neto : suma;
     }
 
-    public record AbiertaDto(int StopId, int ClienteId, int? VentaId, DateTime Fecha, int? RepartidorId, string? RepartidorNombre, string? Nota);
+    public record AbiertaDto(int StopId, int ClienteId, int? VentaId, DateTime Fecha, int? RepartidorId, string? RepartidorNombre, string? Nota,
+        decimal? Importe = null, int? MaquinaId = null, decimal? MaquinaMonto = null);
 
     /// <summary>Cobranzas mandadas y todavía sin resolver (de hoy en adelante, y las de la última
     /// semana que quedaron sin hacer).</summary>
@@ -98,12 +207,15 @@ public class CobranzaVisitaService
         return stops.Where(Abierta).Select(s =>
         {
             var (c, v) = ParseRef(s.OriginRefId);
+            var ex = ParseExtra(s.OriginRefId);
             return new AbiertaDto(s.Id, c, v, s.FechaReparto, s.AssignedDriver?.CafeRepartidorId,
-                s.AssignedDriver?.Nombre, s.Notas);
+                s.AssignedDriver?.Nombre, s.Notas, ex.Importe, ex.MaquinaId, ex.MaquinaMonto);
         }).ToList();
     }
 
-    public record MandarRequest(int? ClienteId, int? VentaId, bool Todas, int? RepartidorId, DateTime? Fecha, string? Nota);
+    /// <summary>Importe = cuánto cobrar de las facturas (null = todo). MaquinaId/MaquinaMonto = cuota de máquina (01/12/2026).</summary>
+    public record MandarRequest(int? ClienteId, int? VentaId, bool Todas, int? RepartidorId, DateTime? Fecha, string? Nota,
+        decimal? Importe = null, int? MaquinaId = null, decimal? MaquinaMonto = null);
     public record MandarResult(bool Ok, string Mensaje, int? StopId = null);
 
     public async Task<MandarResult> MandarAsync(MandarRequest req)
@@ -120,7 +232,23 @@ public class CobranzaVisitaService
         int? soloVenta = (req.Todas && clienteId > 0) ? null : req.VentaId;
 
         var comps = await ComprobantesAsync(clienteId, soloVenta);
-        if (comps.Count == 0) return new(false, "No debe nada: no hay qué cobrar");
+        // 01/12/2026: también la cuota de una máquina financiada.
+        int? maqId = null; decimal? maqMonto = null;
+        if (req.MaquinaId is int mid && mid > 0 && clienteId > 0)
+        {
+            var mq = (await MaquinasAsync(clienteId)).FirstOrDefault(m => m.ComodatoId == mid);
+            if (mq is null) return new(false, "Esa máquina ya no debe nada");
+            var monto = req.MaquinaMonto ?? mq.Propuesto;
+            if (monto <= 0m) return new(false, "Poné cuánto cobrar de la máquina");
+            maqId = mid; maqMonto = Math.Min(monto, mq.Saldo);
+        }
+        decimal? importe = req.Importe;
+        if (importe.HasValue && importe.Value < 0m) importe = 0m;
+        bool cobraFacturas = comps.Count > 0 && (!importe.HasValue || importe.Value > 0.01m);
+        if (!cobraFacturas && maqId is null)
+            return new(false, comps.Count == 0 ? "No debe nada: no hay qué cobrar" : "Poné cuánto cobrar");
+        if (importe.HasValue && comps.Count > 0 && importe.Value >= await SaldoAsync(clienteId, soloVenta, comps) - 0.01m) importe = null; // = todo
+        if (comps.Count == 0) importe = 0m;
 
         var cli = clienteId > 0 ? await _db.CafeClientes.AsNoTracking().FirstOrDefaultAsync(c => c.Id == clienteId) : null;
         var nombre = cli?.Nombre ?? venta?.ClienteNombreSnapshot ?? "Cliente";
@@ -151,16 +279,16 @@ public class CobranzaVisitaService
 
         var nota = string.IsNullOrWhiteSpace(req.Nota) ? null : req.Nota.Trim();
         if (nota is { Length: > 300 }) nota = nota[..300];
-        var refId = ArmarRef(clienteId, soloVenta);
+        var refId = ArmarRef(clienteId, soloVenta, importe, maqId, maqMonto);
 
         // Si ya había una mandada y sin resolver para este cliente, se MUEVE (otro día / otro
         // repartidor / otra nota) en vez de duplicarla.
         var desde = HoyAr().AddDays(-7);
         var candidatas = await _db.MapeoStops
             .Where(s => s.Origin == Origin && s.FechaReparto >= desde && s.OriginRefId != null
-                     && (s.OriginRefId == clienteId.ToString() || s.OriginRefId.StartsWith(clienteId + ":")))
+                     && (s.OriginRefId == clienteId.ToString() || s.OriginRefId.StartsWith(clienteId + ":") || s.OriginRefId.StartsWith(clienteId + "|")))
             .ToListAsync();
-        if (clienteId == 0) candidatas = candidatas.Where(s => s.OriginRefId == refId).ToList();
+        if (clienteId == 0) candidatas = candidatas.Where(s => ParseRef(s.OriginRefId).ventaId == soloVenta).ToList();
         var stop = candidatas.Where(Abierta).OrderByDescending(s => s.Id).FirstOrDefault();
 
         decimal lat = 0m, lng = 0m;
@@ -275,23 +403,30 @@ public class CobranzaVisitaService
             var (c, v) = ParseRef(stop.OriginRefId);
             clienteId = c; ventaId = v; todas = !v.HasValue;
         }
+        var refRecibo = stop?.OriginRefId;
         CafeVenta? venta = ventaId.HasValue ? await _db.CafeVentas.FirstOrDefaultAsync(x => x.Id == ventaId.Value) : null;
         int cid = clienteId ?? 0;
         if (cid <= 0 && venta?.ClienteId is int vc) cid = vc;
         int? soloVenta = (todas && cid > 0) ? null : ventaId;
         var comps = await ComprobantesAsync(cid, soloVenta);
-        if (comps.Count == 0) return (null, null);
 
         if (stop is null)
         {
             // ¿Hay una mandada para este cliente? Así el recibo dice a quién y qué día.
             var ab = (await AbiertasAsync()).FirstOrDefault(a => a.ClienteId == cid && (cid > 0 || a.VentaId == ventaId));
             if (ab is not null)
+            {
                 stop = await _db.MapeoStops.AsNoTracking().Include(s => s.AssignedDriver).FirstOrDefaultAsync(s => s.Id == ab.StopId);
+                refRecibo = stop?.OriginRefId;
+            }
         }
+        // 01/12/2026: con lo elegido en la ventanita (importe y cuota de máquina).
+        var ac = refRecibo is not null ? await ACobrarAsync(refRecibo) : null;
+        if (ac is not null && ac.ImporteFacturas <= 0.01m) comps = new();
+        if (comps.Count == 0 && (ac?.Maquina is null)) return (null, null);
 
         var cli = cid > 0 ? await _db.CafeClientes.AsNoTracking().FirstOrDefaultAsync(c => c.Id == cid) : null;
-        var ventaQr = venta ?? await _db.CafeVentas.FirstOrDefaultAsync(x => x.Id == comps[0].VentaId);
+        var ventaQr = venta ?? (comps.Count > 0 ? await _db.CafeVentas.FirstOrDefaultAsync(x => x.Id == comps[0].VentaId) : null);
         var d = ventaQr is not null && cli is null
             ? CafeReciboVisitaCobranzaPdfService.DatosDeVenta(ventaQr, comps.Sum(x => x.Saldo))
             : new CafeReciboVisitaCobranzaPdfService.ReciboCobranzaDatos
@@ -305,7 +440,16 @@ public class CobranzaVisitaService
             };
         d.Comprobantes = comps.Select(x => new CafeReciboVisitaCobranzaPdfService.ReciboCobranzaItem(x.Numero, x.Fecha, x.Total, x.Saldo)).ToList();
         d.SaldoTotal = await SaldoAsync(cid, soloVenta, comps);
-        d.NumeroRecibo = stop is not null ? $"COB-{stop.FechaReparto:yyyy}-{stop.Id:00000}" : $"VIS-{DateTime.Now.Year:0000}-{comps[0].VentaId:0000}";
+        if (ac is not null)
+        {
+            if (ac.Maquina is not null && ac.MaquinaMonto > 0.01m)
+                d.Comprobantes.Add(new CafeReciboVisitaCobranzaPdfService.ReciboCobranzaItem(
+                    ac.Maquina.Texto + (ac.Maquina.EnDolares ? " (USD)" : ""), DateTime.UtcNow.AddHours(-3), ac.Maquina.Saldo, ac.MaquinaMonto));
+            d.SaldoTotal = ac.Pesos;
+            d.SaldoUsd = ac.Usd;
+            if (ac.ImporteFacturas < ac.SaldoFacturas - 0.5m || ac.Maquina is not null) d.TituloSaldo = "A COBRAR EN ESTA VISITA";
+        }
+        d.NumeroRecibo = stop is not null ? $"COB-{stop.FechaReparto:yyyy}-{stop.Id:00000}" : $"VIS-{DateTime.Now.Year:0000}-{(comps.Count > 0 ? comps[0].VentaId : 0):0000}";
         if (stop is not null)
         {
             d.Repartidor = stop.AssignedDriver?.Nombre;
