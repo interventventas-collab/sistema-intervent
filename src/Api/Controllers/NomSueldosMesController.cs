@@ -40,11 +40,18 @@ public class NomSueldosMesController : ControllerBase
 
     private static decimal CargadoSueldo(NomLiquidacion l) => Math.Max(0m, l.NetoAPagar - l.MontoExtras);
 
-    /// <summary>Reparte lo pagado de sueldo entre las fechas, por orden: cuánto falta de cada una.</summary>
-    private static List<(NomSueldoFecha F, decimal Falta)> Repartir(IEnumerable<NomSueldoFecha> fechas, decimal pagado)
+    /// <summary>Reparte lo pagado de sueldo entre las fechas, por orden: cuánto falta de cada una.
+    /// 01/12/2026: las fechas cubren la ÚLTIMA parte del sueldo. Lo pagado primero cubre la parte que no tiene
+    /// fecha (sueldo − suma de fechas) y recién lo que sobra va a las fechas. Antes iba todo a las fechas: si a
+    /// Gonzalo se le pagaron $600.658 y DESPUÉS se programó el resto ($799.342), ese pago se descontaba otra vez
+    /// de la fecha y decía "ya programado $198.684".</summary>
+    private static List<(NomSueldoFecha F, decimal Falta)> Repartir(IEnumerable<NomSueldoFecha> fechas, decimal pagado, decimal cargado)
     {
         var res = new List<(NomSueldoFecha, decimal)>();
-        var pozo = pagado;
+        var lista = fechas.ToList();
+        var sinFecha = Math.Max(0m, cargado - lista.Sum(f => f.Monto));
+        var pozo = Math.Max(0m, pagado - sinFecha);
+        fechas = lista;
         foreach (var f in fechas.OrderBy(f => f.Fecha).ThenBy(f => f.Id))
         {
             var tomo = Math.Min(pozo, f.Monto);
@@ -125,7 +132,7 @@ public class NomSueldosMesController : ControllerBase
                                         : pagosLiq.Where(p => p.ExtraId == null && !NomExtrasController.Tipos.Contains(p.Concepto)).ToList();
                 var pagado = pagosSueldo.Sum(p => p.Monto);
                 var debe = Math.Max(0m, cargado - pagado);
-                var reparto = Repartir(fechas.Where(f => f.LiquidacionId == liq.Id), pagado);
+                var reparto = Repartir(fechas.Where(f => f.LiquidacionId == liq.Id), pagado, cargado);
                 var prox = reparto.FirstOrDefault(r => r.Falta > 0.01m);
                 var sinFecha = debe > 0.01m && prox.F is null;
                 conceptos.Add(new SueldoMesConceptoDto("sueldo", cargado, pagado, debe,
@@ -182,7 +189,7 @@ public class NomSueldosMesController : ControllerBase
     {
         var fechas = await _db.NomSueldoFechas.Where(f => f.LiquidacionId == liq.Id).ToListAsync();
         var pagado = PagadoSueldo(await _db.NomPagos.Where(p => p.LiquidacionId == liq.Id).ToListAsync());
-        return Repartir(fechas, pagado).Select(r => new SueldoFechaDto(r.F.Id, r.F.LiquidacionId, r.F.Fecha, r.F.Monto, r.Falta)).ToList();
+        return Repartir(fechas, pagado, CargadoSueldo(liq)).Select(r => new SueldoFechaDto(r.F.Id, r.F.LiquidacionId, r.F.Fecha, r.F.Monto, r.Falta)).ToList();
     }
 
     [HttpPost("liquidaciones/{id:int}/sueldo-fechas")]
@@ -256,7 +263,7 @@ public class NomSueldosMesController : ControllerBase
             {
                 var pagado = PagadoSueldo(pagos.Where(p => p.LiquidacionId == liq.Id));
                 var debeTotal = Math.Max(0m, CargadoSueldo(liq) - pagado);
-                foreach (var (f, falta) in Repartir(fechas.Where(f => f.LiquidacionId == liq.Id), pagado))
+                foreach (var (f, falta) in Repartir(fechas.Where(f => f.LiquidacionId == liq.Id), pagado, CargadoSueldo(liq)))
                 {
                     if (f.Fecha > hasta || falta <= 0.01m || debeTotal <= 0.01m) continue;
                     var monto = Math.Min(falta, debeTotal);
