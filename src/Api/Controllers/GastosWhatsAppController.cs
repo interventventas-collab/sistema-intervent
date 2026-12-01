@@ -112,6 +112,7 @@ public partial class GastosWhatsAppController : ControllerBase
         g.Estado = "APLICADO"; g.PagoId = pago.Id; g.PagoNumero = pago.Numero; g.MotivoRechazo = null;
         g.ResueltoPor = Quien(); g.ResueltoAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
+        await ReaccionarAsync(g, GastoWhatsAppService.EmojiCargado);
         return Ok();
     }
 
@@ -151,6 +152,7 @@ public partial class GastosWhatsAppController : ControllerBase
         g.Estado = "PENDIENTE"; g.PagoId = null; g.PagoNumero = null; g.MotivoRechazo = null;
         g.ResueltoPor = null; g.ResueltoAt = null;
         await _db.SaveChangesAsync();
+        await ReaccionarAsync(g, GastoWhatsAppService.EmojiRecibido);
         return Ok();
     }
 

@@ -1340,6 +1340,31 @@
                                     </div>
                                     @* 2026-08-22: si Meta rechazó la entrega, el motivo se ve SIEMPRE (no solo al pasar
                                        el mouse: en el celular no hay "pasar el mouse" y el ⚠ quedaba mudo). *@
+                                    @* 01/12/2026: gastos/redirigidas del fijo — a qué fue este mensaje, o cargarlo si quedó suelto
+                                       (solo admin: la API no le contesta a los demás y no se ve nada). *@
+                                    @if (marcasGasto.TryGetValue(m.Id, out var mgw))
+                                    {
+                                        <div class="wa-gw-marca @(mgw.Tipo == "REDI" ? "r" : mgw.Tipo == "NADA" ? "n" : "")">
+                                            @(mgw.Tipo == "REDI" ? (mgw.Palabra ? "💰 " : "📎 ") : mgw.Tipo == "NADA" ? "· " : (mgw.Palabra ? "✅ " : "📎 "))@mgw.Leyenda
+                                            @if (mgw.Tipo == "NADA")
+                                            {
+                                                @(" · ")<button @onclick="() => NoEsNadaGasto(m.Id, true)" @onclick:stopPropagation="true">deshacer</button>
+                                            }
+                                            else
+                                            {
+                                                @(" · ")<a href="@(mgw.Tipo == "REDI" ? "/cafe/cobranzas-pendientes" : "/cafe/cobranzas-pendientes?tab=gastos")" @onclick:stopPropagation="true">ver</a>
+                                            }
+                                        </div>
+                                    }
+                                    else if (sinCargarGasto.Contains(m.Id))
+                                    {
+                                        <div class="wa-gw-marca s">
+                                            ⚪ sin cargar ·
+                                            <button @onclick='() => CargarComoGasto(m.Id, "GASTO")' @onclick:stopPropagation="true">💸 Cargar como gasto</button> ·
+                                            <button @onclick='() => CargarComoGasto(m.Id, "REDI")' @onclick:stopPropagation="true">💰 Como redirigida</button> ·
+                                            <button @onclick="() => NoEsNadaGasto(m.Id, false)" @onclick:stopPropagation="true">No es nada</button>
+                                        </div>
+                                    }
                                     @if (m.Direccion == "OUTGOING" && m.EstadoEntrega == "failed")
                                     {
                                         <div class="wa-fallo-motivo">⚠️ No llegó: @(string.IsNullOrWhiteSpace(m.EntregaError) ? "WhatsApp lo rechazó y no explicó el motivo." : m.EntregaError)</div>
@@ -4976,6 +5001,14 @@
     .wa-cliente-dropdown { position: absolute; background: #fff; border: 1px solid #d1d5db; border-radius: 6px; max-height: 220px; overflow-y: auto; min-width: 240px; z-index: 100; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
     .wa-cliente-opt { padding: 0.4rem 0.6rem; cursor: pointer; border-bottom: 1px solid #f3f4f6; font-size: 0.85rem; }
     .wa-cliente-opt:hover { background: #f9fafb; }
+    /* 01/12/2026: marca de gastos/redirigidas debajo del mensaje */
+    .wa-gw-marca { font-size:11.5px; color:#15803d; margin-top:3px; }
+    .wa-gw-marca.r { color:#7c3aed; }
+    .wa-gw-marca.n { color:#9ca3af; }
+    .wa-gw-marca.s { color:#6b7280; }
+    .wa-gw-marca a, .wa-gw-marca button { color:#2563eb; background:none; border:0; padding:0; font-size:11.5px; cursor:pointer; text-decoration:none; }
+    .wa-gw-marca a:hover, .wa-gw-marca button:hover { text-decoration:underline; }
+
     /* Reacciones */
     .wa-bubble-wrap { position: relative; display: flex; flex-direction: column; max-width: 75%; }
     .wa-msg-row.in .wa-bubble-wrap { align-items: flex-start; }
@@ -9200,6 +9233,53 @@
     // (si no, al refrescar solo te sacaria de donde estas leyendo).
     int ultimaCantidadMensajes = -1;
 
+    // 01/12/2026: gastos/redirigidas por WhatsApp — a qué fue cada mensaje y cuáles quedaron sueltos.
+    // Lo contesta Gastos.com (solo admin): para los demás vuelve null y no se dibuja nada.
+    Dictionary<int, ApiClient.GastoWaMarcaDto> marcasGasto = new();
+    HashSet<int> sinCargarGasto = new();
+
+    string? marcasGastoNumero;
+    DateTime marcasGastoAt = DateTime.MinValue, marcasGastoNoHastaUtc = DateTime.MinValue;
+    int marcasGastoCant = -1;
+
+    /// <summary>Se llama en cada refresco del chat, pero solo pregunta si cambió la charla, entró algo
+    /// o pasaron 30 s. Si la API no contesta (no es admin), no vuelve a preguntar por 5 minutos.</summary>
+    async Task CargarMarcasGasto(bool forzar = false)
+    {
+        var numero = selectedNumero;
+        if (numero is null) return;
+        var ahora = DateTime.UtcNow;
+        if (!forzar && numero == marcasGastoNumero && mensajes.Count == marcasGastoCant && (ahora - marcasGastoAt).TotalSeconds < 30) return;
+        if (!forzar && ahora < marcasGastoNoHastaUtc) return;
+        marcasGastoAt = ahora; marcasGastoCant = mensajes.Count;
+        if (numero != marcasGastoNumero) { marcasGasto = new(); sinCargarGasto = new(); marcasGastoNumero = numero; }
+        var r = await Api.GetGastoWaMarcasAsync(numero);
+        if (r is null) marcasGastoNoHastaUtc = ahora.AddMinutes(5);
+        if (numero != selectedNumero) return;
+        var nuevas = r?.Marcas.ToDictionary(x => x.MensajeId) ?? new();
+        var sueltos = r?.SinCargar.ToHashSet() ?? new();
+        if (nuevas.Count == marcasGasto.Count && sueltos.SetEquals(sinCargarGasto)
+            && nuevas.All(kv => marcasGasto.TryGetValue(kv.Key, out var v) && v == kv.Value)) return;
+        marcasGasto = nuevas;
+        sinCargarGasto = sueltos;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    async Task CargarComoGasto(int mensajeId, string tipo)
+    {
+        var err = await Api.CargarGastoWaDesdeMensajeAsync(mensajeId, tipo);
+        if (err is not null) { Toast.Error(err); return; }
+        Toast.Success(tipo == "REDI" ? "Quedó en la bolsita 💰 como redirigida para cargar" : "Quedó en Gastos.com para aprobar");
+        await CargarMarcasGasto(true);
+    }
+
+    async Task NoEsNadaGasto(int mensajeId, bool deshacer)
+    {
+        var err = await Api.NoEsNadaGastoWaAsync(mensajeId, deshacer);
+        if (err is not null) { Toast.Error(err); return; }
+        await CargarMarcasGasto(true);
+    }
+
     async Task LoadMensajes(bool silent = false)
     {
         if (selectedNumero == null) return;
@@ -9217,6 +9297,8 @@
 
         // 2026-08-26: de paso refrescamos lo agendado: si el robot ya lo mandó, el cartelito se va solo.
         _ = CargarProgramados();
+        // 01/12/2026: marcas de gastos/redirigidas (✅ Gasto N°27 · ⚪ sin cargar).
+        _ = CargarMarcasGasto();
 
         var hayNuevos = mensajes.Count != ultimaCantidadMensajes;
         ultimaCantidadMensajes = mensajes.Count;

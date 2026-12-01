@@ -9064,6 +9064,25 @@ CREATE TABLE Gastos_WhatsApp_Adjuntos (
     CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_GastosWaAdj_Created DEFAULT SYSUTCDATETIME()
 );
 GO
+-- 01/12/2026: a qué fue a parar cada mensaje de gastos/redirigidas (marcas en el chat, "sin cargar").
+-- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente.
+IF OBJECT_ID('WhatsApp_MensajesCargados','U') IS NULL
+CREATE TABLE WhatsApp_MensajesCargados (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    MensajeId INT NOT NULL,
+    Tipo NVARCHAR(10) NOT NULL,
+    RefId INT NULL,
+    Usuario NVARCHAR(120) NULL,
+    CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_WaMsgCargados_Created DEFAULT SYSUTCDATETIME()
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_WaMsgCargados_Mensaje')
+CREATE UNIQUE INDEX UX_WaMsgCargados_Mensaje ON WhatsApp_MensajesCargados(MensajeId);
+GO
+-- 01/12/2026: la redirigida guarda el mensaje "red ..." que la armó.
+IF OBJECT_ID('Cafe_RedirigidasPendientes','U') IS NOT NULL AND COL_LENGTH('Cafe_RedirigidasPendientes','MensajeWaId') IS NULL
+ALTER TABLE Cafe_RedirigidasPendientes ADD MensajeWaId INT NULL;
+GO
 -- 30/11/2026: aprobar gastos sin factura con un concepto (suma mensual) y que salgan de una caja.
 -- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente.
 IF COL_LENGTH('Gastos_WhatsApp','Concepto') IS NULL

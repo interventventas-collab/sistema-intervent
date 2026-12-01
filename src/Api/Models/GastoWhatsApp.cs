@@ -69,3 +69,17 @@ public class GastoWhatsAppAdjunto
     [MaxLength(300)] public string? MediaFilename { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
+
+/// <summary>01/12/2026: a qué fue a parar cada mensaje de WhatsApp de gastos/redirigidas. Sirve para la marca
+/// debajo del mensaje en el chat ("✅ Gasto N°27"), para no pegar dos veces lo mismo y para la lista de
+/// "sin cargar". Tipo: GASTO / REDI / NADA ("No es nada", lo sacó alguien de la lista).</summary>
+[Table("WhatsApp_MensajesCargados")]
+public class WhatsAppMensajeCargado
+{
+    public int Id { get; set; }
+    public int MensajeId { get; set; }
+    [MaxLength(10)] public string Tipo { get; set; } = "";
+    public int? RefId { get; set; }
+    [MaxLength(120)] public string? Usuario { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}

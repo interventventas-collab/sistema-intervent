@@ -384,6 +384,51 @@ public class MetaWhatsAppService
         return await PostMessageAsync(payload, to, ct, lineaPhoneId);
     }
 
+    public record ConsumoMes(int Anio, int Mes, string Telefono, string Categoria, string Tipo, long Mensajes, decimal Costo);
+
+    /// <summary>01/12/2026: lo que Meta cuenta y cobra por mes (pricing_analytics de la WABA): mensajes y costo
+    /// por línea, categoría (SERVICE, MARKETING, UTILITY…) y tipo (gratis / cobrado). null si falla.</summary>
+    public async Task<List<ConsumoMes>?> GetConsumoAsync(DateTime desdeUtc, DateTime hastaUtc, CancellationToken ct = default)
+    {
+        if (!IsConfigured || string.IsNullOrWhiteSpace(WabaId)) return null;
+        try
+        {
+            using var http = NewClient();
+            var ini = new DateTimeOffset(desdeUtc, TimeSpan.Zero).ToUnixTimeSeconds();
+            var fin = new DateTimeOffset(hastaUtc, TimeSpan.Zero).ToUnixTimeSeconds();
+            var campos = Uri.EscapeDataString($"pricing_analytics.start({ini}).end({fin}).granularity(MONTHLY).dimensions([\"PRICING_CATEGORY\",\"PRICING_TYPE\",\"PHONE\"])");
+            var resp = await http.GetAsync($"{WabaId}?fields={campos}", ct);
+            var body = await resp.Content.ReadAsStringAsync(ct);
+            if (!resp.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("Meta pricing_analytics falló: {Status} {Body}", (int)resp.StatusCode, body);
+                return null;
+            }
+            using var doc = JsonDocument.Parse(body);
+            var list = new List<ConsumoMes>();
+            if (doc.RootElement.TryGetProperty("pricing_analytics", out var pa) && pa.TryGetProperty("data", out var data))
+                foreach (var blk in data.EnumerateArray())
+                    if (blk.TryGetProperty("data_points", out var pts))
+                        foreach (var p in pts.EnumerateArray())
+                        {
+                            // El mes en hora argentina (Meta corta los meses a la medianoche de la zona de la cuenta).
+                            var start = DateTimeOffset.FromUnixTimeSeconds(p.GetProperty("start").GetInt64()).UtcDateTime.AddHours(12);
+                            list.Add(new ConsumoMes(start.Year, start.Month,
+                                p.TryGetProperty("phone_number", out var ph) ? ph.GetString() ?? "" : "",
+                                p.TryGetProperty("pricing_category", out var pc) ? pc.GetString() ?? "" : "",
+                                p.TryGetProperty("pricing_type", out var pt) ? pt.GetString() ?? "" : "",
+                                p.TryGetProperty("volume", out var v) ? v.GetInt64() : 0,
+                                p.TryGetProperty("cost", out var c) ? c.GetDecimal() : 0m));
+                        }
+            return list;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Meta pricing_analytics: error");
+            return null;
+        }
+    }
+
     /// <summary>2026-08-01: lista las plantillas de mensajes de la WABA (nombre, estado, categoría, idioma,
     /// texto del cuerpo y cuántas variables tiene). Vacío si no hay WABA configurada o falla.</summary>
     public async Task<List<PlantillaInfo>> GetTemplatesAsync(CancellationToken ct = default)

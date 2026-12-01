@@ -45,6 +45,9 @@ public class CafeRedirigidaPendiente
     [MaxLength(80)] public string? EnviadoPor { get; set; }
     [MaxLength(60)] public string? EnviadoNumero { get; set; }
 
+    /// <summary>01/12/2026: mensaje de WhatsApp ("red ...") que la armó, para reaccionarle 👀/✅ y marcarlo en el chat.</summary>
+    public int? MensajeWaId { get; set; }
+
     public int? CobranzaCreadaId { get; set; }
     [MaxLength(200)] public string? RechazadaMotivo { get; set; }
     [MaxLength(120)] public string? RevisadaPor { get; set; }

@@ -73,10 +73,16 @@
                 <div class="gw-sub">Por WhatsApp: escribí <b>gas</b> y el detalle al fijo Transradio (11 2081-2933), con la foto del ticket si querés. Si reenviás el ticket, escribí <b>gas</b> antes o después (10 minutos), o tocá <b>Responder</b> en el ticket y poné <b>gas</b>. Con <b>red</b> en vez de gas va a la bolsita 💰 de redirigidas. El sistema no contesta nada, así WhatsApp no cobra.</div>
             </div>
             <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+                <button class="gw-btn @(verConfig ? "p" : "")" @onclick="() => verConfig = !verConfig">⚙ Palabras y teléfonos</button>
                 <button class="gw-btn p" @onclick="AbrirManual">+ Cargar gasto a mano</button>
                 <button class="gw-btn" @onclick="CambiarSonido" title="Ruidito de caja registradora cuando entra un gasto (en esta compu / celu)">@(sonido ? "🔊 Sonido de caja: prendido" : "🔇 Sonido de caja: apagado")</button>
             </div>
         </div>
+
+        @if (verConfig)
+        {
+            <GastosConfigPanel OnCerrar="() => verConfig = false" />
+        }
 
         @if (manual is not null)
         {
@@ -111,11 +117,17 @@
             {
                 <button class="gw-tab @(filtro == k ? "on" : "")" @onclick="() => filtro = k">@l @(Cuenta(k) is int n && n > 0 ? $"({n})" : "")</button>
             }
+            @* 01/12/2026: lo que mandaron al fijo sin escribir gas / red. *@
+            <button class="gw-tab @(filtro == "SUELTOS" ? "on" : "")" @onclick='() => filtro = "SUELTOS"' title="Fotos y comprobantes que mandaron al fijo sin escribir gas ni red">📎 Sin cargar @(sueltos > 0 ? $"({sueltos})" : "")</button>
         </div>
 
         <div class="gw-grid">
         <div>
-        @if (gastos is null)
+        @if (filtro == "SUELTOS")
+        {
+            <GastosSinCargar OnCuantos="n => sueltos = n" OnCargado="Cargar" />
+        }
+        else if (gastos is null)
         {
             <p class="gw-sub">Cargando…</p>
         }
@@ -327,27 +339,6 @@
             }
         </div>
         </div>
-
-        <div class="gw-cfg">
-            <b>¿Quién puede mandar gas / red?</b>
-            @if (numeros is not null)
-            {
-                <div class="gw-sub">
-                    @if (numeros.UsaAlertas)
-                    {
-                        <span>Hoy valen las personas de Alertas con WhatsApp cargado: @(numeros.DeAlertas.Count == 0 ? "ninguna" : string.Join(" · ", numeros.DeAlertas.Select(p => p.Nombre))). Si escribís números acá, valen solo esos.</span>
-                    }
-                    else
-                    {
-                        <span>Valen solo estos números. Los mensajes con gas o red de otros números no entran (quedan en el chat igual).</span>
-                    }
-                </div>
-                <div class="gw-comin" style="max-width:560px;">
-                    <input class="form-input" placeholder="Ej: 11 5555-1234, 11 4444-9876" @bind="numerosTexto" />
-                    <button class="gw-btn" @onclick="GuardarNumeros">Guardar</button>
-                </div>
-            }
-        </div>
     </div>
 </div>
 
@@ -358,9 +349,9 @@
 
 @code {
     private List<ApiClient.GastoWaDto>? gastos;
-    private ApiClient.GastoWaNumerosDto? numeros;
-    private string numerosTexto = "";
     private string filtro = "PENDIENTE";
+    private bool verConfig;     // 01/12/2026: ⚙ Palabras y teléfonos
+    private int sueltos;        // 01/12/2026: cuántos "Sin cargar"
     private int? comentando;
     private string comTexto = "";
     private string? zoom;
@@ -574,6 +565,7 @@
         if (g.StartsWith("libreria")) return "📎";
         if (g.StartsWith("mercader")) return "📦";
         if (g.StartsWith("intereven")) return "🎪";
+        if (g.StartsWith("servicios")) return "💡";
         return "•";
     }
     private static string SinAcento(string s) => new string(s.Normalize(System.Text.NormalizationForm.FormD)
@@ -590,12 +582,7 @@
         try { opciones = await Api.GetGastoWaOpcionesAsync(); } catch { }
         await CargarResumen();
         await CargarProveedores();
-        try
-        {
-            numeros = await Api.GetGastoWaNumerosAsync();
-            numerosTexto = string.Join(", ", numeros?.Numeros ?? new());
-        }
-        catch { }
+        try { sueltos = (await Api.GetGastoWaSinCargarAsync()).Count; } catch { }
     }
 
     /// <summary>01/12/2026: avisa cuántos quedan para aprobar (número de la pestaña en la bolsita).</summary>
@@ -639,15 +626,6 @@
     {
         if (!await Api.ReabrirGastoWaAsync(g.Id)) { ToastService.Error("No se pudo"); return; }
         await Cargar();
-    }
-
-    private async Task GuardarNumeros()
-    {
-        var lista = numerosTexto.Split(new[] { ',', ';', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-        if (!await Api.GuardarGastoWaNumerosAsync(lista)) { ToastService.Error("No se pudo guardar"); return; }
-        numeros = await Api.GetGastoWaNumerosAsync();
-        numerosTexto = string.Join(", ", numeros?.Numeros ?? new());
-        ToastService.Success("Guardado");
     }
 
     private static bool EsImagen(ApiClient.GastoWaDto g) => EsImagenArchivo(g.MediaFilename, g.MediaUrl);

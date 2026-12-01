@@ -1147,6 +1147,9 @@ public class CafeCobranzasController : ControllerBase
             await _db.SaveChangesAsync();
             await _audit.LogAsync("CafeRedirigidaPendiente", redi.Id.ToString(), "VINCULAR",
                 $"Redirigida por WhatsApp de {redi.EnviadoPor} volcada en la cobranza {numero} ({redi.Adjuntos.Count} adjuntos)");
+            // 01/12/2026: ✅ en el WhatsApp de quien la mandó ("red ..." al fijo).
+            await GastoWhatsAppService.ReaccionarAsync(_db, HttpContext.RequestServices.GetService<MetaWhatsAppService>(),
+                HttpContext.RequestServices.GetRequiredService<ILogger<CafeCobranzasController>>(), redi.MensajeWaId, GastoWhatsAppService.EmojiCargado);
         }
 
         // Sincronizar flag IsPaid de las ventas imputadas (TRUE si saldo <= 0)

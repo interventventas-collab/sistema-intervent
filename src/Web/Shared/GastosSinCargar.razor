@@ -1,0 +1,87 @@
+@inject ApiClient Api
+@inject ToastService ToastService
+@inject NavigationManager Nav
+
+@* 01/12/2026 — Gastos.com → "📎 Sin cargar": fotos/PDF (o textos con un importe) que los teléfonos habilitados
+   mandaron al fijo en los últimos 15 días y no fueron a ningún gasto ni redirigida (se olvidaron de escribir
+   gas / red). Desde acá se cargan con un toque, o se sacan con "No es nada". *@
+
+@if (sueltos is null)
+{
+    <p class="gw-sub">Buscando…</p>
+}
+else if (sueltos.Count == 0)
+{
+    <p class="gw-sub" style="padding:0.6rem 0;">Nada suelto: todo lo que mandaron al fijo en los últimos 15 días ya fue a un gasto o a una redirigida.</p>
+}
+else
+{
+    <div class="gw-sub" style="margin-bottom:0.3rem;">Lo que mandaron al fijo en los últimos 15 días sin escribir <b>gas</b> ni <b>red</b>. Cargalo con un toque o sacalo con "No es nada".</div>
+    @foreach (var m in sueltos)
+    {
+        <div class="gw-row">
+            <div class="gw-est" title="Sin cargar">⚪</div>
+            <div>
+                @if (!string.IsNullOrWhiteSpace(m.Cuerpo)) { <div class="gw-txt" style="white-space:pre-line;">@m.Cuerpo</div> }
+                <div class="gw-meta">@(m.Quien ?? m.Numero) · @m.CreatedAt.ToArTime().ToString("dd/MM HH:mm") · <a href="@UrlChat(m)">ver en el chat</a></div>
+                @if (!string.IsNullOrEmpty(m.MediaUrl))
+                {
+                    @if ((m.MediaFilename ?? m.MediaUrl).EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                    {
+                        <div class="gw-meta"><a href="@m.MediaUrl" target="_blank">📎 @(m.MediaFilename ?? "adjunto")</a></div>
+                    }
+                    else
+                    {
+                        <a href="@m.MediaUrl" target="_blank"><img class="gw-foto" src="@m.MediaUrl" alt="comprobante" /></a>
+                    }
+                }
+            </div>
+            <div class="gw-der">
+                <div class="gw-acc">
+                    <button class="gw-btn p" disabled="@(ocupado == m.MensajeId)" @onclick='() => Cargar(m, "GASTO")'>💸 Cargar como gasto</button>
+                    <button class="gw-btn" disabled="@(ocupado == m.MensajeId)" @onclick='() => Cargar(m, "REDI")'>💰 Como redirigida</button>
+                    <button class="gw-btn" disabled="@(ocupado == m.MensajeId)" @onclick="() => NoEsNada(m)">No es nada</button>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    /// <summary>Se avisa cuántos quedan (número de la pestaña) y cuándo se cargó un gasto (para refrescar la lista).</summary>
+    [Parameter] public EventCallback<int> OnCuantos { get; set; }
+    [Parameter] public EventCallback OnCargado { get; set; }
+
+    private List<ApiClient.GastoWaSueltoDto>? sueltos;
+    private int? ocupado;
+
+    protected override async Task OnInitializedAsync() => await Recargar();
+
+    private async Task Recargar()
+    {
+        sueltos = await Api.GetGastoWaSinCargarAsync();
+        if (OnCuantos.HasDelegate) await OnCuantos.InvokeAsync(sueltos.Count);
+    }
+
+    private static string UrlChat(ApiClient.GastoWaSueltoDto m) => $"/whatsapp?numero={Uri.EscapeDataString(m.Numero)}&linea=1195191513683780";
+
+    private async Task Cargar(ApiClient.GastoWaSueltoDto m, string tipo)
+    {
+        ocupado = m.MensajeId;
+        var err = await Api.CargarGastoWaDesdeMensajeAsync(m.MensajeId, tipo);
+        ocupado = null;
+        if (err is not null) { ToastService.Error(err); return; }
+        ToastService.Success(tipo == "REDI" ? "Quedó en la bolsita 💰 como redirigida para cargar" : "Quedó en \"Para aprobar\"");
+        await Recargar();
+        if (OnCargado.HasDelegate) await OnCargado.InvokeAsync();
+    }
+
+    private async Task NoEsNada(ApiClient.GastoWaSueltoDto m)
+    {
+        ocupado = m.MensajeId;
+        var err = await Api.NoEsNadaGastoWaAsync(m.MensajeId);
+        ocupado = null;
+        if (err is not null) { ToastService.Error(err); return; }
+        await Recargar();
+    }
+}
