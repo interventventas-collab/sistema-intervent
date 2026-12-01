@@ -422,6 +422,8 @@
         if (g.StartsWith("combust")) return "⛽";
         if (g.StartsWith("limpieza")) return "🧹";
         if (g.StartsWith("libreria")) return "📎";
+        if (g.StartsWith("mercader")) return "📦";
+        if (g.StartsWith("intereven")) return "🎪";
         return "•";
     }
     private static string SinAcento(string s) => new string(s.Normalize(System.Text.NormalizationForm.FormD)
