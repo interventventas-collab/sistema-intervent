@@ -220,35 +220,36 @@ public class CafeVentasController : ControllerBase
     /// Si no viene nada, default = hoy en ART.
     /// </summary>
     /// <summary>
-    /// Arma el nombre de archivo descriptivo del PDF del comprobante:
-    /// "{Tipo} - {Cliente} - {Direccion} - {Fecha}.pdf"
-    /// Ej: "Factura A - DULCE LUGAR SRL - PERON 1891 - 2026-05-18.pdf"
-    /// Pedido del usuario 2026-05-18: cuando descarga un comprobante, que el nombre
-    /// del archivo le diga de un vistazo qué es y a quién. Antes era solo "CAFE-2026-0131.pdf".
-    /// Sanitiza chars inválidos para filesystem y trunca para no pasarse del límite (~200 chars).
+    /// Arma el nombre de archivo del PDF del comprobante: "{Tipo} {Numero} {Razon social}.pdf".
+    /// Ej: "FCA 00002-00015622 NUEVA CONSTITUCION SA.pdf" · "NCA 00002-00000195 NUEVA CONSTITUCION SA.pdf"
+    /// Pedido del usuario 2026-12-01: que el nombre diga SIEMPRE el tipo (FCA/FCB/FCC, NCA/NCB/NCC),
+    /// el numero que da ARCA (punto de venta - numero) y la razon social, para encontrarlo facil en
+    /// Descargas. Si no esta autorizada en ARCA (cotizacion X, proforma, pendiente) va el numero interno.
+    /// Se usa en todos lados: descarga, Drive, mail y WhatsApp.
     /// </summary>
     [NonAction]
     public static string BuildPdfFilename(CafeVenta v)
     {
         var tipo = v.TipoComprobante switch
         {
-            "FA" => "FA",
-            "FB" => "FB",
-            "FC" => "FC",
+            "FA" => "FCA",
+            "FB" => "FCB",
+            "FC" => "FCC",
+            "NCA" => "NCA",
+            "NCB" => "NCB",
+            "NCC" => "NCC",
             "X" => "X",
             "PRO" => "PROF",
             _ => v.TipoComprobante ?? "Comprobante"
         };
+        var numero = v.ArcaEstado == "autorizado" && v.ArcaPtoVta.HasValue && v.ArcaCbteNro.HasValue
+            ? $"{v.ArcaPtoVta.Value:00000}-{v.ArcaCbteNro.Value:00000000}"
+            : (v.Numero ?? "");
         var cliente = !string.IsNullOrWhiteSpace(v.ClienteRazonSocialSnapshot)
             ? v.ClienteRazonSocialSnapshot!
             : (v.ClienteNombreSnapshot ?? "Consumidor Final");
-        var direccion = !string.IsNullOrWhiteSpace(v.ClienteDomicilioEntregaSnapshot)
-            ? v.ClienteDomicilioEntregaSnapshot!
-            : (v.ClienteDireccionSnapshot ?? "");
-        var fecha = v.Fecha.ToString("yyyy-MM-dd");
 
         // Sanitizar cada parte: chars invalidos en filesystem (/ \ : * ? " < > |) → espacio.
-        // Tambien colapsar espacios multiples y truncar para no romper el limite del FS.
         static string Sanitize(string s, int maxLen)
         {
             if (string.IsNullOrWhiteSpace(s)) return "";
@@ -258,16 +259,20 @@ public class CafeVentasController : ControllerBase
             return clean.Length > maxLen ? clean.Substring(0, maxLen).Trim() : clean;
         }
 
-        var parts = new List<string>();
-        if (!string.IsNullOrWhiteSpace(tipo)) parts.Add(Sanitize(tipo, 30));
-        var clienteSan = Sanitize(cliente, 60);
-        if (!string.IsNullOrWhiteSpace(clienteSan)) parts.Add(clienteSan);
-        var direccionSan = Sanitize(direccion, 60);
-        if (!string.IsNullOrWhiteSpace(direccionSan)) parts.Add(direccionSan);
-        parts.Add(fecha);
+        var parts = new[] { Sanitize(tipo, 30), Sanitize(numero, 30), Sanitize(cliente, 80) }
+            .Where(x => !string.IsNullOrWhiteSpace(x));
+        return string.Join(" ", parts) + ".pdf";
+    }
 
-        var name = string.Join(" - ", parts);
-        return name + ".pdf";
+    /// <summary>PDF para MOSTRAR embebido (iframe/embed) pero con nombre de archivo: asi cuando
+    /// el usuario toca "Descargar" en el visor del navegador, se guarda con el nombre lindo
+    /// (FCA 00002-... RAZON SOCIAL.pdf) en vez de un codigo raro.</summary>
+    private IActionResult PdfInline(byte[] bytes, CafeVenta v)
+    {
+        var h = new Microsoft.Net.Http.Headers.ContentDispositionHeaderValue("inline");
+        h.SetHttpFileName(BuildPdfFilename(v));
+        Response.Headers["Content-Disposition"] = h.ToString();
+        return File(bytes, "application/pdf");
     }
 
     private static DateTime FechaArgentina(DateTime? input)
@@ -700,7 +705,7 @@ public class CafeVentasController : ControllerBase
             var pdfBytes = BuildArcaPdf(v, cfg!);
             // inline=true → sin nombre de archivo, para que el navegador lo MUESTRE embebido (vista
             // previa en iframe) en vez de descargarlo. Por default sigue descargando como antes.
-            return inline ? File(pdfBytes, "application/pdf") : File(pdfBytes, "application/pdf", BuildPdfFilename(v));
+            return inline ? PdfInline(pdfBytes, v) : File(pdfBytes, "application/pdf", BuildPdfFilename(v));
         }
 
         var qr = await _qrRepartidorService.GenerarQrAsync(v.PublicToken);
@@ -710,7 +715,7 @@ public class CafeVentasController : ControllerBase
         await HydrateCfgFromEmisorAsync(cfg);
         CompletarDomicilioEntregaImpreso(v);
         var bytes = _pdfService.GenerarPdfBytes(v, cfg, qr, combosMap);
-        return inline ? File(bytes, "application/pdf") : File(bytes, "application/pdf", BuildPdfFilename(v));
+        return inline ? PdfInline(bytes, v) : File(bytes, "application/pdf", BuildPdfFilename(v));
     }
 
     /// <summary>

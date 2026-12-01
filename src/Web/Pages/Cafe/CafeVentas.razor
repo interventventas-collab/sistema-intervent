@@ -12577,19 +12577,13 @@
         try { settings = await Api.GetCafeSettingsAsync(); } catch { }
         var fresh = await Api.GetCafeVentaAsync(v.Id);
         printVenta = fresh ?? v;
-        // Pedir el PDF al backend y embeberlo como Blob URL.
+        // 2026-12-01: el PDF se embebe directo desde la API (antes era un Blob URL). Asi el visor
+        // del navegador recibe el nombre de archivo ("FCA 00002-00015622 RAZON SOCIAL.pdf") y al
+        // tocar Descargar se guarda con ese nombre en vez de un codigo raro tipo "da53...".
+        // La cookie de sesion viaja sola (mismo origen). El &r= evita que muestre una version vieja.
         try
         {
-            var (bytes, err) = await Api.GetCafeVentaPdfAsync(printVenta.Id);
-            if (bytes is not null && bytes.Length > 0)
-            {
-                var b64 = Convert.ToBase64String(bytes);
-                printPdfUrl = await JS.InvokeAsync<string>("createBlobUrl", b64, "application/pdf");
-            }
-            else if (!string.IsNullOrEmpty(err))
-            {
-                ToastService.Error("No se pudo generar el PDF: " + err);
-            }
+            printPdfUrl = $"/api/cafe/ventas/{printVenta.Id}/pdf?inline=true&r={DateTime.UtcNow.Ticks}";
         }
         catch { /* la vista muestra "Cargando..." si printPdfUrl quedo null */ }
     }
@@ -12604,7 +12598,10 @@
     {
         if (!string.IsNullOrEmpty(printPdfUrl))
         {
-            try { await JS.InvokeVoidAsync("revokeBlobUrl", printPdfUrl); } catch { }
+            if (printPdfUrl.StartsWith("blob:"))
+            {
+                try { await JS.InvokeVoidAsync("revokeBlobUrl", printPdfUrl); } catch { }
+            }
             printPdfUrl = null;
         }
     }
