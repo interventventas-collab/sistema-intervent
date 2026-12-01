@@ -15,7 +15,7 @@ namespace Api.Controllers;
 [ApiController]
 [Route("api/compras/gastos-whatsapp")]
 [Authorize(Roles = "admin")]
-public class GastosWhatsAppController : ControllerBase
+public partial class GastosWhatsAppController : ControllerBase
 {
     private readonly AppDbContext _db;
     public GastosWhatsAppController(AppDbContext db) { _db = db; }
@@ -26,7 +26,9 @@ public class GastosWhatsAppController : ControllerBase
     public record GastoDto(int Id, string Numero, string? Quien, string Texto, string? MediaUrl, string? MediaFilename,
         decimal? Importe, string? Medio, string Estado, int? PagoId, string? PagoNumero, string? MotivoRechazo,
         string? ResueltoPor, DateTime? ResueltoAt, DateTime CreatedAt, List<ComentarioDto> Comentarios,
-        List<AdjuntoDto>? Adjuntos = null);
+        List<AdjuntoDto>? Adjuntos = null,
+        string? Concepto = null, int? CajaId = null, string? CajaNombre = null,
+        string? SugConcepto = null, int? SugCajaId = null);
     /// <summary>28/11/2026: comprobantes de más (el primero sigue en MediaUrl).</summary>
     public record AdjuntoDto(string MediaUrl, string? MediaFilename);
 
@@ -48,12 +50,15 @@ public class GastosWhatsAppController : ControllerBase
         var adjs = await _db.GastosWhatsAppAdjuntos.AsNoTracking().Where(a => ids.Contains(a.GastoId))
             .OrderBy(a => a.Id).ToListAsync();
         var nombres = await NombresAsync();
+        var sug = await SugerenciasAsync(gs);
         return gs.Select(g => new GastoDto(g.Id, g.Numero,
             nombres.TryGetValue(GastoWhatsAppService.Clave(g.Numero), out var n) ? n : g.NombrePerfil,
             g.Texto, g.MediaUrl, g.MediaFilename, g.Importe, g.Medio, g.Estado, g.PagoId, g.PagoNumero, g.MotivoRechazo,
             g.ResueltoPor, g.ResueltoAt, g.CreatedAt,
             coms.Where(c => c.GastoId == g.Id).Select(c => new ComentarioDto(c.Id, c.Texto, c.Usuario, c.CreatedAt)).ToList(),
-            adjs.Where(a => a.GastoId == g.Id).Select(a => new AdjuntoDto(a.MediaUrl, a.MediaFilename)).ToList()))
+            adjs.Where(a => a.GastoId == g.Id).Select(a => new AdjuntoDto(a.MediaUrl, a.MediaFilename)).ToList(),
+            g.Concepto, g.CajaId, g.CajaId is int cj && sug.Cajas.TryGetValue(cj, out var cn) ? cn : null,
+            sug.Concepto.GetValueOrDefault(g.Id), sug.Caja.TryGetValue(g.Id, out var sc) ? sc : null))
             .ToList();
     }
 
@@ -125,6 +130,7 @@ public class GastosWhatsAppController : ControllerBase
         var g = await _db.GastosWhatsApp.FirstOrDefaultAsync(x => x.Id == id);
         if (g is null) return NotFound();
         if (g.Estado == "APLICADO") return BadRequest(new { message = "Ya está aplicado a un pago: anulá el pago primero" });
+        if (g.Estado == "APROBADO") return BadRequest(new { message = "Ya está aprobado: deshacelo primero" });
         g.Estado = "IGNORADO"; g.ResueltoPor = Quien(); g.ResueltoAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         return Ok();
@@ -136,6 +142,7 @@ public class GastosWhatsAppController : ControllerBase
     {
         var g = await _db.GastosWhatsApp.FirstOrDefaultAsync(x => x.Id == id);
         if (g is null) return NotFound();
+        await AnularMovimientoCajaAsync(g);
         g.Estado = "PENDIENTE"; g.PagoId = null; g.PagoNumero = null; g.MotivoRechazo = null;
         g.ResueltoPor = null; g.ResueltoAt = null;
         await _db.SaveChangesAsync();

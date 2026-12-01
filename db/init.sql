@@ -9064,6 +9064,11 @@ CREATE TABLE Gastos_WhatsApp_Adjuntos (
     CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_GastosWaAdj_Created DEFAULT SYSUTCDATETIME()
 );
 GO
+-- 30/11/2026: aprobar gastos sin factura con un concepto (suma mensual) y que salgan de una caja.
+-- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente.
+IF COL_LENGTH('Gastos_WhatsApp','Concepto') IS NULL
+    ALTER TABLE Gastos_WhatsApp ADD Concepto NVARCHAR(100) NULL, CajaId INT NULL, CajaMovimientoId INT NULL;
+GO
 
 -- 2026-11-18: segunda sociedad en el Galicia. Cada movimiento/cheque del banco dice de qué
 -- cuenta (GaliciaAccounts.Id) vino. NULL = la cuenta principal (Palanica): todo lo viejo queda así.

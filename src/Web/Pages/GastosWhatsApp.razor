@@ -9,7 +9,10 @@
    ticket). El sistema NO contesta nada (Meta cobra las respuestas). Acá se ven todos: pendientes, aplicados
    (con tilde, atados al pago) e ignorados (19/11: "Ignorar" de un toque reemplaza a "Rechazar"; los
    RECHAZADO viejos se muestran como ignorados); se les deja comentarios. "Cargar" abre Nuevo pago con el mensaje.
-   Maqueta aprobada: scratchpad/Gasto_whatsapp_PROPUESTA.html *@
+   Maqueta aprobada: scratchpad/Gasto_whatsapp_PROPUESTA.html
+   30/11/2026: "Aprobar" de un toque para gastos sin factura: concepto (sugerido por el sistema, en azul) +
+   caja de la que salió (crea una SALIDA en esa caja) + suma del mes por concepto a la derecha.
+   "Cargar pago" queda para los que son de un proveedor. Maqueta: scratchpad/Gastos_WA_aprobar_clasificar_PROPUESTA.png *@
 
 <style>
     .gw-top { display:flex; justify-content:space-between; align-items:flex-start; gap:0.8rem; flex-wrap:wrap; }
@@ -35,6 +38,26 @@
     .gw-cfg .gw-sub { margin-bottom:0.4rem; }
     .gw-zoom { position:fixed; inset:0; background:rgba(0,0,0,0.75); display:flex; align-items:center; justify-content:center; z-index:3000; cursor:zoom-out; }
     .gw-zoom img { max-width:94vw; max-height:92vh; border-radius:8px; }
+    .gw-grid { display:grid; grid-template-columns: minmax(0,1fr) 340px; gap:1.6rem; align-items:start; }
+    .gw-chips { display:flex; flex-wrap:wrap; gap:0.3rem; margin-top:0.45rem; align-items:center; }
+    .gw-chip { border:1px solid #d1d5db; background:#fff; border-radius:14px; padding:0.15rem 0.6rem; font-size:0.8rem; cursor:pointer; color:#374151; }
+    .gw-chip.on { border:2px solid #2563eb; color:#1d4ed8; font-weight:600; padding:calc(0.15rem - 1px) calc(0.6rem - 1px); }
+    .gw-chip.mas { border-style:dashed; color:#6b7280; }
+    .gw-apr { display:flex; gap:0.45rem; align-items:center; flex-wrap:wrap; margin-top:0.5rem; font-size:0.82rem; color:#4b5563; }
+    .gw-apr select, .gw-apr input { border:1px solid #d1d5db; border-radius:6px; padding:0.2rem 0.35rem; font-size:0.82rem; background:#fff; }
+    .gw-btn.ok { background:#16a34a; border-color:#16a34a; color:#fff; font-weight:600; }
+    .gw-ok { color:#15803d; }
+    .gw-res { position:sticky; top:0.8rem; font-size:0.85rem; }
+    .gw-res h4 { margin:0; font-size:0.95rem; display:flex; justify-content:space-between; align-items:center; }
+    .gw-res .tot { font-size:1.5rem; font-weight:700; margin:0.25rem 0 0.1rem; font-variant-numeric:tabular-nums; }
+    .gw-nav { border:0; background:none; cursor:pointer; color:#6b7280; font-size:1rem; padding:0 0.3rem; }
+    .gw-l { display:grid; grid-template-columns:1fr auto; padding:0.3rem 0; cursor:pointer; }
+    .gw-l .a { font-weight:600; font-variant-numeric:tabular-nums; text-align:right; }
+    .gw-l.sub { padding:0.15rem 0 0.15rem 0.9rem; color:#6b7280; font-size:0.8rem; }
+    .gw-bar { grid-column:1/3; height:4px; background:#eef0f3; border-radius:2px; margin-top:0.2rem; }
+    .gw-bar i { display:block; height:4px; background:#9ca3af; border-radius:2px; }
+    .gw-it { padding:0.15rem 0 0.15rem 1.6rem; font-size:0.78rem; color:#4b5563; display:grid; grid-template-columns:1fr auto; gap:0.4rem; }
+    @@media (max-width: 1000px) { .gw-grid { grid-template-columns: 1fr; } .gw-res { position:static; order:-1; } }
     @@media (max-width: 560px) { .gw-row { grid-template-columns: 24px 1fr; } .gw-der { grid-column: 2; } .gw-imp, .gw-acc { text-align:left; justify-content:flex-start; } }
 </style>
 
@@ -55,25 +78,28 @@
             }
         </div>
 
+        <div class="gw-grid">
+        <div>
         @if (gastos is null)
         {
             <p class="gw-sub">Cargando…</p>
         }
         else if (!Filtrados.Any())
         {
-            <p class="gw-sub" style="padding:0.6rem 0;">@(filtro == "PENDIENTE" ? "No hay gastos para cargar." : "No hay gastos acá.")</p>
+            <p class="gw-sub" style="padding:0.6rem 0;">@(filtro == "PENDIENTE" ? "No hay gastos para aprobar." : "No hay gastos acá.")</p>
         }
         else
         {
             @foreach (var g in Filtrados)
             {
                 <div class="gw-row">
-                    <div class="gw-est" title="@TituloEstado(g)">@(g.Estado == "APLICADO" ? "✅" : EsIgnorado(g) ? "🙈" : "🕓")</div>
+                    <div class="gw-est" title="@TituloEstado(g)">@(g.Estado == "APLICADO" ? "✅" : g.Estado == "APROBADO" ? "✔️" : EsIgnorado(g) ? "🙈" : "🕓")</div>
                     <div>
                         <div class="gw-txt" style="white-space:pre-line; @(EsIgnorado(g) ? "color:#9ca3af;" : "")">@g.Texto</div>
                         <div class="gw-meta">
                             @(g.Quien ?? g.Numero) · @Cuando(g.CreatedAt)@(g.Medio is null ? "" : " · " + MedioLindo(g.Medio))
                             @if (g.Estado == "APLICADO") { <span> · pago <b>@g.PagoNumero</b> · @g.ResueltoPor @(g.ResueltoAt is DateTime ra ? Cuando(ra) : "")</span> }
+                            @if (g.Estado == "APROBADO") { <span class="gw-ok"> · ✓ aprobado · <b>@Emoji(g.Concepto) @g.Concepto</b> · salió de @(g.CajaNombre ?? "caja") · @g.ResueltoPor</span> }
                             @if (EsIgnorado(g)) { <span> · ignorado por @g.ResueltoPor@(string.IsNullOrEmpty(g.MotivoRechazo) ? "" : ": " + g.MotivoRechazo)</span> }
                         </div>
                         @if (!string.IsNullOrEmpty(g.MediaUrl))
@@ -102,6 +128,52 @@
                         {
                             <div class="gw-com">💬 @c.Texto <span>· @c.Usuario · @Cuando(c.CreatedAt)</span></div>
                         }
+                        @if (g.Estado == "PENDIENTE" || (g.Estado == "APROBADO" && cambiando == g.Id))
+                        {
+                            var sel = Elegido(g);
+                            <div class="gw-chips">
+                                @foreach (var c in ChipsPara(g))
+                                {
+                                    <button class="gw-chip @(sel == c ? "on" : "")" @onclick="() => ElegirConcepto(g, c)">@Emoji(c) @c</button>
+                                }
+                                @if (sel is not null && !verTodos.Contains(g.Id))
+                                {
+                                    <button class="gw-chip mas" @onclick="() => verTodos.Add(g.Id)" title="Ver todos los conceptos">cambiar…</button>
+                                }
+                                else if (otroPara == g.Id)
+                                {
+                                    <input class="form-input" style="max-width:240px; padding:0.15rem 0.4rem; font-size:0.8rem;" placeholder="Ej: Mantenimiento › Pintura" @bind="otroTexto" @bind:event="oninput" @onkeydown="e => TeclaOtro(e, g)" />
+                                    <button class="gw-btn" @onclick="() => UsarOtro(g)" disabled="@string.IsNullOrWhiteSpace(otroTexto)">OK</button>
+                                }
+                                else
+                                {
+                                    <button class="gw-chip mas" @onclick="() => { otroPara = g.Id; otroTexto = string.Empty; }" title="Concepto nuevo. Con › hacés grupo y detalle: Mantenimiento › Pintura">otro…</button>
+                                }
+                            </div>
+                            @if (g.Estado == "PENDIENTE")
+                            {
+                                <div class="gw-apr">
+                                    <button class="gw-btn ok" disabled="@(sel is null || aprobando == g.Id || (g.Importe is null && ImporteEscrito(g) is null))" @onclick="() => Aprobar(g)">✓ Aprobar</button>
+                                    @if (sel is null) { <span>elegí un concepto</span> }
+                                    @if (g.Importe is null)
+                                    {
+                                        <span>importe $</span><input style="width:110px;" inputmode="decimal" placeholder="0" value="@(importes.GetValueOrDefault(g.Id) ?? "")" @oninput="e => importes[g.Id] = e.Value?.ToString() ?? string.Empty" />
+                                    }
+                                    <span>salió de</span>
+                                    <select value="@CajaElegida(g)" @onchange="e => cajaSel[g.Id] = int.TryParse(e.Value?.ToString(), out var ci) ? ci : 0">
+                                        <option value="0">— elegí la caja —</option>
+                                        @foreach (var cj in opciones?.Cajas ?? new())
+                                        {
+                                            <option value="@cj.Id">@cj.Nombre</option>
+                                        }
+                                    </select>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="gw-apr"><button class="gw-btn" @onclick="() => cambiando = null">Cancelar</button></div>
+                            }
+                        }
                         @if (comentando == g.Id)
                         {
                             <div class="gw-comin">
@@ -118,7 +190,12 @@
                             @if (g.Estado == "PENDIENTE")
                             {
                                 <button class="gw-btn" @onclick="() => Ignorar(g)" title="Sacarlo de la lista sin cargarlo (se puede deshacer)">Ignorar</button>
-                                <button class="gw-btn p" @onclick="() => Nav.NavigateTo(UrlCargar(g))">Cargar pago</button>
+                                <button class="gw-btn" @onclick="() => Nav.NavigateTo(UrlCargar(g))" title="Para los que son de un proveedor (con factura o cuenta corriente): abre Nuevo pago">Es de un proveedor → Cargar pago</button>
+                            }
+                            else if (g.Estado == "APROBADO")
+                            {
+                                <button class="gw-btn" @onclick="() => { cambiando = g.Id; conceptoSel[g.Id] = g.Concepto; verTodos.Add(g.Id); }" title="Cambiar el concepto (la caja no se toca)">Cambiar concepto</button>
+                                <button class="gw-btn" @onclick="() => Desaprobar(g)" title="Vuelve a 'Para aprobar' y anula la salida de la caja">↩ Deshacer</button>
                             }
                             else if (EsIgnorado(g))
                             {
@@ -129,6 +206,60 @@
                 </div>
             }
         }
+
+        </div>
+        <div class="gw-res">
+            <h4>
+                <span>@NombreMes(resMes) @resAnio · gastos aprobados</span>
+                <span><button class="gw-nav" @onclick="() => MoverMes(-1)" title="Mes anterior">‹</button><button class="gw-nav" @onclick="() => MoverMes(1)" title="Mes siguiente">›</button></span>
+            </h4>
+            @if (resumen is null)
+            {
+                <div class="gw-sub">Cargando…</div>
+            }
+            else
+            {
+                var grupos = Grupos();
+                var max = grupos.Count == 0 ? 1m : grupos.Max(x => x.Total);
+                <div class="tot">@P0(resumen.Total)</div>
+                <div class="gw-sub" style="margin-top:0;">
+                    @NombreMes(resMes == 1 ? 12 : resMes - 1) @P0(resumen.TotalMesAnterior)
+                    @if (resumen.TotalMesAnterior > 0 && resumen.Total > 0)
+                    {
+                        var dif = (resumen.Total - resumen.TotalMesAnterior) / resumen.TotalMesAnterior * 100m;
+                        <span> · @(dif >= 0 ? "↑" : "↓") @Math.Abs(Math.Round(dif)).ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("es-AR")) %</span>
+                    }
+                </div>
+                <div style="margin-top:0.7rem;">
+                    @if (grupos.Count == 0)
+                    {
+                        <div class="gw-sub">Todavía no hay gastos aprobados este mes.</div>
+                    }
+                    @foreach (var gr in grupos)
+                    {
+                        <div class="gw-l" @onclick="() => Abrir(gr.Grupo)" title="Ver los gastos">
+                            <span>@Emoji(gr.Grupo) @gr.Grupo <span class="gw-sub">· @gr.Cantidad</span></span><span class="a">@P0(gr.Total)</span>
+                            <div class="gw-bar"><i style="width:@((max == 0 ? 0 : gr.Total / max * 100m).ToString("0", System.Globalization.CultureInfo.InvariantCulture))%"></i></div>
+                        </div>
+                        @if (gr.Detalles.Any(d => d.Concepto != gr.Grupo))
+                        {
+                            @foreach (var d in gr.Detalles)
+                            {
+                                <div class="gw-l sub" @onclick="() => Abrir(d.Concepto)"><span>› @Detalle(d.Concepto)</span><span class="a">@P0(d.Total)</span></div>
+                                @if (abierto == d.Concepto) { @Items(d.Items) }
+                            }
+                        }
+                        @if (abierto == gr.Grupo) { @Items(gr.Detalles.SelectMany(d => d.Items).OrderByDescending(i => i.CreatedAt).ToList()) }
+                    }
+                </div>
+                @if (resumen.PendientesCant > 0)
+                {
+                    <div style="margin-top:0.7rem; color:#b45309; font-size:0.82rem;">⚠ @resumen.PendientesCant sin aprobar por @P0(resumen.PendientesTotal) (no entran en la suma)</div>
+                }
+                <div class="gw-sub">Tocá un concepto para ver los gastos que lo forman.</div>
+            }
+        </div>
+        </div>
 
         <div class="gw-cfg">
             <b>¿Quién puede mandar gas / red?</b>
@@ -168,7 +299,134 @@
     private string? zoom;
     private bool sonido = true;
 
-    private static readonly (string, string)[] Tabs = { ("PENDIENTE", "🕓 Para cargar"), ("APLICADO", "✅ Aplicados"), ("IGNORADO", "🙈 Ignorados"), ("", "Todos") };
+    private static readonly (string, string)[] Tabs = { ("PENDIENTE", "🕓 Para aprobar"), ("APROBADO", "✔️ Aprobados"), ("APLICADO", "✅ Con pago a proveedor"), ("IGNORADO", "🙈 Ignorados"), ("", "Todos") };
+
+    // 30/11/2026: aprobar con concepto + caja, y resumen del mes.
+    private ApiClient.GastoWaOpcionesDto? opciones;
+    private ApiClient.GastoWaResumenDto? resumen;
+    private int resAnio = FechaPalabras.HoyAr.Year, resMes = FechaPalabras.HoyAr.Month;
+    private readonly Dictionary<int, string?> conceptoSel = new();
+    private readonly Dictionary<int, int> cajaSel = new();
+    private readonly Dictionary<int, string> importes = new();
+    private readonly HashSet<int> verTodos = new();
+    private int? otroPara, cambiando, aprobando;
+    private string otroTexto = "";
+    private string? abierto;
+
+    private string? Elegido(ApiClient.GastoWaDto g) => conceptoSel.TryGetValue(g.Id, out var c) ? c : g.SugConcepto;
+    private int CajaElegida(ApiClient.GastoWaDto g) => cajaSel.TryGetValue(g.Id, out var c) ? c : g.SugCajaId ?? 0;
+    private decimal? ImporteEscrito(ApiClient.GastoWaDto g)
+    {
+        if (!importes.TryGetValue(g.Id, out var t) || string.IsNullOrWhiteSpace(t)) return null;
+        t = t.Trim().Replace("$", "").Replace(" ", "");
+        // 1.234,50 o 1234.5: el punto de miles se va; la coma es decimal
+        if (t.Contains(',')) t = t.Replace(".", "").Replace(",", ".");
+        else if (System.Text.RegularExpressions.Regex.IsMatch(t, @"\.\d{3}(\.|$)")) t = t.Replace(".", "");
+        return decimal.TryParse(t, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var v) && v > 0 ? v : null;
+    }
+
+    /// <summary>Lo elegido/sugerido primero, después el resto de la lista.</summary>
+    private IEnumerable<string> ChipsPara(ApiClient.GastoWaDto g)
+    {
+        var lista = opciones?.Conceptos ?? new();
+        var sel = Elegido(g);
+        if (sel is not null) yield return sel;
+        if (sel is not null && !verTodos.Contains(g.Id)) yield break;   // un solo toque si el sistema acertó
+        foreach (var c in lista) if (c != sel) yield return c;
+    }
+
+    private async Task ElegirConcepto(ApiClient.GastoWaDto g, string c)
+    {
+        conceptoSel[g.Id] = c;
+        verTodos.Remove(g.Id);
+        if (g.Estado == "APROBADO") await CambiarConcepto(g, c);
+    }
+    private async Task TeclaOtro(KeyboardEventArgs e, ApiClient.GastoWaDto g) { if (e.Key == "Enter") await UsarOtro(g); }
+    private async Task UsarOtro(ApiClient.GastoWaDto g)
+    {
+        var t = otroTexto.Trim().Replace(">", "›");
+        if (t.Length == 0) return;
+        otroPara = null; otroTexto = "";
+        if (opciones is not null && !opciones.Conceptos.Contains(t)) opciones.Conceptos.Add(t);
+        conceptoSel[g.Id] = t;
+        if (g.Estado == "APROBADO") await CambiarConcepto(g, t);
+    }
+
+    private async Task Aprobar(ApiClient.GastoWaDto g)
+    {
+        var c = Elegido(g);
+        var caja = CajaElegida(g);
+        if (c is null) { ToastService.Error("Elegí un concepto"); return; }
+        if (caja == 0) { ToastService.Error("Elegí de qué caja salió"); return; }
+        aprobando = g.Id;
+        var err = await Api.AprobarGastoWaAsync(g.Id, c, caja, g.Importe is null ? ImporteEscrito(g) : null);
+        aprobando = null;
+        if (err is not null) { ToastService.Error(err); return; }
+        ToastService.Success($"Aprobado: {c} · salió de {opciones?.Cajas.FirstOrDefault(x => x.Id == caja)?.Nombre}");
+        conceptoSel.Remove(g.Id); cajaSel.Remove(g.Id); importes.Remove(g.Id);
+        await Cargar(); await CargarResumen();
+    }
+
+    private async Task CambiarConcepto(ApiClient.GastoWaDto g, string c)
+    {
+        var err = await Api.CambiarConceptoGastoWaAsync(g.Id, c);
+        if (err is not null) { ToastService.Error(err); return; }
+        cambiando = null; conceptoSel.Remove(g.Id);
+        await Cargar(); await CargarResumen();
+    }
+
+    private async Task Desaprobar(ApiClient.GastoWaDto g)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "¿Deshacer? Vuelve a 'Para aprobar' y se anula la salida de la caja.")) return;
+        if (!await Api.ReabrirGastoWaAsync(g.Id)) { ToastService.Error("No se pudo"); return; }
+        await Cargar(); await CargarResumen();
+    }
+
+    private async Task CargarResumen()
+    {
+        try { resumen = await Api.GetGastoWaResumenAsync(resAnio, resMes); } catch { resumen = null; }
+    }
+    private async Task MoverMes(int d)
+    {
+        var f = new DateTime(resAnio, resMes, 1).AddMonths(d);
+        resAnio = f.Year; resMes = f.Month; abierto = null; resumen = null;
+        await CargarResumen();
+    }
+    private void Abrir(string k) => abierto = abierto == k ? null : k;
+
+    private record GrupoRes(string Grupo, decimal Total, int Cantidad, List<ApiClient.GastoWaResumenConceptoDto> Detalles);
+    private List<GrupoRes> Grupos() => (resumen?.Conceptos ?? new())
+        .GroupBy(c => GrupoDe(c.Concepto))
+        .Select(x => new GrupoRes(x.Key, x.Sum(c => c.Total), x.Sum(c => c.Cantidad), x.OrderByDescending(c => c.Total).ToList()))
+        .OrderByDescending(x => x.Total).ToList();
+    private static string GrupoDe(string c) { var i = c.IndexOf('›'); return i < 0 ? c : c[..i].Trim(); }
+    private static string Detalle(string c) { var i = c.IndexOf('›'); return i < 0 ? c : c[(i + 1)..].Trim(); }
+
+    private RenderFragment Items(List<ApiClient.GastoWaResumenItemDto> its) => __b =>
+    {
+        foreach (var it in its)
+        {
+            __b.OpenElement(0, "div"); __b.AddAttribute(1, "class", "gw-it");
+            __b.OpenElement(2, "span"); __b.AddContent(3, $"{it.Texto.Replace('\n', ' ')} · {it.Quien} · {it.CreatedAt.ToArTime():dd/MM}"); __b.CloseElement();
+            __b.OpenElement(4, "span"); __b.AddContent(5, P0(it.Importe)); __b.CloseElement();
+            __b.CloseElement();
+        }
+    };
+
+    private static string Emoji(string? c)
+    {
+        var g = SinAcento(GrupoDe(c ?? "")).ToLowerInvariant();
+        if (g.StartsWith("manten")) return "🔧";
+        if (g.StartsWith("comida")) return "🍔";
+        if (g.StartsWith("flete") || g.Contains("logist")) return "🚚";
+        if (g.StartsWith("combust")) return "⛽";
+        if (g.StartsWith("limpieza")) return "🧹";
+        if (g.StartsWith("libreria")) return "📎";
+        return "•";
+    }
+    private static string SinAcento(string s) => new string(s.Normalize(System.Text.NormalizationForm.FormD)
+        .Where(ch => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(ch) != System.Globalization.UnicodeCategory.NonSpacingMark).ToArray());
+    private static string NombreMes(int m) { var n = System.Globalization.CultureInfo.GetCultureInfo("es-AR").DateTimeFormat.GetMonthName(m); return n.Length > 0 ? char.ToUpper(n[0]) + n[1..] : ""; }
     private IEnumerable<ApiClient.GastoWaDto> Filtrados => (gastos ?? new()).Where(g => filtro == "" || (filtro == "IGNORADO" ? EsIgnorado(g) : g.Estado == filtro));
     private int? Cuenta(string k) => k == "" ? null : gastos?.Count(g => k == "IGNORADO" ? EsIgnorado(g) : g.Estado == k);
     private static bool EsIgnorado(ApiClient.GastoWaDto g) => g.Estado is "IGNORADO" or "RECHAZADO";
@@ -177,6 +435,8 @@
     {
         try { sonido = await JS.InvokeAsync<string?>("localStorage.getItem", "gasto.sonido") != "0"; } catch { }
         await Cargar();
+        try { opciones = await Api.GetGastoWaOpcionesAsync(); } catch { }
+        await CargarResumen();
         try
         {
             numeros = await Api.GetGastoWaNumerosAsync();
@@ -240,7 +500,7 @@
         return !n.EndsWith(".pdf") && (n.EndsWith(".jpg") || n.EndsWith(".jpeg") || n.EndsWith(".png") || n.EndsWith(".webp") || nombre is null);
     }
     private static string MedioLindo(string m) => m switch { "EFECTIVO" => "efectivo", "TRANSFERENCIA" => "transferencia", "MERCADOPAGO" => "Mercado Pago", _ => m.ToLowerInvariant() };
-    private static string TituloEstado(ApiClient.GastoWaDto g) => g.Estado switch { "APLICADO" => "Aplicado a un pago", "IGNORADO" or "RECHAZADO" => "Ignorado", _ => "Para cargar" };
+    private static string TituloEstado(ApiClient.GastoWaDto g) => g.Estado switch { "APLICADO" => "Aplicado a un pago", "APROBADO" => "Aprobado (salió de la caja)", "IGNORADO" or "RECHAZADO" => "Ignorado", _ => "Para cargar" };
     private static string P0(decimal v) => "$" + v.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("es-AR"));
     private static string Cuando(DateTime utc)
     {
