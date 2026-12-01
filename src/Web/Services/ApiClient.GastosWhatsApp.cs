@@ -8,7 +8,16 @@ public partial class ApiClient
     public record GastoWaDto(int Id, string Numero, string? Quien, string Texto, string? MediaUrl, string? MediaFilename,
         decimal? Importe, string? Medio, string Estado, int? PagoId, string? PagoNumero, string? MotivoRechazo,
         string? ResueltoPor, DateTime? ResueltoAt, DateTime CreatedAt, List<GastoWaComentarioDto> Comentarios,
-        List<GastoWaAdjuntoDto>? Adjuntos = null);
+        List<GastoWaAdjuntoDto>? Adjuntos = null,
+        string? Concepto = null, int? CajaId = null, string? CajaNombre = null,
+        string? SugConcepto = null, int? SugCajaId = null);
+    // 30/11/2026: aprobar con concepto + caja, y suma del mes por concepto.
+    public record GastoWaCajaDto(int Id, string Nombre, string Tipo);
+    public record GastoWaOpcionesDto(List<string> Conceptos, List<GastoWaCajaDto> Cajas);
+    public record GastoWaResumenItemDto(int Id, string Texto, decimal Importe, DateTime CreatedAt, string? Quien);
+    public record GastoWaResumenConceptoDto(string Concepto, decimal Total, int Cantidad, List<GastoWaResumenItemDto> Items);
+    public record GastoWaResumenDto(int Anio, int Mes, decimal Total, decimal TotalMesAnterior,
+        List<GastoWaResumenConceptoDto> Conceptos, int PendientesCant, decimal PendientesTotal);
     /// <summary>28/11/2026: comprobantes de más (reenvíos, "Responder" con "gas"). El primero sigue en MediaUrl.</summary>
     public record GastoWaAdjuntoDto(string MediaUrl, string? MediaFilename);
     public record GastoWaPersonaDto(string Nombre, string Numero);
@@ -38,4 +47,25 @@ public partial class ApiClient
     public Task<bool> ReabrirGastoWaAsync(int id) => GwEnviar(HttpMethod.Post, $"{GwBase}/{id}/reabrir", new { });
     public async Task<GastoWaNumerosDto?> GetGastoWaNumerosAsync() => await GetAsync<GastoWaNumerosDto>($"{GwBase}/numeros");
     public Task<bool> GuardarGastoWaNumerosAsync(List<string> numeros) => GwEnviar(HttpMethod.Put, $"{GwBase}/numeros", new { Numeros = numeros });
+
+    public async Task<GastoWaOpcionesDto?> GetGastoWaOpcionesAsync() => await GetAsync<GastoWaOpcionesDto>($"{GwBase}/opciones");
+    public async Task<GastoWaResumenDto?> GetGastoWaResumenAsync(int anio, int mes) => await GetAsync<GastoWaResumenDto>($"{GwBase}/resumen?anio={anio}&mes={mes}");
+
+    /// <summary>Devuelve null si salió bien, o el mensaje de error del servidor.</summary>
+    private async Task<string?> GwEnviarMsg(HttpMethod m, string url, object body)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(m, url) { Content = JsonContent.Create(body) };
+            var r = await _http.SendAsync(req);
+            if (r.IsSuccessStatusCode) return null;
+            try { var j = await r.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(); if (j.TryGetProperty("message", out var msg)) return msg.GetString(); } catch { }
+            return "No se pudo (" + (int)r.StatusCode + ")";
+        }
+        catch { return "No se pudo conectar"; }
+    }
+    public Task<string?> AprobarGastoWaAsync(int id, string concepto, int cajaId, decimal? importe)
+        => GwEnviarMsg(HttpMethod.Post, $"{GwBase}/{id}/aprobar", new { Concepto = concepto, CajaId = cajaId, Importe = importe });
+    public Task<string?> CambiarConceptoGastoWaAsync(int id, string concepto)
+        => GwEnviarMsg(HttpMethod.Put, $"{GwBase}/{id}/concepto", new { Concepto = concepto });
 }

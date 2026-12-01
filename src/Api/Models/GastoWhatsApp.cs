@@ -26,7 +26,8 @@ public class GastoWhatsApp
     [Column(TypeName = "decimal(18,2)")] public decimal? Importe { get; set; }
     /// <summary>EFECTIVO / TRANSFERENCIA / MERCADOPAGO si lo dijo en el texto.</summary>
     [MaxLength(20)] public string? Medio { get; set; }
-    /// <summary>PENDIENTE / APLICADO / IGNORADO (19/11: reemplaza a RECHAZADO, que queda para lo viejo).</summary>
+    /// <summary>PENDIENTE / APLICADO / APROBADO / IGNORADO (19/11: reemplaza a RECHAZADO, que queda para lo viejo).
+    /// 30/11/2026: APROBADO = gasto sin factura aprobado con concepto; sale de una caja (CajaMovimientoId).</summary>
     [MaxLength(15)] public string Estado { get; set; } = "PENDIENTE";
     /// <summary>Pago a proveedor (Cafe_PagosProveedor) con el que se aplicó.</summary>
     public int? PagoId { get; set; }
@@ -35,6 +36,11 @@ public class GastoWhatsApp
     [MaxLength(120)] public string? ResueltoPor { get; set; }
     public DateTime? ResueltoAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>30/11/2026: concepto "Grupo › Detalle" (ej. "Mantenimiento › Ferretería") para la suma mensual.</summary>
+    [MaxLength(100)] public string? Concepto { get; set; }
+    /// <summary>30/11/2026: caja de la que salió la plata al aprobarlo, y el movimiento de SALIDA creado.</summary>
+    public int? CajaId { get; set; }
+    public int? CajaMovimientoId { get; set; }
 }
 
 [Table("Gastos_WhatsApp_Comentarios")]
