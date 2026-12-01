@@ -24,11 +24,14 @@ public partial class GastosWhatsAppController
     public static readonly string[] ConceptosBase =
     {
         "Mantenimiento › Ferretería", "Mantenimiento › Service y reparaciones", "Comida",
+        "Mercadería", "Intereventos",
         "Fletes y logística", "Combustible", "Limpieza", "Librería y oficina", "Varios",
     };
 
     private static readonly (string Regex, string Concepto)[] Palabras =
     {
+        (@"mercader", "Mercadería"),
+        (@"intereven|inter\s+eventos", "Intereventos"),
         (@"ferreter|tornill|bulon|pintur|cinta|candado|cerradur", "Mantenimiento › Ferretería"),
         (@"service|repar|arregl|tecnic|plomer|electric|gasista|pulid|caldera|presostato|sensor|mantenim", "Mantenimiento › Service y reparaciones"),
         (@"comida|almuerz|cena|pizza|empanad|sandwich|sanguch|asado|milanes|gaseosa|\bcoca\b|galletit|medialun|panaderia|desayun|vianda", "Comida"),
