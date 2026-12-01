@@ -6425,6 +6425,38 @@ public partial class ApiClient
         catch (Exception ex) { return (false, ex.Message); }
     }
 
+    // ===== 2026-11-30: franja del sistema al costado de WhatsApp Web en vivo =====
+    public record WaVivoClienteDto(string? Numero, int? ClienteId, bool Vinculado);
+    public async Task<WaVivoClienteDto?> GetWaVivoClienteAsync(string tel)
+    {
+        try { return await _http.GetFromJsonAsync<WaVivoClienteDto>($"/api/whatsapp-vivo/cliente?tel={Uri.EscapeDataString(tel ?? "")}"); }
+        catch { return null; }
+    }
+
+    public Task<(bool Ok, string? Error)> EscribirWaVivoAsync(string texto)
+        => PostWaVivoAsync("/api/whatsapp-vivo/escribir", new { Texto = texto });
+
+    public Task<(bool Ok, string? Error)> PrepararSubidoWaVivoAsync(string mediaUrl, string? caption)
+        => PostWaVivoAsync("/api/whatsapp-vivo/preparar-subido", new { MediaUrl = mediaUrl, Caption = caption });
+
+    private async Task<(bool Ok, string? Error)> PostWaVivoAsync(string url, object body)
+    {
+        try
+        {
+            var resp = await _http.PostAsJsonAsync(url, body);
+            if (resp.IsSuccessStatusCode) return (true, null);
+            var crudo = await resp.Content.ReadAsStringAsync();
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(crudo);
+                if (doc.RootElement.TryGetProperty("error", out var e)) return (false, e.GetString());
+            }
+            catch { }
+            return (false, "No se pudo (" + (int)resp.StatusCode + ")");
+        }
+        catch (Exception ex) { return (false, ex.Message); }
+    }
+
     public async Task<bool> SendToWhatsAppOpenChatAsync(string text)
     {
         await SetAuthHeaderAsync();

@@ -122,6 +122,12 @@
                 </div>
             </div>
         }
+        else
+        {
+            @* 2026-11-30: franja del sistema con la ficha de la charla abierta. *@
+            <WaFranjaCliente Vinculado="@(estado?.Vinculado == true)" NombreChat="@estado?.Chat?.Nombre"
+                             Tel="@estado?.Chat?.Tel" Listo="Enfocar" />
+        }
     </div>
 </div>
 
@@ -151,6 +157,18 @@
         public bool Ocupado { get; set; }
         public string? OcupadoEn { get; set; }
         public int Mirando { get; set; }
+        public ChatAbierto? Chat { get; set; }
+    }
+
+    private class ChatAbierto
+    {
+        public string? Nombre { get; set; }
+        public string? Tel { get; set; }
+    }
+
+    private async Task Enfocar()
+    {
+        try { await JS.InvokeVoidAsync("waPantalla.enfocar"); } catch { }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -170,7 +188,8 @@
 
     private static string TextoOcupado(string? op) => op switch
     {
-        "preparar-archivo" => "preparando el comprobante",
+        "preparar-archivo" => "dejando el archivo en la charla",
+        "escribir-texto" => "escribiendo en la charla",
         "abrir-whatsapp" => "abriendo WhatsApp",
         "send-with-pdf" or "send-bulk" => "mandando un mensaje automático",
         _ => "trabajando"

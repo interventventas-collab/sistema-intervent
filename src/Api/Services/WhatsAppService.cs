@@ -222,6 +222,31 @@ public class WhatsAppService
         }
     }
 
+    /// <summary>2026-11-30: deja un texto ESCRITO (sin mandar) en la charla abierta de la ventana
+    /// en vivo. Lo usan las respuestas rápidas de la franja del costado.</summary>
+    public async Task<(bool Ok, string? Error)> EscribirEnVivoAsync(string texto)
+    {
+        try
+        {
+            var resp = await _http.PostAsJsonAsync("/whatsapp/vivo/escribir", new { texto });
+            if (resp.IsSuccessStatusCode) return (true, null);
+            var crudo = await resp.Content.ReadAsStringAsync();
+            string? detalle = null;
+            try
+            {
+                using var doc = JsonDocument.Parse(crudo);
+                if (doc.RootElement.TryGetProperty("error", out var e)) detalle = e.GetString();
+            }
+            catch { }
+            return (false, detalle ?? $"El robot respondió {(int)resp.StatusCode}");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Error escribiendo en WhatsApp en vivo");
+            return (false, "No se pudo hablar con el robot de WhatsApp: " + ex.Message);
+        }
+    }
+
     public async Task<bool> SendToCurrentChatAsync(string text)
     {
         try
