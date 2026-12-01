@@ -67,6 +67,19 @@
     .eqt-ic { display:inline-grid; place-items:center; width:19px; height:19px; border-radius:50%; font-size:0.68rem; cursor:pointer; border:1px solid #e5e7eb; background:#f3f4f6; color:#6b7280; font-weight:400; }
     .eqt-ic.atr { background:#fee2e2; border-color:#fca5a5; color:#b91c1c; }
     .eqt-ic.hoy { background:#fef3c7; border-color:#fcd34d; color:#92400e; }
+    /* 01/12/2026: bolsita del pago programado — grande y titilando */
+    .eqt .col-pago { width:1%; white-space:nowrap; padding-left:0.2rem; padding-right:0.6rem; }
+    .eqt-bolsa { display:inline-flex; align-items:center; gap:0.4rem; cursor:pointer; padding:0.25rem 0.6rem 0.25rem 0.35rem; border-radius:999px; border:2px solid #fcd34d; background:#fffbeb; animation:eqtBolsa 1.4s ease-in-out infinite; }
+    .eqt-bolsa-ic { font-size:1.7rem; line-height:1; }
+    .eqt-bolsa-tx { display:flex; flex-direction:column; font-weight:800; font-size:0.85rem; color:#92400e; line-height:1.1; }
+    .eqt-bolsa-tx small { font-weight:600; font-size:0.68rem; }
+    .eqt-bolsa.hoy { border-color:#fb923c; background:#fff7ed; animation-name:eqtBolsaHoy; animation-duration:1s; }
+    .eqt-bolsa.hoy .eqt-bolsa-tx { color:#9a3412; }
+    .eqt-bolsa.atr { border-color:#ef4444; background:#fef2f2; animation-name:eqtBolsaAtr; animation-duration:0.8s; }
+    .eqt-bolsa.atr .eqt-bolsa-tx { color:#b91c1c; }
+    @@keyframes eqtBolsa { 0%,100% { box-shadow:0 0 0 0 rgba(251,191,36,0); background:#fffbeb; } 50% { box-shadow:0 0 0 5px rgba(251,191,36,.45); background:#fde68a; } }
+    @@keyframes eqtBolsaHoy { 0%,100% { box-shadow:0 0 0 0 rgba(249,115,22,0); background:#fff7ed; } 50% { box-shadow:0 0 0 6px rgba(249,115,22,.45); background:#fed7aa; } }
+    @@keyframes eqtBolsaAtr { 0%,100% { box-shadow:0 0 0 0 rgba(239,68,68,0); background:#fef2f2; } 50% { box-shadow:0 0 0 7px rgba(239,68,68,.5); background:#fecaca; } }
     .eqt-tar { font-size:0.7rem; font-weight:500; color:#6b7280; cursor:default; }
     .eqt-tipos { font-weight:400; font-size:0.74rem; }
     .eqt-rend { text-decoration:none; color:#111827; white-space:nowrap; }
@@ -113,7 +126,7 @@
             @* 16/11: programar un pago (sueldo o concepto) para otro día → sale con el iconito 💰 al lado del nombre *@
             <button type="button" class="eqp-prog" @onclick="() => showProgramar = true" title="Anotar que a alguien le hay que pagar tal día">📅 Programar pago</button>
         }
-    </th><th class="col-ult">Último movimiento en el sistema</th><th>Entregas de hoy</th><th>A rendir</th></tr>
+    </th><th class="col-pago"></th><th class="col-ult">Último movimiento en el sistema</th><th>Entregas de hoy</th><th>A rendir</th></tr>
     @foreach (var e in Items)
     {
         var emp = e;
@@ -129,21 +142,6 @@
                     <div style="min-width:0;">
                         <div class="eqt-nm">
                             @ShortName(e.Nombre)
-                            @* 2026-11-16: el pago va como iconito; pasando el cursor se ve qué, cuánto y la fecha. Tocándolo se paga. *@
-                            @if (puedeVerPagos && proximos.Any(p => p.EmpleadoId == emp.NomEmpleadoId))
-                            {
-                                var suyos = proximos.Where(p => p.EmpleadoId == emp.NomEmpleadoId).OrderBy(p => p.Fecha).ToList();
-                                var urg = suyos.Where(p => p.Fecha.Date <= Web.Services.FechaPalabras.HoyAr).ToList();
-                                var lista = urg.Count > 0 ? urg : suyos.Take(1).ToList();
-                                var primero = lista[0];
-                                var atr = lista.Any(p => Web.Services.FechaPalabras.Atrasado(p.Fecha));
-                                var enDias = (primero.Fecha.Date - Web.Services.FechaPalabras.HoyAr).Days;
-                                var cartel = urg.Count > 0 ? (atr ? $"ATRASADO · se tenía que pagar el {primero.Fecha:dd/MM}" : "SE PAGA HOY")
-                                           : enDias == 1 ? $"Se paga mañana ({primero.Fecha:dd/MM})" : $"Se paga en {enDias} días ({primero.Fecha:dd/MM})";
-                                var detalle = string.Join("\n", suyos.Select(p => $"{Cap(Web.Services.FechaPalabras.Cuando(p.Fecha))}: {NombreConcepto(p.Tipo)}{MesSiNoEsEste(p)} ${p.Monto.ToString("N0", Es)}"));
-                                <span class="eqt-ic @(urg.Count > 0 ? (atr ? "atr" : "hoy") : "prox")" @onclick="() => AbrirPago(primero)" @onclick:stopPropagation="true"
-                                      title="@(cartel + "\n" + detalle + "\nTocá para pagarlo")">@(urg.Count > 0 ? "⚠" : "💰")</span>
-                            }
                             @if (e.SalidaSinFichar is DateTime ss)
                             {
                                 <span class="eqt-ic hoy" title="@($"El {DiaCorto(ss)} fichó la entrada y no la salida.\nTocá la fila para ver su fichaje.")">⏱</span>
@@ -167,6 +165,29 @@
                         }
                     </div>
                 </div>
+            </td>
+            @* 01/12/2026: la bolsita del pago programado, GRANDE, en su propia columna y titilando (pedido del dueño).
+               Rojo = atrasado · naranja = hoy · amarillo = próximos días. Pasando el cursor: qué, cuánto y cuándo; tocándola se paga. *@
+            <td class="col-pago">
+                @if (puedeVerPagos && proximos.Any(p => p.EmpleadoId == emp.NomEmpleadoId))
+                {
+                    var suyos = proximos.Where(p => p.EmpleadoId == emp.NomEmpleadoId).OrderBy(p => p.Fecha).ToList();
+                    var urg = suyos.Where(p => p.Fecha.Date <= Web.Services.FechaPalabras.HoyAr).ToList();
+                    var lista = urg.Count > 0 ? urg : suyos.Take(1).ToList();
+                    var primero = lista[0];
+                    var atr = lista.Any(p => Web.Services.FechaPalabras.Atrasado(p.Fecha));
+                    var enDias = (primero.Fecha.Date - Web.Services.FechaPalabras.HoyAr).Days;
+                    var cartel = urg.Count > 0 ? (atr ? $"ATRASADO · se tenía que pagar el {primero.Fecha:dd/MM}" : "SE PAGA HOY")
+                               : enDias == 1 ? $"Se paga mañana ({primero.Fecha:dd/MM})" : $"Se paga en {enDias} días ({primero.Fecha:dd/MM})";
+                    var detalle = string.Join("\n", suyos.Select(p => $"{Cap(Web.Services.FechaPalabras.Cuando(p.Fecha))}: {NombreConcepto(p.Tipo)}{MesSiNoEsEste(p)} ${p.Monto.ToString("N0", Es)}"));
+                    var clase = urg.Count > 0 ? (atr ? "atr" : "hoy") : "prox";
+                    var cuando = urg.Count > 0 ? (atr ? "atrasado" : "hoy") : enDias == 1 ? "mañana" : $"en {enDias} días";
+                    <div class="eqt-bolsa @clase" @onclick="() => AbrirPago(primero)" @onclick:stopPropagation="true"
+                         title="@(cartel + "\n" + detalle + "\nTocá para pagarlo")">
+                        <span class="eqt-bolsa-ic">💰</span>
+                        <span class="eqt-bolsa-tx">$@(lista.Sum(p => p.Monto).ToString("N0", Es))<small>@cuando</small></span>
+                    </div>
+                }
             </td>
             <td class="col-ult">
                 @if (ultimos.TryGetValue(e.NomEmpleadoId, out var um))
@@ -235,7 +256,7 @@
         </tr>
         @if (abierto)
         {
-            <tr class="eqf-row"><td colspan="4">
+            <tr class="eqf-row"><td colspan="5">
                 <EquipoFichaEmpleado Ficha="ficha" Cargando="fichaCargando" Item="emp"
                                      OnCambiarDia="CambiarDia" OnVerReparto="() => OnClickEmp.InvokeAsync(emp)" />
             </td></tr>
