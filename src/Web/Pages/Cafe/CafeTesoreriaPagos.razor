@@ -7,7 +7,7 @@
 
 @* 30/11/2026: "Pagos" junta la plata que sale: pestañas Proveedores / Sueldos / Todos (antes era solo
    "Pagos a proveedores" y los sueldos no se veían en ningún listado). Cada fila con sus papeles (📎). *@
-<div class="card">
+<div class="card" style="overflow:visible;">  @* 01/12: el menú "+ Subir" no se corta en la última fila *@
     <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
         <h3 style="margin:0;">📤 Pagos</h3>
         <button class="btn btn-primary" @onclick="ShowNuevo">+ Nuevo pago</button>
@@ -61,7 +61,14 @@
                         <tr style="@(fila.Anulado ? "opacity:0.5; text-decoration:line-through;" : "")">
                             <td style="white-space:nowrap;">@fila.Fecha.ToString("dd/MM/yyyy")</td>
                             <td style="color:#6b7280;">@(fila.Prov is not null ? "Proveedor" : "Sueldo")</td>
-                            <td>@fila.AQuien</td>
+                            <td>
+                                @if (fila.Nom is not null)
+                                {
+                                    @* 01/12/2026: el nombre abre la liquidación de ese mes *@
+                                    <a href="@($"/nominas/liquidaciones?anio={fila.Nom.Anio}&mes={fila.Nom.Mes}&liq={fila.Nom.LiquidacionId}")" style="color:inherit;" title="Abrir la liquidación">@fila.AQuien</a>
+                                }
+                                else { @fila.AQuien }
+                            </td>
                             <td style="color:#6b7280; font-size:0.85rem;">@fila.Concepto</td>
                             <td>@(fila.SaleDe ?? "—")</td>
                             <td style="text-align:right; font-weight:600; white-space:nowrap;">$@fila.Monto.ToString("N2")</td>
@@ -71,16 +78,41 @@
                                     var aa = a;
                                     <a href="javascript:void(0)" style="color:#2563eb; margin-right:0.5rem; white-space:nowrap;" title="@aa.Nombre" @onclick="() => Descargar(fila, aa)">📎 @aa.Etiqueta</a>
                                 }
-                                @if (!fila.Anulado && !fila.Papeles.Any(x => x.Tipo == "comprobante"))
+                                @if (!fila.Anulado && !fila.Papeles.Any(x => x.Tipo == "comprobante")
+                                     && (fila.Prov is not null || fila.Nom?.Concepto is "sueldo" or "adelanto"))
                                 {
-                                    if (fila.Prov is not null || fila.Nom?.Concepto is "sueldo" or "adelanto")
+                                    <span style="color:#b91c1c; margin-right:0.4rem;">sin comprobante</span>
+                                }
+                                @if (!fila.Anulado)
+                                {
+                                    if (subiendoFila == fila.Clave)
                                     {
-                                        <span style="color:#b91c1c; margin-right:0.4rem;">sin comprobante</span>
+                                        <span style="color:#6b7280;">Subiendo...</span>
                                     }
-                                    <label style="color:#2563eb; cursor:pointer; margin:0; white-space:nowrap;" title="Subir el comprobante de este pago">
-                                        @(subiendoFila == fila.Clave ? "Subiendo..." : "Subir")
-                                        <InputFile OnChange="e => SubirComprobanteFila(fila, e)" accept=".pdf,.jpg,.jpeg,.png,.webp" style="display:none;" disabled="@(subiendoFila is not null)" />
-                                    </label>
+                                    else if (fila.Prov is not null)
+                                    {
+                                        <label style="color:#2563eb; cursor:pointer; margin:0; white-space:nowrap;" title="Subir un comprobante de este pago">
+                                            + Subir
+                                            <InputFile OnChange="@(e => SubirPapelFila(fila, "comprobante", e))" accept=".pdf,.jpg,.jpeg,.png,.webp" style="display:none;" disabled="@(subiendoFila is not null)" />
+                                        </label>
+                                    }
+                                    else
+                                    {
+                                        @* 01/12/2026: en sueldos se elige qué se sube: comprobante, nómina u otro (queda pegado a ESTE pago). *@
+                                        <details style="display:inline-block; position:relative;">
+                                            <summary style="color:#2563eb; cursor:pointer; list-style:none; white-space:nowrap;">+ Subir ▾</summary>
+                                            <div style="position:absolute; right:0; z-index:20; background:#fff; border:1px solid #e5e7eb; border-radius:8px; box-shadow:0 6px 18px #0002; padding:0.3rem; min-width:170px;">
+                                                @foreach (var (tipo, txt) in new[] { ("comprobante", "Comprobante de pago"), ("nomina", "Nómina / recibo"), ("otro", "Otro comprobante") })
+                                                {
+                                                    var tt = tipo;
+                                                    <label style="display:block; padding:0.35rem 0.5rem; cursor:pointer; margin:0; border-radius:5px;" onmouseover="this.style.background='#f3f4f6'" onmouseout="this.style.background=''">
+                                                        @txt
+                                                        <InputFile OnChange="@(e => SubirPapelFila(fila, tt, e))" accept=".pdf,.jpg,.jpeg,.png,.webp" style="display:none;" disabled="@(subiendoFila is not null)" />
+                                                    </label>
+                                                }
+                                            </div>
+                                        </details>
+                                    }
                                 }
                             </td>
                             <td style="white-space:nowrap;">
@@ -91,6 +123,13 @@
                                 else if (fila.Anulado)
                                 {
                                     <span style="font-size:0.75rem; color:#b91c1c;">ANULADO</span>
+                                }
+                                else if (fila.Nom is not null)
+                                {
+                                    @* 01/12/2026: editar (pide la clave, en la liquidación) y borrar *@
+                                    <a class="btn-icon" style="text-decoration:none;" title="Editar pago (en la liquidación, pide clave)"
+                                       href="@($"/nominas/liquidaciones?anio={fila.Nom.Anio}&mes={fila.Nom.Mes}&liq={fila.Nom.LiquidacionId}&pago={fila.Nom.Id}")">✎</a>
+                                    <button class="btn-icon" @onclick="() => BorrarPagoSueldo(fila.Nom)" title="Borrar pago">❌</button>
                                 }
                             </td>
                         </tr>
@@ -667,7 +706,7 @@
             res.AddRange(pagosSueldo.Select(p => new Fila("S" + p.Id, p.FechaPago, p.Empleado,
                 ConceptoSueldo(p) + (string.IsNullOrWhiteSpace(p.Detalle) ? "" : " · " + p.Detalle), p.CajaNombre, p.Monto, false,
                 p.Archivos.OrderBy(a => a.Tipo == "comprobante" ? 0 : 1)
-                    .Select(a => new Papel(a.Id, a.Tipo, a.Tipo switch { "comprobante" => "Comprobante", "nomina" => "Nómina", _ => "Archivo" }, a.FileName, a.ContentType)).ToList(),
+                    .Select(a => new Papel(a.Id, a.Tipo, a.Tipo switch { "comprobante" => "Comprobante", "nomina" => "Nómina", _ => "Otro" }, a.FileName, a.ContentType)).ToList(),
                 null, p)));
         var q = buscar.Trim();
         if (q.Length > 0) res = res.Where(f => f.AQuien.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -687,7 +726,20 @@
         catch (Exception ex) { ToastService.Error(ex.Message); }
     }
 
-    private async Task SubirComprobanteFila(Fila f, InputFileChangeEventArgs e)
+    /// <summary>01/12/2026: borra un pago de sueldo (si salió de una caja, la plata vuelve). Los papeles quedan en la liquidación.</summary>
+    private async Task BorrarPagoSueldo(NomPagoListaDto p)
+    {
+        var caja = string.IsNullOrEmpty(p.CajaNombre) ? "" : $" La plata vuelve a {p.CajaNombre}.";
+        if (!await JS.InvokeAsync<bool>("confirm", $"¿Borrar el pago de ${p.Monto:N2} a {p.Empleado} del {p.FechaPago:dd/MM}?{caja}")) return;
+        try
+        {
+            if (await Api.DeleteNomPagoAsync(p.Id)) { ToastService.Success("Pago borrado"); await Load(); }
+            else ToastService.Error("No se pudo borrar");
+        }
+        catch (Exception ex) { ToastService.Error(ex.Message); }
+    }
+
+    private async Task SubirPapelFila(Fila f, string tipo, InputFileChangeEventArgs e)
     {
         var file = e.File;
         if (file.Size > 10 * 1024 * 1024) { ToastService.Error($"\"{file.Name}\" es muy grande (máximo 10 MB)"); return; }
@@ -706,11 +758,11 @@
             }
             else
             {
-                var (arch, e2) = await Api.UploadNominaArchivoAsync(f.Nom!.LiquidacionId, file.Name, ct, b64, "comprobante", f.Nom.Id);
+                var (arch, e2) = await Api.UploadNominaArchivoAsync(f.Nom!.LiquidacionId, file.Name, ct, b64, tipo, f.Nom.Id);
                 err = arch is null ? (e2 ?? "error") : null;
             }
             if (err is not null) { ToastService.Error("No se pudo subir: " + err); return; }
-            ToastService.Success("Comprobante subido ✓");
+            ToastService.Success((tipo switch { "nomina" => "Nómina", "otro" => "Comprobante", _ => "Comprobante" }) + " subido ✓");
             await Load();
         }
         catch (Exception ex) { ToastService.Error(ex.Message); }

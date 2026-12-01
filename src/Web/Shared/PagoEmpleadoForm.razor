@@ -117,7 +117,7 @@
 @if (concepto == "sueldo")
 {
     <AdjuntoElegir Titulo="Nómina / recibo de sueldo"
-                   Ayuda="@($"Se guarda en la liquidación {(NombreEmpleado == "" ? "del empleado" : "de " + NombreEmpleado)} · {Meses[mes - 1].ToLower()} {anio}")"
+                   Ayuda="@($"Queda pegada a este pago, en la liquidación {(NombreEmpleado == "" ? "del empleado" : "de " + NombreEmpleado)} · {Meses[mes - 1].ToLower()} {anio}")"
                    @bind-Archivo="nomina" />
 }
 
@@ -206,7 +206,12 @@
                 {
                     var pagExtras = liq.ExtrasResumen?.Sum(x => x.Pagado) ?? 0m;
                     cargado = Math.Max(0m, liq.NetoAPagar - liq.MontoExtras);
-                    var pagado = liq.TotalPagado - pagExtras;
+                    // 01/12/2026: desde nov 2026 lo pagado de sueldo va por concepto (igual que Sueldos del mes): un pago
+                    // de feriado/horas extra/etc. sin atar al módulo no cuenta como sueldo.
+                    var modulos = new[] { "horas_extra", "comision_cafe", "feriado", "aguinaldo", "plus" };
+                    var pagado = anio * 100 + mes >= 202611
+                        ? liq.Pagos.Where(p => !modulos.Contains(p.Concepto)).Sum(p => p.Monto)
+                        : liq.TotalPagado - pagExtras;
                     debe = Math.Max(0m, cargado - pagado);
                 }
             }
@@ -298,7 +303,7 @@
         }
         if (nomina is not null && concepto == "sueldo")
         {
-            var (a, err) = await Api.UploadNominaArchivoAsync(liqId, nomina.Nombre, nomina.ContentType, nomina.Base64, "nomina", null);
+            var (a, err) = await Api.UploadNominaArchivoAsync(liqId, nomina.Nombre, nomina.ContentType, nomina.Base64, "nomina", pagoId);   // 01/12: pegada al pago
             if (a is null) fallas.Add($"la nómina ({err})");
         }
         if (fallas.Count > 0)

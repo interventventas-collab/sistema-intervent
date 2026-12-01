@@ -902,13 +902,13 @@
                     @* 2026-07-01: RECIBOS / NÓMINAS adjuntas (varios archivos, PDF o fotos) *@
                     <div style="background: #faf5ff; border: 1px solid #e9d5ff; border-radius: 8px; padding: 0.75rem; margin-top: 0.75rem;">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem;">
-                            <strong>📎 Recibos / Nóminas</strong>
+                            <strong>📎 Papeles del mes</strong>
                             <label class="btn btn-secondary" style="font-size: 0.75rem; padding: 0.25rem 0.6rem; cursor: pointer; margin: 0;">
-                                @(subiendoArchivo ? "Subiendo..." : "⬆ Subir archivo")
+                                @(subiendoArchivo ? "Subiendo..." : "⬆ Subir otro comprobante")
                                 <InputFile OnChange="OnArchivosSelected" multiple accept=".pdf,.jpg,.jpeg,.png,.webp" style="display: none;" disabled="@subiendoArchivo" />
                             </label>
                         </div>
-                        <p style="font-size: 0.72rem; color: #6b7280; margin: 0 0 0.5rem;">Podés subir varios (recibo, aguinaldo, etc.). PDF o fotos, hasta 10 MB cada uno. Lo que subís acá queda como Nómina; el comprobante de cada pago se sube al registrarlo.</p>
+                        <p style="font-size: 0.72rem; color: #6b7280; margin: 0 0 0.5rem;">El comprobante y la nómina de cada pago se suben arriba, al registrarlo (quedan pegados a ese pago). Acá se suben los <b>otros comprobantes</b> (aguinaldo, constancias, etc.). PDF o fotos, hasta 10 MB.</p>
                         @if (!string.IsNullOrEmpty(archivoError))
                         {
                             <p style="color: #b91c1c; font-size: 0.8rem; margin: 0 0 0.4rem;">⚠ @archivoError</p>
@@ -934,7 +934,7 @@
                                     <select class="form-input" style="width: auto; font-size: 0.75rem; padding: 0.15rem 0.4rem;" value="@a.Tipo" @onchange="e => CambiarTipoArchivo(a, e.Value?.ToString())" title="Qué es este archivo">
                                         <option value="nomina">Nómina</option>
                                         <option value="comprobante">Comprobante de pago</option>
-                                        <option value="otro">Otro</option>
+                                        <option value="otro">Otro comprobante</option>
                                     </select>
                                     <button class="btn btn-secondary" style="font-size: 0.72rem; padding: 0.2rem 0.5rem;" @onclick="() => DescargarArchivo(a)" disabled="@(descargandoArchivoId.HasValue)">
                                         @(descargandoArchivoId == a.Id ? "..." : "⬇ Descargar")
@@ -1185,8 +1185,13 @@
         { ("feriado", "🎉", "Feriados"), ("horas_extra", "⏱", "Horas extras"), ("comision_cafe", "☕", "Comisiones"), ("plus", "⭐", "Plus"), ("aguinaldo", "🎄", "Aguinaldo") };
     private static decimal PagExtras(NomLiquidacionDto l) => l.ExtrasResumen?.Sum(x => x.Pagado) ?? 0m;
     private static decimal GanSueldo(NomLiquidacionDto l) => l.TotalGanado - l.MontoExtras;
-    private static decimal PagSueldo(NomLiquidacionDto l) => l.TotalPagado - PagExtras(l);
-    private static decimal SalSueldo(NomLiquidacionDto l) => l.Saldo - (l.MontoExtras - PagExtras(l));
+    /// <summary>Lo pagado de SUELDO. 01/12/2026: desde nov 2026 cuenta por CONCEPTO, igual que "Sueldos del mes"
+    /// y "Pendiente de meses anteriores": un pago de feriado/horas extra/plus/etc. hecho a mano (sin estar atado al
+    /// renglón del módulo) se sumaba como sueldo y la liquidación decía que se debía menos (Alexis: $15.552 en vez de $115.552).</summary>
+    private static decimal PagSueldo(NomLiquidacionDto l) => l.Anio * 100 + l.Mes >= 202611
+        ? l.Pagos.Where(p => !ConceptosModulos.Contains(p.Concepto)).Sum(p => p.Monto)
+        : l.TotalPagado - PagExtras(l);
+    private static decimal SalSueldo(NomLiquidacionDto l) => (l.NetoAPagar - l.MontoExtras) - PagSueldo(l);
     private static string FormatMoney0(decimal v) => v.ToString("N0", new System.Globalization.CultureInfo("es-AR"));
     private int filtroAnio = DateTime.Today.Year;
     private int filtroMes = DateTime.Today.Month;
@@ -1447,6 +1452,7 @@
         if (editingId is null) return;
         try { editingLiq = await Api.GetNomLiquidacionAsync(editingId.Value) ?? editingLiq; } catch { }
         await CargarSueldoFechas();
+        await CargarArchivos();   // 01/12/2026: que aparezcan el comprobante y la nómina recién subidos
         if (concepto != "sueldo") ToastService.Info("Ese pago queda en su pantalla (" + concepto.Replace("_", " ").Replace("comision cafe", "comisiones") + "), no en el sueldo.");
         await Load();
     }
@@ -1502,7 +1508,12 @@
         if (QMes is >= 1 and <= 12) filtroMes = QMes.Value;
         await LoadEmpleados();
         await Load();
-        if (QLiq is int ql && ql > 0) await AbrirLiquidacion(ql);
+        if (QLiq is int ql && ql > 0)
+        {
+            await AbrirLiquidacion(ql);
+            // 01/12/2026: desde Pagos → Sueldos "✎": abre la liquidación con ese pago en edición.
+            if (QPago is int qp && editingLiq?.Pagos.FirstOrDefault(x => x.Id == qp) is { } pg) OpenEditPago(pg);
+        }
         if (!string.IsNullOrEmpty(QVer) && TiposVista.Any(t => t.Tipo == QVer && t.Tipo != "sueldo")) AbrirConcepto(QVer);
         // 2026-10-06: sin la caja de dólares (acá se paga en pesos).
         try { cajasPago = (await Api.GetCafeCajasAsync() ?? new()).Where(c => !c.EnDolares).ToList(); } catch { cajasPago = new(); }
@@ -1564,6 +1575,7 @@
     [SupplyParameterFromQuery(Name = "anio")] public int? QAnio { get; set; }
     [SupplyParameterFromQuery(Name = "mes")] public int? QMes { get; set; }
     [SupplyParameterFromQuery(Name = "liq")] public int? QLiq { get; set; }
+    [SupplyParameterFromQuery(Name = "pago")] public int? QPago { get; set; }
 
     private async Task Entrar(SueldoMesEmpleadoDto e, SueldoMesConceptoDto c)
     {
@@ -1696,7 +1708,7 @@
                 await file.OpenReadStream(10 * 1024 * 1024).CopyToAsync(ms);
                 var b64 = Convert.ToBase64String(ms.ToArray());
                 var ct = string.IsNullOrWhiteSpace(file.ContentType) ? "application/octet-stream" : file.ContentType;
-                var (archivo, err) = await Api.UploadNominaArchivoAsync(editingId.Value, file.Name, ct, b64, "nomina");
+                var (archivo, err) = await Api.UploadNominaArchivoAsync(editingId.Value, file.Name, ct, b64, "otro");
                 if (archivo is null) { archivoError = err ?? $"No se pudo subir \"{file.Name}\"."; }
             }
             await CargarArchivos();
@@ -1790,7 +1802,10 @@
             await AgregarSueldoFecha();
             if (sueldoFechas.Count == antes) return;   // no se pudo: queda abierta con el aviso
         }
-        await GuardarCabecera();
+        // 01/12/2026: "Guardar cambios" guarda y CIERRA (pedido del dueño). Al crear una nueva queda abierta
+        // para poder cargarle los pagos.
+        var eraEdicion = isEditing;
+        if (await GuardarCabecera() && eraEdicion) CerrarDeVerdad();
     }
 
     /// <summary>Graba los numeros de la liquidacion (sin tocar los pagos). Devuelve si salio bien.</summary>
