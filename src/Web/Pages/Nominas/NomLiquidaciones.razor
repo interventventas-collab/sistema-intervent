@@ -1631,7 +1631,9 @@
     private List<SueldoFechaDto> sueldoFechas = new();
     private DateTime nuevaSueldoFecha = DateTime.Today.AddDays(1);
     private string nuevaSueldoFechaMontoTxt = "";
-    private decimal FaltaPonerFecha => Math.Max(0m, NetoVista - sueldoFechas.Sum(f => f.Monto));
+    /// <summary>01/12/2026: lo que se debe y todavía no tiene fecha (antes era sueldo − fechas, sin mirar lo ya pagado:
+    /// a Alexis le decía "quedan $2.400.000 sin fecha" debiéndole $115.552).</summary>
+    private decimal FaltaPonerFecha => Math.Max(0m, SaldoVista - sueldoFechas.Sum(f => f.Falta));
     private async Task CargarSueldoFechas()
     {
         sueldoFechas = new();
