@@ -117,7 +117,7 @@
 @if (concepto == "sueldo")
 {
     <AdjuntoElegir Titulo="Nómina / recibo de sueldo"
-                   Ayuda="@($"Se guarda en la liquidación {(NombreEmpleado == "" ? "del empleado" : "de " + NombreEmpleado)} · {Meses[mes - 1].ToLower()} {anio}")"
+                   Ayuda="@($"Queda pegada a este pago, en la liquidación {(NombreEmpleado == "" ? "del empleado" : "de " + NombreEmpleado)} · {Meses[mes - 1].ToLower()} {anio}")"
                    @bind-Archivo="nomina" />
 }
 
@@ -298,7 +298,7 @@
         }
         if (nomina is not null && concepto == "sueldo")
         {
-            var (a, err) = await Api.UploadNominaArchivoAsync(liqId, nomina.Nombre, nomina.ContentType, nomina.Base64, "nomina", null);
+            var (a, err) = await Api.UploadNominaArchivoAsync(liqId, nomina.Nombre, nomina.ContentType, nomina.Base64, "nomina", pagoId);   // 01/12: pegada al pago
             if (a is null) fallas.Add($"la nómina ({err})");
         }
         if (fallas.Count > 0)
