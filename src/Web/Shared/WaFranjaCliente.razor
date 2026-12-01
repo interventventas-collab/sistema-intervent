@@ -1,0 +1,397 @@
+@inject Web.Services.ApiClient Api
+@inject Web.Services.ToastService Toast
+@inject IJSRuntime JS
+
+@* 2026-11-30: FRANJA DEL SISTEMA al costado de WhatsApp Web en vivo (pedido del dueño: traer a
+   WhatsApp Web lo que tenía el chat de la API). Cambia sola según la charla abierta en la ventana:
+   quién es en el sistema, Nueva venta / Reserva, mandar lista / catálogo / recibo / comprobante y
+   respuestas rápidas. Todo lo que "manda" queda ESCRITO o ADJUNTO en la charla: el que aprieta
+   enviar es la persona (mismo criterio que el 📎 Comprobante). *@
+
+<style>
+    .wfr { width: 310px; flex-shrink: 0; overflow-y: auto; font-size: 0.84rem; color: #111827; padding: 0 0.2rem 1rem 0.2rem; }
+    .wfr h4 { font-size: 0.68rem; text-transform: uppercase; letter-spacing: .04em; color: #9ca3af; margin: 0.9rem 0 0.3rem; font-weight: 600; }
+    .wfr h4:first-child { margin-top: 0; }
+    .wfr .nom { font-size: 1rem; font-weight: 700; }
+    .wfr .gr { color: #6b7280; }
+    .wfr .ln { padding: 0.12rem 0; }
+    .wfr .rojo { color: #dc2626; font-weight: 700; }
+    .wfr .lnk { color: #111827; text-decoration: underline; cursor: pointer; background: none; border: 0; padding: 0; font-size: inherit; }
+    .wfr .bt { display: inline-block; border: 1px solid #d1d5db; border-radius: 8px; padding: 0.28rem 0.55rem; margin: 0 0.25rem 0.35rem 0;
+        font-size: 0.8rem; background: #fff; cursor: pointer; color: #111827; }
+    .wfr .bt:hover { background: #f3f4f6; }
+    .wfr .bt.pri { background: #111827; color: #fff; border-color: #111827; }
+    .wfr .bt.on { border-color: #111827; font-weight: 600; }
+    .wfr .bt:disabled { opacity: .5; cursor: default; }
+    .wfr .fila { display: flex; gap: 0.4rem; align-items: baseline; width: 100%; text-align: left; background: none; border: 0;
+        border-bottom: 1px solid #f3f4f6; padding: 0.32rem 0; cursor: pointer; font-size: 0.82rem; color: #111827; }
+    .wfr .fila:hover:not(:disabled) { background: #f9fafb; }
+    .wfr .fila:disabled { opacity: .5; cursor: default; }
+    .wfr .fila .der { margin-left: auto; white-space: nowrap; }
+    .wfr input { width: 100%; border: 1px solid #d1d5db; border-radius: 8px; padding: 0.35rem 0.55rem; font-size: 0.84rem; margin-bottom: 0.3rem; box-sizing: border-box; }
+    @@media (max-width: 800px) { .wfr { width: 100%; max-height: 45vh; } }
+</style>
+
+<div class="wfr">
+    @if (!Vinculado)
+    {
+        <div class="gr">Cuando WhatsApp esté vinculado, abrí una charla y acá aparece quién es en el sistema.</div>
+    }
+    else if (string.IsNullOrWhiteSpace(Tel) && string.IsNullOrWhiteSpace(NombreChat))
+    {
+        <div class="gr">Abrí una charla en WhatsApp y acá aparece quién es, con los botones del sistema.</div>
+    }
+    else if (string.IsNullOrWhiteSpace(Tel))
+    {
+        <h4>Charla abierta</h4>
+        <div class="nom">@NombreChat</div>
+        <div class="gr ln">No veo el número de esta charla (grupo o número oculto), así que no sé quién es en el sistema.</div>
+        @RespuestasRapidas
+    }
+    else if (cargando && ficha is null)
+    {
+        <div class="gr">Buscando a @(NombreChat ?? Tel) en el sistema…</div>
+    }
+    else if (ficha is null)
+    {
+        <h4>Quién es</h4>
+        <div class="nom">@(NombreChat ?? Tel)</div>
+        <div class="gr ln">+@Tel · <strong style="color:#111827">no lo tengo cargado</strong></div>
+
+        <h4>Asignar a un cliente</h4>
+        <input placeholder="Buscar cliente por nombre, CUIT, teléfono…" @bind="buscaCli" @bind:event="oninput" @onkeydown="BuscarCliKey" />
+        @foreach (var c in clientesEncontrados)
+        {
+            <button class="fila" @onclick="() => Vincular(c.Id)" disabled="@ocupado">
+                <span>@c.Nombre</span><span class="der gr">@(c.Localidad ?? c.Telefono)</span>
+            </button>
+        }
+        @if (buscoCli && clientesEncontrados.Count == 0)
+        {
+            <div class="gr">No encontré ninguno con eso.</div>
+        }
+
+        <h4>O cliente nuevo</h4>
+        <input placeholder="Nombre del cliente nuevo" @bind="nombreNuevo" />
+        <button class="bt pri" @onclick="CrearCliente" disabled="@ocupado">➕ Crear y asignar</button>
+
+        @MandarSinCliente
+        @RespuestasRapidas
+    }
+    else
+    {
+        <h4>Quién es</h4>
+        <div class="nom">@ficha.Nombre</div>
+        <div class="gr">
+            @(string.IsNullOrWhiteSpace(ficha.RazonSocial) || ficha.RazonSocial == ficha.Nombre ? "" : ficha.RazonSocial + " · ")@(string.IsNullOrWhiteSpace(ficha.Cuit) ? "" : "CUIT " + ficha.Cuit)
+        </div>
+        @if (!string.IsNullOrWhiteSpace(Direccion()))
+        {
+            <div class="ln">
+                @Direccion() ·
+                <a class="lnk" href="@MapaLink()" target="_blank" rel="noopener">mapa</a> ·
+                <button class="lnk" @onclick="CopiarDireccion">copiar</button>
+            </div>
+        }
+        <div class="ln">
+            @if (ficha.Saldo > 0.01m)
+            {
+                <span>Debe <span class="rojo">$@ficha.Saldo.ToString("N0")</span></span>
+            }
+            else
+            {
+                <span class="gr">Cuenta al día</span>
+            }
+            @if (ficha.Ventas.Count > 0)
+            {
+                <span class="gr"> · última compra @ficha.Ventas.Max(v => v.Fecha).ToString("dd/MM")</span>
+            }
+        </div>
+        @if (!string.IsNullOrWhiteSpace(ficha.Notas))
+        {
+            <div class="ln gr">Nota: @ficha.Notas</div>
+        }
+        @if (!vinculado)
+        {
+            <div class="ln gr" style="font-size:0.76rem;">Lo encontré por el teléfono ·
+                <button class="lnk" @onclick="() => Vincular(ficha.ClienteId)" disabled="@ocupado">confirmar que es este</button></div>
+        }
+
+        <h4>Hacer</h4>
+        <button class="bt pri" @onclick="NuevaVenta">🛒 Nueva venta</button>
+        <button class="bt" @onclick="NuevaReserva">📅 Reserva de alquiler</button>
+
+        <h4>Mandar (queda listo en la charla)</h4>
+        <button class="bt @(tipoLista == "LISTA" ? "on" : "")" @onclick='() => AbrirLista("LISTA")'>💲 Lista de precios</button>
+        <button class="bt @(tipoLista == "CATALOGO" ? "on" : "")" @onclick='() => AbrirLista("CATALOGO")'>📚 Catálogo</button>
+        <button class="bt @(tipoLista == "COBRANZA" ? "on" : "")" @onclick='() => AbrirLista("COBRANZA")'>💰 Recibo</button>
+        @ListaArchivos
+
+        @RespuestasRapidas
+
+        <h4>Últimas ventas · tocá una para mandar el comprobante</h4>
+        @if (ficha.Ventas.Count == 0)
+        {
+            <div class="gr">Todavía no tiene ventas.</div>
+        }
+        @foreach (var v in ficha.Ventas.OrderByDescending(v => v.Fecha).Take(5))
+        {
+            <button class="fila" @onclick="() => MandarComprobante(v)" disabled="@ocupado" title="Dejar el comprobante en la charla">
+                <span>@v.Numero</span><span class="gr">@v.Fecha.ToString("dd/MM")</span>
+                <span class="der">@(preparando == "V" + v.Id ? "preparando…" : "$" + v.Total.ToString("N0"))</span>
+            </button>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public bool Vinculado { get; set; }
+    /// <summary>Nombre de la charla abierta, como lo muestra WhatsApp.</summary>
+    [Parameter] public string? NombreChat { get; set; }
+    /// <summary>Teléfono de la charla abierta, solo dígitos (vacío si no se ve).</summary>
+    [Parameter] public string? Tel { get; set; }
+    /// <summary>Después de dejar algo en la charla: devolver el teclado a WhatsApp.</summary>
+    [Parameter] public EventCallback Listo { get; set; }
+
+    private string? telCargado;
+    private bool cargando, vinculado, ocupado;
+    private string? numero; // "whatsapp:+549…"
+    private Web.Services.ApiClient.FichaChatDto? ficha;
+
+    private string buscaCli = "", nombreNuevo = "";
+    private bool buscoCli;
+    private List<Web.Services.ApiClient.TwClienteBuscarDto> clientesEncontrados = new();
+
+    private string? tipoLista;
+    private List<Web.Services.ApiClient.TwServerFileDto> archivos = new();
+    private bool cargandoArchivos;
+    private string? preparando;
+
+    private static List<Web.Services.ApiClient.TwRespRapidaDto>? respuestas;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        respuestas ??= await CargarRespuestas();
+        var tel = (Tel ?? "").Trim();
+        if (tel == telCargado) return;
+        telCargado = tel;
+        ficha = null; numero = null; vinculado = false;
+        tipoLista = null; archivos.Clear();
+        clientesEncontrados.Clear(); buscaCli = ""; buscoCli = false;
+        nombreNuevo = EsNumero(NombreChat) ? "" : (NombreChat ?? "");
+        if (tel.Length >= 8) await CargarCliente(tel);
+    }
+
+    private static bool EsNumero(string? s) => !string.IsNullOrWhiteSpace(s) && s.All(ch => char.IsDigit(ch) || " +-()".Contains(ch));
+
+    private async Task<List<Web.Services.ApiClient.TwRespRapidaDto>> CargarRespuestas()
+    {
+        try { return (await Api.GetTwRespuestasAsync()).Where(r => r.Activo).OrderBy(r => r.Orden).ToList(); }
+        catch { return new(); }
+    }
+
+    private async Task CargarCliente(string tel)
+    {
+        cargando = true;
+        StateHasChanged();
+        try
+        {
+            var r = await Api.GetWaVivoClienteAsync(tel);
+            if (tel != telCargado) return; // mientras tanto abrió otra charla
+            numero = r?.Numero;
+            vinculado = r?.Vinculado == true;
+            if (r?.ClienteId is int cid)
+            {
+                var f = await Api.GetFichaChatAsync(cid);
+                if (tel == telCargado) ficha = f;
+            }
+        }
+        finally
+        {
+            if (tel == telCargado) cargando = false;
+            StateHasChanged();
+        }
+    }
+
+    private string Direccion()
+    {
+        if (ficha is null) return "";
+        var d = !string.IsNullOrWhiteSpace(ficha.DomicilioEntrega) ? ficha.DomicilioEntrega : ficha.Direccion;
+        var l = !string.IsNullOrWhiteSpace(ficha.DomicilioEntrega) ? ficha.LocalidadEntrega : ficha.Localidad;
+        return string.Join(", ", new[] { d, l }.Where(x => !string.IsNullOrWhiteSpace(x)));
+    }
+
+    private string MapaLink() => !string.IsNullOrWhiteSpace(ficha?.MapeoLink)
+        ? ficha!.MapeoLink!
+        : "https://www.google.com/maps/search/?api=1&query=" + Uri.EscapeDataString(Direccion());
+
+    private async Task CopiarDireccion()
+    {
+        try { await JS.InvokeVoidAsync("navigator.clipboard.writeText", Direccion()); Toast.Success("Dirección copiada"); }
+        catch { Toast.Error("No se pudo copiar"); }
+    }
+
+    // Se abre en otra pestaña para no perder la ventana de WhatsApp.
+    private Task NuevaVenta() => JS.InvokeVoidAsync("open", $"/cafe/ventas?nueva={DateTime.UtcNow.Ticks}&cliente={ficha!.ClienteId}", "_blank").AsTask();
+    private Task NuevaReserva() => JS.InvokeVoidAsync("open", $"/alquileres/reservas?nueva={DateTime.UtcNow.Ticks}&cliente={ficha!.ClienteId}", "_blank").AsTask();
+
+    // ---- No lo tengo cargado: asignar o crear ----
+    private async Task BuscarCliKey(KeyboardEventArgs e)
+    {
+        if (e.Key != "Enter") return;
+        var q = (buscaCli ?? "").Trim();
+        if (q.Length < 2) return;
+        try { clientesEncontrados = (await Api.BuscarTwClientesAsync(q, 10)).ToList(); }
+        catch { clientesEncontrados = new(); }
+        buscoCli = true;
+    }
+
+    private async Task Vincular(int clienteId)
+    {
+        if (ocupado || numero is null) return;
+        ocupado = true;
+        try
+        {
+            var r = await Api.VincularTwClienteAsync(numero, clienteId);
+            if (r is null) { Toast.Error("No pude asignarlo. Probá de nuevo."); return; }
+            Toast.Success($"Listo: este WhatsApp ahora es de {r.ClienteNombre}");
+            telCargado = null;
+            await OnParametersSetAsync();
+        }
+        finally { ocupado = false; }
+    }
+
+    private async Task CrearCliente()
+    {
+        var nom = (nombreNuevo ?? "").Trim();
+        if (nom.Length < 2) { Toast.Warning("Escribí el nombre del cliente nuevo."); return; }
+        if (ocupado || numero is null) return;
+        ocupado = true;
+        Web.Models.CafeClienteDto? nuevo;
+        try { nuevo = await Api.CreateCafeClienteAsync(new Web.Models.CreateCafeClienteRequest { Nombre = nom, Telefono = "+" + Tel, Tipo = "OTRO" }); }
+        catch { nuevo = null; }
+        ocupado = false;
+        if (nuevo is null) { Toast.Error("No pude crear el cliente. Probá de nuevo."); return; }
+        await Vincular(nuevo.Id);
+    }
+
+    // ---- Mandar: lista de precios, catálogo, recibo ----
+    private async Task AbrirLista(string tipo)
+    {
+        if (tipoLista == tipo) { tipoLista = null; return; }
+        tipoLista = tipo;
+        cargandoArchivos = true;
+        archivos.Clear();
+        StateHasChanged();
+        try
+        {
+            // Los recibos, solo los de este cliente; listas y catálogos, todos.
+            var buscar = tipo == "COBRANZA" ? ficha?.Nombre : null;
+            archivos = (await Api.GetTwServerFilesAsync(tipo, buscar)).Take(12).ToList();
+        }
+        catch { archivos = new(); }
+        cargandoArchivos = false;
+    }
+
+    private RenderFragment ListaArchivos => __builder =>
+    {
+        if (tipoLista is null) return;
+        if (cargandoArchivos) { <div class="gr">Cargando…</div> return; }
+        if (archivos.Count == 0) { <div class="gr">No hay ninguno para mandar.</div> return; }
+        foreach (var a in archivos)
+        {
+            <button class="fila" @onclick="() => MandarArchivo(a)" disabled="@ocupado">
+                <span>@a.Label</span>
+                <span class="der gr">@(preparando == a.Tipo + a.Id ? "preparando…" : a.SubLabel)</span>
+            </button>
+        }
+    };
+
+    private RenderFragment MandarSinCliente => __builder =>
+    {
+        <h4>Mandar (queda listo en la charla)</h4>
+        <button class="bt @(tipoLista == "LISTA" ? "on" : "")" @onclick='() => AbrirLista("LISTA")'>💲 Lista de precios</button>
+        <button class="bt @(tipoLista == "CATALOGO" ? "on" : "")" @onclick='() => AbrirLista("CATALOGO")'>📚 Catálogo</button>
+        @ListaArchivos
+    };
+
+    private async Task MandarArchivo(Web.Services.ApiClient.TwServerFileDto a)
+    {
+        if (ocupado) return;
+        ocupado = true;
+        preparando = a.Tipo + a.Id;
+        StateHasChanged();
+        try
+        {
+            var (ok, err, url, _) = await Api.PrepararTwServerFileAsync(numero ?? ("whatsapp:+" + Tel), a.Tipo, a.Id);
+            if (!ok || url is null) { Toast.Error(err ?? "No se pudo armar el archivo"); return; }
+            var (ok2, err2) = await Api.PrepararSubidoWaVivoAsync(url, null);
+            if (ok2) { Toast.Success("Listo en la charla: revisalo y apretá enviar"); tipoLista = null; }
+            else Toast.Error(err2 ?? "No se pudo dejar en la charla");
+        }
+        finally
+        {
+            ocupado = false;
+            preparando = null;
+            StateHasChanged();
+            await Listo.InvokeAsync();
+        }
+    }
+
+    private async Task MandarComprobante(Web.Services.ApiClient.FichaChatVentaDto v)
+    {
+        if (ocupado) return;
+        ocupado = true;
+        preparando = "V" + v.Id;
+        StateHasChanged();
+        try
+        {
+            var (ok, err) = await Api.PrepararVentaWhatsAppVivoAsync(v.Id, false);
+            if (ok) Toast.Success($"🧾 {v.Numero} listo en la charla: revisalo y apretá enviar");
+            else Toast.Error(err ?? "No se pudo preparar el comprobante");
+        }
+        finally
+        {
+            ocupado = false;
+            preparando = null;
+            StateHasChanged();
+            await Listo.InvokeAsync();
+        }
+    }
+
+    // ---- Respuestas rápidas: quedan escritas en la charla ----
+    private RenderFragment RespuestasRapidas => __builder =>
+    {
+        if (respuestas is null || respuestas.Count == 0) return;
+        <h4>Respuestas rápidas</h4>
+        foreach (var r in (verTodas ? respuestas : respuestas.Take(5)))
+        {
+            <button class="fila" @onclick="() => Escribir(r)" disabled="@ocupado" title="@r.Texto">
+                <span>@r.Nombre</span>
+            </button>
+        }
+        if (respuestas.Count > 5)
+        {
+            <button class="lnk gr" style="margin-top:0.25rem;" @onclick="() => verTodas = !verTodas">@(verTodas ? "menos" : $"más… ({respuestas.Count - 5})")</button>
+        }
+    };
+    private bool verTodas;
+
+    private async Task Escribir(Web.Services.ApiClient.TwRespRapidaDto r)
+    {
+        if (ocupado) return;
+        ocupado = true;
+        try
+        {
+            var nombre = (ficha?.Nombre ?? (EsNumero(NombreChat) ? "" : NombreChat) ?? "").Split(' ').FirstOrDefault() ?? "";
+            var texto = r.Texto.Replace("{nombre}", nombre).Replace("{Nombre}", nombre).Replace("{numero}", "+" + Tel);
+            var (ok, err) = await Api.EscribirWaVivoAsync(texto);
+            if (!ok) Toast.Error(err ?? "No se pudo escribir en la charla");
+        }
+        finally
+        {
+            ocupado = false;
+            await Listo.InvokeAsync();
+        }
+    }
+}

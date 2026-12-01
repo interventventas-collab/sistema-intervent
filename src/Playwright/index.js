@@ -3594,6 +3594,7 @@ const vivo = {
   abriendo: null,     // promesa de "abrir el navegador" en curso
   vigilante: null,
   ultimoEstado: '',
+  chat: null,         // 2026-11-30: charla abierta { nombre, tel } (para la franja del sistema)
 };
 
 const VIVO_ANCHO = 1280, VIVO_ALTO = 800;
@@ -3613,7 +3614,33 @@ function vivoEstadoActual() {
     ocupado: waBusy,
     ocupadoEn: waBusy ? (waBusyOp || '') : '',
     mirando: vivo.clientes.size,
+    chat: vivo.chat,
   };
+}
+
+// 2026-11-30: que charla esta abierta en la ventana en vivo, para que la franja del costado
+// muestre la ficha de esa persona. El telefono sale del data-id de los mensajes
+// ("false_5491147892210@c.us_..."); si no hay (contacto con id oculto), del titulo cuando es un
+// numero. Los grupos (@g.us) quedan sin telefono.
+async function vivoLeerChatAbierto(page) {
+  return page.evaluate(() => {
+    const main = document.querySelector('#main');
+    if (!main) return null;
+    const h = main.querySelector('header');
+    let nombre = '';
+    if (h) {
+      const s = h.querySelector('span[dir="auto"][title]') || h.querySelector('span[dir="auto"]');
+      nombre = ((s && (s.getAttribute('title') || s.textContent)) || '').trim();
+    }
+    let tel = '';
+    for (const el of main.querySelectorAll('[data-id]')) {
+      const m = /(?:true|false)_(\d{8,15})@c\.us/.exec(el.getAttribute('data-id') || '');
+      if (m) { tel = m[1]; break; }
+    }
+    if (!tel && /^\+?[\d\s()-]{8,}$/.test(nombre)) tel = nombre.replace(/\D/g, '');
+    if (!nombre && !tel) return null;
+    return { nombre: nombre.slice(0, 120), tel };
+  }).catch(() => null);
 }
 
 function vivoAvisarEstado(forzar) {
@@ -3700,6 +3727,7 @@ async function vivoVigilar() {
       // Escaneado desde la ventana en vivo: dejar la MARCA de cuenta vinculada que usan los
       // demas endpoints (ver comentario de launchContext).
       if (ok && !fs.existsSync(STORAGE_STATE_PATH)) await saveStorageState();
+      vivo.chat = ok ? await vivoLeerChatAbierto(state.page) : null;
     }
   } catch (err) {
     console.warn('[wa][vivo] vigilar:', err.message);
@@ -3858,6 +3886,39 @@ app.post('/whatsapp/vivo/preparar', async (req, res) => {
   } catch (err) {
     console.error('[wa][vivo] preparar:', err.message || err);
     return res.status(500).json({ ok: false, error: err.message || 'error' });
+  } finally {
+    releaseWaLock();
+    vivoAvisarEstado(true);
+  }
+});
+
+// POST /whatsapp/vivo/escribir  body: { texto }
+// 2026-11-30: deja el texto ESCRITO en la charla abierta, sin apretar Enviar (respuestas rapidas
+// de la franja del costado). Si ya habia algo escrito, lo agrega al final.
+app.post('/whatsapp/vivo/escribir', async (req, res) => {
+  const texto = ((req.body || {}).texto || '').toString();
+  if (!texto.trim()) return res.status(400).json({ error: 'texto requerido' });
+  if (texto.length > 4000) return res.status(400).json({ error: 'El texto es muy largo' });
+  if (!state.page || state.page.isClosed()) return res.status(503).json({ error: 'WhatsApp no esta abierto' });
+  if (!await acquireWaLockWait('escribir-texto', 15000)) {
+    return res.status(429).json({ error: 'El robot esta ocupado con otra cosa. Proba de nuevo en un rato.' });
+  }
+  vivoAvisarEstado(true);
+  try {
+    const box = await findComposeBox(state.page);
+    if (!box) return res.status(409).json({ error: 'No hay ninguna charla abierta. Abri la charla en la ventana y proba de nuevo.' });
+    await box.click();
+    await state.page.keyboard.press('End').catch(() => {});
+    const lineas = texto.replace(/\r/g, '').split('\n');
+    for (let i = 0; i < lineas.length; i++) {
+      // Shift+Enter: un Enter pelado mandaria el mensaje.
+      if (i > 0) await state.page.keyboard.press('Shift+Enter');
+      if (lineas[i]) await state.page.keyboard.insertText(lineas[i]);
+    }
+    return res.json({ ok: true });
+  } catch (err) {
+    console.error('[wa][vivo] escribir:', err.message || err);
+    return res.status(500).json({ error: err.message || 'error' });
   } finally {
     releaseWaLock();
     vivoAvisarEstado(true);
