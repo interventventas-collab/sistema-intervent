@@ -877,6 +877,8 @@ public class CafePreparacionItemDto
     public bool EsEnvasePlateado { get; set; }
     public string? Categoria { get; set; }
     public bool EsConceptoLibre { get; set; }
+    /// <summary>01/12/2026: renglón con 100% de descuento (bonificación). La card lo marca y suma totales.</summary>
+    public bool EsBonificado { get; set; }
     /// <summary>2026-06-08: si proviene de un combo, marca el id origen. Permite agrupar visualmente
     /// en /cafe/preparacion para que el armador vea qué pieza es parte de qué combo.</summary>
     public int? ComboOrigenId { get; set; }

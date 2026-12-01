@@ -148,6 +148,29 @@
         </div>
     </div>
 
+    @* 01/12/2026: pedido con bonificación (renglones al 100%) → cartel + TOTALES grandes, visible
+       sin abrir la composición. Núcleo: mandaron 4 kg de bonificación en vez de 9. *@
+    @if (totalesBonif.Count > 0)
+    {
+        <div style="background:#fffbeb; border:2px solid #f59e0b; border-radius:8px; padding:0.55rem 0.7rem; margin:0.5rem 0 0 0;">
+            <div style="font-weight:800; font-size:1rem; color:#92400e;">⚠ OJO: este pedido lleva bonificación</div>
+            <div style="font-size:0.85rem; color:#92400e; margin-bottom:0.45rem;">
+                @string.Join(" · ", totalesBonif.Select(t => $"{Num(t.Bonif)} {t.Unidad} {t.Nombre}")) sin cargo
+            </div>
+            <div style="font-size:0.72rem; color:#78716c; text-transform:uppercase; letter-spacing:0.04em; font-weight:700;">Totales a mandar</div>
+            @foreach (var t in totalesBonif)
+            {
+                <div style="background:#fff; border:1px solid #e7e5e4; border-radius:6px; padding:0.35rem 0.6rem; margin-top:0.3rem;">
+                    <div style="font-size:0.8rem; color:#57534e;">@t.Nombre@(string.IsNullOrEmpty(t.Molienda) ? "" : $" · {t.Molienda}")</div>
+                    <div style="font-size:2rem; font-weight:800; line-height:1.1; color:#111827;">@Num(t.Total) @t.Unidad</div>
+                    <div style="font-size:0.78rem; color:#57534e;">
+                        @(t.Pago > 0 ? $"{Num(t.Pago)} {(t.Pago == 1 ? "pago" : "pagos")} + {Num(t.Bonif)} bonificación" : "todo bonificación")
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
     @* 2026-06-02: Chip "Ver comentario interno" — solo aparece si la venta tiene comentario cargado.
        Al hacer click despliega un post-it amarillo con el texto. *@
     @if (!string.IsNullOrWhiteSpace(Venta.ComentarioArmado))
@@ -314,7 +337,11 @@
                         }
                         <div>
                             <div class="prep-item-desc-prod prep-item-desc">
-                                @it.ProductoNombre
+                                @(it.EsBonificado ? NombreSinBonif(it.ProductoNombre) : it.ProductoNombre)
+                                @if (it.EsBonificado)
+                                {
+                                    <span style="background:#fef3c7; color:#92400e; border:1px solid #f59e0b; font-size:0.68rem; font-weight:800; padding:1px 6px; border-radius:4px; margin-left:0.3rem; text-transform:uppercase;">bonificación</span>
+                                }
                                 @if (!string.IsNullOrEmpty(it.Sku))
                                 {
                                     <span style="font-family:monospace; font-size:0.7rem; color:#6b7280; margin-left:0.4rem; background:#f3f4f6; padding:1px 5px; border-radius:3px;" title="SKU del producto">@it.Sku</span>
@@ -404,13 +431,39 @@
             }
         </div>
         <div class="prep-card-footer">
-            <button class="prep-btn-avanzar listo @(todoTildado ? "todo-tildado" : "")" @onclick="OnAvanzar" style="flex:1; @(Venta.EditandoPor is not null ? "opacity:0.45; cursor:not-allowed;" : "")"
+            <button class="prep-btn-avanzar listo @(todoTildado ? "todo-tildado" : "")" @onclick="TocarListo" style="flex:1; @(Venta.EditandoPor is not null ? "opacity:0.45; cursor:not-allowed;" : "")"
                     disabled="@(Venta.EditandoPor is not null)" title="@(Venta.EditandoPor is not null ? "Están modificando este pedido: esperá a que terminen" : null)">
                 ✅ Marcar como LISTO
             </button>
         </div>
     }
 </div>
+
+@* 01/12/2026: pedido con bonificación → antes de marcarlo LISTO pregunta si están los totales. *@
+@if (confirmarBonif)
+{
+    <div @onclick="() => confirmarBonif = false"
+         style="position:fixed; inset:0; background:rgba(0,0,0,0.6); display:flex; align-items:center; justify-content:center; z-index:9999; padding:1rem;">
+        <div @onclick:stopPropagation="true"
+             style="background:#fff; border-radius:12px; padding:1rem 1.1rem; max-width:min(92vw,420px); width:100%; box-shadow:0 10px 40px rgba(0,0,0,0.4);">
+            <div style="font-weight:800; font-size:1.05rem; color:#92400e; margin-bottom:0.5rem;">⚠ Este pedido lleva bonificación</div>
+            <div style="font-size:0.95rem; color:#111827; margin-bottom:0.4rem;">¿Pusiste todo esto?</div>
+            @foreach (var t in totalesBonif)
+            {
+                <div style="padding:0.35rem 0; border-top:1px solid #f3f4f6;">
+                    <div style="font-size:1.5rem; font-weight:800; line-height:1.15;">@Num(t.Total) @t.Unidad</div>
+                    <div style="font-size:0.85rem; color:#57534e;">@t.Nombre@(string.IsNullOrEmpty(t.Molienda) ? "" : $" · {t.Molienda}") — @(t.Pago > 0 ? $"{Num(t.Bonif)} de bonificación" : "todo bonificación")</div>
+                </div>
+            }
+            <div style="display:flex; gap:0.5rem; margin-top:0.8rem;">
+                <button @onclick="ConfirmarListoBonif"
+                        style="flex:1; border:none; background:#16a34a; color:#fff; border-radius:8px; padding:0.6rem; font-weight:700; cursor:pointer;">Sí, está todo</button>
+                <button @onclick="() => confirmarBonif = false"
+                        style="flex:1; border:1px solid #d1d5db; background:#fff; color:#111827; border-radius:8px; padding:0.6rem; font-weight:700; cursor:pointer;">Me faltan</button>
+            </div>
+        </div>
+    </div>
+}
 
 @* 2026-08-03: pantallita para ver la foto del producto en grande. Se cierra tocando afuera o la ✕. *@
 @if (!string.IsNullOrEmpty(fotoGrande))
@@ -524,6 +577,71 @@
         finally { marcandoVisto = false; }
     }
     [Parameter] public EventCallback OnAvanzar { get; set; }
+
+    // 01/12/2026: bonificación (renglones al 100%). Para cada producto que tiene algo bonificado,
+    // el total a mandar sumando lo pago + lo bonificado. Café en kg (1 kg, ½ y ¼ juntos).
+    private record TotalBonif(string Nombre, string? Molienda, decimal Total, decimal Pago, decimal Bonif, string Unidad);
+    private List<TotalBonif> totalesBonif = new();
+    private bool confirmarBonif;
+
+    protected override void OnParametersSet() => totalesBonif = CalcularTotalesBonif(Venta.Items);
+
+    private static readonly System.Text.RegularExpressions.Regex RxBonif =
+        new(@"\s*\(bonificaci[oó]n[^)]*\)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    private static string NombreSinBonif(string? n) => RxBonif.Replace(n ?? "", "").Trim();
+
+    private static decimal? KgPorUnidad(CafePreparacionItemDto i) =>
+        i.Categoria != "CAFE" ? null : (i.Formato ?? "").ToUpperInvariant() switch
+        {
+            "1KG" => 1m, "MEDIO" => 0.5m, "CUARTO" => 0.25m, _ => null
+        };
+
+    private static string ClaveBonif(CafePreparacionItemDto i)
+    {
+        var prod = i.ProductoId?.ToString() ?? NombreSinBonif(i.ProductoNombre).ToUpperInvariant();
+        return KgPorUnidad(i) != null ? $"{prod}|KG|{i.Molienda}" : $"{prod}|{i.Formato}";
+    }
+
+    private static List<TotalBonif> CalcularTotalesBonif(List<CafePreparacionItemDto> items)
+    {
+        var claves = items.Where(i => i.EsBonificado).Select(ClaveBonif).ToHashSet();
+        if (claves.Count == 0) return new();
+        return items.Where(i => claves.Contains(ClaveBonif(i)))
+            .GroupBy(ClaveBonif)
+            .Select(g =>
+            {
+                var f = g.First();
+                decimal Cant(CafePreparacionItemDto i) => KgPorUnidad(i) is decimal k ? i.Cantidad * k : i.Cantidad;
+                var bonif = g.Where(i => i.EsBonificado).Sum(Cant);
+                var pago = g.Where(i => !i.EsBonificado).Sum(Cant);
+                var nombre = NombreSinBonif((g.FirstOrDefault(i => !i.EsBonificado) ?? f).ProductoNombre);
+                var unidad = KgPorUnidad(f) != null ? "kg"
+                    : (f.Formato ?? "").ToUpperInvariant() switch
+                    {
+                        "BULTO" => bonif + pago == 1 ? "bulto" : "bultos",
+                        "UNIT" when nombre.ToUpperInvariant().Contains("CAJA") => bonif + pago == 1 ? "caja" : "cajas",
+                        "UNIT" => "u.",
+                        _ => FormatoLabel(f.Formato ?? "")
+                    };
+                return new TotalBonif(nombre, KgPorUnidad(f) != null ? f.Molienda : null, pago + bonif, pago, bonif, unidad);
+            })
+            .ToList();
+    }
+
+    private static string Num(decimal n) => n.ToString("0.##", System.Globalization.CultureInfo.GetCultureInfo("es-AR"));
+
+    private async Task TocarListo()
+    {
+        if (totalesBonif.Count > 0) { confirmarBonif = true; return; }
+        await OnAvanzar.InvokeAsync();
+    }
+
+    private async Task ConfirmarListoBonif()
+    {
+        confirmarBonif = false;
+        await OnAvanzar.InvokeAsync();
+    }
+
     [Parameter] public EventCallback OnRetroceder { get; set; }
     [Parameter] public EventCallback OnQuitarDelFlujo { get; set; }
     [Parameter] public EventCallback OnImprimir { get; set; }
