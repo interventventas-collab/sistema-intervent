@@ -206,7 +206,12 @@
                 {
                     var pagExtras = liq.ExtrasResumen?.Sum(x => x.Pagado) ?? 0m;
                     cargado = Math.Max(0m, liq.NetoAPagar - liq.MontoExtras);
-                    var pagado = liq.TotalPagado - pagExtras;
+                    // 01/12/2026: desde nov 2026 lo pagado de sueldo va por concepto (igual que Sueldos del mes): un pago
+                    // de feriado/horas extra/etc. sin atar al módulo no cuenta como sueldo.
+                    var modulos = new[] { "horas_extra", "comision_cafe", "feriado", "aguinaldo", "plus" };
+                    var pagado = anio * 100 + mes >= 202611
+                        ? liq.Pagos.Where(p => !modulos.Contains(p.Concepto)).Sum(p => p.Monto)
+                        : liq.TotalPagado - pagExtras;
                     debe = Math.Max(0m, cargado - pagado);
                 }
             }

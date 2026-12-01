@@ -1185,8 +1185,13 @@
         { ("feriado", "🎉", "Feriados"), ("horas_extra", "⏱", "Horas extras"), ("comision_cafe", "☕", "Comisiones"), ("plus", "⭐", "Plus"), ("aguinaldo", "🎄", "Aguinaldo") };
     private static decimal PagExtras(NomLiquidacionDto l) => l.ExtrasResumen?.Sum(x => x.Pagado) ?? 0m;
     private static decimal GanSueldo(NomLiquidacionDto l) => l.TotalGanado - l.MontoExtras;
-    private static decimal PagSueldo(NomLiquidacionDto l) => l.TotalPagado - PagExtras(l);
-    private static decimal SalSueldo(NomLiquidacionDto l) => l.Saldo - (l.MontoExtras - PagExtras(l));
+    /// <summary>Lo pagado de SUELDO. 01/12/2026: desde nov 2026 cuenta por CONCEPTO, igual que "Sueldos del mes"
+    /// y "Pendiente de meses anteriores": un pago de feriado/horas extra/plus/etc. hecho a mano (sin estar atado al
+    /// renglón del módulo) se sumaba como sueldo y la liquidación decía que se debía menos (Alexis: $15.552 en vez de $115.552).</summary>
+    private static decimal PagSueldo(NomLiquidacionDto l) => l.Anio * 100 + l.Mes >= 202611
+        ? l.Pagos.Where(p => !ConceptosModulos.Contains(p.Concepto)).Sum(p => p.Monto)
+        : l.TotalPagado - PagExtras(l);
+    private static decimal SalSueldo(NomLiquidacionDto l) => (l.NetoAPagar - l.MontoExtras) - PagSueldo(l);
     private static string FormatMoney0(decimal v) => v.ToString("N0", new System.Globalization.CultureInfo("es-AR"));
     private int filtroAnio = DateTime.Today.Year;
     private int filtroMes = DateTime.Today.Month;
