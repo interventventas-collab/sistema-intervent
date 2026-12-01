@@ -86,6 +86,7 @@ public class CafeRedirigidasPendientesController : ControllerBase
         await _db.SaveChangesAsync();
         await _audit.LogAsync("CafeRedirigidaPendiente", id.ToString(), "VINCULAR",
             $"Redirigida por WhatsApp de {p.EnviadoPor} volcada en la cobranza {req.CobranzaId} ({p.Adjuntos.Count} adjuntos)");
+        await Reaccionar(p, GastoWhatsAppService.EmojiCargado);   // 01/12/2026
         return Ok(new { ok = true });
     }
 
@@ -145,8 +146,14 @@ public class CafeRedirigidasPendientesController : ControllerBase
         p.Estado = "PENDIENTE"; p.RechazadaMotivo = null; p.RevisadaAt = null; p.RevisadaPor = null;
         p.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
+        await Reaccionar(p, GastoWhatsAppService.EmojiRecibido);   // 01/12/2026
         return Ok(new { ok = true });
     }
+
+    /// <summary>01/12/2026: 👀 / ✅ en el mensaje "red ..." del fijo (ver GastoWhatsAppService.ReaccionarAsync).</summary>
+    private Task Reaccionar(CafeRedirigidaPendiente p, string emoji)
+        => GastoWhatsAppService.ReaccionarAsync(_db, HttpContext.RequestServices.GetService<MetaWhatsAppService>(),
+            HttpContext.RequestServices.GetRequiredService<ILogger<CafeRedirigidasPendientesController>>(), p.MensajeWaId, emoji);
 
     private async Task<List<RediPendienteDto>> MapAsync(List<CafeRedirigidaPendiente> lista)
     {

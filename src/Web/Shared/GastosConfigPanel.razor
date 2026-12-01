@@ -1,0 +1,223 @@
+@inject ApiClient Api
+@inject ToastService ToastService
+
+@* 01/12/2026 — ⚙ Palabras y teléfonos de Gastos.com. Maqueta aprobada: scratchpad/Gastos_palabras_telefonos_chat_PROPUESTA.png
+   Palabras de gasto y de redirigida (al principio del mensaje, con o sin #), teléfonos habilitados con nombre,
+   reacciones 👀/✅ prendidas o apagadas, y lo que Meta contó y cobró por mes. *@
+
+<style>
+    .gc-box { border:1.5px solid #2563eb; border-radius:10px; padding:0.9rem 1rem; margin:0.7rem 0; background:#fff; font-size:0.86rem; }
+    .gc-grid { display:grid; grid-template-columns: 1fr 1fr; gap:1.6rem; }
+    .gc-lbl { font-weight:600; margin:0 0 0.35rem; }
+    .gc-chip { display:inline-flex; align-items:center; gap:0.3rem; border:1px solid #d1d5db; border-radius:14px; padding:0.1rem 0.55rem; margin:0 0.25rem 0.35rem 0; }
+    .gc-chip button, .gc-x { border:0; background:none; color:#9ca3af; cursor:pointer; padding:0; font-size:0.85rem; }
+    .gc-add { display:flex; gap:0.3rem; margin-top:0.15rem; flex-wrap:wrap; }
+    .gc-add input { border:1px solid #d1d5db; border-radius:6px; padding:0.2rem 0.45rem; font-size:0.84rem; width:140px; }
+    .gc-warn { color:#b45309; font-size:0.8rem; margin-top:0.25rem; }
+    .gc-sub { color:#6b7280; font-size:0.8rem; margin-top:0.35rem; }
+    .gc-tel { display:grid; grid-template-columns: 1fr 1fr 24px; gap:0.4rem; padding:0.28rem 0; border-bottom:1px solid #f3f4f6; align-items:center; }
+    .gc-tel span.n { color:#6b7280; }
+    .gc-sep { border-top:1px dashed #e5e7eb; margin:0.8rem 0 0.6rem; }
+    .gc-mes { display:grid; grid-template-columns: 110px 1fr auto; gap:0.5rem; padding:0.15rem 0; font-variant-numeric:tabular-nums; }
+    @@media (max-width: 800px) { .gc-grid { grid-template-columns: 1fr; } }
+</style>
+
+<div class="gc-box">
+    @if (cfg is null)
+    {
+        <div class="gc-sub">Cargando…</div>
+    }
+    else
+    {
+        <div class="gc-grid">
+            <div>
+                <div class="gc-lbl">💸 Palabras para GASTO</div>
+                @foreach (var p in gasto)
+                {
+                    <span class="gc-chip">@p <button title="Sacar" @onclick="() => Sacar(gasto, p)">✕</button></span>
+                }
+                <div class="gc-add">
+                    <input placeholder="otra palabra…" @bind="nuevaGasto" @bind:event="oninput" @onkeydown="e => Tecla(e, true)" />
+                    <button class="gw-btn" @onclick="() => Agregar(true)">Agregar</button>
+                </div>
+                @if (AvisoPalabra(nuevaGasto) is string a1) { <div class="gc-warn">⚠ @a1</div> }
+
+                <div class="gc-lbl" style="margin-top:0.9rem;">💰 Palabras para REDIRIGIDA</div>
+                @foreach (var p in redi)
+                {
+                    <span class="gc-chip">@p <button title="Sacar" @onclick="() => Sacar(redi, p)">✕</button></span>
+                }
+                <div class="gc-add">
+                    <input placeholder="otra palabra…" @bind="nuevaRedi" @bind:event="oninput" @onkeydown="e => Tecla(e, false)" />
+                    <button class="gw-btn" @onclick="() => Agregar(false)">Agregar</button>
+                </div>
+                @if (AvisoPalabra(nuevaRedi) is string a2) { <div class="gc-warn">⚠ @a2</div> }
+                <div class="gc-sub">Van al principio del mensaje, con o sin #; mayúscula o minúscula da igual. Vale para el fijo (en la línea FRIKAF "#redi" sigue con sus botones).</div>
+            </div>
+
+            <div>
+                <div class="gc-lbl">📱 Teléfonos que pueden mandar</div>
+                @if (tels.Count == 0)
+                {
+                    <div class="gc-sub" style="margin-top:0;">Hoy valen las personas de Alertas con WhatsApp: @(cfg.DeAlertas.Count == 0 ? "ninguna" : string.Join(" · ", cfg.DeAlertas.Select(p => p.Nombre))). Si agregás teléfonos acá, valen solo esos.</div>
+                }
+                @foreach (var t in tels)
+                {
+                    <div class="gc-tel">
+                        <span>@(t.Nombre == "" ? "(sin nombre)" : t.Nombre)</span><span class="n">@t.Numero</span>
+                        <button class="gc-x" title="Sacar" @onclick="() => SacarTel(t)">✕</button>
+                    </div>
+                }
+                <div class="gc-add" style="margin-top:0.5rem;">
+                    <input placeholder="Nombre" @bind="telNombre" @bind:event="oninput" />
+                    <input placeholder="Teléfono" style="width:130px;" @bind="telNumero" @bind:event="oninput" />
+                    <button class="gw-btn" @onclick="AgregarTel">+ Agregar</button>
+                </div>
+                <div class="gc-sub">Los mensajes de otros teléfonos quedan en el chat como siempre, pero no se cargan.</div>
+            </div>
+        </div>
+
+        <div class="gc-sep"></div>
+        <div class="gc-grid">
+            <div>
+                <div class="gc-lbl">Reacciones automáticas</div>
+                <label style="display:flex; gap:0.4rem; align-items:center; cursor:pointer;">
+                    <input type="checkbox" checked="@cfg.Reacciones" @onchange="CambiarReacciones" />
+                    <span>@(cfg.Reacciones ? "Prendidas" : "Apagadas"): 👀 cuando llega el gasto o la redirigida · ✅ cuando se aprueba o se carga</span>
+                </label>
+                <div class="gc-sub">Meta las deja mandar solo si esa persona escribió al fijo en las últimas 24 hs; si no, no salen.</div>
+            </div>
+            <div>
+                <div class="gc-lbl">Lo que cuenta y cobra Meta (WhatsApp)</div>
+                @if (consumo is null)
+                {
+                    <div class="gc-sub" style="margin-top:0;">Preguntando a Meta…</div>
+                }
+                else if (!consumo.Ok)
+                {
+                    <div class="gc-sub" style="margin-top:0;">Meta no contestó ahora. Probá más tarde.</div>
+                }
+                else
+                {
+                    @foreach (var m in consumo.Meses)
+                    {
+                        <div class="gc-mes">
+                            <span>@NombreMes(m.Mes) @m.Anio</span>
+                            <span>@m.Mensajes.ToString("N0") mensajes@(m.Cobrados > 0 ? $" · {m.Cobrados:N0} cobrados" : " · todos gratis")</span>
+                            <b>US$ @m.Costo.ToString("N2")</b>
+                        </div>
+                    }
+                    <div class="gc-sub">Los primeros 1.000 mensajes del mes de cada línea son gratis. Los datos los da Meta y pueden tardar unas horas en actualizarse.</div>
+                }
+            </div>
+        </div>
+        <div style="text-align:right; margin-top:0.6rem;"><button class="gw-btn" @onclick="OnCerrar">Cerrar</button></div>
+    }
+</div>
+
+@code {
+    [Parameter] public EventCallback OnCerrar { get; set; }
+
+    private ApiClient.GastoWaConfigDto? cfg;
+    private ApiClient.GastoWaConsumoDto? consumo;
+    private List<string> gasto = new(), redi = new();
+    private List<ApiClient.GastoWaTelefonoDto> tels = new();
+    private string nuevaGasto = "", nuevaRedi = "", telNombre = "", telNumero = "";
+
+    // Mismas que en la API (GastoWhatsAppService.PalabrasProhibidas): acá solo para avisar antes de guardar.
+    private static readonly HashSet<string> Comunes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "a", "y", "o", "e", "u", "ok", "oka", "okey", "si", "sí", "no", "la", "el", "lo", "las", "los", "le", "de", "del",
+        "en", "con", "por", "para", "que", "qué", "ya", "va", "hola", "buen", "buenas", "buenos", "bien", "dale", "che",
+        "mira", "mirá", "ahi", "ahí", "hoy", "ayer", "gracias", "un", "una", "uno", "es", "esta", "está", "este", "ese",
+        "eso", "me", "te", "se", "mi", "tu", "su", "yo", "vos", "al", "como", "cómo", "listo", "perfecto", "joya", "foto",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Cargar();
+        try { consumo = await Api.GetGastoWaConsumoMetaAsync() ?? new(false, new()); } catch { consumo = new(false, new()); }
+    }
+
+    private async Task Cargar()
+    {
+        try { cfg = await Api.GetGastoWaConfigAsync(); } catch { }
+        if (cfg is null) return;
+        gasto = cfg.PalabrasGasto.ToList();
+        redi = cfg.PalabrasRedi.ToList();
+        tels = cfg.Telefonos.ToList();
+    }
+
+    private static string Limpia(string p) => (p ?? "").Trim().TrimStart('#').Trim().ToLowerInvariant();
+
+    private string? AvisoPalabra(string p)
+    {
+        var w = Limpia(p);
+        if (w.Length == 0) return null;
+        if (Comunes.Contains(w)) return $"\"{w}\" es muy común: cualquier mensaje que empiece así entraría. Elegí otra.";
+        if (!w.All(char.IsLetter)) return "Solo letras, sin espacios ni números.";
+        if (gasto.Contains(w) || redi.Contains(w)) return $"\"{w}\" ya está.";
+        return null;
+    }
+
+    private async Task Tecla(KeyboardEventArgs e, bool esGasto) { if (e.Key == "Enter") await Agregar(esGasto); }
+
+    private async Task Agregar(bool esGasto)
+    {
+        var w = Limpia(esGasto ? nuevaGasto : nuevaRedi);
+        if (w.Length == 0) return;
+        if (AvisoPalabra(w) is string err) { ToastService.Error(err); return; }
+        var g = gasto.ToList(); var r = redi.ToList();
+        (esGasto ? g : r).Add(w);
+        if (await GuardarPalabras(g, r)) { if (esGasto) nuevaGasto = ""; else nuevaRedi = ""; }
+    }
+
+    private async Task Sacar(List<string> lista, string p)
+    {
+        var g = gasto.ToList(); var r = redi.ToList();
+        (ReferenceEquals(lista, gasto) ? g : r).Remove(p);
+        await GuardarPalabras(g, r);
+    }
+
+    private async Task<bool> GuardarPalabras(List<string> g, List<string> r)
+    {
+        var err = await Api.GuardarGastoWaPalabrasAsync(g, r);
+        if (err is not null) { ToastService.Error(err); return false; }
+        gasto = g; redi = r;
+        ToastService.Success("Palabras guardadas");
+        return true;
+    }
+
+    private async Task AgregarTel()
+    {
+        var num = telNumero.Trim();
+        if (num.Count(char.IsDigit) < 8) { ToastService.Error("Poné el teléfono completo (con característica)"); return; }
+        var l = tels.ToList();
+        l.Add(new(telNombre.Trim(), num));
+        var err = await Api.GuardarGastoWaTelefonosAsync(l);
+        if (err is not null) { ToastService.Error(err); return; }
+        telNombre = ""; telNumero = "";
+        await Cargar();
+        ToastService.Success("Teléfono agregado");
+    }
+
+    private async Task SacarTel(ApiClient.GastoWaTelefonoDto t)
+    {
+        var l = tels.Where(x => x != t).ToList();
+        var err = await Api.GuardarGastoWaTelefonosAsync(l);
+        if (err is not null) { ToastService.Error(err); return; }
+        await Cargar();
+        ToastService.Success(l.Count == 0 ? "Sin teléfonos en la lista: valen las personas de Alertas" : "Teléfono sacado");
+    }
+
+    private async Task CambiarReacciones(ChangeEventArgs e)
+    {
+        var on = e.Value is bool b && b;
+        var err = await Api.GuardarGastoWaReaccionesAsync(on);
+        if (err is not null) { ToastService.Error(err); return; }
+        cfg = cfg! with { Reacciones = on };
+        ToastService.Success(on ? "Reacciones prendidas" : "Reacciones apagadas");
+    }
+
+    private static string NombreMes(int m) => new[] { "", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre" }[m];
+}

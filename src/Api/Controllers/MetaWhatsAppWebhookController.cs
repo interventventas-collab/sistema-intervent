@@ -577,7 +577,7 @@ public class MetaWhatsAppWebhookController : ControllerBase
         // 18/11/2026: "#gasto ..." de un número habilitado → queda para cargar en Compras (sin responder
         // nada por WhatsApp: Meta cobra las respuestas). Va ANTES del corte de "línea sin automatismos"
         // porque justamente se usa en el fijo Transradio. Si lo tomó, no corre ningún otro robot.
-        try { if (await GastoWhatsAppService.TryRegistrarAsync(db, _logger, msg)) return; }
+        try { if (await GastoWhatsAppService.TryRegistrarAsync(db, _logger, msg, meta)) return; }
         catch (Exception ex) { _logger.LogError(ex, "[Meta WA webhook] #gasto"); }
 
         // 2026-08-05 (pedido del usuario): la línea FIJO TRANSRADIO NO tiene automatismos.

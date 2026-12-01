@@ -25,7 +25,9 @@ public partial class GastosWhatsAppController
     {
         "Mantenimiento › Ferretería", "Service cafeteras", "Comida",
         "Mercadería", "Intereventos",
-        "Fletes y logística", "Mantenimiento vehículos", "Limpieza", "Librería y oficina", "Varios",
+        "Fletes y logística", "Mantenimiento vehículos", "Limpieza", "Librería y oficina",
+        "Servicios", // 01/12/2026: luz, gas, agua, internet, teléfono…
+        "Varios",
     };
 
     private static readonly (string Regex, string Concepto)[] Palabras =
@@ -34,6 +36,8 @@ public partial class GastosWhatsAppController
         (@"intereven|inter\s+eventos", "Intereventos"),
         (@"ferreter|tornill|bulon|pintur|cinta|candado|cerradur", "Mantenimiento › Ferretería"),
         (@"nafta|combustib|gasoil|diesel|\bypf\b|\bshell\b|axion|\bgnc\b|mecanic|gomer|cubierta|neumatic|\bvtv\b|camioneta|vehicul|\bauto\b|aceite", "Mantenimiento vehículos"),
+        // 01/12/2026: va ANTES de "service" (cafeteras): luz, gas, agua, internet, teléfono.
+        (@"servicios|edesur|edenor|metrogas|naturgy|camuzzi|aysa|\bluz\b|\bagua\b|internet|telefon|telecentro|fibertel|movistar|\bclaro\b|\bpersonal\b|abono", "Servicios"),
         (@"service|repar|arregl|tecnic|plomer|electric|gasista|pulid|caldera|presostato|sensor|mantenim|cafetera", "Service cafeteras"),
         (@"comida|almuerz|cena|pizza|empanad|sandwich|sanguch|asado|milanes|gaseosa|\bcoca\b|galletit|medialun|panaderia|desayun|vianda", "Comida"),
         (@"flete|logistic|envio|cadete|\bmoto\b|uber|remis|taxi|peaje|estacionam", "Fletes y logística"),
@@ -245,6 +249,7 @@ public partial class GastosWhatsAppController
             g.ProveedorId = prov.Id; g.PagoId = pagoId; g.PagoNumero = numero;
             g.Importe = imp; g.MotivoRechazo = null; g.ResueltoPor = Quien(); g.ResueltoAt = DateTime.UtcNow;
             await _db.SaveChangesAsync();
+            await ReaccionarAsync(g, Services.GastoWhatsAppService.EmojiCargado);
             return Ok(new { pago = numero });
         }
 
@@ -264,6 +269,7 @@ public partial class GastosWhatsAppController
         g.Estado = "APROBADO"; g.Concepto = concepto; g.CajaId = caja.Id; g.CajaMovimientoId = mov.Id; g.ProveedorId = prov?.Id;
         g.Importe = imp; g.MotivoRechazo = null; g.ResueltoPor = Quien(); g.ResueltoAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
+        await ReaccionarAsync(g, Services.GastoWhatsAppService.EmojiCargado);
         return Ok(new { pago = (string?)null });
     }
 

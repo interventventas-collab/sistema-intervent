@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Api.Data;
 using Api.Models;
@@ -18,10 +19,99 @@ namespace Api.Services;
 public static class GastoWhatsAppService
 {
     public const string KeyNumeros = "gasto.numeros";
-    // 28/11/2026: "gas", "gasto", "gastos", con o sin "#" adelante. Al principio y como palabra sola.
-    private static readonly Regex Disparador = new(@"^\s*(?:#\s*)?(?:gastos?|gas)(?![\p{L}\p{N}])[\s:,.-]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-    // 28/11/2026: "red", "redi", "redirigida(s)", con o sin "#". Va a la bolsita de redirigidas.
-    private static readonly Regex DisparadorRedi = new(@"^\s*(?:#\s*)?(?:redirigidas?|redi|red)(?![\p{L}\p{N}])[\s:,.-]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    // 01/12/2026: todo configurable desde Gastos.com → ⚙ Palabras y teléfonos.
+    public const string KeyPalabrasGasto = "gasto.palabras";
+    public const string KeyPalabrasRedi = "redi.palabras";
+    /// <summary>JSON [{Nombre, Numero}]. Si no está, vale "gasto.numeros" (lista con coma, lo viejo).</summary>
+    public const string KeyTelefonos = "gasto.telefonos";
+    /// <summary>"0" = apagadas. Sin fila = prendidas.</summary>
+    public const string KeyReacciones = "gasto.reacciones";
+    /// <summary>Firma de las reacciones que pone el sistema (👀 llegó · ✅ cargado) en WhatsApp_TwilioReacciones.</summary>
+    public const string FirmaSistema = "Sistema";
+    public const string EmojiRecibido = "👀";
+    public const string EmojiCargado = "✅";
+    /// <summary>Línea FIJO TRANSRADIO (11 2081-2933): la de los gastos y redirigidas.</summary>
+    public const string LineaFijo = "1195191513683780";
+
+    public static readonly string[] PalabrasGastoDefault = { "gas", "gasto", "gastos" };
+    public static readonly string[] PalabrasRediDefault = { "red", "redi", "redirigida", "redirigidas" };
+    /// <summary>Palabras demasiado comunes: si se usaran, cualquier charla entraría como gasto.</summary>
+    public static readonly HashSet<string> PalabrasProhibidas = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "a", "y", "o", "e", "u", "ok", "oka", "okey", "si", "sí", "no", "la", "el", "lo", "las", "los", "le", "de", "del",
+        "en", "con", "por", "para", "que", "qué", "ya", "va", "hola", "buen", "buenas", "buenos", "bien", "dale", "che",
+        "mira", "mirá", "ahi", "ahí", "hoy", "ayer", "gracias", "un", "una", "uno", "es", "esta", "está", "este", "ese",
+        "eso", "me", "te", "se", "mi", "tu", "su", "yo", "vos", "al", "como", "cómo", "listo", "perfecto", "joya", "foto",
+    };
+
+    // 28/11/2026: "gas", "gasto", "gastos" / "red", "redi"... con o sin "#" adelante. Al principio y como
+    // palabra sola. 01/12/2026: se arman con las palabras guardadas (se refrescan cada 30 s).
+    private static Regex Disparador = ArmarRegex(PalabrasGastoDefault);
+    private static Regex DisparadorRedi = ArmarRegex(PalabrasRediDefault);
+    private static DateTime _palabrasAt = DateTime.MinValue;
+
+    private static Regex ArmarRegex(IEnumerable<string> palabras)
+        => new(@"^\s*(?:#\s*)?(?:" + string.Join("|", palabras.OrderByDescending(p => p.Length).Select(Regex.Escape))
+               + @")(?![\p{L}\p{N}])[\s:,.-]*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static List<string> LeerLista(string? raw, string[] porDefecto)
+    {
+        var l = (raw ?? "").Split(new[] { ',', ';', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(x => x.TrimStart('#').Trim().ToLowerInvariant()).Where(x => x.Length > 0).Distinct().ToList();
+        return l.Count == 0 ? porDefecto.ToList() : l;
+    }
+
+    public static async Task<(List<string> Gasto, List<string> Redi)> PalabrasAsync(AppDbContext db)
+    {
+        var sets = await db.AppSettings.AsNoTracking().Where(s => s.Key == KeyPalabrasGasto || s.Key == KeyPalabrasRedi).ToListAsync();
+        return (LeerLista(sets.FirstOrDefault(s => s.Key == KeyPalabrasGasto)?.Value, PalabrasGastoDefault),
+                LeerLista(sets.FirstOrDefault(s => s.Key == KeyPalabrasRedi)?.Value, PalabrasRediDefault));
+    }
+
+    public static async Task RefrescarPalabrasAsync(AppDbContext db, bool forzar = false)
+    {
+        if (!forzar && (DateTime.UtcNow - _palabrasAt).TotalSeconds < 30) return;
+        var (g, r) = await PalabrasAsync(db);
+        Disparador = ArmarRegex(g);
+        DisparadorRedi = ArmarRegex(r);
+        _palabrasAt = DateTime.UtcNow;
+    }
+
+    /// <summary>null si la palabra sirve; si no, por qué no.</summary>
+    public static string? ValidarPalabra(string p)
+    {
+        if (p.Length < 2) return $"\"{p}\" es muy corta";
+        if (p.Length > 20) return $"\"{p}\" es muy larga";
+        if (!p.All(char.IsLetter)) return $"\"{p}\": solo letras, sin espacios ni números";
+        if (PalabrasProhibidas.Contains(p)) return $"\"{p}\" es muy común: cualquier mensaje que empiece así entraría. Elegí otra.";
+        return null;
+    }
+
+    public record Telefono(string Nombre, string Numero);
+
+    /// <summary>01/12/2026: teléfonos habilitados con nombre. Si nunca se guardaron con nombre, salen de la
+    /// lista vieja "gasto.numeros" con el nombre de Alertas (Auto_Personas) cuando coincide.</summary>
+    public static async Task<List<Telefono>> TelefonosAsync(AppDbContext db)
+    {
+        var sets = await db.AppSettings.AsNoTracking().Where(s => s.Key == KeyTelefonos || s.Key == KeyNumeros).ToListAsync();
+        var json = sets.FirstOrDefault(s => s.Key == KeyTelefonos)?.Value;
+        if (!string.IsNullOrWhiteSpace(json))
+        {
+            try
+            {
+                var l = JsonSerializer.Deserialize<List<Telefono>>(json);
+                if (l is not null) return l.Where(t => Clave(t.Numero).Length >= 8).ToList();
+            }
+            catch { }
+        }
+        var viejos = (sets.FirstOrDefault(s => s.Key == KeyNumeros)?.Value ?? "")
+            .Split(new[] { ',', ';', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(x => Clave(x).Length >= 8).ToList();
+        if (viejos.Count == 0) return new();
+        var ps = await db.AutoPersonas.AsNoTracking().Where(p => p.WhatsAppNumero != null && p.WhatsAppNumero != "")
+            .Select(p => new { p.Nombre, p.WhatsAppNumero }).ToListAsync();
+        return viejos.Select(n => new Telefono(ps.FirstOrDefault(p => Clave(p.WhatsAppNumero) == Clave(n))?.Nombre ?? "", n)).ToList();
+    }
 
     /// <summary>Últimos 10 dígitos: así "+54 9 11 2081-2933", "541120812933" y "1120812933" son el mismo.</summary>
     public static string Clave(string? numero)
@@ -31,11 +121,7 @@ public static class GastoWhatsAppService
     }
 
     public static async Task<List<string>> NumerosConfiguradosAsync(AppDbContext db)
-    {
-        var raw = (await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == KeyNumeros))?.Value;
-        return (raw ?? "").Split(new[] { ',', ';', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(x => Clave(x).Length >= 8).ToList();
-    }
+        => (await TelefonosAsync(db)).Select(t => t.Numero).ToList();
 
     /// <summary>Números habilitados (claves de 10 dígitos) + de dónde salen.</summary>
     public static async Task<(HashSet<string> Claves, bool DeAlertas)> HabilitadosAsync(AppDbContext db)
@@ -76,8 +162,9 @@ public static class GastoWhatsAppService
     ///   2. "gas"/"red" primero → lo que mande en los 10 minutos siguientes se pega.
     ///   3. "gas"/"red" después → lo que mandó en los 10 minutos anteriores se pega.
     /// "red" no va a Compras: queda en la bolsita 💰 de redirigidas para cargar (Cafe_RedirigidasPendientes).</summary>
-    public static async Task<bool> TryRegistrarAsync(AppDbContext db, ILogger log, WhatsAppTwilioMensaje msg)
+    public static async Task<bool> TryRegistrarAsync(AppDbContext db, ILogger log, WhatsAppTwilioMensaje msg, MetaWhatsAppService? meta = null)
     {
+        await RefrescarPalabrasAsync(db);
         var tipo = Disparo(msg.Cuerpo, msg.LineaPhoneId);
         var tieneMedia = !string.IsNullOrEmpty(msg.MediaUrl);
         // Texto suelto sin palabra: solo se pega fuera de la línea FRIKAF (ahí lo usa el asistente de #redi).
@@ -98,6 +185,9 @@ public static class GastoWhatsAppService
             .Where(m => m.Numero == msg.Numero && m.LineaPhoneId == msg.LineaPhoneId && m.Direccion == "INCOMING"
                         && m.Id < msg.Id && m.CreatedAt >= ahora.AddMinutes(-2 * Minutos) && m.AnuladoAt == null)
             .OrderBy(m => m.Id).ToListAsync();
+        var idsPrevios = previos.Select(m => m.Id).ToList();
+        var yaCargados = (await db.WhatsAppMensajesCargados.AsNoTracking().Where(c => idsPrevios.Contains(c.MensajeId))
+            .Select(c => c.MensajeId).ToListAsync()).ToHashSet();
         var ultimoDisparo = previos.LastOrDefault(m => Disparo(m.Cuerpo, m.LineaPhoneId) is not null);
 
         if (tipo is null)
@@ -110,13 +200,13 @@ public static class GastoWhatsAppService
             {
                 var g = await db.GastosWhatsApp.FirstOrDefaultAsync(x => x.MensajeId == ultimoDisparo.Id && x.Estado == "PENDIENTE");
                 pegado = g is not null && await PegarAGastoAsync(db, g, msg);
-                if (pegado) log.LogInformation("[#gasto] mensaje {Msg} pegado al gasto {Id}", msg.Id, g!.Id);
+                if (pegado) { Marcar(db, msg.Id, "GASTO", g!.Id, null); log.LogInformation("[#gasto] mensaje {Msg} pegado al gasto {Id}", msg.Id, g!.Id); }
             }
             else
             {
                 var r = await RediDelDisparoAsync(db, ultimoDisparo);
                 pegado = r is not null && await PegarARediAsync(db, r, msg);
-                if (pegado) log.LogInformation("[red] mensaje {Msg} pegado a la redirigida {Id}", msg.Id, r!.Id);
+                if (pegado) { Marcar(db, msg.Id, "REDI", r!.Id, null); log.LogInformation("[red] mensaje {Msg} pegado a la redirigida {Id}", msg.Id, r!.Id); }
             }
             if (pegado) await db.SaveChangesAsync();
             // Si era una foto/PDF no corre ningún otro robot (como antes); un texto sigue su camino.
@@ -135,12 +225,10 @@ public static class GastoWhatsAppService
         else if (!tieneMedia)
         {
             // 3. La palabra vino sola, después de reenviar: lo que mandó en los 10 minutos anteriores.
-            // Lo que llegó dentro de los 10 minutos de una palabra anterior ya se pegó a esa: no se repite.
+            // 01/12/2026: lo que ya quedó pegado a otro gasto/redirigida (o marcado "no es nada") no se repite.
             var desde = ahora.AddMinutes(-Minutos);
-            if (ultimoDisparo is not null && ultimoDisparo.CreatedAt.AddMinutes(Minutos) > desde)
-                desde = ultimoDisparo.CreatedAt.AddMinutes(Minutos);
             fuentes.AddRange(previos.Where(m => m.CreatedAt >= desde
-                && (ultimoDisparo is null || m.Id > ultimoDisparo.Id)
+                && !yaCargados.Contains(m.Id)
                 && Disparo(m.Cuerpo, m.LineaPhoneId) is null
                 && (!string.IsNullOrEmpty(m.MediaUrl) || !string.IsNullOrWhiteSpace(m.Cuerpo))));
         }
@@ -166,7 +254,10 @@ public static class GastoWhatsAppService
             foreach (var f in fuentes) await PegarAGastoAsync(db, gasto, f);
             gasto.Importe = LeerImporte(gasto.Texto);
             gasto.Medio = LeerMedio(gasto.Texto);
+            Marcar(db, msg.Id, "GASTO", gasto.Id, null);
+            foreach (var f in fuentes) Marcar(db, f.Id, "GASTO", gasto.Id, null);
             await db.SaveChangesAsync();
+            await ReaccionarAsync(db, meta, log, msg.Id, EmojiRecibido);
             log.LogInformation("[#gasto] nuevo gasto {Id} de {Numero} ({N} pegados): {Texto}", gasto.Id, msg.Numero, fuentes.Count, texto);
         }
         else
@@ -174,6 +265,7 @@ public static class GastoWhatsAppService
             var red = new CafeRedirigidaPendiente
             {
                 Estado = "PENDIENTE",
+                MensajeWaId = msg.Id,
                 EnviadoPor = Recortar(await NombreAsync(db, clave) ?? msg.NombrePerfil ?? msg.Numero, 80),
                 EnviadoNumero = msg.Numero,
                 Mensaje = string.IsNullOrWhiteSpace(texto) ? null : texto,
@@ -184,10 +276,50 @@ public static class GastoWhatsAppService
             if (tieneMedia) await PegarARediAsync(db, red, new WhatsAppTwilioMensaje { MediaUrl = msg.MediaUrl, MediaFilename = msg.MediaFilename });
             foreach (var f in fuentes) await PegarARediAsync(db, red, f);
             red.Importe = LeerImporte(red.Mensaje ?? "") ?? 0m;
+            Marcar(db, msg.Id, "REDI", red.Id, null);
+            foreach (var f in fuentes) Marcar(db, f.Id, "REDI", red.Id, null);
             await db.SaveChangesAsync();
+            await ReaccionarAsync(db, meta, log, msg.Id, EmojiRecibido);
             log.LogInformation("[red] nueva redirigida {Id} de {Numero} ({N} pegados): {Texto}", red.Id, msg.Numero, fuentes.Count, texto);
         }
         return true;
+    }
+
+    /// <summary>01/12/2026: deja anotado a qué fue a parar el mensaje (para las marcas del chat, para no
+    /// pegarlo dos veces y para la lista de "sin cargar"). Tipo: GASTO / REDI / NADA. Si ya estaba, no hace nada.</summary>
+    public static void Marcar(AppDbContext db, int mensajeId, string tipo, int? refId, string? usuario)
+    {
+        if (mensajeId <= 0) return;
+        if (db.WhatsAppMensajesCargados.Local.Any(c => c.MensajeId == mensajeId)) return;
+        if (db.WhatsAppMensajesCargados.AsNoTracking().Any(c => c.MensajeId == mensajeId)) return;
+        db.WhatsAppMensajesCargados.Add(new WhatsAppMensajeCargado
+        {
+            MensajeId = mensajeId, Tipo = tipo, RefId = refId, Usuario = usuario, CreatedAt = DateTime.UtcNow,
+        });
+    }
+
+    /// <summary>01/12/2026: el sistema le reacciona al mensaje (👀 llegó · ✅ cargado). La nueva pisa a la
+    /// anterior (WhatsApp muestra una sola reacción nuestra por mensaje). Meta solo deja mandarla si esa
+    /// persona escribió en las últimas 24 hs: si no, no sale y listo (no se reintenta ni se avisa).
+    /// Se apaga con "gasto.reacciones" = "0" (⚙ Palabras y teléfonos).</summary>
+    public static async Task ReaccionarAsync(AppDbContext db, MetaWhatsAppService? meta, ILogger log, int? mensajeId, string emoji)
+    {
+        if (meta is null || mensajeId is not int mid || mid <= 0) return;
+        try
+        {
+            if ((await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == KeyReacciones))?.Value == "0") return;
+            var msg = await db.WhatsAppTwilioMensajes.AsNoTracking().FirstOrDefaultAsync(m => m.Id == mid);
+            if (msg is null || msg.Canal != "CLOUD" || string.IsNullOrWhiteSpace(msg.TwilioMessageSid)
+                || !msg.TwilioMessageSid.StartsWith("wamid.", StringComparison.OrdinalIgnoreCase)) return;
+            var viejas = await db.WhatsAppTwilioReacciones.Where(r => r.MensajeId == mid && r.Firma == FirmaSistema).ToListAsync();
+            if (viejas.Count == 1 && viejas[0].Emoji == emoji) return;
+            db.WhatsAppTwilioReacciones.RemoveRange(viejas);
+            db.WhatsAppTwilioReacciones.Add(new WhatsAppTwilioReaccion { MensajeId = mid, Emoji = emoji, Firma = FirmaSistema, CreatedAt = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+            var sid = await meta.SendReactionAsync(msg.Numero, msg.TwilioMessageSid, emoji, lineaPhoneId: msg.LineaPhoneId);
+            log.LogInformation("[gasto] reacción {Emoji} al mensaje {Id}: {Res}", emoji, mid, sid is null ? "Meta no la aceptó (¿más de 24 hs?)" : "enviada");
+        }
+        catch (Exception ex) { log.LogWarning(ex, "[gasto] no se pudo reaccionar al mensaje {Id}", mid); }
     }
 
     /// <summary>Foto/PDF → adjunto (el primero va a MediaUrl); texto → se suma al detalle.</summary>
@@ -247,11 +379,15 @@ public static class GastoWhatsAppService
     }
 
     /// <summary>La redirigida que armó un "red": del mismo número, creada en ese momento y sin volcar.</summary>
-    private static Task<CafeRedirigidaPendiente?> RediDelDisparoAsync(AppDbContext db, WhatsAppTwilioMensaje disparo)
+    private static async Task<CafeRedirigidaPendiente?> RediDelDisparoAsync(AppDbContext db, WhatsAppTwilioMensaje disparo)
     {
+        // 01/12/2026: ahora la redirigida guarda el mensaje que la armó.
+        var porMensaje = await db.CafeRedirigidasPendientes
+            .Where(r => r.MensajeWaId == disparo.Id && r.Estado == "PENDIENTE").OrderByDescending(r => r.Id).FirstOrDefaultAsync();
+        if (porMensaje is not null) return porMensaje;
         var desde = disparo.CreatedAt.AddSeconds(-5);
         var hasta = disparo.CreatedAt.AddMinutes(2);
-        return db.CafeRedirigidasPendientes
+        return await db.CafeRedirigidasPendientes
             .Where(r => r.EnviadoNumero == disparo.Numero && r.Estado == "PENDIENTE" && r.CreatedAt >= desde && r.CreatedAt <= hasta)
             .OrderByDescending(r => r.Id).FirstOrDefaultAsync();
     }
