@@ -50,6 +50,40 @@ public class CafeClienteDto
     public string? MeliNickname { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
+    /// <summary>2026-12-01: comprobantes de venta emitidos (sin presupuestos ni NC). Solo viene lleno
+    /// en el listado completo de clientes.</summary>
+    public int Compras { get; set; }
+    /// <summary>2026-12-01: fecha de la última compra (null = nunca compró).</summary>
+    public DateTime? UltimaCompra { get; set; }
+    /// <summary>2026-12-01: reservas de alquiler a su nombre.</summary>
+    public int Alquileres { get; set; }
+    /// <summary>2026-12-01: tiene cobranzas o máquinas en comodato.</summary>
+    public bool OtrosMovimientos { get; set; }
+    /// <summary>2026-12-01: 0 = compró · 1 = no compró pero tiene alquileres/cobranzas/máquinas ·
+    /// 2 = nunca tuvo nada (casi siempre viene de la migración).</summary>
+    public int GrupoActividad => Compras > 0 ? 0 : (Alquileres > 0 || OtrosMovimientos) ? 1 : 2;
+    /// <summary>2026-12-01: "7 compras · última hace 6 días" / "sin compras · 2 alquileres" / "nunca compró".</summary>
+    public string ResumenCompras
+    {
+        get
+        {
+            if (Compras > 0)
+                return $"{Compras} compra{(Compras == 1 ? "" : "s")}" + (UltimaCompra is { } u ? $" · última {Hace(u)}" : "");
+            if (Alquileres > 0) return $"sin compras · {Alquileres} alquiler{(Alquileres == 1 ? "" : "es")}";
+            if (OtrosMovimientos) return "sin compras · tiene cobranzas o máquina";
+            return "nunca compró";
+        }
+    }
+    /// <summary>"hoy", "ayer", "hace 6 días", "hace 1 mes", "hace 3 meses".</summary>
+    public static string Hace(DateTime fecha)
+    {
+        var dias = (int)(DateTime.UtcNow.AddHours(-3).Date - fecha.Date).TotalDays;
+        if (dias <= 0) return "hoy";
+        if (dias == 1) return "ayer";
+        if (dias < 30) return $"hace {dias} días";
+        var meses = dias / 30;
+        return meses == 1 ? "hace 1 mes" : $"hace {meses} meses";
+    }
 }
 
 public class CreateCafeClienteRequest

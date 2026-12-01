@@ -20,6 +20,18 @@
             <label style="display: flex; align-items: center; gap: 0.3rem; font-size: 0.82rem; color: #6b7280; cursor: pointer; user-select: none;" title="Los clientes marcados como Inactivos se ocultan de la lista">
                 <input type="checkbox" @bind="mostrarInactivos" style="cursor: pointer;" /> Mostrar inactivos
             </label>
+            @* 2026-12-01: separar a los que compran de los ~8.700 de la migración que nunca tuvieron nada. *@
+            @foreach (var (val, txt, tip) in new[] {
+                ("CON", "Con compras/alquileres", "Clientes que compraron, alquilaron, o tienen cobranzas o máquina"),
+                ("SIN", "Sin comprobantes", "Clientes que nunca tuvieron nada en el sistema (casi todos vienen de la migración)"),
+                ("TODOS", "Todos", "Todos los clientes") })
+            {
+                var v = val;
+                <button type="button" title="@tip" @onclick="() => filtroActividad = v"
+                        style="@($"padding:0.3rem 0.7rem; border-radius:999px; font-size:0.8rem; cursor:pointer; border:1px solid {(filtroActividad == v ? "#111827" : "#d1d5db")}; background:{(filtroActividad == v ? "#111827" : "#fff")}; color:{(filtroActividad == v ? "#fff" : "#374151")};")">
+                    @txt (@ContarActividad(v).ToString("N0"))
+                </button>
+            }
             <button class="btn btn-secondary" @onclick="AbrirLinkModal" title="Enlace para que el cliente cargue sus datos solo">🔗 Enlace de alta</button>
             <button class="btn btn-primary" @onclick="ShowCreate">+ Nuevo Cliente</button>
         </div>
@@ -96,6 +108,7 @@
                                     </button>
                                 </span>
                             </th>
+                            <th title="Comprobantes de venta emitidos (sin presupuestos ni notas de crédito) y cuándo fue la última">Compras</th>
                             <th title="Domicilio de entrega del cliente (no el domicilio fiscal)">Dirección entrega</th>
                             <th style="width:130px;">
                                 <span style="display:inline-flex; align-items:center; gap:0.3rem;">
@@ -208,6 +221,25 @@
                                                    @onchange="@(() => ToggleEnviarSiempreAsync(c, true))" />
                                             le mando comprobante
                                         </label>
+                                    }
+                                </td>
+                                <td style="font-size: 0.82rem; white-space: nowrap;">
+                                    @if (c.Compras > 0)
+                                    {
+                                        <strong>@c.Compras compra@(c.Compras == 1 ? "" : "s")</strong>
+                                        @if (c.UltimaCompra is { } uc)
+                                        {
+                                            <div style="color:#6b7280; font-size:0.75rem;">última @uc.ToString("dd/MM") · @CafeClienteDto.Hace(uc)</div>
+                                        }
+                                    }
+                                    else if (c.GrupoActividad == 1)
+                                    {
+                                        <span style="color:#9ca3af;">sin compras</span>
+                                        <div style="color:#6b7280; font-size:0.75rem;">@(c.Alquileres > 0 ? $"{c.Alquileres} alquiler{(c.Alquileres == 1 ? "" : "es")}" : "tiene cobranzas o máquina")</div>
+                                    }
+                                    else
+                                    {
+                                        <span style="color:#9ca3af;">Sin comprobantes</span>
                                     }
                                 </td>
                                 <td style="font-size: 0.85rem; color: #6b7280;" title="Domicilio de entrega (no el fiscal)">@(c.DomicilioEntrega ?? "—")</td>
@@ -1689,15 +1721,40 @@
             // El interruptor "Mostrar inactivos" los vuelve a mostrar.
             if (!mostrarInactivos)
                 baseList = baseList.Where(c => c.IsActive);
-            // Prioridad de orden:
-            //   1) Con CodigoInterno asignado → primero, ordenados por el código (1, 2, 3, ...)
-            //   2) Sin CodigoInterno → después, ordenados por nombre
+            baseList = FiltrarActividad(baseList, filtroActividad);
+            // 2026-12-01: orden por actividad (pedido del dueño): primero los que compraron, el de compra
+            // más reciente arriba; después los que tienen alquileres/cobranzas/máquina; al final los que
+            // nunca tuvieron nada. Antes iba por código interno.
             return baseList
-                .OrderBy(c => c.CodigoInterno.HasValue ? 0 : 1)
+                .OrderBy(c => c.GrupoActividad)
+                .ThenByDescending(c => c.UltimaCompra ?? DateTime.MinValue)
+                .ThenBy(c => c.CodigoInterno.HasValue ? 0 : 1)
                 .ThenBy(c => c.CodigoInterno ?? int.MaxValue)
                 .ThenBy(c => c.Nombre ?? "")
                 .ToList();
         }
+    }
+
+    // 2026-12-01: CON = compraron o tienen alquileres/cobranzas/máquina · SIN = nunca nada · TODOS.
+    private string filtroActividad = "CON";
+    private static IEnumerable<CafeClienteDto> FiltrarActividad(IEnumerable<CafeClienteDto> l, string f) => f switch
+    {
+        "CON" => l.Where(c => c.GrupoActividad < 2),
+        "SIN" => l.Where(c => c.GrupoActividad == 2),
+        _ => l,
+    };
+    /// <summary>Cuántos quedarían con cada botón, respetando lo tipeado y "Mostrar inactivos".</summary>
+    private int ContarActividad(string f)
+    {
+        if (clientes is null) return 0;
+        IEnumerable<CafeClienteDto> l = clientes;
+        if (!mostrarInactivos) l = l.Where(c => c.IsActive);
+        if (!string.IsNullOrWhiteSpace(filtro))
+        {
+            var q = filtro.Trim();
+            l = l.Where(c => ClienteSearch.Coincide(c, q) || c.Tipo.MatchesSearch(q));
+        }
+        return FiltrarActividad(l, f).Count();
     }
     private string? formError;
     private int? editingId;

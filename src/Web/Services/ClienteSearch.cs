@@ -52,11 +52,7 @@ public static class ClienteSearch
         var palabras = Palabras(frase);
         int.TryParse(frase, out var num);
 
-        return baseList
-            .Where(c => Coincide(c, palabras))
-            .OrderByDescending(c => Relevancia(c, frase, palabras, num))
-            .ThenBy(c => c.Nombre, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        return OrdenarPorActividad(baseList.Where(c => Coincide(c, palabras)), frase, palabras, num).ToList();
     }
 
     /// <summary>Ordena por relevancia una lista YA filtrada por la pantalla (para las que tienen
@@ -67,10 +63,30 @@ public static class ClienteSearch
         if (frase.Length == 0) return matches.OrderBy(c => c.Nombre, StringComparer.OrdinalIgnoreCase);
         var palabras = Palabras(frase);
         int.TryParse(frase, out var num);
-        return matches
-            .OrderByDescending(c => Relevancia(c, frase, palabras, num))
-            .ThenBy(c => c.Nombre, StringComparer.OrdinalIgnoreCase);
+        return OrdenarPorActividad(matches, frase, palabras, num);
     }
+
+    /// <summary>2026-12-01: pedido del dueño — "hay muchos de la migración que me marean la búsqueda".
+    /// De 9.335 clientes solo ~510 compraron alguna vez. Orden:
+    ///  1. el código interno EXACTO tipeado (sigue siendo lo primero, como siempre);
+    ///  2. los que COMPRARON, el de compra más reciente arriba;
+    ///  3. los que no compraron pero tienen alquileres / cobranzas / máquina;
+    ///  4. los que nunca tuvieron nada (la migración), al fondo.
+    /// Dentro de 3 y 4 sigue mandando la relevancia de siempre. Nadie se esconde: solo cambia el orden.
+    /// Si la pantalla cargó clientes sin estos datos (todos quedan en el grupo 4), el orden es el de antes.</summary>
+    private static IOrderedEnumerable<CafeClienteDto> OrdenarPorActividad(IEnumerable<CafeClienteDto> matches, string frase, string[] palabras, int num)
+        => matches
+            .OrderByDescending(c => num > 0 && c.CodigoInterno == num)
+            .ThenBy(c => c.GrupoActividad)
+            .ThenByDescending(c => c.UltimaCompra ?? DateTime.MinValue)
+            .ThenByDescending(c => Relevancia(c, frase, palabras, num))
+            .ThenBy(c => c.Nombre, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>2026-12-01: true si en una lista ya ordenada, este cliente es el PRIMERO de los que
+    /// nunca compraron ni tuvieron nada — ahí las pantallas dibujan la rayita "SIN COMPRAS (de la migración)".
+    /// No la dibuja si TODOS son de ese grupo (no hay nada que separar).</summary>
+    public static bool EsPrimeroSinActividad(IReadOnlyList<CafeClienteDto> lista, int i)
+        => i > 0 && lista[i].GrupoActividad == 2 && lista[i - 1].GrupoActividad != 2;
 
     /// <summary>Cartelito para cuando la lista quedó cortada por el tope.</summary>
     public static string LeyendaTope(int total, int mostrados)
