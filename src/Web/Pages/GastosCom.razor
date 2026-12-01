@@ -1,0 +1,8 @@
+@page "/gastos"
+@page "/compras/gastos-whatsapp"
+@attribute [Authorize(Roles = "admin")]
+
+@* 01/12/2026 — Gastos.com: los gastos (por WhatsApp o cargados a mano) se aprueban acá y también desde la
+   bolsita 💰 (pestaña "Gastos.com" en Cobranzas a aprobar). Todo el contenido está en Shared/GastosComPanel.razor. *@
+
+<GastosComPanel />

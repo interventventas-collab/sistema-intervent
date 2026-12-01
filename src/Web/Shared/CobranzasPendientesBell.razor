@@ -11,7 +11,7 @@
 
 <div class="cpb-square @(count > 0 ? "active" : "quiet")"
      @onclick="@(() => Navigation.NavigateTo("/cafe/cobranzas-pendientes"))"
-     title="@(count > 0 ? $"{count} cobros para volcar (repartidores y redirigidas por WhatsApp)" : "Cobros de repartidores (sin pendientes)")">
+     title="@(count > 0 ? $"{count - gastos} cobros para volcar (repartidores y redirigidas por WhatsApp){(gastos > 0 ? $" + {gastos} gastos para aprobar (Gastos.com)" : "")}" : "Cobros de repartidores (sin pendientes)")">
     <span class="cpb-icon">💰</span>
     @if (count > 0)
     {
@@ -72,6 +72,10 @@
 
 @code {
     private int count;
+    // 01/12/2026: + gastos de Gastos.com para aprobar (solo admin, que es quien los aprueba).
+    private int gastos;
+    private bool? esAdmin;
+    [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
     private System.Threading.Timer? timer;
 
     protected override async Task OnInitializedAsync()
@@ -87,6 +91,9 @@
             // 2026-09-14: ventas + alquileres en el mismo 💰 (antes el de alquiler era la 🪑 de al lado).
             count = await Api.GetCountCobranzasPendientesAsync() + await Api.GetCountAlqCobranzasPendientesAsync()
                 + await Api.GetCountRediPendientesAsync(); // 2026-09-26: + redirigidas cargadas por WhatsApp ("redi")
+            if (esAdmin is null) { try { esAdmin = AuthState is not null && (await AuthState).User.IsInRole("admin"); } catch { esAdmin = false; } }
+            gastos = esAdmin == true ? await Api.GetCountGastosWaAsync() : 0;
+            count += gastos;
             StateHasChanged();
         }
         catch { /* no critico */ }

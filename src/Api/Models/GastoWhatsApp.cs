@@ -41,6 +41,11 @@ public class GastoWhatsApp
     /// <summary>30/11/2026: caja de la que salió la plata al aprobarlo, y el movimiento de SALIDA creado.</summary>
     public int? CajaId { get; set; }
     public int? CajaMovimientoId { get; set; }
+    /// <summary>01/12/2026 (Gastos.com): proveedor elegido (sobre todo en Mercadería). Si además se descontó de su
+    /// cuenta corriente, PagoId/PagoNumero apuntan al pago a cuenta creado (y CajaMovimientoId queda null).</summary>
+    public int? ProveedorId { get; set; }
+    /// <summary>01/12/2026: null = llegó por WhatsApp; "MANUAL" = cargado desde la compu.</summary>
+    [MaxLength(10)] public string? Origen { get; set; }
 }
 
 [Table("Gastos_WhatsApp_Comentarios")]

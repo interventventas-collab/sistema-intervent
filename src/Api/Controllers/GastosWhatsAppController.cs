@@ -28,7 +28,9 @@ public partial class GastosWhatsAppController : ControllerBase
         string? ResueltoPor, DateTime? ResueltoAt, DateTime CreatedAt, List<ComentarioDto> Comentarios,
         List<AdjuntoDto>? Adjuntos = null,
         string? Concepto = null, int? CajaId = null, string? CajaNombre = null,
-        string? SugConcepto = null, int? SugCajaId = null);
+        string? SugConcepto = null, int? SugCajaId = null,
+        int? ProveedorId = null, string? ProveedorNombre = null, string? Origen = null, int? SugProveedorId = null,
+        bool ProveedorCtaCte = false);
     /// <summary>28/11/2026: comprobantes de más (el primero sigue en MediaUrl).</summary>
     public record AdjuntoDto(string MediaUrl, string? MediaFilename);
 
@@ -58,7 +60,10 @@ public partial class GastosWhatsAppController : ControllerBase
             coms.Where(c => c.GastoId == g.Id).Select(c => new ComentarioDto(c.Id, c.Texto, c.Usuario, c.CreatedAt)).ToList(),
             adjs.Where(a => a.GastoId == g.Id).Select(a => new AdjuntoDto(a.MediaUrl, a.MediaFilename)).ToList(),
             g.Concepto, g.CajaId, g.CajaId is int cj && sug.Cajas.TryGetValue(cj, out var cn) ? cn : null,
-            sug.Concepto.GetValueOrDefault(g.Id), sug.Caja.TryGetValue(g.Id, out var sc) ? sc : null))
+            sug.Concepto.GetValueOrDefault(g.Id), sug.Caja.TryGetValue(g.Id, out var sc) ? sc : null,
+            g.ProveedorId, g.ProveedorId is int pv && sug.Proveedores.TryGetValue(pv, out var pn) ? pn.Nombre : null, g.Origen,
+            sug.Proveedor.TryGetValue(g.Id, out var sp) ? sp : null,
+            g.ProveedorId is int pv2 && sug.Proveedores.TryGetValue(pv2, out var pn2) && pn2.CuentaCorriente))
             .ToList();
     }
 
