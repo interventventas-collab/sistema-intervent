@@ -1318,7 +1318,10 @@
                     </div>
                     <div style="font-size:0.85rem; color:#374151; margin-top:0.25rem;">@cb.Direccion</div>
                     @if (!string.IsNullOrEmpty(cb.Localidad)) { <div style="font-size:0.75rem; color:#6b7280;">@cb.Localidad</div> }
-                    <div style="font-size:1.35rem; font-weight:800; color:#b91c1c; margin-top:0.35rem; font-variant-numeric:tabular-nums;">$ @((cb.CobrarSaldo ?? 0m).ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("es-AR")))</div>
+                    @if (cb.CobrarSaldo is > 0m || cb.CobrarDetalle?.Contains("USD") != true)
+                    {
+                        <div style="font-size:1.35rem; font-weight:800; color:#b91c1c; margin-top:0.35rem; font-variant-numeric:tabular-nums;">$ @((cb.CobrarSaldo ?? 0m).ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("es-AR")))</div>
+                    }
                     @if (!string.IsNullOrWhiteSpace(cb.CobrarDetalle)) { <div style="font-size:0.75rem; color:#6b7280;">a cobrar · @cb.CobrarDetalle</div> }
                     @{ var notaCb = NotaDelComprador(cb.Notas); }
                     @if (!string.IsNullOrWhiteSpace(notaCb))

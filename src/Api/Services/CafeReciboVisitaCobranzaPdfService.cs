@@ -49,6 +49,10 @@ public class CafeReciboVisitaCobranzaPdfService
         public string? Telefono { get; set; }
         public List<ReciboCobranzaItem> Comprobantes { get; set; } = new();
         public decimal SaldoTotal { get; set; }
+        /// <summary>01/12/2026: cuota de una máquina en dólares (va aparte del total en pesos).</summary>
+        public decimal? SaldoUsd { get; set; }
+        /// <summary>01/12/2026: "A COBRAR EN ESTA VISITA" cuando eligieron cuánto cobrar o va una cuota de máquina.</summary>
+        public string TituloSaldo { get; set; } = "SALDO PENDIENTE A COBRAR";
         public string? Repartidor { get; set; }
         public DateTime? FechaVisita { get; set; }
         public string? Nota { get; set; }
@@ -209,11 +213,14 @@ public class CafeReciboVisitaCobranzaPdfService
                         }
                         c.Item().PaddingTop(8).Background(Colors.Red.Lighten4).Padding(8).Row(r =>
                         {
-                            r.RelativeItem().AlignCenter().Text("SALDO PENDIENTE A COBRAR").FontSize(9).Bold().FontColor(Colors.Red.Darken3);
+                            r.RelativeItem().AlignCenter().Text(d.TituloSaldo).FontSize(9).Bold().FontColor(Colors.Red.Darken3);
                         });
                         c.Item().Background(Colors.Red.Lighten4).PaddingBottom(8).Row(r =>
                         {
-                            r.RelativeItem().AlignCenter().Text($"$ {saldoPendiente.ToString("N2", Es)}").FontSize(24).Bold().FontColor(Colors.Red.Darken3);
+                            var txt = d.SaldoUsd is > 0m
+                                ? (saldoPendiente > 0.01m ? $"$ {saldoPendiente.ToString("N2", Es)} + USD {d.SaldoUsd.Value.ToString("N2", Es)}" : $"USD {d.SaldoUsd.Value.ToString("N2", Es)}")
+                                : $"$ {saldoPendiente.ToString("N2", Es)}";
+                            r.RelativeItem().AlignCenter().Text(txt).FontSize(24).Bold().FontColor(Colors.Red.Darken3);
                         });
                     });
 

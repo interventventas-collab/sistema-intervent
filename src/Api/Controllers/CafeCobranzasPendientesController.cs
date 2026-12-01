@@ -355,6 +355,9 @@ public class CafeCobranzasPendientesController : ControllerBase
         if (p is null) return NotFound();
         if (p.Estado != "PENDIENTE") return BadRequest(new { error = $"Ya esta {p.Estado}" });
         if (p.Venta is null) return BadRequest(new { error = "La venta asociada no existe" });
+        // 01/12/2026: trae cuota de máquina financiada → hay que imputarla en Nueva cobranza (botón Revisar).
+        if (p.Notas != null && p.Notas.StartsWith("[máq ", StringComparison.Ordinal))
+            return BadRequest(new { error = "Este cobro incluye la cuota de una máquina: abrilo con Revisar para que se descuente de la máquina." });
 
         // Buscar caja de efectivo
         var caja = req.CajaId.HasValue

@@ -20,7 +20,7 @@
         else
         {
             <div style="font-size:.9rem; margin-top:.4rem;"><b>@datos.Nombre</b>@(string.IsNullOrWhiteSpace(datos.Direccion) ? "" : " · " + datos.Direccion)</div>
-            @if (datos.Comprobantes.Count == 0)
+            @if (datos.Comprobantes.Count == 0 && datos.Maquinas.Count == 0)
             {
                 <div style="font-size:.9rem; margin-top:.5rem; color:#6b7280;">@(datos.SaldoAlquileres > 0.5m ? $"No debe ventas. Lo que debe es de alquileres ($ {datos.SaldoAlquileres:N0}): eso se cobra desde la reserva." : "No debe nada: no hay qué cobrar.")</div>
                 <div style="display:flex; justify-content:flex-end; margin-top:1rem;">
@@ -29,10 +29,43 @@
             }
             else
             {
-                <div style="font-size:.9rem; margin-top:.25rem;">
-                    Saldo a cobrar <b style="color:#b91c1c; font-variant-numeric:tabular-nums;">$ @SaldoElegido.ToString("N0")</b>
-                    <span style="color:#9ca3af; font-size:.8rem;"> · @TextoComprobantes</span>
+                @* 01/12/2026: qué se cobra. Arranca con todo; cada renglón se destilda o se le cambia el importe. *@
+                <div class="cob-lbl">¿Qué cobra?</div>
+                <div style="border:1px solid #e5e7eb; border-radius:8px;">
+                    @if (datos.Comprobantes.Count > 0)
+                    {
+                        <div class="cob-row">
+                            <input type="checkbox" checked="@conFacturas" @onchange="e => { conFacturas = (bool)e.Value!; if (conFacturas && impFacturas <= 0m) impFacturas = SaldoElegido; }" />
+                            <div style="flex:1; min-width:0;">
+                                <div>Facturas · debe <b>$ @SaldoElegido.ToString("N0")</b></div>
+                                <div style="color:#9ca3af; font-size:.78rem;">@TextoComprobantes</div>
+                            </div>
+                            <span style="color:#6b7280;">$</span>
+                            <input type="text" inputmode="decimal" data-monto class="cob-imp" disabled="@(!conFacturas)"
+                                   value="@(conFacturas ? MontoInput.Formato(impFacturas) : "")" @onchange="OnImpFacturas" />
+                        </div>
+                    }
+                    @foreach (var mq in datos.Maquinas)
+                    {
+                        var m = mq;
+                        var sym = m.EnDolares ? "USD" : "$";
+                        <div class="cob-row">
+                            <input type="checkbox" checked="@(maquinaId == m.ComodatoId)" @onchange="e => TildarMaquina(m, (bool)e.Value!)" />
+                            <div style="flex:1; min-width:0;">
+                                <div>@m.Texto</div>
+                                <div style="color:#9ca3af; font-size:.78rem;">le queda @sym @m.Saldo.ToString("N0")@(m.ValorCuota is > 0m ? $" · cuota {sym} {m.ValorCuota.Value:N0}" : "")</div>
+                            </div>
+                            <span style="color:#6b7280;">@sym</span>
+                            <input type="text" inputmode="decimal" data-monto class="cob-imp" disabled="@(maquinaId != m.ComodatoId)"
+                                   value="@(maquinaId == m.ComodatoId ? MontoInput.Formato(maqMonto) : "")" @onchange="e => OnImpMaquina(m, e)" />
+                        </div>
+                    }
+                    <div class="cob-row" style="border-bottom:none; background:#f9fafb; border-radius:0 0 8px 8px;">
+                        <div style="flex:1;">Total a cobrar</div>
+                        <b style="color:#b91c1c; font-variant-numeric:tabular-nums; font-size:1rem;">@TotalTexto</b>
+                    </div>
                 </div>
+                <div style="font-size:.76rem; color:#9ca3af; margin-top:.3rem;">Si le pagan otra cosa, el repartidor carga en el celu lo que cobró de verdad.</div>
                 @if (datos.SaldoAlquileres > 0.5m && !VentaId.HasValue)
                 {
                     <div style="font-size:.78rem; color:#9ca3af;">No incluye lo que debe de alquileres ($ @datos.SaldoAlquileres.ToString("N0")): eso se cobra desde la reserva.</div>
@@ -79,7 +112,7 @@
                 @if (HayOtras)
                 {
                     <label style="display:flex; gap:.45rem; align-items:center; font-size:.84rem; margin-top:.7rem; color:#4b5563; cursor:pointer;">
-                        <input type="checkbox" @bind="todas" />
+                        <input type="checkbox" checked="@todas" @onchange="e => { todas = (bool)e.Value!; impFacturas = SaldoElegido; }" />
                         Sumar las otras @(datos.Comprobantes.Count - 1) facturas que debe este cliente ($ @datos.SaldoTodas.ToString("N0") en total)
                     </label>
                 }
@@ -107,6 +140,9 @@
     .cob-btn { border:1px solid #d1d5db; background:#fff; color:#1f2937; border-radius:8px; padding:.45rem .8rem; font-size:.85rem; cursor:pointer; }
     .cob-btn.prim { background:#1f2937; color:#fff; border-color:#1f2937; font-weight:600; }
     .cob-btn:disabled { opacity:.55; cursor:default; }
+    .cob-row { display:flex; align-items:center; gap:.5rem; padding:.5rem .6rem; border-bottom:1px solid #f3f4f6; font-size:.86rem; }
+    .cob-imp { width:110px; text-align:right; border:1px solid #d1d5db; border-radius:7px; padding:.3rem .45rem; font-size:.88rem; }
+    .cob-imp:disabled { background:#f9fafb; color:#9ca3af; }
 </style>
 
 @code {
@@ -128,6 +164,41 @@
     private DateTime fecha;
     private string? nota;
     private bool todas = true, verOtroDia, ocupado, cambio;
+    // 01/12/2026: cuánto cobrar de las facturas y de la cuota de máquina.
+    private bool conFacturas;
+    private decimal impFacturas, maqMonto;
+    private int? maquinaId;
+    private CobMaquinaDto? MaqElegida => datos?.Maquinas.FirstOrDefault(m => m.ComodatoId == maquinaId);
+    private decimal TotalPesos => (conFacturas ? impFacturas : 0m) + (MaqElegida is { EnDolares: false } ? maqMonto : 0m);
+    private string TotalTexto
+    {
+        get
+        {
+            var usd = MaqElegida is { EnDolares: true } ? maqMonto : 0m;
+            if (usd > 0m && TotalPesos <= 0.01m) return $"USD {usd:N0}";
+            return $"$ {TotalPesos:N0}" + (usd > 0m ? $" + USD {usd:N0}" : "");
+        }
+    }
+
+    private void OnImpFacturas(ChangeEventArgs e)
+    {
+        if (MontoInput.TryParse(e.Value?.ToString(), out var v)) impFacturas = Math.Max(0m, v);
+        else impFacturas = 0m;
+        conFacturas = impFacturas > 0m;
+    }
+
+    private void TildarMaquina(CobMaquinaDto m, bool on)
+    {
+        if (on) { maquinaId = m.ComodatoId; maqMonto = m.Propuesto; }
+        else if (maquinaId == m.ComodatoId) { maquinaId = null; maqMonto = 0m; }
+    }
+
+    private void OnImpMaquina(CobMaquinaDto m, ChangeEventArgs e)
+    {
+        maqMonto = MontoInput.TryParse(e.Value?.ToString(), out var v) ? Math.Max(0m, v) : 0m;
+        if (maqMonto > m.Saldo) maqMonto = m.Saldo;
+        if (maqMonto <= 0m) maquinaId = null;
+    }
 
     private bool HayOtras => VentaId.HasValue && datos is not null && datos.ClienteId > 0 && datos.Comprobantes.Count > 1;
     private bool CobraTodas => !VentaId.HasValue || (HayOtras && todas);
@@ -158,6 +229,20 @@
                 nota = datos.Abierta.Nota;
                 if (datos.Abierta.VentaId.HasValue) todas = false;
             }
+            // 01/12/2026: arranca con TODO (facturas + la cuota de la máquina); si ya estaba mandada, con lo que se eligió.
+            conFacturas = datos.Comprobantes.Count > 0;
+            impFacturas = SaldoElegido;
+            var ab = datos.Abierta;
+            if (ab?.Importe is decimal imp) { impFacturas = imp; conFacturas = imp > 0.01m && datos.Comprobantes.Count > 0; if (!conFacturas) impFacturas = 0m; }
+            if (ab is not null)
+            {
+                var mq = datos.Maquinas.FirstOrDefault(m => m.ComodatoId == ab.MaquinaId);
+                if (mq is not null) { maquinaId = mq.ComodatoId; maqMonto = Math.Min(ab.MaquinaMonto ?? mq.Propuesto, mq.Saldo); }
+            }
+            else if (!VentaId.HasValue && datos.Maquinas.Count > 0)
+            {
+                maquinaId = datos.Maquinas[0].ComodatoId; maqMonto = datos.Maquinas[0].Propuesto;
+            }
         }
         catch (Exception ex) { errorCarga = "No pude traer lo que debe: " + ex.Message; }
     }
@@ -170,6 +255,7 @@
     private async Task Mandar(bool imprimir)
     {
         if (datos is null) return;
+        if (!(conFacturas && impFacturas > 0.01m) && !(maquinaId.HasValue && maqMonto > 0.01m)) { error = "Poné cuánto cobrar"; return; }
         ocupado = true; error = null;
         try
         {
@@ -180,7 +266,10 @@
                 Todas = CobraTodas,
                 RepartidorId = repartidorId,
                 Fecha = fecha,
-                Nota = string.IsNullOrWhiteSpace(nota) ? null : nota.Trim()
+                Nota = string.IsNullOrWhiteSpace(nota) ? null : nota.Trim(),
+                Importe = conFacturas ? impFacturas : 0m,
+                MaquinaId = maquinaId,
+                MaquinaMonto = maquinaId.HasValue ? maqMonto : null
             });
             if (res is null) { error = err ?? "No se pudo mandar"; return; }
             cambio = true;

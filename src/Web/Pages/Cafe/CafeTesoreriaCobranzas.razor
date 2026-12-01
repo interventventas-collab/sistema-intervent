@@ -2676,6 +2676,20 @@
             }
             formObservaciones = $"Cobranza precargada por {pendienteOrigen.RepartidorNombre} desde el QR" +
                 (string.IsNullOrEmpty(pendienteOrigen.Notas) ? "" : $". Notas: {pendienteOrigen.Notas}");
+            // 01/12/2026: "Mandar a cobrar" con cuota de máquina → la marca [máq id:monto] tilda la máquina con
+            // lo cobrado hasta esa cuota (primero la cuota; el resto se imputa a las facturas).
+            var mm = System.Text.RegularExpressions.Regex.Match(pendienteOrigen.Notas ?? "", @"^\[máq (\d+):([\d.]+)\]");
+            if (mm.Success && int.TryParse(mm.Groups[1].Value, out var maqId))
+            {
+                decimal.TryParse(mm.Groups[2].Value, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var cuota);
+                var mq = maquinasPend.FirstOrDefault(m => m.ComodatoId == maqId);
+                if (mq is not null && maqImput.TryGetValue(maqId, out var mi))
+                {
+                    mi.Seleccionado = true;
+                    if (mq.EnDolares) mi.Usd = Math.Min(cuota, mq.Saldo);
+                    else mi.Importe = Math.Min(Math.Min(cuota, pendienteOrigen.Importe), mq.Saldo);
+                }
+            }
         }
         catch { /* no critico */ }
     }
@@ -2878,6 +2892,11 @@
                             @mq.Nombre@(mq.CuotaActual is > 0 ? (mq.CuotasTotales is > 0 ? $" · cuota {mq.CuotaActual} de {mq.CuotasTotales}" : $" · cuota {mq.CuotaActual}") : "")@(mq.ValorCuota is > 0m ? $" de {sym}{mq.ValorCuota.Value:N0}" : "")
                         </div>
                     }
+                    @* 01/12/2026: mandar la cuota a cobrar con un repartidor. *@
+                    @{ var cobAbM = cobAbiertas.FirstOrDefault(a => a.ClienteId == ciId); }
+                    <button type="button" title="@(cobAbM is null ? "Mandar a un repartidor a cobrar la cuota (sale el recibo para imprimir)" : "Mandada a cobrar · tocá para cambiarla o sacarla")"
+                            @onclick="() => cobClienteId = ciId" @onclick:stopPropagation="true"
+                            style="margin-top:0.25rem; border:1px solid @(cobAbM is null ? "#d1d5db" : "#e5e7eb"); background:@(cobAbM is null ? "white" : "#f9fafb"); color:#1f2937; border-radius:7px; padding:0.15rem 0.5rem; font-size:0.74rem; cursor:pointer;">@(cobAbM is null ? "🚚 Mandar a cobrar" : CobTexto.Etiqueta(cobAbM))</button>
                 </div>
             }
             else if (deu is not null)

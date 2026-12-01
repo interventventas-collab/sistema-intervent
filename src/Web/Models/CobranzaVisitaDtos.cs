@@ -27,6 +27,25 @@ public class CobAbiertaDto
     public int? RepartidorId { get; set; }
     public string? RepartidorNombre { get; set; }
     public string? Nota { get; set; }
+    // 01/12/2026: lo elegido (null = todo el saldo de las facturas) y la cuota de máquina.
+    public decimal? Importe { get; set; }
+    public int? MaquinaId { get; set; }
+    public decimal? MaquinaMonto { get; set; }
+}
+
+/// <summary>01/12/2026: máquina financiada del cliente que todavía debe. Propuesto = la cuota.</summary>
+public class CobMaquinaDto
+{
+    public int ComodatoId { get; set; }
+    public string Nombre { get; set; } = "";
+    public string Moneda { get; set; } = "ARS";
+    public decimal Saldo { get; set; }
+    public decimal? ValorCuota { get; set; }
+    public int? CuotasTotales { get; set; }
+    public int? CuotaActual { get; set; }
+    public decimal Propuesto { get; set; }
+    public string Texto { get; set; } = "";
+    public bool EnDolares => Moneda == "USD";
 }
 
 public class CobPrepararDto
@@ -41,6 +60,7 @@ public class CobPrepararDto
     public List<CobRepartidorDto> Repartidores { get; set; } = new();
     public CobAbiertaDto? Abierta { get; set; }
     public decimal SaldoAlquileres { get; set; }
+    public List<CobMaquinaDto> Maquinas { get; set; } = new();
 }
 
 public class CobMandarRequest
@@ -51,6 +71,9 @@ public class CobMandarRequest
     public int? RepartidorId { get; set; }
     public DateTime? Fecha { get; set; }
     public string? Nota { get; set; }
+    public decimal? Importe { get; set; }
+    public int? MaquinaId { get; set; }
+    public decimal? MaquinaMonto { get; set; }
 }
 
 public class CobMandarResult

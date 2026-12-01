@@ -1963,13 +1963,11 @@ public class CafeRepartidorPublicController : ControllerBase
             var cobSvc = HttpContext.RequestServices.GetRequiredService<CobranzaVisitaService>();
             foreach (var s in stopsCob)
             {
-                var (cid, vid) = CobranzaVisitaService.ParseRef(s.OriginRefId);
-                var comps = await cobSvc.ComprobantesAsync(cid, vid);
-                var saldo = await cobSvc.SaldoAsync(cid, vid, comps);
-                var det = comps.Count == 0 ? "ya no debe nada"
-                    : comps.Count == 1 ? $"{comps[0].Numero} · {comps[0].Fecha:dd/MM}"
-                    : $"{comps.Count} comprobantes · el más viejo {comps[0].Fecha:dd/MM}";
-                cobrar[s.Id] = (saldo, det);
+                // 01/12/2026: con lo elegido en la ventanita (importe y cuota de máquina).
+                var ac = await cobSvc.ACobrarAsync(s.OriginRefId);
+                var det = ac.Detalle;
+                if (ac.Usd is > 0m) det += (ac.Pesos > 0.01m ? " · además USD " : " · cobrar USD ") + ac.Usd.Value.ToString("N0", new System.Globalization.CultureInfo("es-AR"));
+                cobrar[s.Id] = (ac.Pesos, det);
             }
         }
 
@@ -2055,7 +2053,8 @@ public class CafeRepartidorPublicController : ControllerBase
 
         var cobSvc = HttpContext.RequestServices.GetRequiredService<CobranzaVisitaService>();
         var (cid, vid) = CobranzaVisitaService.ParseRef(stop.OriginRefId);
-        var comps = await cobSvc.ComprobantesAsync(cid, vid);
+        var ac = await cobSvc.ACobrarAsync(stop.OriginRefId);
+        var comps = ac.Comps;
         int? ventaId = comps.Count > 0 ? comps[0].VentaId : vid;
         if (ventaId is null)
         {
@@ -2066,6 +2065,11 @@ public class CafeRepartidorPublicController : ControllerBase
         if (ventaId is null) return BadRequest(new { error = "No encontré a qué venta cargarlo: avisá a la oficina" });
 
         var notas = "Cobranza mandada (" + (comps.Count <= 1 ? (comps.FirstOrDefault()?.Numero ?? "sin deuda") : $"{comps.Count} comprobantes") + ")";
+        // 01/12/2026: si iba la cuota de una máquina, la marca [máq id:monto] le dice a Nueva cobranza que la
+        // tilde al revisarlo (primero la cuota, el resto a las facturas). Con la marca, "Aprobar" directo no va.
+        if (ac.Maquina is not null && ac.MaquinaMonto > 0.01m)
+            notas = $"[máq {ac.Maquina.ComodatoId}:{ac.MaquinaMonto.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}] Cuota {ac.Maquina.Texto}"
+                  + (ac.Maquina.EnDolares ? " (USD " : " ($ ") + ac.MaquinaMonto.ToString("N0", new System.Globalization.CultureInfo("es-AR")) + ")" + " · " + notas;
         if (!string.IsNullOrWhiteSpace(req.Notas)) notas += " · " + req.Notas.Trim();
         if (notas.Length > 500) notas = notas[..500];
         _db.CafeCobranzasPendientes.Add(new CafeCobranzaPendiente
