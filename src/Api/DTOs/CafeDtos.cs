@@ -28,7 +28,13 @@ public record CafeClienteDto(
     // 2026-10-28: CP y provincia de ENTREGA.
     string? CpEntrega = null, string? ProvinciaEntrega = null,
     // 2026-11-05: piso / depto del domicilio de entrega.
-    string? PisoDeptoEntrega = null);
+    string? PisoDeptoEntrega = null,
+    // 2026-12-01: actividad del cliente, SOLO en el listado completo (GET /api/cafe/clientes).
+    // Compras = comprobantes de venta emitidos (sin presupuestos ni notas de credito).
+    // Alquileres = reservas de alquiler. OtrosMovimientos = tiene cobranzas o maquinas en comodato.
+    // Sirve para mostrar "7 compras · ultima hace 6 dias" y para mandar al fondo del buscador a los
+    // ~8.700 clientes de la migracion que nunca tuvieron nada.
+    int Compras = 0, DateTime? UltimaCompra = null, int Alquileres = 0, bool OtrosMovimientos = false);
 
 // 2026-07-29: Direcciones de entrega múltiples por cliente.
 public record CafeDireccionDto(

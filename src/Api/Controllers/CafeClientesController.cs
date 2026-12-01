@@ -51,7 +51,37 @@ public class CafeClientesController : ControllerBase
     public async Task<IActionResult> GetAll()
     {
         var list = await _db.CafeClientes.OrderBy(c => c.Nombre).ToListAsync();
-        return Ok(list.Select(Map).ToList());
+
+        // 2026-12-01: cuantas compras tiene cada cliente y cuando fue la ultima. Son 3 consultas
+        // agrupadas (una por tabla), no una por cliente: con 9.000 clientes anda igual de rapido.
+        var compras = await _db.CafeVentas.AsNoTracking()
+            .Where(v => v.ClienteId != null && v.Estado != "anulado"
+                && v.TipoComprobante != "PRO" && !v.TipoComprobante.StartsWith("NC"))
+            .GroupBy(v => v.ClienteId!.Value)
+            .Select(g => new { Id = g.Key, N = g.Count(), Ult = g.Max(v => v.Fecha) })
+            .ToDictionaryAsync(x => x.Id);
+        var alquileres = await _db.AlqReservas.AsNoTracking()
+            .GroupBy(r => r.ClienteId)
+            .Select(g => new { Id = g.Key, N = g.Count() })
+            .ToDictionaryAsync(x => x.Id, x => x.N);
+        var otros = (await _db.CafeCobranzas.AsNoTracking().Where(c => c.ClienteId != null)
+                .Select(c => c.ClienteId!.Value).Distinct().ToListAsync())
+            .Concat(await _db.CafeComodatos.AsNoTracking().Select(c => c.ClienteId).Distinct().ToListAsync())
+            .ToHashSet();
+
+        return Ok(list.Select(c =>
+        {
+            var dto = Map(c);
+            compras.TryGetValue(c.Id, out var v);
+            alquileres.TryGetValue(c.Id, out var nAlq);
+            return dto with
+            {
+                Compras = v?.N ?? 0,
+                UltimaCompra = v?.Ult,
+                Alquileres = nAlq,
+                OtrosMovimientos = otros.Contains(c.Id),
+            };
+        }).ToList());
     }
 
     [HttpGet("{id:int}")]
