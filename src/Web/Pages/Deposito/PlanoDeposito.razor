@@ -35,6 +35,11 @@
     .pd-izq h3 { margin: 0 0 8px; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; }
     .pd-res { display: block; width: 100%; text-align: left; font: inherit; border: 1px solid #e5e7eb; border-radius: 8px; padding: 9px 10px; margin-bottom: 8px; font-size: .9rem; background: #fff; cursor: pointer; color: #111827; }
     .pd-res.on { border-color: #2563eb; background: #eff6ff; }
+    /* 2026-12-01: ficha del producto buscado (al acercar el mouse al globito) */
+    .pd-ficha { position: fixed; z-index: 60; width: 370px; display: flex; gap: 12px; background: #fff; border: 1px solid #d1d5db; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.18); padding: 10px; font-size: .85rem; line-height: 1.45; color: #374151; pointer-events: none; }
+    .pd-ficha img, .pd-ficha .f0 { flex: none; width: 104px; height: 104px; object-fit: contain; border-radius: 8px; background: #f3f4f6; }
+    .pd-ficha .f0 { display: flex; align-items: center; justify-content: center; font-size: 2.4rem; }
+    .pd-ficha .n { font-weight: 800; color: #111827; font-size: .95rem; margin-bottom: 3px; }
     /* 2026-11-29: globitos (ventas / pedidos / productos marcados) */
     .pd-lle { border: 2px solid #2563eb; border-radius: 12px; padding: 10px; margin-bottom: 14px; background: #eff6ff; }
     .pd-lle h3 { margin: 0; color: #1e3a8a; flex: 1; }
@@ -516,6 +521,8 @@
                 <svg @ref="svgRef" class="pd-svg @(editar ? "editar" : "")" xmlns="http://www.w3.org/2000/svg">
                     <defs>
                         <pattern id="pd-cuad" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0 L0 0 0 1" fill="none" stroke="#e5e7eb" stroke-width="0.03" /></pattern>
+                        @* 2026-12-01: mercadería apoyada en el piso de una calle → gris rayado suave, sin letras *@
+                        <pattern id="pd-raya" width="0.3" height="0.3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="0.3" height="0.3" fill="#e5e7eb" /><line x1="0" y1="0" x2="0" y2="0.3" stroke="#cbd5e1" stroke-width="0.12" /></pattern>
                     </defs>
                     @if (elementos.Count > 0)
                     {
@@ -592,7 +599,14 @@
                                     }
                                     break;
                                 case "rack" when e.EsPiso:
-                                    @* 2026-11-27: lugar en el piso de una calle: rectángulo punteado con su código *@
+                                    @* 2026-11-27: lugar en el piso de una calle: rectángulo punteado con su código.
+                                       2026-12-01: mirando el plano va en gris rayado suave y sin letras (se confundía con un rack
+                                       y el código tapaba el pasillo); el código se sigue viendo al editar y en la vista de frente. *@
+                                    if (!editar)
+                                    {
+                                        <rect x="@F(r.X)" y="@F(r.Y)" width="@F(r.W)" height="@F(r.H)" rx="0.08" fill="url(#pd-raya)" stroke="#9ca3af" stroke-width="0.04"><title>@ApiClient.TituloLugar(e)</title></rect>
+                                        break;
+                                    }
                                     <rect x="@F(r.X)" y="@F(r.Y)" width="@F(r.W)" height="@F(r.H)" fill="@Col(e, "#fef3c7")" fill-opacity="0.85" stroke="#a16207" stroke-width="0.07" stroke-dasharray="0.25 0.15" />
                                     var pfs = Math.Clamp(Math.Min(r.H * 0.4, r.W / (ApiClient.CodigoPiso(e).Length * 0.62)), 0.15, 0.5);
                                     <g><text x="@F(r.CX)" y="@F(r.CY + pfs * 0.35)" font-size="@F(pfs)" font-weight="800" fill="#78350f" text-anchor="middle" pointer-events="none">@ApiClient.CodigoPiso(e)</text></g>
@@ -884,6 +898,25 @@
                             </g>
                         }
                     }
+                    @* 2026-12-01: lo buscado → un globito tipo Google Maps con el CÓDIGO del producto adentro (antes era un
+                       cartel azul enorme que tapaba medio plano). Al acercar el mouse (o tocarlo en el celu) sale la ficha
+                       con foto, nombre, código de sistema, dónde está y stock. *@
+                    @if (!editar && llevar.Count == 0 && PuntoBuscado() is { } pb)
+                    {
+                        var bp = pinBusca!.Value;
+                        var cod = string.IsNullOrWhiteSpace(bp.P.Sku) ? "?" : bp.P.Sku!;
+                        var kb = 2.7;
+                        // el código siempre entra en la cabeza del globito (mayúsculas en Arial ≈ 0,7 de ancho por letra)
+                        var fsb = Math.Min(0.4, 0.9 / (cod.Length * 0.68));
+                        <g class="pd-pin" style="cursor:pointer" @onmouseenter="AbrirFichaPin" @onmouseleave="() => pinHover = false" @onclick="TocarPin">
+                            <circle cx="@F(pb.X)" cy="@F(pb.Y - kb * 0.95)" r="@F(kb * 1.25)" fill="#2563eb" fill-opacity="@(pinHover ? "0.08" : "0")" />
+                            <g transform="translate(@F(pb.X) @F(pb.Y)) scale(@F(kb))">
+                                <ellipse cx="0" cy="0.02" rx="0.14" ry="0.05" fill="#000" opacity=".2" />
+                                <path d="M0 0 C-0.16 -0.32 -0.5 -0.55 -0.5 -0.95 A0.5 0.5 0 1 1 0.5 -0.95 C0.5 -0.55 0.16 -0.32 0 0Z" fill="#2563eb" stroke="#fff" stroke-width="0.06" />
+                                <text x="0" y="@F(-0.95 + fsb * 0.36)" font-size="@F(fsb)" font-weight="800" fill="#fff" text-anchor="middle" style="font-family:Arial,Helvetica,sans-serif" pointer-events="none">@cod</text>
+                            </g>
+                        </g>
+                    }
                     @* 2026-11-29: globitos de lo marcado (ventas, pedidos o productos), como en Mapeo *@
                     @if (!editar && marcas.Count > 0)
                     {
@@ -917,6 +950,21 @@
                         <g><text x="@F(r.CX)" y="@F(r.Y + r.H + 0.6)" font-size="0.42" fill="#1d4ed8" text-anchor="middle" pointer-events="none">@M(Largo(sel)) m × @M(Ancho(sel)) m</text></g>
                     }
                 </svg>
+                @* 2026-12-01: ficha del producto buscado. Va en tamaño fijo (no se achica con el zoom del plano),
+                   al lado del mouse cuando se acerca al globito. *@
+                @if (pinHover && pinBusca is { } fp && !editar)
+                {
+                    var izq = pinMouseX + 400 > pinVentanaW;
+                    <div class="pd-ficha" style="top:@(Math.Max(8, pinMouseY - 70).ToString(System.Globalization.CultureInfo.InvariantCulture))px;@(izq ? $"right:{(pinVentanaW - pinMouseX + 24).ToString(System.Globalization.CultureInfo.InvariantCulture)}px" : $"left:{(pinMouseX + 24).ToString(System.Globalization.CultureInfo.InvariantCulture)}px")">
+                        @if (!string.IsNullOrEmpty(fp.P.Foto)) { <img src="@fp.P.Foto" alt="" /> } else { <div class="f0">📦</div> }
+                        <div>
+                            <div class="n">@fp.P.Nombre</div>
+                            <div>Código sistema: <b>@(string.IsNullOrWhiteSpace(fp.P.Sku) ? "—" : fp.P.Sku)</b></div>
+                            <div>Dónde: <b>@fp.L.Codigo</b></div>
+                            <div>Stock: <b>@(fp.P.Stock is int sb ? sb.ToString("N0", new System.Globalization.CultureInfo("es-AR")) : "—")</b>@(string.IsNullOrWhiteSpace(fp.L.Cantidad) ? "" : $" · acá: {fp.L.Cantidad}")</div>
+                        </div>
+                    </div>
+                }
                 <div class="pd-zoom">
                     <button title="Agrandar" @onclick="@(() => Zoom(1.3))">+</button>
                     <button title="Achicar" @onclick="@(() => Zoom(1 / 1.3))">−</button>
@@ -1585,7 +1633,7 @@
     private async Task CambiarPlanta(string p)
     {
         if (string.Equals(p, planta, StringComparison.OrdinalIgnoreCase)) return;
-        rack = null; celdaSel = null; cartel = null; lugarSel = null;
+        rack = null; celdaSel = null; cartel = null; pinBusca = null; lugarSel = null;
         await CargarPlanta(p);
     }
 
@@ -1632,7 +1680,7 @@
     private void LimpiarBusqueda()
     {
         ctsBusca?.Cancel();
-        busca = ""; resultados = new(); lugarSel = null; cartel = null; productoBuscado = null;
+        busca = ""; resultados = new(); lugarSel = null; cartel = null; pinBusca = null; productoBuscado = null;
     }
 
     private List<(PlanoBuscarDto P, PlanoLugarDto L)> FilasBusqueda()
@@ -1645,7 +1693,40 @@
         if (!string.IsNullOrWhiteSpace(l.Planta) && !string.Equals(l.Planta, planta, StringComparison.OrdinalIgnoreCase))
             await CargarPlanta(l.Planta!);
         await AbrirRack(l.RackId, l.Codigo);
-        cartel = $"📍 {p.Nombre} · {l.Codigo}";
+        // 2026-12-01: ya no el cartel enorme: un globito con el código del producto (ver PuntoBuscado)
+        pinBusca = (p, l);
+        pinHover = false;
+    }
+
+    /// <summary>2026-12-01: el producto buscado que se marca con el globito, y si se le ve la ficha.</summary>
+    private (PlanoBuscarDto P, PlanoLugarDto L)? pinBusca;
+    private bool pinHover;
+    private double pinMouseX, pinMouseY, pinVentanaW = 1400;
+
+    private async Task AbrirFichaPin(MouseEventArgs ev)
+    {
+        pinMouseX = ev.ClientX; pinMouseY = ev.ClientY; pinHover = true;
+        try { pinVentanaW = await JS.InvokeAsync<double>("eval", "window.innerWidth"); } catch { }
+    }
+
+    /// <summary>En el celu no hay mouse: tocar el globito abre la ficha (se cierra tocando en otro lado).</summary>
+    private Task TocarPin(MouseEventArgs ev) => AbrirFichaPin(ev);
+
+    /// <summary>Dónde va parado el globito de lo buscado: en el medio del lugar del piso, en el piso frente
+    /// al rack si está ahí (nivel 0), o sobre el rack si está en un estante.</summary>
+    private (double X, double Y)? PuntoBuscado()
+    {
+        if (pinBusca is not { } pb) return null;
+        if (!string.IsNullOrWhiteSpace(pb.L.Planta) && !string.Equals(pb.L.Planta, planta, StringComparison.OrdinalIgnoreCase)) return null;
+        var e = elementos.FirstOrDefault(x => x.Id == pb.L.RackId);
+        if (e is null) return null;
+        if (e.EsPiso) { var r = Rect(e); return (r.CX, r.CY); }
+        var est = rack?.Elemento.Id == e.Id
+            ? rack.Estantes.FirstOrDefault(x => string.Equals(x.Codigo, pb.L.Codigo, StringComparison.OrdinalIgnoreCase))
+            : null;
+        return est is { Nivel: 0 }
+            ? PlanoDibujo.PuntoLugar(e, est.Cara, 0, WT)
+            : PlanoDibujo.PuntoLugar(e, 1, 1, WT);
     }
 
     // ───────────── rack (vista de frente) ─────────────
@@ -1659,7 +1740,7 @@
             // 2026-11-27: si viene un estante, se muestra el lado del rack donde está
             caraSel = rack?.Estantes.FirstOrDefault(x => string.Equals(x.Codigo, celda, StringComparison.OrdinalIgnoreCase))?.Cara
                       ?? rack?.Caras.FirstOrDefault()?.Cara ?? 1;
-            cartel = null;
+            cartel = null; pinBusca = null;
         }
         catch (Exception ex) { ToastService.Error(ex.Message); }
         StateHasChanged();
@@ -1971,7 +2052,7 @@
             await AbrirRack(e.Id, null);
             return;
         }
-        rack = null; celdaSel = null; cartel = null;
+        rack = null; celdaSel = null; cartel = null; pinBusca = null;
         infoSel = e;
         StateHasChanged();
     }
@@ -2007,7 +2088,7 @@
         llevar = grupos.SelectMany(g => g.Items).Where(i => i.ProductoId > 0).DistinctBy(i => i.ProductoId).ToList();
         llevarRack = null; llevarPiso = null; llevarCara = null; llevarPos = 1;
         llevarMover = true;
-        rack = null; celdaSel = null; cartel = null; infoSel = null;
+        rack = null; celdaSel = null; cartel = null; pinBusca = null; infoSel = null;
     }
 
     private void LlevarMarcados() => EmpezarLlevar();
@@ -2215,7 +2296,7 @@
     // ───────────── modo editar ─────────────
     private async Task EntrarEditar()
     {
-        editar = true; rack = null; infoSel = null; celdaSel = null; cartel = null; sel = null;
+        editar = true; rack = null; infoSel = null; celdaSel = null; cartel = null; pinBusca = null; sel = null;
         try { await JS.InvokeVoidAsync("planoDeposito.setEditar", svgRef, true); } catch { }
     }
 
