@@ -10,9 +10,9 @@ namespace Api.Services;
 
 /// <summary>
 /// 2026-10-30: PDF de la ficha técnica de un café. Siempre el mismo diseño (negro + amarillo Frikaf):
-/// fotos arriba, nombre + sello de perfil, descripción, datos, rueda de sabores, aroma/sabor/retrogusto
+/// fotos arriba, nombre, descripción, datos, rueda de sabores
 /// y balance. Lo que está vacío o marcado "no aplica" NO sale y el resto se acomoda solo.
-/// En un blend los datos de origen salen por cada parte (Composición).
+/// Un blend sale igual que un origen (2026-12-02 ficha corta).
 /// </summary>
 public class CafeFichaTecnicaPdfService
 {
@@ -53,26 +53,23 @@ public class CafeFichaTecnicaPdfService
         var fotoEtiqueta = noAplica.Contains("fotoEtiqueta") ? null : Leer(f.FotoEtiquetaArchivo);
         var logo = Leer(logoArchivo);
 
+        // 2026-12-02 ficha corta: un blend sale igual que un origen (los datos de las partes viejas se juntan)
+        // y ya no salen sello, finca, fragancia, sabor ni retrogusto (quedan guardados en la base).
+        var o = CafeFichasTecnicasController.Origen(f);
+
         // Renglón debajo del nombre
         var sub = new List<string>();
         if (blend) sub.Add("Blend");
-        else
-        {
-            if (V("region", f.Region) is string reg) sub.Add(reg);
-            if (V("pais", f.Pais) is string pais) sub.Add(pais);
-        }
+        if (V("region", o.Region) is string reg) sub.Add(reg);
+        if (V("pais", o.Pais) is string pais) sub.Add(pais);
         if (V("especie", f.Especie) is string esp) sub.Add(esp);
 
         // Datos en grilla de 3
         var datos = new List<(string, string)>();
-        if (!blend)
-        {
-            if (V("variedad", f.Variedad) is string va) datos.Add(("Variedad", va));
-            if (V("proceso", f.Proceso) is string pr) datos.Add(("Proceso", pr));
-            if (V("altura", f.Altura) is string al) datos.Add(("Altura", AlturaTexto(al)));
-            if (V("malla", f.Malla) is string ma) datos.Add(("Malla", ma));
-            if (V("finca", f.Finca) is string fi) datos.Add(("Finca / productor", fi));
-        }
+        if (V("proceso", o.Proceso) is string pr) datos.Add(("Proceso", pr));
+        if (V("altura", o.Altura) is string al) datos.Add(("Altura", AlturaTexto(al)));
+        if (V("variedad", o.Variedad) is string va) datos.Add(("Varietal", va));
+        if (V("malla", o.Malla) is string ma) datos.Add(("Malla", ma));
         // Termómetro de tostado: si el tueste es uno de la escala va en la barra; si es otro texto, como dato.
         var nivelTueste = noAplica.Contains("tueste") ? -1 : Array.FindIndex(Tuestes, t => string.Equals(t, f.Tueste?.Trim(), StringComparison.OrdinalIgnoreCase));
         var intensidad = noAplica.Contains("intensidad") ? null : f.Intensidad;
@@ -80,10 +77,6 @@ public class CafeFichaTecnicaPdfService
         if (V("idealPara", f.IdealPara) is string id) datos.Add(("Ideal para", id));
         if (V("puntaje", f.Puntaje) is string pu) datos.Add(("Puntaje SCA", pu));
 
-        // Las partes del blend que quedaron vacías no salen.
-        var componentes = blend ? CafeFichasTecnicasController.LeerComponentes(f.ComponentesJson)
-            .Where(c => c.Pct.HasValue || new[] { c.Pais, c.Region, c.Variedad, c.Proceso, c.Finca, c.Altura, c.Malla }.Any(x => !string.IsNullOrWhiteSpace(x)))
-            .ToList() : new();
         // Rueda: familias marcadas a mano + las de los sabores puntuales ("cacao:Avellana").
         var sabores = noAplica.Contains("rueda") ? new List<(string Fam, string Sabor)>()
             : CafeFichasTecnicasController.LeerSabores(f.Sabores).Select(x => x.Split(':', 2)).Where(x => x.Length == 2)
@@ -91,10 +84,6 @@ public class CafeFichaTecnicaPdfService
         var rueda = noAplica.Contains("rueda") ? new List<string>()
             : (f.Rueda ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Concat(sabores.Select(x => x.Fam)).Distinct().ToList();
-        var renglones = new List<(string, string)>();
-        if (V("fraganciaAroma", f.FraganciaAroma) is string fa) renglones.Add(("Fragancia y aroma", fa));
-        if (V("sabor", f.Sabor) is string sa) renglones.Add(("Sabor", sa));
-        if (V("retrogusto", f.Retrogusto) is string re) renglones.Add(("Retrogusto", re));
         var balance = noAplica.Contains("balance") ? new List<(string Label, string[] Niveles, int Elegido)>()
             : Balance.Select(b => (b.Label, b.Niveles, Elegido: NivelBalance(b.Label == "Cuerpo" ? f.Cuerpo : b.Label == "Acidez" ? f.Acidez : f.Dulzor, b.Niveles.Length)))
                 .Where(b => b.Elegido >= 0).ToList();
@@ -189,34 +178,8 @@ public class CafeFichaTecnicaPdfService
                     col.Item().PaddingHorizontal(32).PaddingTop(20).Column(body =>
                     {
                         body.Spacing(4);
-                        // El nombre va arriba en el negro; acá solo queda el sello del perfil.
-                        if (V("perfil", f.Perfil) is string perfil)
-                            body.Item().Row(r => r.AutoItem().Background(Amarillo).PaddingVertical(5).PaddingHorizontal(10)
-                                .Text(perfil.ToUpperInvariant()).Bold().FontSize(12).LetterSpacing(0.08f));
-
                         if (V("descripcion", f.Descripcion) is string desc)
                             body.Item().PaddingTop(8).Text(desc).FontSize(11).LineHeight(1.4f);
-
-                        if (componentes.Count > 0)
-                        {
-                            Seccion(body, "Composición");
-                            body.Item().Table(t =>
-                            {
-                                t.ColumnsDefinition(cd => { for (var i = 0; i < Math.Min(componentes.Count, 3); i++) cd.RelativeColumn(); });
-                                foreach (var c in componentes)
-                                {
-                                    t.Cell().PaddingRight(10).PaddingBottom(8).BorderLeft(3).BorderColor("#6B4429").PaddingLeft(8).Column(cc =>
-                                    {
-                                        var tit = c.Pais ?? "—";
-                                        if (c.Pct is decimal pct) tit += $" · {pct.ToString("0.#", Es)}%";
-                                        cc.Item().Text(tit).Bold().FontSize(12);
-                                        void L(string lbl, string? v) { if (!string.IsNullOrWhiteSpace(v)) cc.Item().Text(tx => { tx.Span(lbl + "  ").FontColor(Gris).FontSize(9); tx.Span(v); }); }
-                                        L("Región", c.Region); L("Variedad", c.Variedad); L("Proceso", c.Proceso); L("Finca", c.Finca);
-                                        L("Altura", string.IsNullOrWhiteSpace(c.Altura) ? null : AlturaTexto(c.Altura)); L("Malla", c.Malla);
-                                    });
-                                }
-                            });
-                        }
 
                         if (datos.Count > 0)
                         {
@@ -234,7 +197,7 @@ public class CafeFichaTecnicaPdfService
                         }
 
                         // Qué es cada proceso (Lavado / Natural / Honey)
-                        var procesos = (blend ? componentes.Select(c => c.Proceso) : new[] { V("proceso", f.Proceso) })
+                        var procesos = new[] { V("proceso", o.Proceso) }
                             .Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Trim())
                             .Distinct(StringComparer.OrdinalIgnoreCase).Where(x => ProcesoExplicado.ContainsKey(x)).ToList();
                         if (procesos.Count > 0)
@@ -248,16 +211,6 @@ public class CafeFichaTecnicaPdfService
                                 });
                         }
 
-                        if (renglones.Count > 0)
-                        {
-                            Seccion(body, null);
-                            foreach (var (lbl, val) in renglones)
-                                body.Item().BorderBottom(0.5f).BorderColor("#E5E7EB").PaddingVertical(5).Row(r =>
-                                {
-                                    r.ConstantItem(130).Text(lbl.ToUpperInvariant()).FontSize(8).FontColor(Gris).LetterSpacing(0.05f);
-                                    r.RelativeItem().Text(val).Bold().FontSize(11);
-                                });
-                        }
 
                         // Rueda y balance lado a lado (así la ficha entra en una hoja)
                         if (rueda.Count > 0 || balance.Count > 0)

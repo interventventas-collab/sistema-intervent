@@ -1,6 +1,7 @@
 @* 2026-10-30: cómo sale la ficha técnica de un café (mismo diseño que el PDF). Se usa en la pantalla
    Fichas técnicas (vista previa en vivo) y en miniatura en la ficha del producto.
-   Lo vacío o marcado "no aplica" no se muestra; en un blend los datos de origen van por cada parte. *@
+   Lo vacío o marcado "no aplica" no se muestra. 2026-12-02 ficha corta: un blend sale igual que un origen
+   (sin partes) y ya no salen sello, finca, fragancia, sabor ni retrogusto (quedan guardados en la base). *@
 @using Web.Models
 
 <style>
@@ -31,20 +32,14 @@
     .ftv-t { display:flex; justify-content:space-between; gap:10px; align-items:flex-start; }
     .ftv h2 { margin:0; font-family:Georgia, serif; font-size:23px; line-height:1.15; }
     .ftv-o { color:#6b7280; margin-top:3px; }
-    .ftv-perfil { background:#facc15; font-weight:800; padding:5px 10px; border-radius:3px; letter-spacing:.08em; white-space:nowrap; }
     .ftv p { font-family:Georgia, serif; line-height:1.5; margin:10px 0 0; white-space:pre-line; }
     .ftv-sec { border-top:2px solid #111; margin-top:12px; padding-top:8px; }
     .ftv-sec > small, .ftv-lbl { display:block; color:#6b7280; font-size:10px; text-transform:uppercase; letter-spacing:.06em; margin-bottom:6px; }
     .ftv-d { display:grid; grid-template-columns:repeat(3,1fr); gap:8px 10px; }
-    .ftv-d small, .ftv-r span { display:block; color:#6b7280; font-size:9.5px; text-transform:uppercase; letter-spacing:.04em; }
-    .ftv-comp { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px,1fr)); gap:12px; }
-    .ftv-comp > div { border-left:3px solid #6b4429; padding-left:9px; }
+    .ftv-d small { display:block; color:#6b7280; font-size:9.5px; text-transform:uppercase; letter-spacing:.04em; }
     .ftv-proc div { font-size:11.5px; line-height:1.45; color:#374151; margin-bottom:4px; }
-    .ftv-comp b { font-size:13.5px; } .ftv-comp span { color:#6b7280; margin-right:4px; font-size:11px; }
     .ftv-wheel { display:flex; gap:16px; align-items:center; }
     .ftv-wheel b { font-size:13px; }
-    .ftv-r > div { display:grid; grid-template-columns:125px 1fr; border-bottom:1px solid #e5e7eb; padding:5px 0; }
-    .ftv-r > div:last-child { border:0; }
     /* Balance: todas las opciones en casilleros, la que corresponde en negro */
     .ftv-bal > div { display:grid; grid-template-columns:52px 1fr; align-items:center; margin-bottom:7px; }
     .ftv-bal b { font-size:11.5px; }
@@ -111,28 +106,7 @@
     }
 
     <div class="ftv-body">
-        @* El nombre va arriba en el negro; acá solo queda el sello del perfil. *@
-        @if (V("perfil", F.Perfil) is string perfil) { <span class="ftv-perfil">@perfil.ToUpperInvariant()</span> }
-
         @if (V("descripcion", F.Descripcion) is string desc) { <p>@desc</p> }
-
-        @if (F.EsBlend && Partes.Count > 0)
-        {
-            <div class="ftv-sec"><small>Composición</small>
-                <div class="ftv-comp">
-                    @foreach (var c in Partes)
-                    {
-                        <div>
-                            <b>@(c.Pais ?? "—")@(c.Pct is decimal pct ? $" · {pct:0.#}%" : "")</b>
-                            @foreach (var (lbl, val) in new[] { ("Región", c.Region), ("Variedad", c.Variedad), ("Proceso", c.Proceso), ("Finca", c.Finca), ("Altura", FichaTecnicaCatalogo.AlturaTexto(c.Altura)), ("Malla", c.Malla) })
-                            {
-                                if (!string.IsNullOrWhiteSpace(val)) { <div><span>@lbl</span>@val</div> }
-                            }
-                        </div>
-                    }
-                </div>
-            </div>
-        }
 
         @if (Datos.Count > 0)
         {
@@ -148,13 +122,6 @@
         {
             <div class="ftv-sec ftv-proc">
                 @foreach (var (nombre, texto) in Procesos) { <div><b>Proceso @nombre.ToLowerInvariant():</b> @texto</div> }
-            </div>
-        }
-
-        @if (Renglones.Count > 0)
-        {
-            <div class="ftv-sec ftv-r">
-                @foreach (var (lbl, val) in Renglones) { <div><span>@lbl</span><b>@val</b></div> }
             </div>
         }
 
@@ -220,11 +187,6 @@
 
     private string? FotoEmpaque => F.NoAplica.Contains("fotoEmpaque") ? null : F.FotoEmpaqueUrl;
 
-    // Las partes del blend que quedaron vacías no salen.
-    private List<FichaComponenteDto> Partes => F.Componentes
-        .Where(c => c.Pct.HasValue || new[] { c.Pais, c.Region, c.Variedad, c.Proceso, c.Finca, c.Altura, c.Malla }.Any(x => !string.IsNullOrWhiteSpace(x)))
-        .ToList();
-
     private string? V(string key, string? val) => F.NoAplica.Contains(key) || string.IsNullOrWhiteSpace(val) ? null : val.Trim();
     private string? FotoCafe => F.NoAplica.Contains("fotoCafe") ? null : F.FotoCafeUrl;
     private string? FotoEtiqueta => F.NoAplica.Contains("fotoEtiqueta") ? null : F.FotoEtiquetaUrl;
@@ -235,54 +197,31 @@
         {
             var s = new List<string>();
             if (F.EsBlend) s.Add("Blend");
-            else
-            {
-                if (V("region", F.Region) is string r) s.Add(r);
-                if (V("pais", F.Pais) is string p) s.Add(p);
-            }
+            if (V("region", F.Region) is string r) s.Add(r);
+            if (V("pais", F.Pais) is string p) s.Add(p);
             if (V("especie", F.Especie) is string e) s.Add(e);
             return s;
         }
     }
 
-    /// <summary>Los procesos del café (o de las partes del blend) que tienen explicación.</summary>
+    /// <summary>El proceso del café, si tiene explicación.</summary>
     private List<(string Nombre, string Texto)> Procesos =>
-        (F.EsBlend ? Partes.Select(c => c.Proceso) : new[] { V("proceso", F.Proceso) })
-            .Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p!.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Where(p => FichaTecnicaCatalogo.ProcesoExplicado.ContainsKey(p))
-            .Select(p => (p, FichaTecnicaCatalogo.ProcesoExplicado[p])).ToList();
+        V("proceso", F.Proceso) is string p && FichaTecnicaCatalogo.ProcesoExplicado.TryGetValue(p, out var t) ? new() { (p, t) } : new();
 
     private List<(string, string)> Datos
     {
         get
         {
             var d = new List<(string, string)>();
-            if (!F.EsBlend)
-            {
-                if (V("variedad", F.Variedad) is string va) d.Add(("Variedad", va));
-                if (V("proceso", F.Proceso) is string pr) d.Add(("Proceso", pr));
-                if (V("altura", F.Altura) is string al) d.Add(("Altura", FichaTecnicaCatalogo.AlturaTexto(al)!));
-                if (V("malla", F.Malla) is string ma) d.Add(("Malla", ma));
-                if (V("finca", F.Finca) is string fi) d.Add(("Finca / productor", fi));
-            }
+            if (V("proceso", F.Proceso) is string pr) d.Add(("Proceso", pr));
+            if (V("altura", F.Altura) is string al) d.Add(("Altura", FichaTecnicaCatalogo.AlturaTexto(al)!));
+            if (V("variedad", F.Variedad) is string va) d.Add(("Varietal", va));
+            if (V("malla", F.Malla) is string ma) d.Add(("Malla", ma));
             // El tueste de la escala ya sale en el termómetro; solo un texto distinto va como dato.
             if (V("tueste", F.Tueste) is string tu && NivelTueste < 0) d.Add(("Tueste", tu));
             if (V("idealPara", F.IdealPara) is string id) d.Add(("Ideal para", id));
             if (V("puntaje", F.Puntaje) is string pu) d.Add(("Puntaje SCA", pu));
             return d;
-        }
-    }
-
-    private List<(string, string)> Renglones
-    {
-        get
-        {
-            var r = new List<(string, string)>();
-            if (V("fraganciaAroma", F.FraganciaAroma) is string fa) r.Add(("Fragancia y aroma", fa));
-            if (V("sabor", F.Sabor) is string sa) r.Add(("Sabor", sa));
-            if (V("retrogusto", F.Retrogusto) is string re) r.Add(("Retrogusto", re));
-            return r;
         }
     }
 
