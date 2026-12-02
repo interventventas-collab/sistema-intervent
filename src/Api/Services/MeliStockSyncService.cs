@@ -387,7 +387,9 @@ public class MeliStockSyncService
 
                 var hayConteoDespues = await _db.StockMovimientos.AsNoTracking()
                     .AnyAsync(m => m.ProductoId == prod.Id && m.Id > mov.Id && !m.Reverted
-                                   && aMano.Contains(m.TipoMov), ct);
+                                   && aMano.Contains(m.TipoMov)
+                                   // cargar café recién tostado (pantalla de tolvas) es un ingreso, no un conteo
+                                   && !(m.Comentario != null && m.Comentario.StartsWith("Tostado ·")), ct);
 
                 if (hayConteoDespues || cantidad <= 0)
                 {
