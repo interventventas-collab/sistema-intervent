@@ -22,3 +22,6 @@ public record DevolucionDetalleDto(
     string? UrlVenta, string? Origen, string? ReasonTexto, string? Devuelve, string? Resolvio, string? QuienPaga,
     string? Plata, string AvisoTitulo, string? AvisoSub, List<DevolucionPasoDto>? Recorrido,
     List<DevolucionMensajeDto>? Mensajes, string? Nota, DateTime? SyncAt, string? SyncError);
+
+/// <summary>2026-12-02: resultado de "📷 Escanear etiqueta".</summary>
+public record BuscarEtiquetaDto(bool Encontrada, int? Id, string? Estado, string Mensaje);

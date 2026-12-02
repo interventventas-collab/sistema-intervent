@@ -1102,10 +1102,12 @@
                         var href = entry.Href;
                         var label = $"{entry.Emoji} {entry.Label}";
                         // El numerito de "para pedir" también acá: depósito entra por este menú.
+                        // 2026-12-02: y el de devoluciones de MeLi por recibir (Vuelven al depósito).
+                        var esDevol = k.Equals("stock/devoluciones", StringComparison.OrdinalIgnoreCase);
                         var badge = k.Equals("stock/ideal", StringComparison.OrdinalIgnoreCase)
-                            ? faltantesParaPedir : (int?)null;
+                            ? faltantesParaPedir : esDevol ? (devolucionesPorRecibir > 0 ? devolucionesPorRecibir : null) : (int?)null;
                         <NavItem Href="@href" Label="@label" Icon="@SvgIcons.Package"
-                                 Badge="@badge" BadgeTitle="Productos abajo del stock ideal, para pedir"
+                                 Badge="@badge" BadgeTitle="@(esDevol ? "Devoluciones de MeLi por recibir" : "Productos abajo del stock ideal, para pedir")"
                                  IsActive="@IsActive(href)" OnClick="@(() => NavigateTo(href))" />
                     }
                 }
@@ -1948,6 +1950,10 @@
                             @if (!depoEditando && t.Key.Equals("stock/ideal", StringComparison.OrdinalIgnoreCase) && faltantesParaPedir is int f && f > 0)
                             {
                                 <span class="ta-badge" title="Productos abajo del stock ideal, para pedir">@f</span>
+                            }
+                            @if (!depoEditando && t.Key.Equals("stock/devoluciones", StringComparison.OrdinalIgnoreCase) && devolucionesPorRecibir is int dv && dv > 0)
+                            {
+                                <span class="ta-badge" title="Devoluciones de MeLi por recibir">@dv</span>
                             }
                         </button>
                         @if (depoEditando)
@@ -2988,6 +2994,7 @@
     // 2026-09-02: cuántos productos hay para pedir (stock abajo del ideal/piso). Se muestra como
     // numerito rojo al lado del ítem del menú, para que salte a la vista sin entrar a mirar.
     private int? faltantesParaPedir;
+    private int? devolucionesPorRecibir;   // 2026-12-02: numerito de Vuelven al depósito (menú depósito)
     private System.Threading.Timer? timerFaltantes;
     private bool showMenuEditPasswordModal = false;
     private string menuEditPassword = "";
@@ -3071,6 +3078,8 @@
         "cafe/depositos",
         // 2026-09-02: deposito tambien arma los pedidos (stock ideal / faltantes)
         "stock/ideal",
+        // 2026-12-02: depósito recibe los paquetes que vuelven de MeLi (escanea la etiqueta)
+        "stock/devoluciones",
         // 2026-11-04: depósito asigna fechas de vencimiento
         "cafe/vencimientos",
         "",   // Dashboard
@@ -4249,6 +4258,21 @@
             await InvokeAsync(StateHasChanged);
         }
         catch { /* el numerito es un plus, nunca puede romper el menú */ }
+        finally
+        {
+            // 2026-12-02: de paso, el de devoluciones por recibir (solo lo muestra el menú del depósito).
+            // Sin mirar el rol: al arrancar todavía no están los permisos cargados.
+            try
+            {
+                var r = await Api.GetDevolucionesResumenAsync();
+                if (r != null && r.PorRecibir != (devolucionesPorRecibir ?? 0))
+                {
+                    devolucionesPorRecibir = r.PorRecibir;
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+            catch { }
+        }
     }
 
     private void RepintarPorPantalla() => _ = InvokeAsync(StateHasChanged);
