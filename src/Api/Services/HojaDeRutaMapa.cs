@@ -5,8 +5,8 @@ namespace Api.Services;
 
 /// <summary>
 /// 02/12/2026 — Mapa de la zona de un repartidor para la hoja de ruta impresa: las paradas con su
-/// número de recorrido sobre un plano en GRIS CLARO (no tienen impresora color y el dueño no quiere
-/// gastar tinta de más) y una línea fina que las une en orden.
+/// número de recorrido (globitos, sin líneas) sobre un plano en GRIS CLARO: no tienen impresora
+/// color y el dueño no quiere gastar tinta de más.
 ///
 /// El plano sale de OpenStreetMap: la clave de Google del sistema no tiene habilitados los mapas
 /// fijos (Static Maps da 403). Se usa poco (una hoja por repartidor por día) y los cuadraditos del
@@ -33,19 +33,28 @@ public static class HojaDeRutaMapa
         puntos = puntos.Where(p => Math.Abs(p.Lat) > 0.0001 && Math.Abs(p.Lng) > 0.0001).ToList();
         if (puntos.Count == 0) return null;
 
-        // El zoom más cercano en el que entran todas las paradas con un margen alrededor.
-        const int margen = 70;
-        int z = 16;
-        for (; z > 3; z--)
+        // 02/12/2026 (2ª): lo más cerca posible. Se busca el zoom "con decimales" en el que las paradas
+        // llenan la hoja (margen chico), se bajan los cuadraditos del zoom entero de abajo y se agrandan
+        // hasta ese punto: así el mapa ocupa toda la hoja en vez de quedar con la mitad vacía.
+        const int margenX = 45, margenTop = 70, margenBot = 30;   // arriba más lugar: el globito sube
+        double Ajuste(int zz)
         {
-            var xs = puntos.Select(p => PxX(p.Lng, z)).ToList();
-            var ys = puntos.Select(p => PxY(p.Lat, z)).ToList();
-            if (xs.Max() - xs.Min() <= ancho - 2 * margen && ys.Max() - ys.Min() <= alto - 2 * margen) break;
+            var xs = puntos.Select(p => PxX(p.Lng, zz)).ToList();
+            var ys = puntos.Select(p => PxY(p.Lat, zz)).ToList();
+            var fx = (ancho - 2.0 * margenX) / Math.Max(1, xs.Max() - xs.Min());
+            var fy = (alto - (double)margenTop - margenBot) / Math.Max(1, ys.Max() - ys.Min());
+            return Math.Min(fx, fy);   // cuánto se puede agrandar el zoom zz y que entre todo
         }
-        var cx = (puntos.Min(p => PxX(p.Lng, z)) + puntos.Max(p => PxX(p.Lng, z))) / 2;
-        var cy = (puntos.Min(p => PxY(p.Lat, z)) + puntos.Max(p => PxY(p.Lat, z))) / 2;
+        int z = 3;
+        while (z < 16 && Ajuste(z + 1) >= 1) z++;
+        var esc = Math.Clamp(Ajuste(z), 1.0, z >= 16 ? 1.6 : 2.0);   // 1 = sin agrandar; <2 = no llega al zoom siguiente
+        double X(double lng) => PxX(lng, z) * esc;
+        double Y(double lat) => PxY(lat, z) * esc;
+        var cx = (puntos.Min(p => X(p.Lng)) + puntos.Max(p => X(p.Lng))) / 2;
+        var cy = (puntos.Min(p => Y(p.Lat)) + puntos.Max(p => Y(p.Lat))) / 2 - (margenTop - margenBot) / 2.0;
         var x0 = cx - ancho / 2.0;
         var y0 = cy - alto / 2.0;
+        var t = Tile * esc;   // tamaño de cada cuadradito ya agrandado
 
         using var bmp = new SKBitmap(ancho, alto);
         using var cv = new SKCanvas(bmp);
@@ -54,6 +63,7 @@ public static class HojaDeRutaMapa
         // Plano en gris claro: pasa a blanco y negro y lo aclara (menos tinta, los números resaltan).
         using (var gris = new SKPaint
         {
+            FilterQuality = SKFilterQuality.High,
             ColorFilter = SKColorFilter.CreateColorMatrix(new float[]
             {
                 0.16f, 0.32f, 0.06f, 0, 0.42f,
@@ -64,62 +74,57 @@ public static class HojaDeRutaMapa
         })
         {
             int n = 1 << z;
-            for (int tx = (int)Math.Floor(x0 / Tile); tx <= (int)Math.Floor((x0 + ancho) / Tile); tx++)
-            for (int ty = (int)Math.Floor(y0 / Tile); ty <= (int)Math.Floor((y0 + alto) / Tile); ty++)
+            for (int tx = (int)Math.Floor(x0 / t); tx <= (int)Math.Floor((x0 + ancho) / t); tx++)
+            for (int ty = (int)Math.Floor(y0 / t); ty <= (int)Math.Floor((y0 + alto) / t); ty++)
             {
                 if (ty < 0 || ty >= n) continue;
                 var png = await TileAsync(http, z, ((tx % n) + n) % n, ty);
                 if (png is null) continue;
                 using var img = SKBitmap.Decode(png);
                 if (img is null) continue;
-                cv.DrawBitmap(img, (float)(tx * Tile - x0), (float)(ty * Tile - y0), gris);
+                var dx = (float)(tx * t - x0); var dy = (float)(ty * t - y0);
+                // +0.5 para que no queden rayitas blancas entre cuadraditos al agrandar.
+                cv.DrawBitmap(img, new SKRect(dx, dy, dx + (float)t + 0.5f, dy + (float)t + 0.5f), gris);
             }
         }
 
-        SKPoint P(Punto p) => new((float)(PxX(p.Lng, z) - x0), (float)(PxY(p.Lat, z) - y0));
+        SKPoint P(Punto p) => new((float)(X(p.Lng) - x0), (float)(Y(p.Lat) - y0));
 
-        // Línea fina que une las paradas en el orden del recorrido.
-        using (var linea = new SKPaint { Color = new SKColor(40, 40, 40), StrokeWidth = 2.2f, IsAntialias = true, Style = SKPaintStyle.Stroke })
-        using (var path = new SKPath())
-        {
-            var ord = puntos.OrderBy(p => p.Nro).ToList();
-            path.MoveTo(P(ord[0]));
-            foreach (var p in ord.Skip(1)) path.LineTo(P(p));
-            cv.DrawPath(path, linea);
-        }
-
-        // Número de cada parada: redondel blanco con borde negro (se lee bien en blanco y negro).
+        // Globito con el número (sin líneas, pedido del dueño): la punta marca el lugar exacto.
         using var relleno = new SKPaint { Color = SKColors.White, IsAntialias = true };
-        using var borde = new SKPaint { Color = SKColors.Black, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2.4f };
-        using var letra = new SKPaint { Color = SKColors.Black, IsAntialias = true, TextSize = 17, TextAlign = SKTextAlign.Center,
+        using var borde = new SKPaint { Color = SKColors.Black, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2.6f, StrokeJoin = SKStrokeJoin.Round };
+        using var letra = new SKPaint { Color = SKColors.Black, IsAntialias = true, TextSize = 22, TextAlign = SKTextAlign.Center,
             Typeface = SKTypeface.FromFile("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
             ?? SKTypeface.FromFamilyName("DejaVu Sans", SKFontStyle.Bold) ?? SKTypeface.Default };
-        // Paradas en el mismo lugar (o casi pegadas) van en UNA etiqueta "9 · 10 · 11": si no, los
-        // redondeles se tapan y no se lee ninguno.
+        using var punto = new SKPaint { Color = SKColors.Black, IsAntialias = true };
+        // Paradas en el mismo lugar (o casi pegadas) van en UN globito "9 · 10 · 11": si no, se tapan.
         var grupos = new List<(SKPoint C, List<int> Nros)>();
         foreach (var p in puntos.OrderBy(p => p.Nro))
         {
             var c = P(p);
-            var i = grupos.FindIndex(g => SKPoint.Distance(g.C, c) < 16);
+            var i = grupos.FindIndex(g => SKPoint.Distance(g.C, c) < 30);
             if (i >= 0) grupos[i].Nros.Add(p.Nro); else grupos.Add((c, new List<int> { p.Nro }));
         }
-        foreach (var g in grupos.OrderByDescending(g => g.Nros[0]))   // el 1 queda arriba si se pisan
+        // De abajo hacia arriba en la hoja: el globito de más abajo tapa al de arriba, nunca al revés.
+        foreach (var g in grupos.OrderBy(g => g.C.Y))
         {
             var txt = string.Join(" · ", g.Nros);
-            if (g.Nros.Count == 1)
-            {
-                var r = g.Nros[0] >= 10 ? 15f : 13f;
-                cv.DrawCircle(g.C, r, relleno);
-                cv.DrawCircle(g.C, r, borde);
-            }
-            else
-            {
-                var w = letra.MeasureText(txt) + 14;
-                var rect = new SKRect(g.C.X - w / 2, g.C.Y - 13, g.C.X + w / 2, g.C.Y + 13);
-                cv.DrawRoundRect(rect, 13, 13, relleno);
-                cv.DrawRoundRect(rect, 13, 13, borde);
-            }
-            cv.DrawText(txt, g.C.X, g.C.Y + 6, letra);
+            var w = Math.Max(40f, letra.MeasureText(txt) + 20);
+            const float h = 35, punta = 13;
+            var top = g.C.Y - punta - h;
+            using var forma = new SKPath();
+            var r = new SKRect(g.C.X - w / 2, top, g.C.X + w / 2, top + h);
+            forma.AddRoundRect(r, h / 2, h / 2);
+            using var pico = new SKPath();
+            pico.MoveTo(g.C.X - 7, top + h - 1);
+            pico.LineTo(g.C.X, g.C.Y);
+            pico.LineTo(g.C.X + 7, top + h - 1);
+            pico.Close();
+            using var todo = forma.Op(pico, SKPathOp.Union) ?? forma;
+            cv.DrawPath(todo, relleno);
+            cv.DrawPath(todo, borde);
+            cv.DrawText(txt, g.C.X, top + h / 2 + 8, letra);
+            cv.DrawCircle(g.C, 2.5f, punto);
         }
 
         // Mención obligatoria de OpenStreetMap.
