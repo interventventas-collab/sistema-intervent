@@ -9665,3 +9665,12 @@ BEGIN
     );
 END
 GO
+
+-- 01/12/2026: sellos del cierre de la venta (SOLO ENTREGAR, URGENTE, frases propias) + sellos propios guardados.
+-- ⚠ En PROD correr a mano ANTES de publicar la API.
+IF COL_LENGTH('Cafe_Ventas','Sellos') IS NULL
+    ALTER TABLE Cafe_Ventas ADD Sellos NVARCHAR(500) NULL;
+GO
+IF COL_LENGTH('Cafe_Settings','SellosGuardados') IS NULL
+    ALTER TABLE Cafe_Settings ADD SellosGuardados NVARCHAR(2000) NULL;
+GO

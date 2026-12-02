@@ -371,7 +371,35 @@ public class CafeVentasController : ControllerBase
         envios,
         v.LeyendaMaquinas,
         v.ComentarioEntrega,
-        v.NombreReceptor);
+        v.NombreReceptor,
+        v.Sellos);
+
+    /// <summary>01/12/2026: limpia los sellos que manda el cierre de la venta: "TEXTO|#color" por renglón,
+    /// texto en mayúsculas de hasta 40 letras, color #rrggbb (si no, rojo), sin repetidos, hasta 6.</summary>
+    public static string? NormSellos(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return null;
+        var vistos = new HashSet<string>();
+        var lista = new List<string>();
+        foreach (var raw in s.Split('\n'))
+        {
+            var partes = raw.Split('|');
+            var texto = partes[0].Replace("\r", "").Trim().ToUpperInvariant();
+            if (texto.Length == 0) continue;
+            if (texto.Length > 40) texto = texto[..40];
+            var color = partes.Length > 1 ? partes[1].Trim() : "";
+            if (!System.Text.RegularExpressions.Regex.IsMatch(color, "^#[0-9a-fA-F]{6}$")) color = "#b91c1c";
+            if (!vistos.Add(texto)) continue;
+            lista.Add($"{texto}|{color}");
+            if (lista.Count >= 6) break;
+        }
+        return lista.Count == 0 ? null : string.Join("\n", lista);
+    }
+
+    /// <summary>01/12/2026: separa los sellos guardados en (texto, color).</summary>
+    public static List<(string Texto, string Color)> ParseSellos(string? s)
+        => (NormSellos(s) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => { var p = x.Split('|'); return (p[0], p.Length > 1 ? p[1] : "#b91c1c"); }).ToList();
 
     /// <summary>2026-10-06: limpia la leyenda de máquinas que manda Nueva Venta: renglones sin espacios
     /// de más, sin renglones vacíos y como mucho 1000 caracteres (lo que entra en la columna).</summary>
@@ -1563,6 +1591,7 @@ public class CafeVentasController : ControllerBase
             CaeVto = v.ArcaCaeVto?.ToString("yyyyMMdd") ?? "",
             // Extras UX (con prolijidad fiscal — no son obligatorios pero ayudan al lector):
             IsPaid = v.IsPaid,
+            Sellos = v.Sellos,   // 01/12/2026
             TipoClienteTag = v.ClienteTipoSnapshot,
             DiasVisita = v.WeekDays,
             EnRadar = v.EnRadar,
@@ -2014,7 +2043,8 @@ public class CafeVentasController : ControllerBase
             MostrarIvaProforma = req.MostrarIvaProforma,
             CreatedAt = DateTime.UtcNow,
             ComentarioArmado = string.IsNullOrWhiteSpace(req.ComentarioArmado) ? null : req.ComentarioArmado.Trim(),
-            LeyendaMaquinas = NormLeyendaMaquinas(req.LeyendaMaquinas),   // 2026-10-06
+            LeyendaMaquinas = NormLeyendaMaquinas(req.LeyendaMaquinas),
+            Sellos = NormSellos(req.Sellos),   // 01/12/2026
         };
         // Pre-cargo los productos referenciados (con su UxB) para que el PDF tenga el ProductoNav.
         // Sin esto, los items BULTO en el preview pierden la informacion del UxB y no muestran
@@ -2198,6 +2228,7 @@ public class CafeVentasController : ControllerBase
             ComentarioArmado = string.IsNullOrWhiteSpace(req.ComentarioArmado) ? null : req.ComentarioArmado.Trim(),
             // 2026-10-06: máquinas del cliente tildadas "que salga en el comprobante" (foto del momento).
             LeyendaMaquinas = NormLeyendaMaquinas(req.LeyendaMaquinas),
+            Sellos = NormSellos(req.Sellos),   // 01/12/2026
             // 2026-06-23: Concepto AFIP. Default 1 (Productos). Si 2 o 3, se mandan fechas a ARCA al emitir.
             Concepto = req.Concepto is 1 or 2 or 3 ? req.Concepto : 1,
             ConceptoServDesde = req.ConceptoServDesde,
@@ -3410,6 +3441,7 @@ public class CafeVentasController : ControllerBase
         if (req.ComentarioArmado is not null) v.ComentarioArmado = string.IsNullOrWhiteSpace(req.ComentarioArmado) ? null : req.ComentarioArmado.Trim();
         // 2026-10-06: leyenda de máquinas (null = no tocar, "" = sacarla).
         if (req.LeyendaMaquinas is not null) v.LeyendaMaquinas = NormLeyendaMaquinas(req.LeyendaMaquinas);
+        if (req.Sellos is not null) v.Sellos = NormSellos(req.Sellos);   // 01/12/2026
         // 2026-09-15: tilde "Ya entregado" también al editar.
         if (req.YaEntregado.HasValue)
         {
@@ -4633,6 +4665,32 @@ public class CafeVentasController : ControllerBase
                 && (v.CreatedAt >= desde || (v.PreparacionUpdatedAt != null && v.PreparacionUpdatedAt >= desde)));
     }
 
+    /// <summary>01/12/2026: sellos propios guardados ("＋ otro…" con "guardarlo para usarlo siempre").
+    /// Devuelve "TEXTO|#color" por renglón.</summary>
+    [HttpGet("sellos-guardados")]
+    public async Task<IActionResult> GetSellosGuardados()
+    {
+        var cfg = await _db.CafeSettings.FindAsync(1);
+        return Ok(new { sellos = cfg?.SellosGuardados ?? "" });
+    }
+
+    public record SellosGuardadosRequest(string? Sellos);
+
+    /// <summary>01/12/2026: reemplaza la lista de sellos propios guardados (hasta 12).</summary>
+    [HttpPut("sellos-guardados")]
+    public async Task<IActionResult> PutSellosGuardados([FromBody] SellosGuardadosRequest req)
+    {
+        var cfg = await _db.CafeSettings.FindAsync(1);
+        if (cfg is null) return NotFound();
+        // NormSellos corta en 6 (los de una venta); para la lista guardada se permiten 12.
+        var limpios = (req.Sellos ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => NormSellos(x)).Where(x => x is not null).Distinct().Take(12).ToList();
+        cfg.SellosGuardados = limpios.Count == 0 ? null : string.Join("\n", limpios);
+        cfg.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return Ok(new { sellos = cfg.SellosGuardados ?? "" });
+    }
+
     [HttpGet("preparacion")]
     public async Task<IActionResult> ListarPreparacion([FromQuery] int dias = 7)
     {
@@ -4689,6 +4747,9 @@ public class CafeVentasController : ControllerBase
                 impresaCount = v.ImpresaCount,
                 // 2026-06-02: nota interna del armado (post-it amarillo en la card)
                 comentarioArmado = v.ComentarioArmado,
+                // 01/12/2026: sellos del cierre (PAGADO + los extra) para estamparlos en la tarjeta.
+                isPaid = v.IsPaid,
+                sellos = v.Sellos,
                 // 2026-06-03: flag MODIFICADO — el pedido se edito despues de armado y se re-subio
                 modificadoDespuesDeArmar = v.ModificadoDespuesDeArmar,
                 // 10/11/2026: cartel rojo "OJO, X está modificando" + aviso amarillo de qué cambió.

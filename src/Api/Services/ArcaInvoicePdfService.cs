@@ -181,6 +181,15 @@ public class ArcaInvoicePdfService
                                         .Padding(3).Text("PAGADO").FontSize(9).Bold().FontColor(Colors.Green.Darken3);
                                 });
                             }
+                            // 01/12/2026: sellos extra del cierre de la venta.
+                            foreach (var (selloTxt, selloColor) in Controllers.CafeVentasController.ParseSellos(comp.Sellos))
+                            {
+                                c.Item().PaddingTop(3).AlignRight().Row(r =>
+                                {
+                                    r.AutoItem().Background(Colors.White).Border(1.5f).BorderColor(selloColor)
+                                        .Padding(3).Text(selloTxt).FontSize(9).Bold().FontColor(selloColor);
+                                });
+                            }
                             // Bloque entrega + QR grande debajo de la numeración.
                             RenderBloqueEntregaHeader(c, comp, receptor);
                         });
@@ -753,6 +762,8 @@ public class PdfComprobante
     // ---- Extras de UX (de la cotización portados al ARCA, manteniendo prolijidad fiscal) ----
     /// <summary>Si la venta está marcada como pagada, se muestra un sello "PAGADO" discreto.</summary>
     public bool IsPaid { get; set; }
+    /// <summary>01/12/2026: sellos extra ("TEXTO|#color" por renglón).</summary>
+    public string? Sellos { get; set; }
     /// <summary>Etiqueta del tipo de cliente (BAR / OTRO). Si null no se muestra.</summary>
     public string? TipoClienteTag { get; set; }
     /// <summary>Días de visita/reparto (LUN/MAR/...) como CSV. Si null no se muestra.</summary>

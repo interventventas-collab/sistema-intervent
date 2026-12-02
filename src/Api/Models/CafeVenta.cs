@@ -151,6 +151,12 @@ public class CafeVenta
     /// <summary>Si esta marcado como pagado (estampa el sello en el PDF).</summary>
     public bool IsPaid { get; set; }
 
+    /// <summary>01/12/2026: sellos extra que se estampan en el comprobante y en la tarjeta de Preparación
+    /// ("SOLO ENTREGAR", "URGENTE", frases propias). Un sello por renglón: "TEXTO|#color". PAGADO NO va
+    /// acá (es IsPaid). Null = sin sellos.</summary>
+    [MaxLength(500)]
+    public string? Sellos { get; set; }
+
     // ============================================================
     // ARCA — datos de la factura emitida (solo aplica si TipoComprobante in FA/FB/FC)
     // ============================================================

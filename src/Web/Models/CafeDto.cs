@@ -776,6 +776,8 @@ public class CafeVentaDto
     public string? ComentarioArmado { get; set; }
     /// <summary>2026-10-06: renglones de máquinas (comodato / financiada) que salen en el comprobante, separados por \n.</summary>
     public string? LeyendaMaquinas { get; set; }
+    /// <summary>01/12/2026: sellos extra del cierre ("TEXTO|#color" por renglón). PAGADO va en IsPaid.</summary>
+    public string? Sellos { get; set; }
     /// <summary>2026-06-05: nombre del repartidor que escaneó el QR de esta venta y la tiene
     /// cargada en su lista "Mis Pedidos". Null si nadie la escaneó todavía. Se muestra como chip
     /// "🚚 Lo tiene X" en el listado de ventas.</summary>
@@ -841,6 +843,9 @@ public class CafePreparacionVentaDto
     /// <summary>2026-06-02: Comentario INTERNO para armado (post-it amarillo). Cargado desde Nueva Venta.
     /// Si está vacío, no se muestra el chip. NO sale en el PDF al cliente.</summary>
     public string? ComentarioArmado { get; set; }
+    /// <summary>01/12/2026: sellos del cierre de la venta para estamparlos en la tarjeta.</summary>
+    public bool IsPaid { get; set; }
+    public string? Sellos { get; set; }
     /// <summary>2026-06-03: si true, el pedido se editó después de armado y se re-subió.
     /// La card muestra chip naranja "⚠ PEDIDO MODIFICADO" para avisar al armador.</summary>
     public bool ModificadoDespuesDeArmar { get; set; }
@@ -1066,6 +1071,8 @@ public class CreateCafeVentaRequest
     public string? ComentarioArmado { get; set; }
     /// <summary>2026-10-06: renglones de máquinas (comodato / financiada) que salen en el comprobante, separados por \n.</summary>
     public string? LeyendaMaquinas { get; set; }
+    /// <summary>01/12/2026: sellos extra del cierre ("TEXTO|#color" por renglón). PAGADO va en IsPaid.</summary>
+    public string? Sellos { get; set; }
     /// <summary>2026-06-23: Concepto AFIP. 1=Productos (default), 2=Servicios, 3=Productos y Servicios.</summary>
     public int Concepto { get; set; } = 1;
     public DateTime? ConceptoServDesde { get; set; }
@@ -1136,6 +1143,8 @@ public class UpdateCafeVentaRequest
     public string? ComentarioArmado { get; set; }
     /// <summary>2026-10-06: renglones de máquinas (comodato / financiada) que salen en el comprobante, separados por \n.</summary>
     public string? LeyendaMaquinas { get; set; }
+    /// <summary>01/12/2026: sellos extra del cierre ("TEXTO|#color" por renglón). PAGADO va en IsPaid.</summary>
+    public string? Sellos { get; set; }
     /// <summary>2026-06-23: Concepto AFIP. 1=Productos, 2=Servicios, 3=Productos y Servicios.</summary>
     public int? Concepto { get; set; }
     public DateTime? ConceptoServDesde { get; set; }
@@ -3118,4 +3127,20 @@ public class FlotantePersonaDto
     public bool Compacto { get; set; }
     /// <summary>2026-11-13: acciones del botón ⚡ ("venta", "cobranza"…). null = las de fábrica.</summary>
     public List<string>? Acciones { get; set; }
+}
+
+/// <summary>01/12/2026: un sello del cierre de la venta ("SOLO ENTREGAR", frase propia…).
+/// Se guarda como "TEXTO|#color" por renglón.</summary>
+public record VentaSello(string Texto, string Color)
+{
+    public static List<VentaSello> Parse(string? s)
+        => (s ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => { var p = x.Split('|'); return new VentaSello(p[0].Trim(), p.Length > 1 ? p[1].Trim() : "#b91c1c"); })
+            .Where(x => x.Texto.Length > 0).ToList();
+
+    public static string? Join(IEnumerable<VentaSello> sellos)
+    {
+        var l = sellos.Select(x => $"{x.Texto}|{x.Color}").ToList();
+        return l.Count == 0 ? null : string.Join("\n", l);
+    }
 }

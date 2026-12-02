@@ -148,6 +148,22 @@
         </div>
     </div>
 
+    @* 01/12/2026: sellos puestos al cerrar la venta (PAGADO, SOLO ENTREGAR, frases propias). *@
+    @{ var sellosCard = VentaSello.Parse(Venta.Sellos); }
+    @if (Venta.IsPaid || sellosCard.Count > 0)
+    {
+        <div style="display:flex; flex-wrap:wrap; gap:0.35rem 0.6rem; margin:0.5rem 0 0 0.2rem;">
+            @if (Venta.IsPaid)
+            {
+                <span style="display:inline-block; transform:rotate(-6deg); border:3px double #b91c1c; color:#b91c1c; font-weight:900; letter-spacing:2px; padding:0 0.45rem; font-size:0.85rem; background:#fff;">PAGADO</span>
+            }
+            @foreach (var sc in sellosCard)
+            {
+                <span style="display:inline-block; transform:rotate(-6deg); border:3px double @sc.Color; color:@sc.Color; font-weight:900; letter-spacing:2px; padding:0 0.45rem; font-size:0.85rem; background:#fff;">@sc.Texto</span>
+            }
+        </div>
+    }
+
     @* 01/12/2026: pedido con bonificación (renglones al 100%) → cartel + TOTALES grandes, visible
        sin abrir la composición. Núcleo: mandaron 4 kg de bonificación en vez de 9. *@
     @if (totalesBonif.Count > 0)

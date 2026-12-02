@@ -2667,6 +2667,13 @@ public partial class ApiClient
         return await resp.Content.ReadFromJsonAsync<List<ImportChequeBancoResultDto>>();
     }
 
+    // === Sellos propios del cierre de la venta (01/12/2026) ===
+    private record SellosGuardadosResp(string? Sellos);
+    public async Task<string?> GetSellosGuardadosAsync()
+        => (await GetAsync<SellosGuardadosResp>("/api/cafe/ventas/sellos-guardados"))?.Sellos;
+    public async Task<string?> GuardarSellosGuardadosAsync(string? sellos)
+        => (await PutAsync<SellosGuardadosResp>("/api/cafe/ventas/sellos-guardados", new { sellos }))?.Sellos;
+
     // === Preparacion de Pedidos (2026-05-19) ===
     public async Task<List<CafePreparacionVentaDto>?> GetCafePreparacionAsync(int dias = 7)
         => await GetAsync<List<CafePreparacionVentaDto>>($"/api/cafe/ventas/preparacion?dias={dias}");
