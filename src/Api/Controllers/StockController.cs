@@ -361,7 +361,7 @@ public class StockController : ControllerBase
     private async Task<UltimoIngresoDto?> UltimoIngresoAsync(int productoId, int? depositoId)
     {
         var q = _db.StockMovimientos
-            .Where(m => m.ProductoId == productoId && !m.Reverted && m.StockDespues > m.StockAntes);
+            .Where(m => m.ProductoId == productoId && !m.Reverted && m.StockDespues > m.StockAntes && m.TipoMov != "CANCELACION");
         if (depositoId.HasValue)
         {
             // Los movimientos viejos del depósito principal quedaron con DepositoId NULL,

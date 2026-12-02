@@ -79,6 +79,10 @@ public class MeliAutoSyncBackgroundService : BackgroundService
                     _logger.LogInformation("[MeLi auto-sync] Stock: {P} ordenes procesadas (cafe={C}, otros={O}, sin link={S})",
                         stockResult.Procesadas, stockResult.DescontadasCafe, stockResult.DescontadasOtros, stockResult.SinLinkear);
                 }
+
+                // 2026-12-02: respaldo por si se perdió el aviso de MeLi de una cancelación.
+                try { await stockSvc.ReponerCanceladasAsync(stoppingToken); }
+                catch (Exception ex4) { _logger.LogWarning(ex4, "[MeLi auto-sync] Error devolviendo stock de canceladas (no critico)"); }
             }
             catch (Exception ex)
             {

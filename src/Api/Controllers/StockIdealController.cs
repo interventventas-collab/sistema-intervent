@@ -214,7 +214,7 @@ public class StockIdealController : ControllerBase
     {
         if (productoIds.Count == 0) return new();
         return await _db.StockMovimientos.AsNoTracking()
-            .Where(m => productoIds.Contains(m.ProductoId) && !m.Reverted && m.StockDespues > m.StockAntes)
+            .Where(m => productoIds.Contains(m.ProductoId) && !m.Reverted && m.StockDespues > m.StockAntes && m.TipoMov != "CANCELACION")
             .GroupBy(m => m.ProductoId)
             .Select(g => new { ProductoId = g.Key, Fecha = g.Max(m => m.CreatedAt) })
             .ToDictionaryAsync(x => x.ProductoId, x => x.Fecha);

@@ -9676,3 +9676,59 @@ GO
 IF COL_LENGTH('Cafe_Settings','SellosGuardados') IS NULL
     ALTER TABLE Cafe_Settings ADD SellosGuardados NVARCHAR(2000) NULL;
 GO
+
+-- 02/12/2026: "Vuelven al depósito" (Stock). Ventas MeLi devueltas o no entregadas, con todo lo que informa MeLi
+-- (reclamo, motivo, envío de vuelta, mensajes) y lo que hizo el depósito al recibirlas.
+-- ⚠ En PROD correr a mano ANTES de publicar la API (sqlcmd con -I).
+IF OBJECT_ID('Meli_Devoluciones','U') IS NULL
+BEGIN
+    CREATE TABLE Meli_Devoluciones (
+        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        MeliOrderId BIGINT NOT NULL,
+        MeliAccountId INT NOT NULL,
+        ItemId NVARCHAR(40) NOT NULL,
+        ItemTitle NVARCHAR(300) NULL,
+        Cantidad INT NOT NULL,
+        UnitPrice DECIMAL(18,2) NOT NULL DEFAULT 0,
+        BuyerNickname NVARCHAR(120) NULL,
+        VentaFecha DATETIME2 NOT NULL,
+        PackId BIGINT NULL,
+        ShippingId BIGINT NULL,
+        Origen NVARCHAR(20) NOT NULL DEFAULT 'DEVOLUCION',
+        EntregadaCompradorAt DATETIME2 NULL,
+        ClaimId BIGINT NULL,
+        ClaimTipo NVARCHAR(30) NULL,
+        ClaimEstado NVARCHAR(30) NULL,
+        ReasonId NVARCHAR(30) NULL,
+        ReasonTexto NVARCHAR(300) NULL,
+        CantidadReclamada INT NULL,
+        ReclamoAt DATETIME2 NULL,
+        Resolucion NVARCHAR(60) NULL,
+        ResueltoPor NVARCHAR(30) NULL,
+        ResueltoAt DATETIME2 NULL,
+        Cobertura BIT NULL,
+        ConDevolucion BIT NULL,
+        ReturnId BIGINT NULL,
+        ReturnEstado NVARCHAR(40) NULL,
+        PlataEstado NVARCHAR(40) NULL,
+        VueltaShipmentId BIGINT NULL,
+        VueltaTracking NVARCHAR(80) NULL,
+        VueltaDestino NVARCHAR(300) NULL,
+        VueltaCreadaAt DATETIME2 NULL,
+        VueltaSalioAt DATETIME2 NULL,
+        VueltaLlegoAt DATETIME2 NULL,
+        MensajesJson NVARCHAR(MAX) NULL,
+        Estado NVARCHAR(20) NOT NULL DEFAULT 'POR_RECIBIR',
+        CantidadOk INT NULL,
+        ConfirmadoPor NVARCHAR(120) NULL,
+        ConfirmadoAt DATETIME2 NULL,
+        Nota NVARCHAR(500) NULL,
+        SyncAt DATETIME2 NULL,
+        SyncError NVARCHAR(300) NULL,
+        CreatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+        UpdatedAt DATETIME2 NULL
+    );
+    CREATE UNIQUE INDEX UX_MeliDevoluciones_OrdenItem ON Meli_Devoluciones (MeliOrderId, ItemId);
+    CREATE INDEX IX_MeliDevoluciones_Estado ON Meli_Devoluciones (Estado);
+END
+GO
