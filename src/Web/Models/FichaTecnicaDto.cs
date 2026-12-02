@@ -71,35 +71,32 @@ public class FichaProductoCafeDto
 /// <summary>
 /// Los datos de la ficha y cómo se cargan. La pantalla "Todas juntas" arma sus botones
 /// "Trabajar en:" con esta lista, así un dato nuevo se agrega en un solo lugar.
-/// Origen = true: en un blend ese dato va por cada parte (no en la ficha general).
+/// 2026-12-02 ficha corta: un blend se completa igual que un origen (sin partes) y salieron de la
+/// pantalla perfil (sello), finca, fragancia, sabor y retrogusto (lo cargado queda guardado en la base).
+/// Opcional = true: va en "Más datos", nunca cuenta como "falta" y sale en la ficha solo si se llenó.
 /// </summary>
 public static class FichaTecnicaCatalogo
 {
-    public record Campo(string Key, string Label, string Tipo, bool Origen = false, string[]? Opciones = null, string? Ayuda = null);
+    public record Campo(string Key, string Label, string Tipo, bool Opcional = false, string[]? Opciones = null, string? Ayuda = null);
 
     public static readonly Campo[] Campos =
     {
         new("fotos", "Fotos", "fotos"),
         new("azucar", "Azúcar", "azucar"),
         new("intensidad", "Intensidad", "intensidad"),
-        new("perfil", "Perfil (sello)", "texto", Ayuda: "Ej: FUNKY, CLÁSICO, INTENSO"),
-        new("especie", "Especie", "opciones", Opciones: new[] { "Arábica", "Robusta", "Arábica + Robusta" }),
-        new("pais", "País", "texto", Origen: true),
-        new("region", "Región", "texto", Origen: true),
-        new("finca", "Finca / productor", "texto", Origen: true),
-        new("altura", "Altura", "altura", Origen: true),
-        new("malla", "Malla", "texto", Origen: true, Ayuda: "Ej: 17/18"),
-        new("variedad", "Variedad", "texto", Origen: true),
-        new("proceso", "Proceso", "opciones", Origen: true, Opciones: new[] { "Lavado", "Natural", "Honey", "Despulpado" }),
         new("tueste", "Tueste", "opciones", Opciones: new[] { "Claro", "Medio", "Medio-oscuro", "Oscuro" }),
-        new("idealPara", "Ideal para", "texto", Ayuda: "Ej: Espresso · Filtro"),
-        new("puntaje", "Puntaje SCA", "texto"),
+        new("especie", "Especie", "opciones", Opciones: new[] { "Arábica", "Robusta", "Arábica + Robusta" }),
+        new("pais", "País", "texto", Ayuda: "Ej: Brasil · en un blend: Brasil y Colombia"),
+        new("region", "Región", "texto"),
+        new("altura", "Altura", "altura"),
+        new("proceso", "Proceso", "opciones", Opciones: new[] { "Lavado", "Natural", "Honey", "Despulpado" }),
         new("descripcion", "Descripción", "largo"),
-        new("fraganciaAroma", "Fragancia y aroma", "texto"),
-        new("sabor", "Sabor", "texto"),
-        new("retrogusto", "Retrogusto", "texto"),
-        new("rueda", "Rueda de sabores", "rueda"),
+        new("rueda", "Sabores", "rueda"),
         new("balance", "Balance", "balance"),
+        new("malla", "Malla", "texto", Opcional: true, Ayuda: "Ej: 17/18"),
+        new("puntaje", "Puntaje SCA", "texto", Opcional: true),
+        new("variedad", "Variedad", "texto", Opcional: true),
+        new("idealPara", "Ideal para", "texto", Opcional: true, Ayuda: "Ej: Espresso · Filtro"),
     };
 
     /// <summary>Altura: se cargan "desde" y "hasta" y queda guardada como "1.600 – 1.900 M.S.N.M.".
@@ -210,23 +207,7 @@ public static class FichaTecnicaCatalogo
         }
     }
 
-    public static string? GetComp(FichaComponenteDto c, string key) => key switch
-    {
-        "pais" => c.Pais, "region" => c.Region, "finca" => c.Finca,
-        "altura" => c.Altura, "malla" => c.Malla, "variedad" => c.Variedad, "proceso" => c.Proceso, _ => null
-    };
-
-    public static void SetComp(FichaComponenteDto c, string key, string? v)
-    {
-        switch (key)
-        {
-            case "pais": c.Pais = v; break; case "region": c.Region = v; break;
-            case "finca": c.Finca = v; break; case "altura": c.Altura = v; break; case "malla": c.Malla = v; break;
-            case "variedad": c.Variedad = v; break; case "proceso": c.Proceso = v; break;
-        }
-    }
-
-    /// <summary>¿Le falta este dato? (lo marcado "no aplica" nunca falta).</summary>
+    /// <summary>¿Le falta este dato? (lo marcado "no aplica" y lo opcional nunca falta).</summary>
     public static bool Falta(FichaTecnicaDto f, string key)
     {
         if (key == "fotos") return string.IsNullOrEmpty(f.FotoCafeUrl) && !f.NoAplica.Contains("fotoCafe")
@@ -236,9 +217,7 @@ public static class FichaTecnicaCatalogo
         if (key == "intensidad") return !f.NoAplica.Contains(key) && f.Intensidad is null;
         if (f.NoAplica.Contains(key)) return false;
         var campo = Campos.FirstOrDefault(c => c.Key == key);
-        if (campo is null) return false;
-        if (campo.Origen && f.EsBlend)
-            return f.Componentes.Count == 0 || f.Componentes.Any(c => string.IsNullOrWhiteSpace(GetComp(c, key)));
+        if (campo is null || campo.Opcional) return false;
         return key switch
         {
             "rueda" => FamiliasEncendidas(f).Count == 0,

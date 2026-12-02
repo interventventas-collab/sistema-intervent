@@ -74,16 +74,43 @@ public class CafeFichasTecnicasController : ControllerBase
         catch { return new(); }
     }
 
-    private static FichaTecnicaDto ToDto(CafeFichaTecnica f, CafeProducto? p) => new(
+    /// <summary>2026-12-02 ficha corta: un blend se completa igual que un origen (sin partes). Si la ficha
+    /// todavía tiene los datos en las partes viejas y no en la ficha, se juntan acá ("Brasil y Colombia").
+    /// Las partes quedan guardadas tal cual (ComponentesJson no se borra).</summary>
+    public static (string? Pais, string? Region, string? Altura, string? Proceso, string? Malla, string? Variedad) Origen(CafeFichaTecnica f)
+    {
+        var partes = LeerComponentes(f.ComponentesJson);
+        string? Juntar(Func<ComponenteDto, string?> sel)
+        {
+            var v = partes.Select(sel).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            return v.Count == 0 ? null : v.Count == 1 ? v[0] : string.Join(", ", v.Take(v.Count - 1)) + " y " + v[^1];
+        }
+        string? Primero(Func<ComponenteDto, string?> sel) => partes.Select(sel).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim();
+        string? Uno(Func<ComponenteDto, string?> sel)
+        {
+            var v = partes.Select(sel).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            return v.Count == 1 ? v[0] : null; // procesos distintos: no se inventa uno
+        }
+        static string? N(string? x) => string.IsNullOrWhiteSpace(x) ? null : x;
+        return (N(f.Pais) ?? Juntar(c => c.Pais), N(f.Region) ?? Juntar(c => c.Region), N(f.Altura) ?? Primero(c => c.Altura),
+                N(f.Proceso) ?? Uno(c => c.Proceso), N(f.Malla) ?? Primero(c => c.Malla), N(f.Variedad) ?? Juntar(c => c.Variedad));
+    }
+
+    private static FichaTecnicaDto ToDto(CafeFichaTecnica f, CafeProducto? p)
+    {
+        var o = Origen(f);
+        return new(
         f.Id, f.CafeProductoId, p?.Nombre, p?.Sku,
         f.Nombre, f.Tipo, f.Especie, f.Perfil,
-        f.Pais, f.Region, f.Finca, f.Altura, f.Variedad, f.Proceso,
+        o.Pais, o.Region, f.Finca, o.Altura, o.Variedad, o.Proceso,
         f.Tueste, f.IdealPara, f.Puntaje,
         f.Descripcion, f.FraganciaAroma, f.Sabor, f.Retrogusto,
         Lista(f.Rueda), f.Cuerpo, f.Acidez, f.Dulzor,
         LeerComponentes(f.ComponentesJson), Lista(f.NoAplica),
         Img(f.FotoCafeArchivo), Img(f.FotoEtiquetaArchivo), f.UpdatedBy, f.UpdatedAt,
-        Img(f.FotoEmpaqueArchivo), f.ContieneAzucar, f.Intensidad, LeerSabores(f.Sabores), f.Malla);
+        Img(f.FotoEmpaqueArchivo), f.ContieneAzucar, f.Intensidad, LeerSabores(f.Sabores), o.Malla);
+    }
 
     private async Task<FichaTecnicaDto> DtoAsync(CafeFichaTecnica f)
     {
