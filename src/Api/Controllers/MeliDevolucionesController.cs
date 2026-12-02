@@ -25,7 +25,7 @@ public class MeliDevolucionesController : ControllerBase
 
     public record DevolucionFilaDto(int Id, string Producto, int Cantidad, string? Comprador, DateTime VentaFecha,
         string Motivo, string EstadoTexto, bool Llego, bool Alerta, string Estado,
-        int? CantidadOk, string? ConfirmadoPor, DateTime? ConfirmadoAt);
+        int? CantidadOk, string? ConfirmadoPor, DateTime? ConfirmadoAt, string? Foto = null);
     public record DevolucionesResumenDto(int PorRecibir, int YaLlegaron, int Recibidos, int RotosNoVuelven);
     public record PasoDto(DateTime? Cuando, string Texto, bool Destacado, bool Pendiente);
     public record AdjuntoDto(string Nombre, string Url);
@@ -68,7 +68,8 @@ public class MeliDevolucionesController : ControllerBase
             _ => q.Where(d => d.Estado == "POR_RECIBIR"),
         };
         var lista = await q.ToListAsync(ct);
-        var filas = lista.Select(Fila).ToList();
+        var fotos = await FotosAsync(lista.Select(d => d.ItemId), ct);
+        var filas = lista.Select(d => Fila(d, fotos.GetValueOrDefault(d.ItemId))).ToList();
         // Primero las que ya llegaron (hay que revisarlas), después las alertas, después el resto por fecha.
         return filas.OrderByDescending(f => f.Llego).ThenByDescending(f => f.Alerta)
             .ThenByDescending(f => f.ConfirmadoAt ?? f.VentaFecha).ToList();
@@ -215,11 +216,30 @@ public class MeliDevolucionesController : ControllerBase
         return ("Sin datos de devolución en MeLi", false, false);
     }
 
-    private static DevolucionFilaDto Fila(MeliDevolucion d)
+    /// <summary>2026-12-02: foto de la publicación de MeLi (MeliItems.Thumbnail), en tamaño grande (-O).</summary>
+    private async Task<Dictionary<string, string>> FotosAsync(IEnumerable<string> itemIds, CancellationToken ct)
+    {
+        var ids = itemIds.Distinct().ToList();
+        if (ids.Count == 0) return new();
+        var filas = await _db.MeliItems.AsNoTracking()
+            .Where(m => ids.Contains(m.MeliItemId) && m.Thumbnail != null && m.Thumbnail != "")
+            .Select(m => new { m.MeliItemId, m.Thumbnail })
+            .ToListAsync(ct);
+        return filas.GroupBy(f => f.MeliItemId)
+            .ToDictionary(g => g.Key, g => FotoGrande(g.First().Thumbnail!));
+    }
+
+    private static string FotoGrande(string url)
+    {
+        url = url.Replace("http://", "https://");
+        return System.Text.RegularExpressions.Regex.Replace(url, "-[A-Z]\\.(jpg|webp|png)$", "-O.jpg");
+    }
+
+    private static DevolucionFilaDto Fila(MeliDevolucion d, string? foto = null)
     {
         var (texto, llego, alerta) = EstadoTexto(d);
         return new DevolucionFilaDto(d.Id, d.ItemTitle ?? d.ItemId, d.Cantidad, d.BuyerNickname, ArAUtc(d.VentaFecha),
-            MotivoCorto(d), texto, llego, alerta, d.Estado, d.CantidadOk, d.ConfirmadoPor, d.ConfirmadoAt);
+            MotivoCorto(d), texto, llego, alerta, d.Estado, d.CantidadOk, d.ConfirmadoPor, d.ConfirmadoAt, foto);
     }
 
     private async Task<DevolucionDetalleDto> Armar(MeliDevolucion d, CancellationToken ct)
@@ -241,7 +261,7 @@ public class MeliDevolucionesController : ControllerBase
             }
         }
 
-        var fila = Fila(d);
+        var fila = Fila(d, (await FotosAsync(new[] { d.ItemId }, ct)).GetValueOrDefault(d.ItemId));
 
         string? devuelve = d.CantidadReclamada.HasValue
             ? $"{d.CantidadReclamada} de {d.Cantidad} {(d.CantidadReclamada == 1 ? "unidad" : "unidades")}{(d.CantidadReclamada >= d.Cantidad ? " (devolución total)" : " (parcial)")}"
