@@ -4263,6 +4263,9 @@ public partial class ApiClient
     public Task<DevolucionDetalleDto?> GetDevolucionAsync(int id)
         => GetAsync<DevolucionDetalleDto>($"/api/stock/devoluciones/{id}");
 
+    public Task<BuscarEtiquetaDto?> BuscarDevolucionPorEtiquetaAsync(string codigo)
+        => GetAsync<BuscarEtiquetaDto>($"/api/stock/devoluciones/buscar?codigo={Uri.EscapeDataString(codigo)}");
+
     public Task<DevolucionDetalleDto?> DevolucionLlegoBienAsync(int id, int cantidadOk, string? nota)
         => PostDevolucionAsync($"/api/stock/devoluciones/{id}/llego-bien", new { cantidadOk, nota });
 

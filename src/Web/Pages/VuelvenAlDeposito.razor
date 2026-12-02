@@ -2,6 +2,8 @@
 @attribute [Authorize]
 @inject ApiClient Api
 @inject ToastService Toast
+@inject IJSRuntime JS
+@implements IAsyncDisposable
 
 @* 2026-12-02: ↩ Vuelven al depósito. Ventas de MeLi que el comprador devolvió o el correo no pudo
    entregar. El stock se suma SOLO cuando alguien del depósito confirma que el paquete llegó.
@@ -10,7 +12,11 @@
    Maqueta aprobada: scratchpad/Vuelven_al_deposito_PROPUESTA_2.png *@
 
 <div class="vad">
-    <h2 class="vad-t">↩ Vuelven al depósito</h2>
+    <div class="vad-cab">
+        <h2 class="vad-t">↩ Vuelven al depósito</h2>
+        @* 2026-12-02: leer la etiqueta del paquete que volvió con la cámara (o tipear el número) *@
+        <button class="vad-btn neg vad-escanear" @onclick="AbrirEscaner">📷 Escanear etiqueta</button>
+    </div>
     <div class="vad-sub">Ventas de MercadoLibre que el comprador devolvió o el correo no pudo entregar. El stock se suma solo cuando alguien confirma que el paquete llegó.</div>
 
     <div class="vad-tabs">
@@ -52,7 +58,7 @@
             }
         </div>
 
-        <div class="vad-det">
+        <div class="vad-det" tabindex="-1" @ref="detRef">
             @if (seleccionId is null)
             {
                 <div class="vad-gris">Elegí una devolución de la lista.</div>
@@ -214,6 +220,29 @@
     </div>
 </div>
 
+@if (escaner)
+{
+    <div class="vad-fondo" @onclick="CerrarEscaner">
+        <div class="vad-modal vad-modal-esc" @onclick:stopPropagation="true">
+            <div class="vad-mt">📷 Escanear etiqueta</div>
+            <div class="vad-s">Apuntá la cámara al QR o al código de barras de la etiqueta del paquete que volvió.</div>
+            <div id="vad-reader" class="vad-reader"></div>
+            @if (!string.IsNullOrEmpty(escMsg))
+            {
+                <div class="vad-escmsg @(escOk ? "" : "vad-rojo")">@escMsg</div>
+            }
+            <div class="vad-lbl">O escribí el número (envío, seguimiento o venta)</div>
+            <div class="vad-escfila">
+                <input class="vad-in" @bind="escTexto" @bind:event="oninput" @onkeydown="EscTecla" placeholder="Ej.: 48664171942" />
+                <button class="vad-btn neg" disabled="@escBuscando" @onclick="BuscarTipeado">Buscar</button>
+            </div>
+            <div class="vad-mbtns">
+                <button class="vad-btn" @onclick="CerrarEscaner">Cerrar</button>
+            </div>
+        </div>
+    </div>
+}
+
 @if (modal != null && det != null)
 {
     <div class="vad-fondo" @onclick="CerrarModal">
@@ -258,6 +287,13 @@
 <style>
     .vad { padding: 0.25rem 0.25rem 1.5rem; }
     .vad-t { margin: 0 0 0.15rem; font-size: 1.4rem; }
+    .vad-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+    .vad-escanear { margin-left: auto; padding: 0.55rem 0.95rem; font-size: 0.88rem; }
+    .vad-det:focus { outline: none; }
+    .vad-modal-esc { width: 440px; }
+    .vad-reader { width: 100%; margin-top: 0.6rem; border-radius: 8px; overflow: hidden; background: #111827; min-height: 220px; }
+    .vad-escmsg { font-size: 0.82rem; margin-top: 0.5rem; overflow-wrap: anywhere; }
+    .vad-escfila { display: flex; gap: 0.5rem; }
     .vad-sub { color: #6b7280; font-size: 0.8rem; margin-bottom: 0.8rem; }
     .vad-gris { color: #6b7280; }
     .vad-chico { font-size: 0.8rem; margin-bottom: 0.3rem; }
@@ -355,6 +391,95 @@
     private string? modal;
     private int cantidadOk;
     private string? nota;
+    private ElementReference detRef;
+
+    // ── Escanear etiqueta ──
+    private bool escaner;
+    private bool escBuscando;
+    private bool escOk;
+    private string? escMsg;
+    private string escTexto = "";
+    private string? escUltimo;
+    private DotNetObjectReference<VuelvenAlDeposito>? escRef;
+
+    private async Task AbrirEscaner()
+    {
+        escaner = true; escMsg = null; escTexto = ""; escUltimo = null;
+        escRef ??= DotNetObjectReference.Create(this);
+        StateHasChanged();
+        await Task.Yield(); // que el <div id="vad-reader"> entre al DOM
+        try { await JS.InvokeVoidAsync("scannerBarcode.start", "vad-reader", escRef); }
+        catch (Exception ex) { escOk = false; escMsg = "No pude abrir la cámara: " + ex.Message + ". Podés escribir el número abajo."; }
+    }
+
+    private async Task CerrarEscaner()
+    {
+        escaner = false;
+        try { await JS.InvokeVoidAsync("scannerBarcode.stop"); } catch { }
+    }
+
+    [JSInvokable]
+    public async Task OnScanDetected(string text, string format)
+    {
+        if (string.IsNullOrWhiteSpace(text) || escBuscando || text == escUltimo) return;
+        escUltimo = text;
+        await BuscarEtiqueta(text);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public void OnScanError(string message)
+    {
+        escOk = false;
+        escMsg = message + " Podés escribir el número abajo.";
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task EscTecla(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await BuscarTipeado();
+    }
+
+    private Task BuscarTipeado() => string.IsNullOrWhiteSpace(escTexto) ? Task.CompletedTask : BuscarEtiqueta(escTexto.Trim());
+
+    private async Task BuscarEtiqueta(string codigo)
+    {
+        escBuscando = true;
+        try
+        {
+            var r = await Api.BuscarDevolucionPorEtiquetaAsync(codigo);
+            if (r is null || !r.Encontrada || r.Id is null)
+            {
+                escOk = false;
+                escMsg = r?.Mensaje ?? "No encontré ninguna devolución con esa etiqueta.";
+                try { await JS.InvokeVoidAsync("scanBeep", false); } catch { }
+                return;
+            }
+            try { await JS.InvokeVoidAsync("scanBeep", true); } catch { }
+            await CerrarEscaner();
+            var destino = r.Estado switch { "RECIBIDO" => "RECIBIDO", "ROTO" or "NO_VUELVE" => "ROTOS", _ => "POR_RECIBIR" };
+            buscar = "";
+            if (tab != destino) { tab = destino; lista = null; }
+            await CargarLista(seleccionarPrimera: false);
+            await Seleccionar(r.Id.Value);
+            Toast.Success(r.Mensaje);
+            StateHasChanged();
+            await Task.Yield();
+            try { await detRef.FocusAsync(); } catch { } // en el celu baja hasta el detalle
+        }
+        catch (Exception ex)
+        {
+            escOk = false;
+            escMsg = "No pude buscar: " + ex.Message;
+        }
+        finally { escBuscando = false; }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("scannerBarcode.stop"); } catch { }
+        escRef?.Dispose();
+    }
 
     protected override async Task OnInitializedAsync()
     {

@@ -123,6 +123,47 @@ public class MeliDevolucionesController : ControllerBase
         return await Detalle(id, ct);
     }
 
+    public record BuscarEtiquetaDto(bool Encontrada, int? Id, string? Estado, string Mensaje);
+
+    /// <summary>2026-12-02: "📷 Escanear etiqueta". Recibe lo que leyó la cámara (QR o código de barras de la
+    /// etiqueta del paquete que volvió, o un número tipeado) y busca la devolución por cualquiera de sus números:
+    /// envío de vuelta, seguimiento, venta, pack, envío original, devolución o reclamo.</summary>
+    [HttpGet("buscar")]
+    public async Task<ActionResult<BuscarEtiquetaDto>> Buscar([FromQuery] string codigo, CancellationToken ct)
+    {
+        codigo = (codigo ?? "").Trim();
+        if (codigo.Length == 0) return new BuscarEtiquetaDto(false, null, null, "No llegó ningún código.");
+
+        var numeros = System.Text.RegularExpressions.Regex.Matches(codigo, "\\d{6,}")
+            .Select(m => long.TryParse(m.Value, out var v) ? v : (long?)null)
+            .Where(v => v.HasValue).Select(v => v!.Value).Distinct().ToList();
+        // Seguimientos tipo "ZQNSLPJHUVLLBEUTR2EX7LBU4Y": letras y números, 20 o más.
+        var palabras = System.Text.RegularExpressions.Regex.Matches(codigo.ToUpperInvariant(), "[A-Z0-9]{20,}")
+            .Select(m => m.Value).Distinct().ToList();
+
+        var q = _db.MeliDevoluciones.AsNoTracking();
+        var encontradas = await q.Where(d =>
+                (d.VueltaShipmentId != null && numeros.Contains(d.VueltaShipmentId.Value))
+                || numeros.Contains(d.MeliOrderId)
+                || (d.PackId != null && numeros.Contains(d.PackId.Value))
+                || (d.ShippingId != null && numeros.Contains(d.ShippingId.Value))
+                || (d.ReturnId != null && numeros.Contains(d.ReturnId.Value))
+                || (d.ClaimId != null && numeros.Contains(d.ClaimId.Value))
+                || (d.VueltaTracking != null && palabras.Contains(d.VueltaTracking)))
+            .OrderByDescending(d => d.Estado == "POR_RECIBIR").ThenByDescending(d => d.VentaFecha)
+            .Select(d => new { d.Id, d.Estado, d.ItemTitle })
+            .ToListAsync(ct);
+
+        if (encontradas.Count == 0)
+        {
+            var leido = codigo.Length > 120 ? codigo[..120] + "…" : codigo;
+            return new BuscarEtiquetaDto(false, null, null, $"No encontré ninguna devolución con esa etiqueta. Leí: {leido}");
+        }
+        var e = encontradas[0];
+        var msg = e.Estado == "POR_RECIBIR" ? $"Encontrada: {e.ItemTitle}" : $"Esta devolución ya estaba confirmada: {e.ItemTitle}";
+        return new BuscarEtiquetaDto(true, e.Id, e.Estado, msg);
+    }
+
     /// <summary>Foto o archivo que mandó el comprador o MeLi en un mensaje.</summary>
     [HttpGet("{id:int}/adjunto")]
     public async Task<IActionResult> Adjunto(int id, [FromQuery] string origen, [FromQuery] string archivo, CancellationToken ct)
