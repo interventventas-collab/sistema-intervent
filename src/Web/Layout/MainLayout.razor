@@ -1354,7 +1354,7 @@
                    2026-06-09: Stock masivo + Historial stock vuelven aca tambien (ademas de Favoritos)
                    porque el usuario penso que Favoritos era solo acceso directo y no encontraba Stock. *@
                 <NavGroup Label="📦 Stock y compras" Icon="@SvgIcons.Store" FlyoutMode="true"
-                          HasActiveChild="@(IsActive("/cafe/compras") || IsActive("/cafe/depositos") || IsActive("/cafe/stock-masivo") || IsActive("/cafe/historial-stock") || IsActive("/stock/reposicion") || IsActive("/stock/ranking") || IsActive("/cafe/ubicaciones") || IsActive("/deposito/plano") || IsActive("/deposito/tareas") || IsActive("/cafe/vencimientos") || IsActive("/stock/valuacion") || IsActive("/stock/ideal"))">
+                          HasActiveChild="@(IsActive("/cafe/compras") || IsActive("/cafe/depositos") || IsActive("/cafe/stock-masivo") || IsActive("/cafe/historial-stock") || IsActive("/stock/reposicion") || IsActive("/stock/ranking") || IsActive("/cafe/ubicaciones") || IsActive("/deposito/plano") || IsActive("/deposito/tareas") || IsActive("/cafe/vencimientos") || IsActive("/stock/valuacion") || IsActive("/stock/ideal") || IsActive("/stock/devoluciones"))">
                     <NavItem Href="/cafe/historial-stock" Label="📊 Historial stock" Icon="@SvgIcons.Tag"
                              IsActive="@IsActive("/cafe/historial-stock")" OnClick="@(() => NavigateTo("/cafe/historial-stock"))" />
                     @* 2026-06-15: pantalla nueva — listar reservas activas con detalle por orden MeLi *@
@@ -1367,6 +1367,9 @@
                     <NavItem Href="/stock/ideal" Label="📦 Stock ideal / Faltantes" Icon="@SvgIcons.Package"
                              Badge="@faltantesParaPedir" BadgeTitle="Productos abajo del stock ideal, para pedir"
                              IsActive="@IsActive("/stock/ideal")" OnClick="@(() => NavigateTo("/stock/ideal"))" />
+                    @* 2026-12-02: devoluciones de MeLi que vuelven al depósito *@
+                    <NavItem Href="/stock/devoluciones" Label="↩ Vuelven al depósito" Icon="@SvgIcons.Package"
+                             IsActive="@IsActive("/stock/devoluciones")" OnClick="@(() => NavigateTo("/stock/devoluciones"))" />
                     <NavItem Href="/stock/ranking" Label="🏆 Ranking productos" Icon="@SvgIcons.Tag"
                              IsActive="@IsActive("/stock/ranking")" OnClick="@(() => NavigateTo("/stock/ranking"))" />
                     @* 2026-09-24: dónde está cada producto en el depósito (planta + zona) *@
@@ -3123,6 +3126,7 @@
         { "cafe/stock-cafe", ("☕", "Stock de café", "/cafe/stock-cafe") },
         { "cafe/historial-stock", ("📊", "Historial stock", "/cafe/historial-stock") },
         { "stock/ideal", ("📦", "Stock ideal / Faltantes", "/stock/ideal") },
+        { "stock/devoluciones", ("↩", "Vuelven al depósito", "/stock/devoluciones") },
         { "cafe/vencimientos", ("📅", "Asignar vencimientos", "/cafe/vencimientos") },
         { "cafe/preparacion", ("📋", "Imprimir pedidos de Osmar", "/cafe/preparacion") },
         { "cafe/pedidos-whatsapp", ("💬", "Pedidos WhatsApp", "/cafe/pedidos-whatsapp") },

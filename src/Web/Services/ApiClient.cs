@@ -4252,6 +4252,40 @@ public partial class ApiClient
         return await GetAsync<StockIdealPendientesResultDto>(url);
     }
 
+    // 2026-12-02: ↩ Vuelven al depósito (devoluciones de MeLi). Los POST tiran HttpRequestException
+    // con el { error } que manda la API (ThrowIfErrorAsync), así la pantalla lo muestra en el aviso.
+    public Task<DevolucionesResumenDto?> GetDevolucionesResumenAsync()
+        => GetAsync<DevolucionesResumenDto>("/api/stock/devoluciones/resumen");
+
+    public Task<List<DevolucionFilaDto>?> GetDevolucionesAsync(string estado)
+        => GetAsync<List<DevolucionFilaDto>>($"/api/stock/devoluciones?estado={Uri.EscapeDataString(estado)}");
+
+    public Task<DevolucionDetalleDto?> GetDevolucionAsync(int id)
+        => GetAsync<DevolucionDetalleDto>($"/api/stock/devoluciones/{id}");
+
+    public Task<DevolucionDetalleDto?> DevolucionLlegoBienAsync(int id, int cantidadOk, string? nota)
+        => PostDevolucionAsync($"/api/stock/devoluciones/{id}/llego-bien", new { cantidadOk, nota });
+
+    public Task<DevolucionDetalleDto?> DevolucionRotoAsync(int id, string? nota)
+        => PostDevolucionAsync($"/api/stock/devoluciones/{id}/roto", new { nota });
+
+    public Task<DevolucionDetalleDto?> DevolucionNoVuelveAsync(int id, string? nota)
+        => PostDevolucionAsync($"/api/stock/devoluciones/{id}/no-vuelve", new { nota });
+
+    public Task<DevolucionDetalleDto?> DevolucionDeshacerAsync(int id)
+        => PostDevolucionAsync($"/api/stock/devoluciones/{id}/deshacer", null);
+
+    public Task<DevolucionDetalleDto?> DevolucionActualizarAsync(int id)
+        => PostDevolucionAsync($"/api/stock/devoluciones/{id}/actualizar", null);
+
+    private async Task<DevolucionDetalleDto?> PostDevolucionAsync(string url, object? body)
+    {
+        await SetAuthHeaderAsync();
+        var resp = body is null ? await _http.PostAsync(url, null) : await _http.PostAsJsonAsync(url, body);
+        await ThrowIfErrorAsync(resp);
+        return await resp.Content.ReadFromJsonAsync<DevolucionDetalleDto>();
+    }
+
     /// <summary>Solo el número de productos para pedir. Lo usa el menú, así que es liviano.</summary>
     public async Task<int> GetStockIdealPendientesContadorAsync()
     {

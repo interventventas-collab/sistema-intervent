@@ -1,0 +1,553 @@
+@page "/stock/devoluciones"
+@attribute [Authorize]
+@inject ApiClient Api
+@inject ToastService Toast
+
+@* 2026-12-02: ↩ Vuelven al depósito. Ventas de MeLi que el comprador devolvió o el correo no pudo
+   entregar. El stock se suma SOLO cuando alguien del depósito confirma que el paquete llegó.
+   Lista a la izquierda, todo el detalle de la devolución a la derecha.
+   Estilo: texto plano con " · ", rojo solo para alarmas, verde solo para la acción principal.
+   Maqueta aprobada: scratchpad/Vuelven_al_deposito_PROPUESTA_2.png *@
+
+<div class="vad">
+    <h2 class="vad-t">↩ Vuelven al depósito</h2>
+    <div class="vad-sub">Ventas de MercadoLibre que el comprador devolvió o el correo no pudo entregar. El stock se suma solo cuando alguien confirma que el paquete llegó.</div>
+
+    <div class="vad-tabs">
+        @foreach (var (clave, nombre) in Tabs)
+        {
+            var c = clave;
+            <button class="vad-tab @(tab == c ? "on" : "")" @onclick="() => CambiarTab(c)">@nombre · @Contador(c)</button>
+        }
+        <input class="vad-buscar" placeholder="Buscar producto, comprador, # venta, # reclamo o seguimiento"
+               @bind="buscar" @bind:event="oninput" />
+    </div>
+
+    <div class="vad-dos">
+        <div class="vad-lista">
+            @if (lista is null)
+            {
+                <div class="vad-vacio">Cargando…</div>
+            }
+            else if (errorLista != null)
+            {
+                <div class="vad-vacio">No se pudo cargar la lista: @errorLista</div>
+            }
+            else
+            {
+                var filas = Filtradas().ToList();
+                @if (filas.Count == 0)
+                {
+                    <div class="vad-vacio">No hay devoluciones acá.</div>
+                }
+                @foreach (var f in filas)
+                {
+                    var fila = f;
+                    <div class="vad-f @(seleccionId == f.Id ? "sel" : "")" @onclick="() => Seleccionar(fila.Id)">
+                        <div class="vad-n">@f.Cantidad × @f.Producto</div>
+                        <div class="vad-d">@LineaFila(f)</div>
+                        <div class="vad-e @(f.Alerta ? "vad-rojo" : f.Llego ? "vad-llego" : "")">@f.EstadoTexto</div>
+                    </div>
+                }
+            }
+        </div>
+
+        <div class="vad-det">
+            @if (seleccionId is null)
+            {
+                <div class="vad-gris">Elegí una devolución de la lista.</div>
+            }
+            else if (det is null)
+            {
+                <div class="vad-gris">@(errorDet ?? "Cargando…")</div>
+            }
+            else
+            {
+                var d = det;
+                <h3 class="vad-h">@d.Fila.Cantidad × @d.Fila.Producto</h3>
+                <div class="vad-s">@LineaProducto(d)</div>
+
+                <div class="vad-aviso">
+                    <div>
+                        <b>@d.AvisoTitulo</b>
+                        @if (!string.IsNullOrWhiteSpace(d.AvisoSub))
+                        {
+                            <div class="vad-s">@d.AvisoSub</div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(d.Nota))
+                        {
+                            <div class="vad-s">Nota: @d.Nota</div>
+                        }
+                    </div>
+                    <div class="vad-btns">
+                        @if (d.Fila.Estado == "POR_RECIBIR")
+                        {
+                            <button class="vad-btn ok" disabled="@trabajando" @onclick="() => AbrirModal(ModalLlegoBien)">✓ Llegó bien · sumar @d.Fila.Cantidad</button>
+                            <button class="vad-btn" disabled="@trabajando" @onclick="() => AbrirModal(ModalRoto)">Llegó roto</button>
+                            <div class="vad-mas">
+                                <button class="vad-btn" disabled="@trabajando" @onclick="() => menuMas = !menuMas">⋮</button>
+                                @if (menuMas)
+                                {
+                                    <div class="vad-menu">
+                                        <button @onclick="() => AbrirModal(ModalNoVuelve)">No vuelve (el comprador se quedó con el producto)</button>
+                                        <button @onclick="Actualizar">Actualizar con MeLi</button>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        else if (confirmarDeshacer)
+                        {
+                            <span class="vad-s">¿Seguro?</span>
+                            <button class="vad-btn" disabled="@trabajando" @onclick="Deshacer">Sí</button>
+                            <button class="vad-btn" @onclick="() => confirmarDeshacer = false">No</button>
+                        }
+                        else
+                        {
+                            <button class="vad-btn" disabled="@trabajando" @onclick="() => confirmarDeshacer = true">Deshacer</button>
+                        }
+                    </div>
+                </div>
+
+                <div class="vad-cols">
+                    <div class="vad-sec">
+                        <div class="vad-st">Números</div>
+                        <table class="vad-kv">
+                            <tr>
+                                <td>Venta</td>
+                                <td class="vad-mono">#@d.MeliOrderId
+                                    @if (!string.IsNullOrWhiteSpace(d.UrlVenta))
+                                    {
+                                        <a class="vad-lnk" href="@d.UrlVenta" target="_blank" rel="noopener">ver en MeLi ↗</a>
+                                    }
+                                </td>
+                            </tr>
+                            @if (d.PackId.HasValue) { <tr><td>Pack</td><td class="vad-mono">#@d.PackId</td></tr> }
+                            @if (d.ClaimId.HasValue) { <tr><td>Reclamo</td><td class="vad-mono">#@d.ClaimId</td></tr> }
+                            @if (d.ReturnId.HasValue) { <tr><td>Devolución</td><td class="vad-mono">#@d.ReturnId</td></tr> }
+                            @if (d.VueltaShipmentId.HasValue) { <tr><td>Envío de vuelta</td><td class="vad-mono">#@d.VueltaShipmentId</td></tr> }
+                            @if (!string.IsNullOrWhiteSpace(d.VueltaTracking)) { <tr><td>Seguimiento</td><td class="vad-mono">@d.VueltaTracking</td></tr> }
+                        </table>
+                    </div>
+                    <div class="vad-sec">
+                        <div class="vad-st">Reclamo</div>
+                        @if (d.ClaimId is null)
+                        {
+                            <div class="vad-gris vad-chico">Sin reclamo en MeLi</div>
+                        }
+                        <table class="vad-kv">
+                            @foreach (var (k, v) in Reclamo(d))
+                            {
+                                <tr><td>@k</td><td>@v</td></tr>
+                            }
+                        </table>
+                    </div>
+                </div>
+
+                <div class="vad-sec">
+                    <div class="vad-st">Recorrido</div>
+                    <div class="vad-linea">
+                        @foreach (var p in d.Recorrido ?? new())
+                        {
+                            <div>
+                                <span class="vad-cuando">@(p.Cuando.HasValue ? p.Cuando.Value.ToArTime().ToString("dd/MM HH:mm") : "—")</span>
+                                @if (p.Pendiente)
+                                {
+                                    <i class="vad-pend">@p.Texto</i>
+                                }
+                                else if (p.Destacado)
+                                {
+                                    <b>@p.Texto</b>
+                                }
+                                else
+                                {
+                                    <span>@p.Texto</span>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                var mensajes = d.Mensajes ?? new();
+                <div class="vad-sec">
+                    <div class="vad-st">Mensajes (@mensajes.Count)</div>
+                    @if (mensajes.Count == 0)
+                    {
+                        <div class="vad-gris vad-chico">Sin mensajes en el reclamo ni en la venta.</div>
+                    }
+                    @foreach (var m in mensajes)
+                    {
+                        <div class="vad-msg">
+                            <div class="vad-q">@m.De · @m.Cuando.ToArTime().ToString("dd/MM HH:mm") · @m.Donde</div>
+                            <div class="vad-txt">@m.Texto</div>
+                            @if (m.Adjuntos is { Count: > 0 })
+                            {
+                                <div class="vad-adj">
+                                    @foreach (var a in m.Adjuntos)
+                                    {
+                                        @if (EsImagen(a.Nombre))
+                                        {
+                                            <a href="@a.Url" target="_blank" rel="noopener" title="@a.Nombre"><img src="@a.Url" alt="@a.Nombre" /></a>
+                                        }
+                                        else
+                                        {
+                                            <a class="vad-lnk" href="@a.Url" target="_blank" rel="noopener">📎 @a.Nombre</a>
+                                        }
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <div class="vad-pie">
+                    @if (d.SyncAt.HasValue)
+                    {
+                        <span>Actualizado con MeLi @d.SyncAt.Value.ToArTime().ToString("dd/MM HH:mm")</span>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(d.SyncError))
+                    {
+                        <span class="vad-rojo"> · No se pudo actualizar: @d.SyncError</span>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@if (modal != null && det != null)
+{
+    <div class="vad-fondo" @onclick="CerrarModal">
+        <div class="vad-modal" @onclick:stopPropagation="true">
+            @if (modal == ModalLlegoBien)
+            {
+                <div class="vad-mt">¿Cuántas llegaron bien?</div>
+                <input class="vad-in vad-num" type="number" min="1" max="@det.Fila.Cantidad" @bind="cantidadOk" />
+                <span class="vad-s"> de @det.Fila.Cantidad</span>
+            }
+            else if (modal == ModalRoto)
+            {
+                <div class="vad-mt">Llegó roto</div>
+                <div class="vad-s">No se suma al stock.</div>
+            }
+            else
+            {
+                <div class="vad-mt">No vuelve</div>
+                <div class="vad-s">El comprador se quedó con el producto. No se suma al stock.</div>
+            }
+            <div class="vad-lbl">Nota (opcional)</div>
+            <input class="vad-in" @bind="nota" placeholder="Ej.: caja abierta, falta una pieza…" />
+            @if (modal == ModalLlegoBien)
+            {
+                <div class="vad-s vad-mtop">Se suman al stock y se actualiza la publicación en MeLi.</div>
+            }
+            <div class="vad-mbtns">
+                <button class="vad-btn" @onclick="CerrarModal">Cancelar</button>
+                @if (modal == ModalLlegoBien)
+                {
+                    <button class="vad-btn ok" disabled="@trabajando" @onclick="ConfirmarModal">Sumar al stock</button>
+                }
+                else
+                {
+                    <button class="vad-btn neg" disabled="@trabajando" @onclick="ConfirmarModal">Confirmar</button>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+<style>
+    .vad { padding: 0.25rem 0.25rem 1.5rem; }
+    .vad-t { margin: 0 0 0.15rem; font-size: 1.4rem; }
+    .vad-sub { color: #6b7280; font-size: 0.8rem; margin-bottom: 0.8rem; }
+    .vad-gris { color: #6b7280; }
+    .vad-chico { font-size: 0.8rem; margin-bottom: 0.3rem; }
+    .vad-rojo { color: #b91c1c !important; font-weight: 700; }
+    .vad-llego { color: #111827; font-weight: 700; }
+    .vad-tabs { display: flex; flex-wrap: wrap; gap: 1.2rem; align-items: center; margin-bottom: 0.65rem; }
+    .vad-tab { font: inherit; font-size: 0.88rem; background: none; border: 0; border-bottom: 2px solid transparent; color: #6b7280;
+               padding: 0 0 0.35rem; cursor: pointer; }
+    .vad-tab.on { color: #111827; font-weight: 600; border-color: #111827; }
+    .vad-buscar { margin-left: auto; width: 300px; max-width: 100%; border: 1px solid #d1d5db; border-radius: 8px; padding: 0.42rem 0.7rem; font: inherit; font-size: 0.82rem; }
+    .vad-dos { display: grid; grid-template-columns: 520px 1fr; gap: 1.1rem; align-items: start; }
+    .vad-lista { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; overflow: hidden; }
+    .vad-f { padding: 0.7rem 0.9rem; border-top: 1px solid #f3f4f6; cursor: pointer; }
+    .vad-f:first-child { border-top: 0; }
+    .vad-f:hover { background: #f9fafb; }
+    .vad-f.sel { background: #f3f4f6; box-shadow: inset 3px 0 0 #111827; }
+    .vad-n { font-weight: 600; font-size: 0.88rem; }
+    .vad-d { color: #6b7280; font-size: 0.78rem; margin-top: 0.1rem; }
+    .vad-e { font-size: 0.78rem; margin-top: 0.2rem; }
+    .vad-vacio { padding: 1rem; color: #6b7280; font-size: 0.85rem; }
+    .vad-det { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 1.1rem 1.35rem; min-width: 0; }
+    .vad-h { margin: 0; font-size: 1.12rem; }
+    .vad-s { color: #6b7280; font-size: 0.8rem; margin-top: 0.2rem; }
+    .vad-aviso { margin: 0.9rem 0 0.25rem; padding: 0.7rem 0.9rem; border-radius: 8px; background: #f9fafb; border: 1px solid #e5e7eb;
+                 display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+    .vad-aviso b { font-size: 0.9rem; }
+    .vad-btns { margin-left: auto; display: flex; align-items: center; gap: 0.5rem; }
+    .vad-btn { font: inherit; border-radius: 8px; padding: 0.45rem 0.75rem; font-size: 0.82rem; border: 1px solid #d1d5db; background: #fff;
+               white-space: nowrap; cursor: pointer; color: #111827; }
+    .vad-btn:hover { border-color: #111827; }
+    .vad-btn:disabled { opacity: 0.6; cursor: default; }
+    .vad-btn.ok { background: #10b981; border-color: #10b981; color: #fff; font-weight: 600; }
+    .vad-btn.neg { background: #111827; border-color: #111827; color: #fff; font-weight: 600; }
+    .vad-mas { position: relative; }
+    .vad-menu { position: absolute; right: 0; top: calc(100% + 4px); background: #fff; border: 1px solid #e5e7eb; border-radius: 8px;
+                box-shadow: 0 6px 20px rgba(0,0,0,0.1); z-index: 20; min-width: 290px; padding: 0.25rem 0; }
+    .vad-menu button { display: block; width: 100%; text-align: left; font: inherit; font-size: 0.82rem; background: none; border: 0;
+                       padding: 0.45rem 0.8rem; cursor: pointer; color: #111827; }
+    .vad-menu button:hover { background: #f3f4f6; }
+    .vad-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6rem; }
+    .vad-sec { margin-top: 1rem; min-width: 0; }
+    .vad-st { font-size: 0.68rem; letter-spacing: 0.05em; text-transform: uppercase; color: #9ca3af; font-weight: 700; margin-bottom: 0.35rem; }
+    .vad-kv { border-collapse: collapse; font-size: 0.82rem; }
+    .vad-kv td { padding: 0.18rem 1.1rem 0.18rem 0; vertical-align: top; overflow-wrap: anywhere; }
+    .vad-kv td:first-child { color: #6b7280; white-space: nowrap; }
+    .vad-mono { font-family: ui-monospace, Consolas, monospace; font-size: 0.78rem; }
+    .vad-lnk { color: #2563eb; margin-left: 0.3rem; font-family: inherit; }
+    .vad-linea { font-size: 0.82rem; line-height: 1.75; }
+    .vad-cuando { color: #6b7280; display: inline-block; width: 7.4rem; }
+    .vad-pend { color: #9ca3af; }
+    .vad-msg { border-left: 3px solid #e5e7eb; padding: 0.35rem 0.75rem; margin: 0.4rem 0; font-size: 0.82rem; line-height: 1.5; }
+    .vad-q { font-size: 0.75rem; color: #6b7280; margin-bottom: 0.1rem; }
+    .vad-txt { white-space: pre-line; overflow-wrap: anywhere; }
+    .vad-adj { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.35rem; align-items: center; }
+    .vad-adj img { max-width: 120px; max-height: 120px; border: 1px solid #e5e7eb; border-radius: 6px; display: block; }
+    .vad-adj .vad-lnk { margin-left: 0; }
+    .vad-pie { margin-top: 1.1rem; font-size: 0.75rem; color: #6b7280; }
+    .vad-fondo { position: fixed; inset: 0; background: rgba(17,24,39,0.35); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+    .vad-modal { background: #fff; border-radius: 10px; padding: 1.1rem 1.25rem; width: 360px; max-width: 100%; box-shadow: 0 12px 40px rgba(0,0,0,0.2); }
+    .vad-mt { font-weight: 700; font-size: 0.95rem; margin-bottom: 0.5rem; }
+    .vad-lbl { font-size: 0.7rem; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em; margin: 0.8rem 0 0.25rem; }
+    .vad-in { font: inherit; font-size: 0.85rem; border: 1px solid #d1d5db; border-radius: 6px; padding: 0.4rem 0.55rem; width: 100%; box-sizing: border-box; }
+    .vad-in.vad-num { width: 5rem; }
+    .vad-mtop { margin-top: 0.6rem; }
+    .vad-mbtns { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
+    @@media (max-width: 900px) {
+        .vad-dos { grid-template-columns: 1fr; }
+        .vad-cols { grid-template-columns: 1fr; gap: 0; }
+        .vad-buscar { margin-left: 0; width: 100%; }
+        .vad-btns { margin-left: 0; flex-wrap: wrap; }
+    }
+</style>
+
+@code {
+    private const string ModalLlegoBien = "bien";
+    private const string ModalRoto = "roto";
+    private const string ModalNoVuelve = "novuelve";
+
+    private static readonly (string Clave, string Nombre)[] Tabs =
+    {
+        ("POR_RECIBIR", "Por recibir"), ("RECIBIDO", "Recibidos"), ("ROTOS", "Rotos / no vuelven"),
+    };
+
+    private string tab = "POR_RECIBIR";
+    private DevolucionesResumenDto? resumen;
+    private List<DevolucionFilaDto>? lista;
+    private string? errorLista;
+    private string buscar = "";
+    private int? seleccionId;
+    private DevolucionDetalleDto? det;
+    private string? errorDet;
+    private bool trabajando;
+    private bool menuMas;
+    private bool confirmarDeshacer;
+    private string? modal;
+    private int cantidadOk;
+    private string? nota;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Task.WhenAll(CargarResumen(), CargarLista(seleccionarPrimera: true));
+    }
+
+    private int Contador(string clave) => resumen is null ? 0 : clave switch
+    {
+        "POR_RECIBIR" => resumen.PorRecibir,
+        "RECIBIDO" => resumen.Recibidos,
+        _ => resumen.RotosNoVuelven,
+    };
+
+    private async Task CargarResumen()
+    {
+        try { resumen = await Api.GetDevolucionesResumenAsync(); } catch { }
+    }
+
+    private async Task CargarLista(bool seleccionarPrimera)
+    {
+        try
+        {
+            lista = await Api.GetDevolucionesAsync(tab) ?? new();
+            errorLista = null;
+        }
+        catch (Exception ex) { lista = new(); errorLista = ex.Message; }
+        if (seleccionarPrimera)
+        {
+            var primera = lista.FirstOrDefault();
+            if (primera != null) await Seleccionar(primera.Id);
+            else { seleccionId = null; det = null; }
+        }
+    }
+
+    private async Task CambiarTab(string clave)
+    {
+        if (tab == clave) return;
+        tab = clave;
+        lista = null;
+        seleccionId = null;
+        det = null;
+        await CargarLista(seleccionarPrimera: true);
+    }
+
+    private async Task Seleccionar(int id)
+    {
+        seleccionId = id;
+        det = null;
+        errorDet = null;
+        menuMas = false;
+        confirmarDeshacer = false;
+        StateHasChanged();
+        try
+        {
+            var r = await Api.GetDevolucionAsync(id);
+            if (seleccionId != id) return; // tocaron otra mientras cargaba
+            det = r;
+            if (r is null) errorDet = "No se encontró la devolución.";
+        }
+        catch (Exception ex)
+        {
+            if (seleccionId == id) errorDet = "No se pudo cargar: " + ex.Message;
+        }
+    }
+
+    private IEnumerable<DevolucionFilaDto> Filtradas()
+    {
+        IEnumerable<DevolucionFilaDto> q = lista ?? new();
+        var t = buscar.Trim();
+        if (t.Length == 0) return q;
+        var partes = t.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return q.Where(f =>
+        {
+            var texto = $"{f.Producto} {f.Comprador}";
+            return partes.All(p => texto.Contains(p, StringComparison.OrdinalIgnoreCase));
+        });
+    }
+
+    private static string LineaFila(DevolucionFilaDto f)
+    {
+        var partes = new List<string>();
+        if (!string.IsNullOrWhiteSpace(f.Comprador)) partes.Add(f.Comprador);
+        partes.Add("venta " + f.VentaFecha.ToArTime().ToString("dd/MM"));
+        if (!string.IsNullOrWhiteSpace(f.Motivo)) partes.Add(f.Motivo);
+        return string.Join(" · ", partes);
+    }
+
+    private static string LineaProducto(DevolucionDetalleDto d)
+    {
+        var partes = new List<string>();
+        if (!string.IsNullOrWhiteSpace(d.Sku)) partes.Add(d.Sku);
+        if (!string.IsNullOrWhiteSpace(d.StockAhora)) partes.Add("stock ahora " + d.StockAhora);
+        if (d.UnitPrice > 0) partes.Add($"${d.UnitPrice.ToString("N0", EsAr)} c/u");
+        if (d.Total > 0) partes.Add($"total ${d.Total.ToString("N0", EsAr)}");
+        if (!d.ProductoVinculado) partes.Add("este producto no descuenta stock del sistema");
+        return string.Join(" · ", partes);
+    }
+
+    private static readonly CultureInfo EsAr = new("es-AR");
+
+    private static IEnumerable<(string, string)> Reclamo(DevolucionDetalleDto d)
+    {
+        if (!string.IsNullOrWhiteSpace(d.Origen)) yield return ("Origen", d.Origen);
+        if (!string.IsNullOrWhiteSpace(d.Fila.Comprador)) yield return ("Comprador", d.Fila.Comprador);
+        if (!string.IsNullOrWhiteSpace(d.ReasonTexto)) yield return ("Motivo", $"“{d.ReasonTexto}”");
+        if (!string.IsNullOrWhiteSpace(d.Devuelve)) yield return ("Devuelve", d.Devuelve);
+        if (!string.IsNullOrWhiteSpace(d.Resolvio)) yield return ("Resolvió", d.Resolvio);
+        if (!string.IsNullOrWhiteSpace(d.QuienPaga)) yield return ("¿Quién paga?", d.QuienPaga);
+        if (!string.IsNullOrWhiteSpace(d.Plata)) yield return ("Plata", d.Plata);
+    }
+
+    private static bool EsImagen(string nombre)
+    {
+        var n = (nombre ?? "").ToLowerInvariant();
+        return n.EndsWith(".jpg") || n.EndsWith(".jpeg") || n.EndsWith(".png") || n.EndsWith(".webp");
+    }
+
+    private void AbrirModal(string cual)
+    {
+        if (det is null) return;
+        menuMas = false;
+        modal = cual;
+        nota = null;
+        cantidadOk = det.Fila.Cantidad;
+    }
+
+    private void CerrarModal()
+    {
+        if (!trabajando) modal = null;
+    }
+
+    private async Task ConfirmarModal()
+    {
+        if (det is null || modal is null) return;
+        var id = det.Fila.Id;
+        var n = string.IsNullOrWhiteSpace(nota) ? null : nota.Trim();
+        switch (modal)
+        {
+            case ModalLlegoBien:
+                if (cantidadOk < 1 || cantidadOk > det.Fila.Cantidad)
+                {
+                    Toast.Error($"La cantidad tiene que ser entre 1 y {det.Fila.Cantidad}.");
+                    return;
+                }
+                var cant = cantidadOk;
+                await Ejecutar(() => Api.DevolucionLlegoBienAsync(id, cant, n),
+                    $"Listo: se {(cant == 1 ? "sumó 1 unidad" : $"sumaron {cant} unidades")} al stock.");
+                break;
+            case ModalRoto:
+                await Ejecutar(() => Api.DevolucionRotoAsync(id, n), "Listo: quedó como llegó roto.");
+                break;
+            default:
+                await Ejecutar(() => Api.DevolucionNoVuelveAsync(id, n), "Listo: quedó como que no vuelve.");
+                break;
+        }
+    }
+
+    private async Task Deshacer()
+    {
+        if (det is null) return;
+        var id = det.Fila.Id;
+        await Ejecutar(() => Api.DevolucionDeshacerAsync(id), "Listo: volvió a Por recibir.");
+    }
+
+    private async Task Actualizar()
+    {
+        menuMas = false;
+        if (det is null) return;
+        var id = det.Fila.Id;
+        await Ejecutar(() => Api.DevolucionActualizarAsync(id), "Actualizado con MeLi.", recargarLista: true);
+    }
+
+    private async Task Ejecutar(Func<Task<DevolucionDetalleDto?>> accion, string okMsg, bool recargarLista = true)
+    {
+        if (trabajando) return;
+        trabajando = true;
+        try
+        {
+            var r = await accion();
+            if (r != null) { det = r; seleccionId = r.Fila.Id; }
+            modal = null;
+            confirmarDeshacer = false;
+            Toast.Success(okMsg);
+            if (recargarLista)
+                await Task.WhenAll(CargarResumen(), CargarLista(seleccionarPrimera: false));
+        }
+        catch (Exception ex)
+        {
+            Toast.Error(ex.Message);
+        }
+        finally
+        {
+            trabajando = false;
+        }
+    }
+}

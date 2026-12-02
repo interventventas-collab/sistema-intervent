@@ -32,6 +32,7 @@
             }
             <span> · </span><span class="@(faltantes > 0 ? "sti-rojo" : "")">@faltantes para pedir</span>
             <span> · </span><span class="@(VencenPronto > 0 ? "sti-rojo" : "")">@VencenPronto vencen en 30 días</span>
+            <span> · </span><span class="@(devPorRecibir > 0 ? "sti-rojo" : "")">@devPorRecibir devoluciones por recibir</span>
             @if (tareas is not null)
             {
                 <span> · @tareas.Pendientes @(tareas.Pendientes == 1 ? "tarea abierta" : "tareas abiertas")</span>
@@ -44,6 +45,7 @@
         <a class="sti-b p" href="/cafe/stock-masivo">+ Cargar stock<small>entró mercadería</small></a>
         <a class="sti-b" href="/stock/ideal"><span>Faltantes para pedir</span>@if (faltantes > 0) {<span class="sti-n">@faltantes</span>}<small>lo que hay que comprar</small></a>
         <a class="sti-b" href="/stock/reposicion">Reposición / pedidos<small>pedidos al proveedor</small></a>
+        <a class="sti-b" href="/stock/devoluciones"><span>↩ Vuelven al depósito</span>@if (devPorRecibir > 0) {<span class="sti-n">@devPorRecibir</span>}<small>devoluciones de MeLi</small></a>
         <a class="sti-b" href="/cafe/vencimientos"><span>Vencimientos</span>@if (VencenPronto > 0) {<span class="sti-n">@VencenPronto</span>}<small>qué sacar primero</small></a>
         <a class="sti-b" href="/cafe/historial-stock">Historial<small>entradas y salidas</small></a>
         <a class="sti-b" href="/cafe/ubicaciones">Ubicaciones<small>dónde está cada cosa</small></a>
@@ -158,6 +160,7 @@
     private CoffeeStockKgDto? cafe;
     private DepTareasResumenDto? tareas;
     private int faltantes;
+    private int devPorRecibir;
     private string? error;
     private string buscar = "";
     private string filtro = "todos";
@@ -183,6 +186,7 @@
         var tTareas = Api.GetDepTareasResumenAsync();
         var tFalt = Api.GetStockIdealPendientesContadorAsync();
         var tCafe = Api.GetCoffeeStockKgAsync();
+        var tDev = Api.GetDevolucionesResumenAsync();
         try { lista = (await tLista)?.Filas ?? new(); }
         catch (Exception ex) { lista = new(); error = ex.Message; }
         try
@@ -197,6 +201,7 @@
         try { tareas = await tTareas; } catch { }
         try { faltantes = await tFalt; } catch { }
         try { cafe = await tCafe; } catch { }
+        try { devPorRecibir = (await tDev)?.PorRecibir ?? 0; } catch { }
     }
 
     private DateTime? Vence(int productoId) => vencimientos.TryGetValue(productoId, out var v) ? v : null;

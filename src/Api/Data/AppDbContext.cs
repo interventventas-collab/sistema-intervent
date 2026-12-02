@@ -386,6 +386,7 @@ public class AppDbContext : DbContext
     // 2026-11-26: "Café listo" que marca la tablet del tostadero (/tostadero)
     public DbSet<TostaderoCafeListo> TostaderoCafeListos => Set<TostaderoCafeListo>();
     public DbSet<TelefonoMensaje> TelefonoMensajes => Set<TelefonoMensaje>();
+    public DbSet<MeliDevolucion> MeliDevoluciones => Set<MeliDevolucion>();   // 2026-12-02: Vuelven al depósito
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
