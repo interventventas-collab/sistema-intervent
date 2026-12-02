@@ -1974,6 +1974,8 @@ public class StockIdealRowDto
     public string? UbicacionPlanta { get; set; }
     public string? UbicacionZona { get; set; }
     public string? Notas { get; set; }
+    /// <summary>2026-12-02: estantes del plano ("C4-F1-R2-A2"). Vacío = sin lugar en el plano.</summary>
+    public List<string> Plano { get; set; } = new();
 }
 
 public class StockIdealListResultDto
@@ -2732,6 +2734,8 @@ public class UbicacionesResumenDto
     public int ConZona { get; set; }
     public int SinLugar { get; set; }
     public int Dudosos { get; set; }
+    /// <summary>2026-12-02: productos activos que ya tienen estante en el plano.</summary>
+    public int EnPlano { get; set; }
     public List<UbicacionPlantaDto> Plantas { get; set; } = new();
     public List<UbicacionLugarDto> Lugares { get; set; } = new();
     public List<UbicacionZonaDto> Zonas { get; set; } = new();
@@ -2761,7 +2765,11 @@ public class UbicacionProductoDto
     public DateTime? DudosaAt { get; set; }
     public string? DudosaPor { get; set; }
     public int Pedidos { get; set; }
+    /// <summary>2026-12-02: códigos de estante del plano ("C4-F1-R2-A2"). Vacío = sin lugar en el plano.</summary>
+    public List<string> Plano { get; set; } = new();
 }
+/// <summary>2026-12-02: GET /api/cafe/ubicaciones/{id}/plano.</summary>
+public class UbicacionPlanoDto { public List<string> Plano { get; set; } = new(); public string? Planta { get; set; } }
 public class UbicacionAsignarResultDto { public bool Ok { get; set; } public int Cambiados { get; set; } public string? Lugar { get; set; } }
 
 // ─────────────────────────────────────────────────────────────────────────────

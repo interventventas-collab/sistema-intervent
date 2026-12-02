@@ -10,7 +10,10 @@
    mano: primero la PLANTA (PB / P1 / otro depósito), y si se sabe una ZONA corta (TOST =
    Tostadero). Se tilda un grupo (ej. buscar "vaso") y se le pone el lugar a todos juntos.
    Más adelante se suman pasillo y estante sin rehacer lo cargado.
-   Estilo: texto plano, color solo para "no estaba acá" (alarma). Sin desplegables. *@
+   Estilo: texto plano, color solo para "no estaba acá" (alarma). Sin desplegables.
+   2026-12-02: el PLANO del depósito es el único lugar donde se decide dónde va cada cosa. Acá se ve
+   el estante del plano (📍 C4-F1-R2-A2) y el botón "📦 Ubicar en el plano". Solo se puede corregir
+   la planta (PB / P1) de lo que todavía no tiene estante en el plano; la zona ya no se escribe acá. *@
 
 <style>
     .ub-wrap { max-width: 1100px; }
@@ -48,8 +51,8 @@
         @if (resumen is not null)
         {
             <p class="ub-avance">
-                <b>@resumen.ConPlanta</b> de @resumen.Total productos ya tienen planta
-                · @resumen.ConZona con zona
+                <b>@resumen.EnPlano</b> de @resumen.Total productos ya están en el plano
+                · @resumen.ConPlanta con planta
                 · <button class="ub-link" @onclick='() => ElegirLugar("sin")'>@resumen.SinLugar sin lugar</button>
                 @if (resumen.Dudosos > 0)
                 {
@@ -127,19 +130,16 @@
                                 @if (!string.IsNullOrEmpty(p.Marca)) { <span class="ub-gris" style="font-size:0.8rem;"> · @p.Marca</span> }
                             </td>
                             <td>
-                                @if (p.Lugar is null)
+                                @* 2026-12-02: manda el plano. Sin estante: la planta vieja como pista. *@
+                                @if (p.Plano.Count > 0)
                                 {
-                                    <span class="ub-gris">—</span>
+                                    <span title="@(p.CargadoPor is null ? "" : $"Cargado por {p.CargadoPor}{(p.CargadoAt is null ? "" : " el " + p.CargadoAt.Value.ToArTime().ToString("dd/MM HH:mm"))}")">📍 @(string.Join(", ", p.Plano))</span>
                                 }
                                 else
                                 {
-                                    <span title="@(p.CargadoPor is null ? "" : $"Cargado por {p.CargadoPor}{(p.CargadoAt is null ? "" : " el " + p.CargadoAt.Value.ToArTime().ToString("dd/MM HH:mm"))}")">📍 @p.Lugar</span>
-                                    @* 2026-11-26: si la zona es un estante del plano (H-1-2), link al plano marcándolo. *@
-                                    @if (ApiClient.EsCodigoEstante(p.Zona))
-                                    {
-                                        <a href="/deposito/plano?estante=@Uri.EscapeDataString(p.Zona!.Trim())" style="margin-left:0.4rem; font-size:0.8rem; color:#6b7280;">🗺 Ver en el plano</a>
-                                    }
+                                    <span class="ub-gris">Sin lugar en el plano@(p.Planta is null ? "" : " · estaba en " + NombrePlanta(p.Planta))</span>
                                 }
+                                <a href="/deposito/plano?llevar=@p.Id" style="margin-left:0.4rem; font-size:0.8rem; color:#2563eb; white-space:nowrap;">📦 Ubicar en el plano</a>
                                 @if (p.DudosaAt is not null)
                                 {
                                     <div class="ub-dudosa">
@@ -158,46 +158,19 @@
         @if (tildados.Count > 0)
         {
             <div class="ub-barra">
-                <b>Poner los @tildados.Count tildados en:</b>
-                @foreach (var pl in resumen?.Plantas ?? new())
+                @* 2026-12-02: el lugar se decide en el plano. Acá solo la planta (pista) de los que todavía no tienen estante. *@
+                <a class="btn btn-primary" href="@LinkPlano">📦 Ubicar en el plano (@tildados.Count)</a>
+                @if (SinPlanoTildados.Count > 0)
                 {
-                    <button class="ub-planta @(!EstanteActivo && nuevaPlanta == pl.Codigo ? "on" : "")" title="@pl.Nombre" @onclick="() => { nuevaPlanta = pl.Codigo; enEstante = false; }">
-                        @(pl.Codigo == "OTRO" ? "Otro depósito" : pl.Codigo)
-                    </button>
+                    <span style="color:#374151;">Corregir planta de @(SinPlanoTildados.Count == tildados.Count ? $"los {tildados.Count}" : $"{SinPlanoTildados.Count} sin estante") :</span>
+                    <button class="ub-planta" disabled="@guardando" title="Planta baja" @onclick='() => GuardarPlanta("PB")'>Planta baja</button>
+                    <button class="ub-planta" disabled="@guardando" title="Primer piso" @onclick='() => GuardarPlanta("P1")'>Arriba (P1)</button>
                 }
-                @* 2026-11-26: con UN solo tildado se puede elegir el estante del plano (rack · posición · nivel). *@
-                @if (tildados.Count == 1)
+                @if (SinPlanoTildados.Count < tildados.Count)
                 {
-                    <button class="ub-planta @(EstanteActivo ? "on" : "")" title="Elegir rack, posición y nivel del plano del depósito" @onclick="() => enEstante = true">📦 Estante</button>
+                    <span class="ub-gris" style="font-size:0.85rem;">@(tildados.Count - SinPlanoTildados.Count) ya están en el plano: su planta la manda el plano.</span>
                 }
-                @if (EstanteActivo)
-                {
-                    var unico = tildados.First();
-                    <Web.Pages.Deposito.ElegirEstante @key="unico" ProductoId="unico" Planta="@(productos?.FirstOrDefault(x => x.Id == unico)?.Planta)" OnGuardado="GuardadoEnEstante" />
-                    <button class="ub-link" style="color:#6b7280; margin-left:auto;" @onclick="() => { tildados.Clear(); enEstante = false; }">cancelar</button>
-                }
-                else
-                {
-                <input type="text" class="form-input" style="width:170px;" list="ub-zonas" maxlength="30"
-                       placeholder="@(nuevaPlanta == "OTRO" ? "cuál depósito" : "zona (opcional): TOST")"
-                       @bind="nuevaZona" @bind:event="oninput" />
-                <datalist id="ub-zonas">
-                    @foreach (var z in (resumen?.Zonas ?? new()).Where(z => nuevaPlanta == null || z.Planta == nuevaPlanta))
-                    {
-                        <option value="@z.Codigo">@z.Nombre</option>
-                    }
-                </datalist>
-                @if (ZonaEsNueva)
-                {
-                    <input type="text" class="form-input" style="width:190px;" maxlength="100"
-                           placeholder="nombre largo: Tostadero" @bind="nuevaZonaNombre" @bind:event="oninput" />
-                }
-                <button class="btn btn-primary" disabled="@(nuevaPlanta is null || guardando)" @onclick="Guardar">
-                    @(guardando ? "Guardando…" : TextoGuardar)
-                </button>
-                <button class="ub-link" style="color:#6b7280;" @onclick="SacarLugar">sacarles el lugar</button>
                 <button class="ub-link" style="color:#6b7280; margin-left:auto;" @onclick="() => tildados.Clear()">cancelar</button>
-                }
             </div>
         }
     </div>
@@ -212,9 +185,11 @@
     private bool cargando = true, guardando;
     private string? busqueda, categoria, lugar;
     private bool ordenPedidos = true;
-    private string? nuevaPlanta, nuevaZona, nuevaZonaNombre;
-    private bool enEstante; // 2026-11-26: "📦 Estante" elegido en la barra (solo con 1 tildado)
-    private bool EstanteActivo => enEstante && tildados.Count == 1;
+    // 2026-12-02: tildados que todavía no tienen estante en el plano (a esos se les puede corregir la planta).
+    private List<int> SinPlanoTildados => (productos ?? new()).Where(p => tildados.Contains(p.Id) && p.Plano.Count == 0).Select(p => p.Id).ToList();
+    private string LinkPlano => "/deposito/plano?llevar=" + string.Join(",", tildados);
+    private string NombrePlanta(string planta) => planta switch { "PB" => "planta baja", "P1" => "arriba", _ =>
+        (resumen?.Plantas.FirstOrDefault(x => x.Codigo == planta)?.Nombre ?? planta).ToLowerInvariant() };
     private System.Threading.Timer? debounce;
 
     private IEnumerable<UbicacionProductoDto> Ordenados => ordenPedidos
@@ -225,15 +200,6 @@
 
     private UbicacionLugarDto? LugarElegido =>
         resumen?.Lugares.FirstOrDefault(l => $"{l.Planta}|{l.Zona}" == lugar);
-
-    private string? ZonaNormalizada => string.IsNullOrWhiteSpace(nuevaZona)
-        ? null : string.Join(' ', nuevaZona.Trim().ToUpperInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries));
-
-    private bool ZonaEsNueva => nuevaPlanta is not null && ZonaNormalizada is not null
-        && !(resumen?.Zonas ?? new()).Any(z => z.Planta == nuevaPlanta && z.Codigo == ZonaNormalizada);
-
-    private string TextoGuardar => nuevaPlanta is null ? "Elegí la planta"
-        : "Guardar en " + nuevaPlanta + (ZonaNormalizada is null ? "" : " · " + ZonaNormalizada);
 
     protected override async Task OnInitializedAsync()
     {
@@ -268,14 +234,6 @@
 
     private void Tildar(int id) { if (!tildados.Add(id)) tildados.Remove(id); }
 
-    // 2026-11-26: guardado en un estante del plano (la API ya le puso planta + "H-1-2").
-    private async Task GuardadoEnEstante((string Codigo, string Planta) _)
-    {
-        tildados.Clear();
-        enEstante = false;
-        await Task.WhenAll(CargarResumen(), CargarProductos());
-    }
-
     private void TildarTodos()
     {
         if (productos is null) return;
@@ -283,32 +241,19 @@
         else foreach (var p in productos) tildados.Add(p.Id);
     }
 
-    private async Task Guardar()
+    // 2026-12-02: solo la planta, y solo a los que no están en el plano (la API rechaza los otros).
+    private async Task GuardarPlanta(string planta)
     {
-        if (nuevaPlanta is null) return;
-        var destino = nuevaPlanta + (ZonaNormalizada is null ? "" : " · " + ZonaNormalizada);
-        var yaTienen = productos?.Count(p => tildados.Contains(p.Id) && p.Lugar is not null && p.Lugar != destino) ?? 0;
-        var msg = $"¿Poner {tildados.Count} productos en {destino}?"
-            + (yaTienen > 0 ? $"\n\nOjo: {yaTienen} ya tenían otro lugar y se les cambia." : "");
+        var ids = SinPlanoTildados;
+        if (ids.Count == 0) return;
+        var msg = $"¿Marcar {ids.Count} productos como de {NombrePlanta(planta)}?\n\nEs solo una pista: el lugar exacto se pone en el plano.";
         if (!await JS.InvokeAsync<bool>("confirm", msg)) return;
-        await Asignar(nuevaPlanta, ZonaNormalizada, ZonaEsNueva ? nuevaZonaNombre : null);
-    }
-
-    private async Task SacarLugar()
-    {
-        if (!await JS.InvokeAsync<bool>("confirm", $"¿Sacarles el lugar a {tildados.Count} productos? Quedan como \"sin lugar\".")) return;
-        await Asignar(null, null, null);
-    }
-
-    private async Task Asignar(string? planta, string? zona, string? zonaNombre)
-    {
         guardando = true;
         try
         {
-            var r = await Api.AsignarUbicacionAsync(tildados.ToList(), planta, zona, zonaNombre);
-            ToastService.Success(planta is null ? $"Listo: {r?.Cambiados} quedaron sin lugar" : $"Listo: {r?.Cambiados} productos en {r?.Lugar}");
+            var r = await Api.AsignarUbicacionAsync(ids, planta, null, null);
+            ToastService.Success($"Listo: {r?.Cambiados} productos marcados en {NombrePlanta(planta)}");
             tildados.Clear();
-            nuevaZona = nuevaZonaNombre = null;
             await Task.WhenAll(CargarResumen(), CargarProductos());
         }
         catch (Exception ex) { ToastService.Error(ex.Message); }

@@ -52,7 +52,10 @@ public class StockIdealController : ControllerBase
         DateTime? UltimaEntrada,
         // 2026-11-11: para la solapa Configurar (x bulto, lugar en el depósito y nota del producto).
         int? UxB = null, string? UbicacionPlanta = null, string? UbicacionZona = null,
-        string? Ubicacion = null, string? Notas = null);
+        string? Ubicacion = null, string? Notas = null,
+        // 2026-12-02: estantes del plano del depósito ("C4-F1-R2-A2"). Vacío/null = sin lugar en el plano.
+        // La pantalla ya no cambia la zona: muestra esto y manda a "📦 Ubicar en el plano".
+        List<string>? Plano = null);
 
     public record StockIdealListResult(
         int Total, int ConIdeal, int Faltantes, int EnCero, decimal UnidadesFaltantes,
@@ -120,6 +123,8 @@ public class StockIdealController : ControllerBase
         // Ultima entrada de stock, solo de los productos que vamos a mostrar.
         var ids = prods.Select(p => p.Id).ToList();
         var ultimasEntradas = await UltimasEntradasAsync(ids);
+        // 2026-12-02: lugar en el plano de todos en una sola consulta.
+        var plano = await LugarPlanoHelper.CodigosAsync(_db, ids);
 
         var filas = prods
             .Select(p =>
@@ -131,7 +136,8 @@ public class StockIdealController : ControllerBase
                     Faltante(p.StockIdeal, p.StockPiso, stock), UnidadDe(p.Categoria),
                     ultimasEntradas.TryGetValue(p.Id, out var f) ? f : null,
                     p.UxB, p.UbicacionPlanta, p.UbicacionZona,
-                    UbicacionHelper.Texto(p.UbicacionPlanta, p.UbicacionZona), p.Notas);
+                    UbicacionHelper.Texto(p.UbicacionPlanta, p.UbicacionZona), p.Notas,
+                    plano.GetValueOrDefault(p.Id) ?? new List<string>());
             })
             .ToList();
 
@@ -301,7 +307,9 @@ public class StockIdealController : ControllerBase
     public record CeluEntrarRequest(string? Clave);
     public record CeluFila(int ProductoId, string? Codigo, string Nombre, string? Marca,
         decimal StockActual, int? StockIdeal, int? StockPiso, string Unidad, string? Barcode,
-        string? Foto = null, string? Ubicacion = null, DateTime? Vence = null, decimal VenceQuedan = 0);
+        string? Foto = null, string? Ubicacion = null, DateTime? Vence = null, decimal VenceQuedan = 0,
+        // 2026-12-02: estantes del plano del depósito (el lugar que manda). Vacío = sin lugar en el plano.
+        List<string>? Plano = null);
 
     private const int MAX_ITEMS_CELU = 20;
 
@@ -339,13 +347,15 @@ public class StockIdealController : ControllerBase
                 .Select(p => new { p.Id, p.UbicacionPlanta, p.UbicacionZona }).ToListAsync())
             .ToDictionary(x => x.Id, x => UbicacionHelper.Texto(x.UbicacionPlanta, x.UbicacionZona));
         var vencs = await VencimientosService.ResumenAsync(_db, ids);
+        var plano = await LugarPlanoHelper.CodigosAsync(_db, ids);
         return Ok(prods
             .OrderBy(p => p.Nombre)
             .Select(p =>
             {
                 var v = vencs.GetValueOrDefault(p.Id);
                 return new CeluFila(p.Id, p.Sku, p.Nombre, p.Marca, StockDe(p), p.StockIdeal, p.StockPiso, UnidadDe(p.Categoria), p.Barcode,
-                    fotos.GetValueOrDefault(p.Id), lugares.GetValueOrDefault(p.Id), v?.ProximoVence, v?.ProximoQuedan ?? 0);
+                    fotos.GetValueOrDefault(p.Id), lugares.GetValueOrDefault(p.Id), v?.ProximoVence, v?.ProximoQuedan ?? 0,
+                    plano.GetValueOrDefault(p.Id) ?? new List<string>());
             })
             .ToList());
     }

@@ -212,14 +212,22 @@
                                             <button type="button" class="tp-pb on" disabled="@(guardando == it.Id)" @onclick="() => HechoConNota(iSel)">✓ Hecho</button>
                                             break;
                                         default:
-                                            @foreach (var p in tarea.Plantas)
+                                            @* 2026-12-02: el lugar se decide SOLO en el plano. Con estante: "✓ está bien" lo marca hecho.
+                                               Sin estante: solo la planta (PB / P1) como pista. Sin zona. *@
+                                            <a class="tp-pb" style="text-decoration:none; color:inherit;" href="/deposito/plano?llevar=@it.ProductoId">📦 Ubicar en el plano</a>
+                                            @if (it.Plano is { Count: > 0 })
                                             {
-                                                var pSel = p;
-                                                <button type="button" class="tp-pb @(it.Hecho && (it.Valor ?? "").StartsWith(pSel.Codigo) ? "on" : "")"
-                                                        @onclick="() => GuardarUbicacion(iSel, pSel.Codigo)">@pSel.Codigo</button>
+                                                <button type="button" class="tp-pb @(it.Hecho ? "on" : "")" disabled="@(guardando == it.Id)" @onclick="() => GuardarUbicacion(iSel, null)">✓ está bien</button>
                                             }
-                                            <input class="tp-in bc" style="width:110px;" placeholder="zona (opcional)" maxlength="30"
-                                                   value="@(zonas.GetValueOrDefault(it.Id) ?? "")" @oninput="e => zonas[iSel.Id] = e.Value?.ToString()" />
+                                            else
+                                            {
+                                                @foreach (var p in tarea.Plantas.Where(x => x.Codigo is "PB" or "P1"))
+                                                {
+                                                    var pSel = p;
+                                                    <button type="button" class="tp-pb @(it.Hecho && it.Planta == pSel.Codigo ? "on" : "")"
+                                                            @onclick="() => GuardarUbicacion(iSel, pSel.Codigo)">@pSel.Codigo</button>
+                                                }
+                                            }
                                             break;
                                     }
                                 </td>
@@ -238,7 +246,7 @@
                                     else if (errores.TryGetValue(it.Id, out var err)) { <span class="tp-rojo">@err</span> }
                                     else if (!it.Hecho)
                                     {
-                                        <span class="tp-gris">@(tarea.Tipo switch { "UBICACION" => "tocá la planta", "FOTOS" => "subí la foto", "REVISAR" or "OTRO" => "tocá ✓ Hecho", _ => "escribí y Enter" })</span>
+                                        <span class="tp-gris">@(tarea.Tipo switch { "UBICACION" => (it.Plano is { Count: > 0 } ? "ubicalo en el plano o tocá ✓ está bien" : "ubicalo en el plano o tocá la planta"), "FOTOS" => "subí la foto", "REVISAR" or "OTRO" => "tocá ✓ Hecho", _ => "escribí y Enter" })</span>
                                         <text> · </text><button type="button" class="tp-link" @onclick="() => NoLoEncuentro(iSel)">no lo encuentro</button>
                                     }
                                     else if (it.NoEncontrado) { <span class="tp-rojo">no lo encontró · @it.HechoPor @Hora(it)</span> }
@@ -257,14 +265,23 @@
                             {
                                 <tr class="tp-extra">
                                     <td colspan="4">
-                                        <b>📍 ¿Dónde está?</b> <span class="tp-gris">(se corrige ya, sin aprobación)</span>
-                                        @foreach (var p in tarea.Plantas)
+                                        @* 2026-12-02: el lugar se cambia en el plano; sin estante se puede corregir solo la planta. *@
+                                        <b>📍 ¿Dónde está?</b>
+                                        <a class="tp-pb on" style="text-decoration:none;" href="/deposito/plano?llevar=@it.ProductoId">📦 Ubicar en el plano</a>
+                                        @if (it.Plano is { Count: > 0 })
                                         {
-                                            var pSel = p;
-                                            <button type="button" class="tp-pb @(extraPlanta == pSel.Codigo ? "on" : "")" @onclick="() => extraPlanta = pSel.Codigo">@pSel.Nombre</button>
+                                            <span class="tp-gris">ya está en el plano: @(string.Join(", ", it.Plano))</span>
                                         }
-                                        <input class="tp-in bc" style="width:150px;" placeholder="zona (opcional)" maxlength="30" @bind="extraZona" @bind:event="oninput" />
-                                        <button type="button" class="tp-pb on" disabled="@(extraPlanta is null)" @onclick="() => GuardarLugar(iSel)">Guardar lugar</button>
+                                        else
+                                        {
+                                            <span class="tp-gris">…o corregí solo la planta (se guarda ya, sin aprobación):</span>
+                                            @foreach (var p in tarea.Plantas.Where(x => x.Codigo is "PB" or "P1"))
+                                            {
+                                                var pSel = p;
+                                                <button type="button" class="tp-pb @(extraPlanta == pSel.Codigo ? "on" : "")" @onclick="() => extraPlanta = pSel.Codigo">@pSel.Nombre</button>
+                                            }
+                                            <button type="button" class="tp-pb on" disabled="@(extraPlanta is null)" @onclick="() => GuardarLugar(iSel)">Guardar planta</button>
+                                        }
                                         <button type="button" class="tp-link" @onclick="() => extraItem = null">cancelar</button>
                                     </td>
                                 </tr>
@@ -324,7 +341,8 @@
     private record ItemRes(int Id, string? Sku, string Nombre, string? Barcode, bool Hecho, int? Contado, int? StockAntes, bool NoEncontrado,
         string? Valor, string? HechoPor, DateTime? HechoAt, string? Lugar, int Apartados,
         string? NombreSugerido, string? NombreRevision, string? Planta, string? Zona, string? Foto, bool FotoPropia,
-        bool FotoEnRevision, string? FotoRevision, string? FotoPropuesta);
+        bool FotoEnRevision, string? FotoRevision, string? FotoPropuesta,
+        List<string>? Plano = null, int ProductoId = 0); // 2026-12-02: estantes del plano + id para "📦 Ubicar en el plano"
     private string? zoom;
     private int? subiendoFoto;
     private string? fotoMotivo, fotoLink;
@@ -450,8 +468,9 @@
         else await Mandar(it, new { noEncontrado = false, barcode = v });
     }
 
-    private Task GuardarUbicacion(ItemRes it, string planta) =>
-        Mandar(it, new { noEncontrado = false, planta, zona = zonas.GetValueOrDefault(it.Id) });
+    // 2026-12-02: solo la planta (o null = "✓ está bien" si ya está en el plano). La zona ya no se manda.
+    private Task GuardarUbicacion(ItemRes it, string? planta) =>
+        Mandar(it, new { noEncontrado = false, planta });
 
     private Task NoLoEncuentro(ItemRes it) => Mandar(it, new { noEncontrado = true });
 
@@ -526,7 +545,7 @@
 
     private async Task GuardarLugar(ItemRes it)
     {
-        var r = await Http.PostAsJsonAsync($"api/deposito-tareas/celu/{token}/item/{it.Id}/lugar", new { planta = extraPlanta, zona = extraZona });
+        var r = await Http.PostAsJsonAsync($"api/deposito-tareas/celu/{token}/item/{it.Id}/lugar", new { planta = extraPlanta });
         if (!r.IsSuccessStatusCode) { errores[it.Id] = await LeerError(r); return; }
         extraItem = null;
         tarea = await Http.GetFromJsonAsync<DetalleRes>($"api/deposito-tareas/celu/{token}/tarea/{tarea!.Id}");

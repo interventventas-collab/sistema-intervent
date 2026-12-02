@@ -496,40 +496,25 @@
                                         @if (f.UxB is > 0) { @Miles(f.UxB) } else { <span class="si-gris">—</span> }
                                     </td>
                                     <td class="si-ubi">
-                                        @if (ubiAbierta == pid)
+                                        @* 2026-12-02: el lugar se decide SOLO en el plano del depósito. Acá se ve el estante
+                                           del plano; sin estante, la planta vieja como pista (y solo eso se puede corregir). *@
+                                        @if (f.Plano?.Count > 0)
                                         {
-                                            <select class="si-ubi-sel" value="@ubiPlanta" @onchange="@(e => { ubiPlanta = e.Value?.ToString() ?? ""; ubiZona = ""; })">
-                                                <option value="">— sin lugar —</option>
-                                                @foreach (var pl in plantasUbi)
-                                                {
-                                                    <option value="@pl.Codigo">@pl.Nombre</option>
-                                                }
-                                            </select>
-                                            @if (ubiPlanta != "")
-                                            {
-                                                <input class="si-ubi-zona" list="si-zonas-@ubiPlanta" placeholder="zona" @bind="ubiZona"
-                                                       @onkeydown="@(e => OnUbiKeyDown(e, f))" />
-                                                <datalist id="si-zonas-@ubiPlanta">
-                                                    @foreach (var z in zonasUbi.Where(z => z.Planta == ubiPlanta))
-                                                    {
-                                                        <option value="@z.Codigo">@z.Nombre</option>
-                                                    }
-                                                </datalist>
-                                            }
-                                            <button class="si-link" disabled="@guardandoUbi" @onclick="() => GuardarUbicacion(f)">@(guardandoUbi ? "..." : "guardar")</button>
+                                            <span class="si-ubi-txt" style="cursor:default; border-bottom:none;">📍 @(string.Join(", ", f.Plano))</span>
+                                        }
+                                        else if (ubiAbierta == pid)
+                                        {
+                                            <button class="si-link" disabled="@guardandoUbi" @onclick='() => GuardarPlanta(f, "PB")'>planta baja</button>
+                                            <button class="si-link" disabled="@guardandoUbi" @onclick='() => GuardarPlanta(f, "P1")'>arriba</button>
                                             <button class="si-link si-gris" @onclick="() => ubiAbierta = null">cancelar</button>
                                         }
                                         else
                                         {
-                                            <span class="si-ubi-txt @(f.Ubicacion is null ? "vacia" : "")" title="Tocá para cambiar dónde está en el depósito"
-                                                  @onclick="() => AbrirUbicacion(f)">@(f.Ubicacion ?? "sin lugar")</span>
-                                            @* 2026-11-26: si la zona es un estante del plano (H-1-2), link al plano marcándolo. *@
-                                            @if (ApiClient.EsCodigoEstante(f.UbicacionZona))
-                                            {
-                                                <a href="/deposito/plano?estante=@Uri.EscapeDataString(f.UbicacionZona!.Trim())" title="Ver en el plano"
-                                                   style="margin-left:0.3rem; font-size:0.8rem; text-decoration:none;">🗺</a>
-                                            }
+                                            <span class="si-ubi-txt vacia" title="Tocá para corregir si está en planta baja o arriba"
+                                                  @onclick="() => AbrirUbicacion(f)">Sin lugar en el plano@(TextoPlanta(f.UbicacionPlanta))</span>
                                         }
+                                        <a href="/deposito/plano?llevar=@pid" title="Ubicar en el plano"
+                                           style="margin-left:0.3rem; font-size:0.8rem; text-decoration:none;">📦 Ubicar en el plano</a>
                                     </td>
                                     <td class="si-com">
                                         <input type="text" class="si-com-in" maxlength="500" placeholder="+ comentario"
@@ -733,50 +718,36 @@
     // 2026-11-11: solapa Configurar — comentario, ubicación y dar de baja.
     private readonly Dictionary<int, string> editsNota = new();
     private int? ubiAbierta;
-    private string ubiPlanta = "", ubiZona = "";
     private bool guardandoUbi;
-    private List<UbicacionPlantaDto> plantasUbi = new();
-    private List<UbicacionZonaDto> zonasUbi = new();
     private int? bajaPreguntando;
 
-    private async Task AbrirUbicacion(StockIdealRowDto f)
+    // 2026-12-02: la zona ya no se cambia acá (manda el plano). Solo se corrige la planta (PB / P1)
+    // de los que todavía no tienen estante en el plano.
+    private static string TextoPlanta(string? planta) => planta switch
+    {
+        "PB" => " · estaba en planta baja",
+        "P1" => " · estaba arriba",
+        null or "" => "",
+        _ => " · estaba en " + planta,
+    };
+
+    private void AbrirUbicacion(StockIdealRowDto f)
     {
         bajaPreguntando = null;
-        if (plantasUbi.Count == 0)
-        {
-            try
-            {
-                var r = await Api.GetUbicacionesResumenAsync();
-                if (r is not null) { plantasUbi = r.Plantas; zonasUbi = r.Zonas; }
-            }
-            catch (Exception ex) { ToastService.Error("Error: " + ex.Message); return; }
-        }
-        ubiPlanta = f.UbicacionPlanta ?? "";
-        ubiZona = f.UbicacionZona ?? "";
         ubiAbierta = f.ProductoId;
     }
 
-    private async Task OnUbiKeyDown(KeyboardEventArgs e, StockIdealRowDto f)
-    {
-        if (e.Key == "Enter") { await Task.Delay(50); await GuardarUbicacion(f); }
-        else if (e.Key == "Escape") ubiAbierta = null;
-    }
-
-    /// <summary>Mismo guardado que la pantalla Ubicaciones y el celu del depósito (/api/cafe/ubicaciones/asignar).</summary>
-    private async Task GuardarUbicacion(StockIdealRowDto f)
+    /// <summary>Mismo guardado que la pantalla Ubicaciones (/api/cafe/ubicaciones/asignar): solo la planta.</summary>
+    private async Task GuardarPlanta(StockIdealRowDto f, string planta)
     {
         guardandoUbi = true;
         try
         {
-            var planta = ubiPlanta == "" ? null : ubiPlanta;
-            var zona = planta is null || string.IsNullOrWhiteSpace(ubiZona) ? null : ubiZona.Trim();
-            var r = await Api.AsignarUbicacionAsync(new List<int> { f.ProductoId }, planta, zona, null);
-            if (r is null) { ToastService.Error("No se pudo guardar la ubicación"); return; }
+            var r = await Api.AsignarUbicacionAsync(new List<int> { f.ProductoId }, planta, null, null);
+            if (r is null) { ToastService.Error("No se pudo guardar la planta"); return; }
+            if (f.UbicacionPlanta != planta) f.UbicacionZona = null;
             f.UbicacionPlanta = planta;
-            f.UbicacionZona = zona?.ToUpperInvariant();
-            f.Ubicacion = r.Lugar;
-            if (zona is not null && !zonasUbi.Any(z => z.Planta == planta && z.Codigo == f.UbicacionZona))
-                zonasUbi.Add(new UbicacionZonaDto { Planta = planta!, Codigo = f.UbicacionZona! });
+            f.Ubicacion = planta;
             ubiAbierta = null;
             guardados.Add(f.ProductoId);
         }
