@@ -47,8 +47,11 @@ public class HojaDeRutaService
     public record Parada(int Nro, string Tipo, string Cliente, string Direccion, string? Telefono,
         List<Renglon> Lleva, string? Nota, string? Cobrar, string? Qr, string? QrTexto, bool EsRetiro, bool SinMercaderia,
         double Lat = 0, double Lng = 0);
-    public record Total(string Grupo, int Cant, string Nombre, SortedSet<int> VaA);
-    public record Hoja(string Repartidor, DateTime Dia, List<Parada> Paradas, List<Total> Totales, string? QrCelu)
+    /// <summary>Un renglón de "Lo que sube". Café: Cant en KG (1 kg, ½ y ¼ juntos), por producto y molienda.
+    /// Bonif = cuánto de eso es bonificación (renglón al 100% de descuento), que también se carga.</summary>
+    public record Total(string Grupo, decimal Cant, string Nombre, SortedSet<int> VaA, string? Unidad = null, decimal Bonif = 0,
+        Dictionary<string, int>? Bolsas = null);
+    public record Hoja(string Repartidor, DateTime Dia, List<Parada> Paradas, List<Total> Totales, string? QrCelu, int Bultos = 0)
     {
         /// <summary>02/12/2026: mapa de la zona (PNG), solo si lo pidieron con el tilde "Incluir mapa".</summary>
         public byte[]? Mapa { get; set; }
@@ -109,13 +112,18 @@ public class HojaDeRutaService
             var drv = g.First().AssignedDriver;
             var paradas = new List<Parada>();
             var totales = new Dictionary<(string, string), Total>();
-            void Sumar(string grupo, int cant, string nombre, int nro)
+            int bultos = 0;
+            void Sumar(string grupo, decimal cant, string nombre, int nro, string? clave = null, string? unidad = null,
+                bool bonif = false, string? bolsa = null, int unidades = 0)
             {
                 if (cant <= 0 || string.IsNullOrWhiteSpace(nombre)) return;
-                var k = (grupo, nombre.Trim().ToUpperInvariant());
-                if (!totales.TryGetValue(k, out var t)) totales[k] = t = new Total(grupo, 0, nombre.Trim(), new SortedSet<int>());
-                totales[k] = t with { Cant = t.Cant + cant };
+                bultos += unidades > 0 ? unidades : (int)Math.Ceiling(cant);
+                var k = (grupo, (clave ?? nombre).Trim().ToUpperInvariant());
+                if (!totales.TryGetValue(k, out var t))
+                    totales[k] = t = new Total(grupo, 0, nombre.Trim(), new SortedSet<int>(), unidad, 0, bolsa is null ? null : new());
+                totales[k] = t with { Cant = t.Cant + cant, Bonif = t.Bonif + (bonif ? cant : 0) };
                 totales[k].VaA.Add(nro);
+                if (bolsa is not null && totales[k].Bolsas is { } b) b[bolsa] = b.GetValueOrDefault(bolsa) + unidades;
             }
 
             int nro = 0;
@@ -164,9 +172,23 @@ public class HojaDeRutaService
                         {
                             foreach (var it in v.Items.Where(i => i.Categoria != "SERVICIO" && i.Categoria != "LIBRE" && !i.EsConceptoLibre && i.ServicioId == null))
                             {
+                                // 03/12/2026: lo BONIFICADO (100% de descuento) también se carga. Su nombre viene con
+                                // "(bonificación consumo septiembre)": se le saca para que sume con lo pago del mismo
+                                // producto (Núcleo: 15 kg pagos + 9 bonificados = 24 kg, y la hoja no los juntaba).
+                                var bonif = it.DescuentoPct >= 100;
                                 var nombre = NombreVenta(it);
-                                lleva.Add(new Renglon(it.Cantidad, nombre));
-                                Sumar(it.Categoria == "CAFE" ? "Café" : "Otros productos", it.Cantidad, nombre, nro);
+                                lleva.Add(new Renglon(it.Cantidad, nombre + (bonif ? " — BONIFICACIÓN" : "")));
+                                var limpio = SinBonif(it.ProductoNombreSnapshot);
+                                if (it.Categoria == "CAFE" && KgDe(it.Formato) is decimal kg)
+                                {
+                                    var mol = string.IsNullOrWhiteSpace(it.Molienda) ? null : it.Molienda!.Trim().ToLowerInvariant();
+                                    Sumar("Café", it.Cantidad * kg, limpio + (mol is null ? "" : " · " + mol), nro,
+                                        clave: $"{it.ProductoId?.ToString() ?? limpio}|{mol}", unidad: "kg", bonif: bonif,
+                                        bolsa: it.Formato, unidades: it.Cantidad);
+                                }
+                                else
+                                    Sumar(it.Categoria == "CAFE" ? "Café" : "Otros productos", it.Cantidad, SinBonif(nombre), nro,
+                                        clave: (it.ProductoId?.ToString() ?? "") + "|" + SinBonif(nombre), bonif: bonif);
                             }
                             var total = v.ArcaImpTotal is > 0 ? v.ArcaImpTotal.Value : v.Total;
                             cobrar = v.IsPaid ? "PAGADO" : Plata(total);
@@ -244,14 +266,23 @@ public class HojaDeRutaService
             var orden = new[] { "Café", "Otros productos", "Alquiler", "Paquetes MercadoLibre (van cerrados)" };
             var tots = totales.Values
                 .OrderBy(t => Array.IndexOf(orden, t.Grupo)).ThenBy(t => t.VaA.Min).ThenBy(t => t.Nombre).ToList();
-            hojas.Add(new Hoja(drv?.Nombre ?? "Repartidor", dia, paradas, tots, qrCelu));
+            hojas.Add(new Hoja(drv?.Nombre ?? "Repartidor", dia, paradas, tots, qrCelu, bultos));
         }
         return hojas.OrderBy(h => h.Repartidor).ToList();
     }
 
+    private static readonly System.Text.RegularExpressions.Regex RxBonif =
+        new(@"\s*\(bonificaci[oó]n[^)]*\)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    private static string SinBonif(string? n) => RxBonif.Replace(n ?? "", "").Trim();
+    private static decimal? KgDe(string? formato) => (formato ?? "").ToUpperInvariant() switch
+    {
+        "1KG" => 1m, "MEDIO" => 0.5m, "CUARTO" => 0.25m, _ => null
+    };
+    private static string Num(decimal n) => n.ToString("0.##", Es);
+
     private static string NombreVenta(CafeVentaItem it)
     {
-        var n = (it.ProductoNombreSnapshot ?? "").Trim();
+        var n = SinBonif(it.ProductoNombreSnapshot);
         if (it.Categoria == "CAFE")
         {
             var fmt = it.Formato switch { "1KG" => "1 kg", "MEDIO" => "½ kg", "CUARTO" => "¼ kg", _ => null };
@@ -282,13 +313,14 @@ public class HojaDeRutaService
                 h.Paradas.Select(p => new HojaDeRutaMapa.Punto(p.Nro, p.Lat, p.Lng)).ToList(), 1100, 1520);
     }
 
-    public byte[] Generar(List<Hoja> hojas)
+    /// <param name="soloResumen">03/12/2026: solo el encabezado y "Lo que sube a la camioneta" (sin el recorrido).</param>
+    public byte[] Generar(List<Hoja> hojas, bool soloResumen = false)
     {
         var doc = Document.Create(container =>
         {
             foreach (var h in hojas)
             {
-                container.Page(page => Pagina(page, h));
+                container.Page(page => Pagina(page, h, soloResumen));
                 if (h.Mapa is not null) container.Page(page => PaginaMapa(page, h));
             }
         });
@@ -316,7 +348,7 @@ public class HojaDeRutaService
         page.Footer().AlignRight().Text($"{h.Repartidor} · {h.Dia:dd/MM} · mapa").FontSize(7).FontColor(Colors.Grey.Medium);
     }
 
-    private static void Pagina(PageDescriptor page, Hoja h)
+    private static void Pagina(PageDescriptor page, Hoja h, bool soloResumen = false)
     {
         page.Size(PageSizes.A4);
         page.Margin(26);
@@ -325,7 +357,7 @@ public class HojaDeRutaService
         var entregas = h.Paradas.Count(p => !p.EsRetiro && !p.SinMercaderia);
         var retiros = h.Paradas.Count(p => p.EsRetiro);
         var otras = h.Paradas.Count(p => p.SinMercaderia);
-        var bultos = h.Totales.Sum(t => t.Cant);
+        var bultos = h.Bultos;
         var diaTxt = h.Dia.ToString("dddd dd/MM/yyyy", Es);
         diaTxt = char.ToUpper(diaTxt[0]) + diaTxt[1..];
 
@@ -368,7 +400,7 @@ public class HojaDeRutaService
             else
                 col.Item().PaddingTop(3).Table(tb =>
                 {
-                    tb.ColumnsDefinition(cd => { cd.ConstantColumn(34); cd.RelativeColumn(); cd.ConstantColumn(70); cd.ConstantColumn(42); cd.ConstantColumn(48); });
+                    tb.ColumnsDefinition(cd => { cd.ConstantColumn(48); cd.RelativeColumn(); cd.ConstantColumn(64); cd.ConstantColumn(42); cd.ConstantColumn(48); });
                     tb.Header(hd =>
                     {
                         static IContainer H(IContainer x) => x.BorderBottom(1).PaddingVertical(2).PaddingHorizontal(3);
@@ -385,17 +417,37 @@ public class HojaDeRutaService
                         if (t.Grupo != grupo)
                         {
                             grupo = t.Grupo;
-                            tb.Cell().ColumnSpan(5).PaddingTop(4).PaddingLeft(37).Text(grupo.ToUpperInvariant()).FontSize(7.5f).Bold().FontColor(Colors.Grey.Darken2);
+                            // Café: el total de kg de todo el café del repartidor, al lado del título.
+                            var kgCafe = h.Totales.Where(x => x.Grupo == grupo && x.Unidad == "kg").Sum(x => x.Cant);
+                            tb.Cell().ColumnSpan(5).PaddingTop(4).PaddingLeft(37).Text(t2 =>
+                            {
+                                t2.Span(grupo.ToUpperInvariant()).FontSize(7.5f).Bold().FontColor(Colors.Grey.Darken2);
+                                if (kgCafe > 0) t2.Span($"   —   {Num(kgCafe)} kg de café en total").FontSize(8.5f).Bold();
+                            });
                         }
-                        tb.Cell().Element(C).AlignRight().Text(t.Cant.ToString()).FontSize(11).Bold();
-                        tb.Cell().Element(C).AlignMiddle().Text(t.Nombre);
+                        tb.Cell().Element(C).AlignRight().Text(Num(t.Cant) + (t.Unidad is null ? "" : " " + t.Unidad)).FontSize(11).Bold();
+                        tb.Cell().Element(C).AlignMiddle().Column(cc =>
+                        {
+                            cc.Item().Text(t.Nombre);
+                            var det = new List<string>();
+                            // En qué bolsas va, si no es todo de 1 kg ("20 × 1 kg + 8 × ½ kg").
+                            if (t.Bolsas is { Count: > 0 } bs && !(bs.Count == 1 && bs.ContainsKey("1KG")))
+                                det.Add(string.Join(" + ", bs.OrderBy(b => b.Key switch { "1KG" => 0, "MEDIO" => 1, _ => 2 })
+                                    .Select(b => $"{b.Value} × {b.Key switch { "1KG" => "1 kg", "MEDIO" => "½ kg", "CUARTO" => "¼ kg", _ => b.Key }}")));
+                            if (t.Bonif > 0)
+                                det.Add(t.Bonif >= t.Cant ? "todo bonificación"
+                                    : $"{Num(t.Cant - t.Bonif)}{(t.Unidad is null ? "" : " " + t.Unidad)} pagos + {Num(t.Bonif)}{(t.Unidad is null ? "" : " " + t.Unidad)} BONIFICACIÓN");
+                            if (det.Count > 0) cc.Item().Text(string.Join(" · ", det)).FontSize(7.5f).Bold();
+                        });
                         tb.Cell().Element(C).AlignMiddle().Text(t.VaA.Count > 6 ? $"{t.VaA.Count} paradas" : string.Join(", ", t.VaA));
                         tb.Cell().Element(C).AlignMiddle().Element(Casillero);
                         tb.Cell().Element(C).AlignMiddle().Element(Casillero);
                     }
                 });
 
-            // 2 · Recorrido
+            // 2 · Recorrido (no va si pidieron solo el resumen)
+            if (!soloResumen)
+            {
             col.Item().PaddingTop(10).Text(t =>
             {
                 t.Span("2 · RECORRIDO EN ORDEN").Bold().FontSize(10);
@@ -464,6 +516,7 @@ public class HojaDeRutaService
 
             col.Item().PaddingTop(5).Text("Los QR son los mismos de la etiqueta o el comprobante: si el papel se rompe o se moja, se escanean desde esta hoja.")
                 .FontSize(7).FontColor(Colors.Grey.Darken1);
+            }
 
             // Pie para completar a mano
             col.Item().PaddingTop(12).ShowEntire().Column(c =>

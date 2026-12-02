@@ -2244,7 +2244,7 @@ public class MapeoStopsController : ControllerBase
     // driverId opcional: sin él, sale una hoja por cada repartidor del día (cada uno en su página).
     [HttpGet("hoja-ruta")]
     public async Task<IActionResult> HojaDeRuta([FromQuery] DateTime? fecha = null, [FromQuery] int? driverId = null,
-        [FromQuery] bool mapa = false)
+        [FromQuery] bool mapa = false, [FromQuery] bool soloResumen = false)
     {
         var dia = FechaDelMapa(fecha);
         var svc = HttpContext.RequestServices.GetRequiredService<HojaDeRutaService>();
@@ -2252,9 +2252,9 @@ public class MapeoStopsController : ControllerBase
         if (hojas.Count == 0)
             return NotFound(new { error = $"No hay paradas asignadas a repartidores el {dia:dd/MM}." });
         if (mapa) await svc.AgregarMapasAsync(hojas);   // 02/12/2026: página con el mapa de la zona
-        var pdf = svc.Generar(hojas);
+        var pdf = svc.Generar(hojas, soloResumen);   // 03/12/2026: solo "Lo que sube a la camioneta"
         var quien = hojas.Count == 1 ? "-" + hojas[0].Repartidor.Replace(' ', '-').ToLowerInvariant() : "";
-        return File(pdf, "application/pdf", $"hoja-de-ruta{quien}-{dia:yyyy-MM-dd}.pdf");
+        return File(pdf, "application/pdf", $"{(soloResumen ? "resumen-carga" : "hoja-de-ruta")}{quien}-{dia:yyyy-MM-dd}.pdf");
     }
 
     // ==== Descargar / Compartir ruta ====
