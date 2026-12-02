@@ -200,6 +200,9 @@ public class PlanoBuscarDto
     public int ProductoId { get; set; }
     public string? Sku { get; set; }
     public string? Nombre { get; set; }
+    /// <summary>2026-12-01: para la ficha del globito (ya venían en la respuesta del buscador).</summary>
+    public int? Stock { get; set; }
+    public string? Foto { get; set; }
     public List<PlanoLugarDto> Lugares { get; set; } = new();
 }
 
