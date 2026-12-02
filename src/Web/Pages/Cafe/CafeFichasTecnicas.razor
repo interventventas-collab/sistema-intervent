@@ -240,7 +240,7 @@
                     var hayMas = FichaTecnicaCatalogo.Campos.Any(c => c.Opcional && !string.IsNullOrWhiteSpace(FichaTecnicaCatalogo.Get(f, c.Key)));
                     <div class="ft-mas">
                         <span class="ft-mas-tit" @onclick="() => masAbierto = !masAbierto">@(masAbierto ? "▾" : "▸") Más datos (opcional)</span>
-                        <span class="ft-mut"> · malla, puntaje SCA, variedad, ideal para@(hayMas ? " · este café tiene alguno cargado" : "") · salen en la ficha solo si los llenás</span>
+                        <span class="ft-mut"> · malla, puntaje SCA, varietal, ideal para@(hayMas ? " · este café tiene alguno cargado" : "") · salen en la ficha solo si los llenás</span>
                         @if (masAbierto)
                         {
                             <div class="ft-row" style="margin-top:.5rem;">

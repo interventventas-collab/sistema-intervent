@@ -85,7 +85,7 @@ public static class FichaTecnicaCatalogo
         new("azucar", "Azúcar", "azucar"),
         new("intensidad", "Intensidad", "intensidad"),
         new("tueste", "Tueste", "opciones", Opciones: new[] { "Claro", "Medio", "Medio-oscuro", "Oscuro" }),
-        new("especie", "Especie", "opciones", Opciones: new[] { "Arábica", "Robusta", "Arábica + Robusta" }),
+        new("especie", "Variedad", "opciones", Opciones: new[] { "Arábica", "Robusta", "Arábica + Robusta" }),
         new("pais", "País", "texto", Ayuda: "Ej: Brasil · en un blend: Brasil y Colombia"),
         new("region", "Región", "texto"),
         new("altura", "Altura", "altura"),
@@ -95,7 +95,7 @@ public static class FichaTecnicaCatalogo
         new("balance", "Balance", "balance"),
         new("malla", "Malla", "texto", Opcional: true, Ayuda: "Ej: 17/18"),
         new("puntaje", "Puntaje SCA", "texto", Opcional: true),
-        new("variedad", "Variedad", "texto", Opcional: true),
+        new("variedad", "Varietal", "texto", Opcional: true, Ayuda: "Ej: Caturra, Castillo, Mundo Novo"),
         new("idealPara", "Ideal para", "texto", Opcional: true, Ayuda: "Ej: Espresso · Filtro"),
     };
 

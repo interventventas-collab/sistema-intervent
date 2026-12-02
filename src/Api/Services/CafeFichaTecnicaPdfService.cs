@@ -68,7 +68,7 @@ public class CafeFichaTecnicaPdfService
         var datos = new List<(string, string)>();
         if (V("proceso", o.Proceso) is string pr) datos.Add(("Proceso", pr));
         if (V("altura", o.Altura) is string al) datos.Add(("Altura", AlturaTexto(al)));
-        if (V("variedad", o.Variedad) is string va) datos.Add(("Variedad", va));
+        if (V("variedad", o.Variedad) is string va) datos.Add(("Varietal", va));
         if (V("malla", o.Malla) is string ma) datos.Add(("Malla", ma));
         // Termómetro de tostado: si el tueste es uno de la escala va en la barra; si es otro texto, como dato.
         var nivelTueste = noAplica.Contains("tueste") ? -1 : Array.FindIndex(Tuestes, t => string.Equals(t, f.Tueste?.Trim(), StringComparison.OrdinalIgnoreCase));

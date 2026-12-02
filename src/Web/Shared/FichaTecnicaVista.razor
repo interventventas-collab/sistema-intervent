@@ -215,7 +215,7 @@
             var d = new List<(string, string)>();
             if (V("proceso", F.Proceso) is string pr) d.Add(("Proceso", pr));
             if (V("altura", F.Altura) is string al) d.Add(("Altura", FichaTecnicaCatalogo.AlturaTexto(al)!));
-            if (V("variedad", F.Variedad) is string va) d.Add(("Variedad", va));
+            if (V("variedad", F.Variedad) is string va) d.Add(("Varietal", va));
             if (V("malla", F.Malla) is string ma) d.Add(("Malla", ma));
             // El tueste de la escala ya sale en el termómetro; solo un texto distinto va como dato.
             if (V("tueste", F.Tueste) is string tu && NivelTueste < 0) d.Add(("Tueste", tu));
