@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Caching.Memory;
 using System.Globalization;
 using Api.Data;
 using Api.Models;
@@ -31,14 +32,19 @@ public class PanoramaService
 {
     private readonly AppDbContext _db;
     private readonly CafeSaldosService _saldos;
+    private readonly ContadoraService _contadora;
+    private readonly Microsoft.Extensions.Caching.Memory.IMemoryCache _cache;
 
     private const decimal IVA = 1.21m;
     private static readonly string[] EstadosVentaMeli = { "paid", "shipped", "delivered" };
 
-    public PanoramaService(AppDbContext db, CafeSaldosService saldos)
+    public PanoramaService(AppDbContext db, CafeSaldosService saldos, ContadoraService contadora,
+                           Microsoft.Extensions.Caching.Memory.IMemoryCache cache)
     {
         _db = db;
         _saldos = saldos;
+        _contadora = contadora;
+        _cache = cache;
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -119,6 +125,12 @@ public class PanoramaService
 
     private static DateTime MinFecha(DateTime a, DateTime b) => a < b ? a : b;
 
+    /// <summary>2026-12-02: una publicación con variantes (colores, talles) tiene UNA fila por variante en
+    /// MeliItems. El cruce venta↔publicación por ItemId repetía la venta una vez por variante: en abril y
+    /// mayo 2026 MercadoLibre salía al doble ($122 M en vez de $58 M). Se queda una fila por venta.</summary>
+    private static List<T> UnaPorVenta<T>(List<T> filas, Func<T, int> id) =>
+        filas.GroupBy(id).Select(g => g.First()).ToList();
+
     private static string Mes(int m) => m switch
     {
         1 => "Enero", 2 => "Febrero", 3 => "Marzo", 4 => "Abril", 5 => "Mayo", 6 => "Junio",
@@ -145,11 +157,19 @@ public class PanoramaService
         // confiable. Null si la pata no tiene margen. Menos de 100 = el resto no se puede saber.
         decimal? MargenCobertura);
 
+    // 2026-12-02: Ie = alquileres que YA pasaron; IeReservado = los que vienen. IvCafe/FkCafe = parte café.
+    // FkCom = venta directa sin factura (".COM"). IvaVenta/IvaCompra = balanza ARCA (null si no hay datos).
     public record PuntoSerieDto(int Anio, int Mes, string Etiqueta,
         decimal Iv, decimal Ie, decimal Fk, decimal Lg,
         decimal MargenIv, decimal MargenFk,
         int OpsIv, int OpsIe, int OpsFk, int OpsLg,
-        decimal KgCafe);
+        decimal KgCafe,
+        List<CuentaMeliMesDto> Cuentas, decimal IvCafe,
+        decimal FkCom, decimal FkCafe,
+        decimal IeReservado, decimal IeConFactura,
+        decimal? IvaVenta, decimal? IvaCompra, decimal? Proyeccion);
+
+    public record CuentaMeliMesDto(int Id, string Nombre, decimal Facturado, decimal Cafe);
 
     public record FilaRankingDto(string Nombre, string Pata, decimal Valor, decimal? Margen,
         decimal? Var, string? Detalle);
@@ -175,7 +195,9 @@ public class PanoramaService
         DateTime GeneradoAt,
         // 2026-11-19: detalle de las tarjetas de Intereventos y Logística.
         AlquilerDetalleDto? Alquiler = null,
-        LogisticaDetalleDto? Logistica = null);
+        LogisticaDetalleDto? Logistica = null,
+        // 2026-12-02: de qué empresa es la balanza ARCA del gráfico.
+        string? ArcaEmpresa = null);
 
     /// <summary>2026-11-19: un renglón "nombre · cantidad" (tipo de entrega, repartidor, etc.).</summary>
     public record ParDto(string Nombre, int Cantidad);
@@ -238,7 +260,8 @@ public class PanoramaService
             totalOps, varTotal,
             Math.Round(kg, 2), kgVar,
             serie, rankings, avisos, primerMes,
-            DateTime.UtcNow, alqDet, lgDetalle);
+            DateTime.UtcNow, alqDet, lgDetalle,
+            (await EmpresaArcaAsync(ct))?.Nombre);
     }
 
     /// <summary>El mes más viejo que tiene algo cargado en este sistema, mirando las tres
@@ -425,12 +448,13 @@ public class PanoramaService
             from mi in gj.DefaultIfEmpty()
             select new
             {
-                o.MeliOrderId, o.PackId, o.TotalAmount, o.UnitPrice, o.Quantity, o.ItemId,
+                o.Id, o.MeliOrderId, o.PackId, o.TotalAmount, o.UnitPrice, o.Quantity, o.ItemId,
                 Fee = mi != null ? mi.SaleFeeAmount : null,
                 FeeSnap = mi != null ? mi.SaleFeePriceSnapshot : null,
                 FeeShip = mi != null ? mi.SaleFeeShippingCost : null,
                 Precio = mi != null ? (decimal?)mi.Price : null
             }).ToListAsync(ct);
+        ordenes = UnaPorVenta(ordenes, x => x.Id);
 
         decimal fact = 0m, margen = 0m, factConMargen = 0m;
         foreach (var o in ordenes)
@@ -796,7 +820,9 @@ public class PanoramaService
     private async Task<List<PuntoSerieDto>> SerieAsync(int meses,
         Dictionary<string, decimal> costoMeli, CancellationToken ct)
     {
-        var hoy = AhoraAr().Date;
+        var ahora = AhoraAr();
+        var hoy = ahora.Date;
+        var manana = hoy.AddDays(1);
         var finVentana = new DateTime(hoy.Year, hoy.Month, 1).AddMonths(1);
         var iniVentana = finVentana.AddMonths(-meses);
 
@@ -809,12 +835,30 @@ public class PanoramaService
             from mi in gj.DefaultIfEmpty()
             select new
             {
+                o.Id, o.MeliAccountId,
                 o.DateCreated, o.MeliOrderId, o.PackId, o.TotalAmount, o.UnitPrice, o.Quantity, o.ItemId,
                 Fee = mi != null ? mi.SaleFeeAmount : null,
                 FeeSnap = mi != null ? mi.SaleFeePriceSnapshot : null,
                 FeeShip = mi != null ? mi.SaleFeeShippingCost : null,
                 Precio = mi != null ? (decimal?)mi.Price : null
             }).ToListAsync(ct);
+        meli = UnaPorVenta(meli, x => x.Id);
+
+        // 2026-12-02: cuentas de MeLi por separado (cada una es una sociedad distinta).
+        var cuentas = await _db.MeliAccounts.AsNoTracking()
+            .Select(a => new { a.Id, a.Nickname }).ToListAsync(ct);
+
+        // 2026-12-02: qué publicaciones son CAFÉ. OJO: Cafe_Productos es el catálogo GENERAL (el prefijo
+        // "Cafe_" es histórico) y los combos son packs de cualquier cosa (sets de sillas, reposeras...).
+        // Café = producto con Categoria CAFE (los que se venden por kilo/½/¼), o un pack/kit que lleve uno.
+        var prodCafe = _db.CafeProductos.Where(p => p.Categoria == "CAFE").Select(p => p.Id);
+        var combosCafe = _db.CafeComboItems.Where(ci => prodCafe.Contains(ci.ProductoId)).Select(ci => ci.ComboId);
+        var kitsCafe = _db.CafeKitItems.Where(ki => prodCafe.Contains(ki.ProductoId)).Select(ki => ki.KitId);
+        var itemsCafe = (await _db.MeliItems.AsNoTracking()
+            .Where(mi => (mi.CafeProductoId != null && prodCafe.Contains(mi.CafeProductoId.Value))
+                      || (mi.CafeComboId != null && combosCafe.Contains(mi.CafeComboId.Value))
+                      || (mi.CafeKitId != null && kitsCafe.Contains(mi.CafeKitId.Value)))
+            .Select(mi => mi.MeliItemId).Distinct().ToListAsync(ct)).ToHashSet();
 
         // ── Café (cabecera) ──
         var cafe = await _db.CafeVentas.AsNoTracking()
@@ -823,6 +867,19 @@ public class PanoramaService
                         && v.Fecha >= iniVentana && v.Fecha < finVentana)
             .Select(v => new { v.Id, v.Fecha, v.Total, v.Margen, v.TipoComprobante, v.EntregaPor })
             .ToListAsync(ct);
+
+        // 2026-12-02: qué parte de cada venta directa es café (por los renglones). La parte se aplica
+        // sobre el total de la venta, así los descuentos generales se reparten parejo.
+        var idsCafe = cafe.Select(v => v.Id).ToList();
+        var renglones = await _db.CafeVentaItems.AsNoTracking()
+            .Where(i => idsCafe.Contains(i.VentaId))
+            .Select(i => new { i.VentaId, i.Categoria, i.Subtotal })
+            .ToListAsync(ct);
+        var parteCafe = renglones.GroupBy(i => i.VentaId).ToDictionary(g => g.Key, g =>
+        {
+            var tot = g.Sum(x => x.Subtotal);
+            return tot > 0 ? g.Where(x => x.Categoria == "CAFE").Sum(x => x.Subtotal) / tot : 0m;
+        });
 
         // ── Café (kilos) ──
         var kilos = await (
@@ -839,11 +896,18 @@ public class PanoramaService
         // ── Alquileres ──
         var alq = await _db.AlqReservas.AsNoTracking()
             .Where(x => x.Estado != "cancelado" && x.FechaEntrega >= iniVentana && x.FechaEntrega < finVentana)
-            .Select(x => new { x.FechaEntrega, x.MontoTotal, x.EntregadoAt, x.RetiradoAt })
+            .Select(x => new
+            {
+                x.FechaEntrega, x.MontoTotal, x.EntregadoAt, x.RetiradoAt,
+                ConFactura = _db.AlqReservaComprobantes.Any(c => c.ReservaId == x.Id && c.Cae != null)
+            })
             .ToListAsync(ct);
 
         // 2026-11-19: entregas propias de cada mes, con el mismo criterio que la tarjeta Logística.
         var eventosLog = await EventosLogisticaAsync(iniVentana, finVentana, ct);
+
+        // 2026-12-02: balanza de IVA (ARCA) de la empresa que factura MeLi y lo directo.
+        var arca = await BalanzaArcaAsync(ct);
 
         var puntos = new List<PuntoSerieDto>(meses);
         for (int k = 0; k < meses; k++)
@@ -851,44 +915,122 @@ public class PanoramaService
             var ini = iniVentana.AddMonths(k);
             var fin = ini.AddMonths(1);
 
-            decimal fIv = 0m, mIv = 0m;
-            foreach (var o in meli.Where(x => x.DateCreated >= ini && x.DateCreated < fin))
+            decimal fIv = 0m, mIv = 0m, cafeIv = 0m;
+            var delMesMeli = meli.Where(x => x.DateCreated >= ini && x.DateCreated < fin).ToList();
+            foreach (var o in delMesMeli)
             {
                 fIv += o.TotalAmount;
+                if (itemsCafe.Contains(o.ItemId)) cafeIv += o.TotalAmount;
                 costoMeli.TryGetValue(o.ItemId, out var costo);
                 var m = MargenOrden(o.UnitPrice, o.Quantity, costo > 0 ? costo : null,
                                     o.Fee, o.FeeSnap, o.FeeShip, o.Precio);
                 if (m.HasValue) mIv += m.Value;
             }
-            var opsIv = meli.Where(x => x.DateCreated >= ini && x.DateCreated < fin)
-                            .Select(x => x.PackId?.ToString() ?? x.MeliOrderId.ToString())
-                            .Distinct().Count();
+            var opsIv = delMesMeli.Select(x => x.PackId?.ToString() ?? x.MeliOrderId.ToString()).Distinct().Count();
+            var porCuenta = cuentas
+                .Select(c => new CuentaMeliMesDto(c.Id, c.Nickname,
+                    Math.Round(delMesMeli.Where(x => x.MeliAccountId == c.Id).Sum(x => x.TotalAmount), 2),
+                    Math.Round(delMesMeli.Where(x => x.MeliAccountId == c.Id && itemsCafe.Contains(x.ItemId)).Sum(x => x.TotalAmount), 2)))
+                .Where(c => c.Facturado != 0)
+                .OrderByDescending(c => c.Facturado)
+                .ToList();
 
-            decimal fFk = 0m, mFk = 0m; int opsFk = 0, repartidas = 0;
+            decimal fFk = 0m, mFk = 0m, fkCom = 0m, fkCafe = 0m; int opsFk = 0, repartidas = 0;
             foreach (var v in cafe.Where(x => x.Fecha >= ini && x.Fecha < fin))
             {
                 var s = SignoComprobante(v.TipoComprobante);
                 fFk += v.Total * s; mFk += v.Margen * s; opsFk++;
+                if (EsPuntoCom(v.TipoComprobante)) fkCom += v.Total * s;
+                fkCafe += v.Total * s * parteCafe.GetValueOrDefault(v.Id);
                 if (!string.IsNullOrWhiteSpace(v.EntregaPor)) repartidas++;
             }
 
             var kg = kilos.Where(x => x.Fecha >= ini && x.Fecha < fin)
                           .Sum(x => x.GramosDescontados * SignoComprobante(x.TipoComprobante)) / 1000m;
 
+            // 2026-12-02: el mes en curso separa lo que YA pasó de lo reservado para más adelante.
             var delMes = alq.Where(x => x.FechaEntrega >= ini && x.FechaEntrega < fin).ToList();
+            var hecho = delMes.Where(x => x.FechaEntrega < manana).ToList();
+            var ieHecho = hecho.Sum(x => x.MontoTotal);
+            var ieReservado = delMes.Where(x => x.FechaEntrega >= manana).Sum(x => x.MontoTotal);
+            var ieConFactura = hecho.Where(x => x.ConFactura).Sum(x => x.MontoTotal);
             var movAlq = alq.Count(x => x.EntregadoAt >= ini && x.EntregadoAt < fin)
                           + alq.Count(x => x.RetiradoAt >= ini && x.RetiradoAt < fin);
 
+            // A este ritmo: MeLi y lo directo se estiran a todo el mes; los eventos ya se saben (están reservados).
+            decimal? proyeccion = null;
+            if (ini <= ahora && ahora < fin)
+            {
+                var dias = (decimal)(ahora - ini).TotalDays;
+                var diasMes = (decimal)(fin - ini).TotalDays;
+                if (dias >= 2m)
+                    proyeccion = Math.Round((fIv + fFk) / dias * diasMes + ieHecho + ieReservado, 2);
+            }
+
+            arca.TryGetValue((ini.Year, ini.Month), out var iva);
+
             puntos.Add(new PuntoSerieDto(
                 ini.Year, ini.Month, $"{MesCorto(ini.Month)}",
-                Math.Round(fIv, 2), Math.Round(delMes.Sum(x => x.MontoTotal), 2),
+                Math.Round(fIv, 2), Math.Round(ieHecho, 2),
                 Math.Round(fFk, 2), 0m,
                 Math.Round(mIv, 2), Math.Round(mFk, 2),
-                opsIv, delMes.Count, opsFk, ResumirLogistica(eventosLog, ini, fin).Propias,
-                Math.Round(kg, 2)));
+                opsIv, hecho.Count, opsFk, ResumirLogistica(eventosLog, ini, fin).Propias,
+                Math.Round(kg, 2),
+                porCuenta, Math.Round(cafeIv, 2),
+                Math.Round(fkCom, 2), Math.Round(fkCafe, 2),
+                Math.Round(ieReservado, 2), Math.Round(ieConFactura, 2),
+                iva?.Venta, iva?.Compra, proyeccion));
         }
 
         return puntos;
+    }
+
+    /// <summary>Lo que se vende sin factura: comprobante X (y presupuestos). Él le dice ".COM".</summary>
+    private static bool EsPuntoCom(string? tipo)
+    {
+        var t = (tipo ?? "").Trim().ToUpperInvariant();
+        return !(t.StartsWith("F") || t.StartsWith("NC") || t.StartsWith("ND"));
+    }
+
+    private record IvaMes(decimal Venta, decimal Compra);
+
+    /// <summary>2026-12-02: IVA de ventas vs IVA de compras por mes, de la empresa que tiene las compras
+    /// cargadas de ARCA (hoy Palanica Hnos SRL). Es la misma cuenta que Contadora → Balanza IVA (sin
+    /// contar dos veces una venta), solo facturas: no resta retenciones ni VEP. Se guarda 10 minutos
+    /// porque recorre todos los comprobantes.</summary>
+    private async Task<Dictionary<(int, int), IvaMes>> BalanzaArcaAsync(CancellationToken ct)
+    {
+        try
+        {
+            return await _cache.GetOrCreateAsync("panorama:arca", async e =>
+            {
+                e.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10);
+                var cuit = await EmpresaArcaAsync(ct);
+                if (cuit is null) return new Dictionary<(int, int), IvaMes>();
+                var bal = await _contadora.GetBalanzaAsync(null, null, cuit.Value.Cuit);
+                return bal.Filas.ToDictionary(f => (f.Anio, f.Mes), f => new IvaMes(Math.Round(f.IvaVentas, 2), Math.Round(f.IvaCompras, 2)));
+            }) ?? new();
+        }
+        catch
+        {
+            // Si Contadora falla, el gráfico sigue andando sin los redondeles.
+            return new Dictionary<(int, int), IvaMes>();
+        }
+    }
+
+    /// <summary>La empresa con más compras bajadas de ARCA: es la que tiene la balanza completa.</summary>
+    private async Task<(string Cuit, string Nombre)?> EmpresaArcaAsync(CancellationToken ct)
+    {
+        var cuit = await _db.ContadoraComprobantes.AsNoTracking()
+            .Where(c => c.Naturaleza == "COMPRA" && c.EmisorCuit != null)
+            .GroupBy(c => c.EmisorCuit)
+            .OrderByDescending(g => g.Count())
+            .Select(g => g.Key)
+            .FirstOrDefaultAsync(ct);
+        if (string.IsNullOrWhiteSpace(cuit)) return null;
+        var nombre = await _db.ArcaEmisores.AsNoTracking()
+            .Where(x => x.Cuit == cuit).Select(x => x.RazonSocial).FirstOrDefaultAsync(ct);
+        return (cuit, nombre ?? cuit);
     }
 
     // ════════════════════════════════════════════════════════════════════════
@@ -1014,12 +1156,13 @@ public class PanoramaService
             from mi in gj.DefaultIfEmpty()
             select new
             {
-                o.ItemId, o.ItemTitle, o.TotalAmount, o.UnitPrice, o.Quantity,
+                o.Id, o.ItemId, o.ItemTitle, o.TotalAmount, o.UnitPrice, o.Quantity,
                 Fee = mi != null ? mi.SaleFeeAmount : null,
                 FeeSnap = mi != null ? mi.SaleFeePriceSnapshot : null,
                 FeeShip = mi != null ? mi.SaleFeeShippingCost : null,
                 Precio = mi != null ? (decimal?)mi.Price : null
             }).ToListAsync(ct);
+        now = UnaPorVenta(now, x => x.Id);
 
         var prev = await _db.MeliOrders.AsNoTracking()
             .Where(o => EstadosVentaMeli.Contains(o.Status)
@@ -1124,8 +1267,9 @@ public class PanoramaService
             where EstadosVentaMeli.Contains(o.Status) && o.DateCreated >= r.Desde && o.DateCreated < r.Hasta
             join mi in _db.MeliItems.AsNoTracking() on o.ItemId equals mi.MeliItemId into gj
             from mi in gj.DefaultIfEmpty()
-            select new { o.TotalAmount, Path = mi != null ? mi.CategoryPath : null }
+            select new { o.Id, o.TotalAmount, Path = mi != null ? mi.CategoryPath : null }
         ).ToListAsync(ct);
+        meli = UnaPorVenta(meli, x => x.Id);
 
         filas.AddRange(meli
             .GroupBy(x => PrimeraRama(x.Path))

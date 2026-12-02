@@ -349,30 +349,198 @@
                 </div>
             </div>
 
-            <div class="pan-legend">
-                @if (metrica == "kg")
-                {
-                    <span class="pan-muted">Kilos de café vendidos por mes — solo Frikaf, que es la única pata que vende café.</span>
-                }
-                else
-                {
-                    @foreach (var s in SeriesVisibles())
+            @if (metrica == "facturado")
+            {
+                @* 2026-12-02: vista "Facturado" rehecha. Cada color dice qué es, cuánto y su %; MeLi por cuenta;
+                   café/otros; .COM (sin factura); eventos reservados aparte; arriba, la balanza ARCA de cada mes. *@
+                var fxPuntos = data.Serie;
+                var fxPrimer = fxPuntos.FindIndex(x => x.Iv != 0 || x.Ie != 0 || x.Fk != 0 || x.IeReservado != 0);
+                var fxSel = FxMesElegido();
+                var fxEscala = FxEscala();
+                <div class="pan-legend">
+                    <span><i class="pan-dot" style="background:@FxColorCuenta(0)"></i>MercadoLibre · @FxNombreCuenta(0)</span>
+                    @if (FxHaySegundaCuenta())
                     {
-                        <span><i class="pan-dot" style="background:@ColorPata(s)"></i>@NombrePata(s)</span>
+                        <span><i class="pan-dot" style="background:@FxColorCuenta(1)"></i>MercadoLibre · @FxNombreCuenta(1)</span>
                     }
-                    @if (metrica == "margen")
+                    <span><i class="pan-dot" style="background:@ColorPata("fk")"></i>Ventas directas</span>
+                    <span><i class="pan-dot" style="background:@ColorPata("ie")"></i>Eventos ya hechos</span>
+                    <span><i class="pan-dot fx-rayado"></i>Eventos reservados (todavía no pasaron)</span>
+                </div>
+                <div class="fx-wrap">
+                    <div class="fx-main">
+                        <div class="fx-arca-ley">⚖ <b>ARCA</b> · IVA de @(data.ArcaEmpresa ?? "la empresa") en millones · solo facturas (compra vs venta), todavía sin retenciones ni VEP ·
+                            <span class="fx-rojo">+ rojo = vendí más IVA del que compré</span> · <span class="fx-verde">− verde = compré más</span></div>
+                        <div class="fx-arca">
+                            @for (var i = 0; i < fxPuntos.Count; i++)
+                            {
+                                var p = fxPuntos[i];
+                                var sinDatos = fxPrimer > 0 && i < fxPrimer;
+                                <div class="fx-arca-c @(sinDatos ? "chico" : "")">
+                                    @if (!sinDatos)
+                                    {
+                                        @if (p.IvaVenta is not null || p.IvaCompra is not null)
+                                        {
+                                            var dif = (p.IvaVenta ?? 0) - (p.IvaCompra ?? 0);
+                                            <div class="fx-circ @(dif >= 0 ? "pag" : "fav") @(FxEsElegido(p, fxSel) ? "sel" : "")"
+                                                 title="@FxTituloArca(p, dif)">
+                                                <span class="fx-ic">⚖</span>
+                                                <span class="fx-arca-t">ARCA</span>
+                                                <span class="fx-ln"><span>Venta</span><b>@Mill(p.IvaVenta ?? 0)</b></span>
+                                                <span class="fx-ln"><span>Compra</span><b>@Mill(p.IvaCompra ?? 0)</b></span>
+                                                <span class="fx-df">@(dif >= 0 ? "+" : "−") @Mill(Math.Abs(dif))</span>
+                                                <span class="fx-lb">@(FxEsMesEnCurso(p) ? "en curso" : dif >= 0 ? "vendí más" : "compré más")</span>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="fx-circ vac"><span class="fx-ic">⚖</span><span class="fx-arca-t">ARCA</span><span class="fx-lb">sin datos</span></div>
+                                        }
+                                    }
+                                </div>
+                            }
+                        </div>
+                        <div class="fx-chart">
+                            @for (var i = 0; i < fxPuntos.Count; i++)
+                            {
+                                var p = fxPuntos[i];
+                                var sinDatos = fxPrimer > 0 && i < fxPrimer;
+                                if (sinDatos)
+                                {
+                                    <div class="fx-col chico"><span class="fx-sindatos">sin datos</span></div>
+                                    continue;
+                                }
+                                var tot = FxTotal(p);
+                                var com = p.FkCom + (p.Ie - p.IeConFactura);
+                                var caf = p.IvCafe + p.FkCafe;
+                                var anio = p.Anio; var mes = p.Mes;
+                                <div class="fx-col @(FxEsElegido(p, fxSel) ? "sel" : "")" role="button" tabindex="0"
+                                     title="Ver @p.Etiqueta @p.Anio completo" @onclick="() => IrAlMes(anio, mes)">
+                                    <div class="fx-tot">@PlataCorta(tot)</div>
+                                    @if (p.Proyeccion is not null)
+                                    {
+                                        <div class="fx-proy" title="Lo vendido hasta hoy en MeLi y directo, estirado a todo el mes, más los eventos ya reservados">a este ritmo ~@PlataCorta(p.Proyeccion.Value)</div>
+                                    }
+                                    @if (tot > 0)
+                                    {
+                                        <div class="fx-caf">☕ café @PlataCorta(caf) · @FxPct(caf, tot)<br />otros @PlataCorta(tot - caf) · @FxPct(tot - caf, tot)</div>
+                                        <div class="fx-com">@(com > 0 ? $".COM {PlataCorta(com)} ({FxPct(com, tot)})" : "todo con factura")</div>
+                                    }
+                                    @if (p.IeReservado > 0)
+                                    {
+                                        <div class="fx-seg res" style="height:@FxAlto(p.IeReservado, fxEscala)px">Reservado @Mill(p.IeReservado)</div>
+                                    }
+                                    @FxSegmento("ie", "Eventos", p.Ie, tot, fxEscala, p.Ie > 0 ? $"con factura {Mill(p.IeConFactura)}|.COM {Mill(p.Ie - p.IeConFactura)}" : null)
+                                    @FxSegmento("fk", "Directas", p.Fk, tot, fxEscala, $"☕ café {Mill(p.FkCafe)}|otros {Mill(p.Fk - p.FkCafe)}|con factura {Mill(p.Fk - p.FkCom)}|.COM {Mill(p.FkCom)}")
+                                    @{ var cuentas = FxCuentas(p); }
+                                    @for (var c = cuentas.Count - 1; c >= 0; c--)
+                                    {
+                                        var cu = cuentas[c];
+                                        @FxSegmento("ml" + c, "ML " + FxCorto(cu.Nombre), cu.Facturado, tot, fxEscala,
+                                            cu.Cafe > 0 ? $"☕ café {Mill(cu.Cafe)}|otros {Mill(cu.Facturado - cu.Cafe)}|todo con factura" : "todo con factura")
+                                    }
+                                </div>
+                            }
+                        </div>
+                        <div class="fx-meses">
+                            @for (var i = 0; i < fxPuntos.Count; i++)
+                            {
+                                var p = fxPuntos[i];
+                                <div class="@(fxPrimer > 0 && i < fxPrimer ? "chico" : "") @(FxEsElegido(p, fxSel) ? "sel" : "")">@p.Etiqueta</div>
+                            }
+                        </div>
+                        <p class="pan-nota">Cada color dice qué es, cuánto y qué % del mes es. ☕ = café (lo que se vende por kilo); otros = el resto (descartables, sillas, cajones…). .COM = vendido sin factura; MercadoLibre siempre sale con factura. Los colores muy finitos se dibujan un poquito más altos para que se puedan leer. Tocá una barra para ver ese mes completo.</p>
+                    </div>
+                    @if (fxSel is not null)
                     {
-                        <span class="pan-muted">Alquileres y logística no aparecen: no tienen costo cargado.</span>
+                        var p = fxSel;
+                        var tot = FxTotal(p);
+                        var com = p.FkCom + (p.Ie - p.IeConFactura);
+                        var caf = p.IvCafe + p.FkCafe;
+                        var ant = FxAnterior(p);
+                        <div class="fx-side">
+                            <div class="pan-muted" style="font-size:.75rem">Mes elegido</div>
+                            <div class="fx-side-mes">@NombreMes(p.Mes) @p.Anio</div>
+                            <div class="fx-side-tot">@PlataCorta(tot)</div>
+                            @if (p.Proyeccion is not null)
+                            {
+                                <div class="fx-proy">a este ritmo cerrás en ~@PlataCorta(p.Proyeccion.Value)</div>
+                            }
+                            <table class="fx-tb">
+                                <tr><th></th><th>Importe</th><th>%</th><th>Con fact.</th><th>.COM</th></tr>
+                                @foreach (var (cu, ci) in FxCuentas(p).Select((x, ix) => (x, ix)))
+                                {
+                                    <tr><td><i class="pan-dot" style="background:@FxColorCuenta(ci)"></i> ML @FxCorto(cu.Nombre)</td><td>@PlataCorta(cu.Facturado)</td><td>@FxPct(cu.Facturado, tot)</td><td>@PlataCorta(cu.Facturado)</td><td class="g">—</td></tr>
+                                    @if (cu.Cafe > 0)
+                                    {
+                                        <tr class="sb"><td>☕ café</td><td>@PlataCorta(cu.Cafe)</td><td>@FxPct(cu.Cafe, tot)</td><td></td><td></td></tr>
+                                        <tr class="sb"><td>otros</td><td>@PlataCorta(cu.Facturado - cu.Cafe)</td><td>@FxPct(cu.Facturado - cu.Cafe, tot)</td><td></td><td></td></tr>
+                                    }
+                                }
+                                <tr><td><i class="pan-dot" style="background:@ColorPata("fk")"></i> Directas</td><td>@PlataCorta(p.Fk)</td><td>@FxPct(p.Fk, tot)</td><td>@PlataCorta(p.Fk - p.FkCom)</td><td>@PlataCorta(p.FkCom)</td></tr>
+                                <tr class="sb"><td>☕ café</td><td>@PlataCorta(p.FkCafe)</td><td>@FxPct(p.FkCafe, tot)</td><td></td><td></td></tr>
+                                <tr class="sb"><td>otros</td><td>@PlataCorta(p.Fk - p.FkCafe)</td><td>@FxPct(p.Fk - p.FkCafe, tot)</td><td></td><td></td></tr>
+                                <tr><td><i class="pan-dot" style="background:@ColorPata("ie")"></i> Eventos</td><td>@PlataCorta(p.Ie)</td><td>@FxPct(p.Ie, tot)</td><td>@PlataCorta(p.IeConFactura)</td><td>@PlataCorta(p.Ie - p.IeConFactura)</td></tr>
+                                <tr class="caf"><td>☕ Café en total</td><td>@PlataCorta(caf)</td><td>@FxPct(caf, tot)</td><td></td><td></td></tr>
+                                <tr class="caf"><td>Otros en total</td><td>@PlataCorta(tot - caf)</td><td>@FxPct(tot - caf, tot)</td><td></td><td></td></tr>
+                                <tr class="t"><td>Total</td><td>@PlataCorta(tot)</td><td>100%</td><td>@PlataCorta(tot - com)<br /><span class="g">@FxPct(tot - com, tot)</span></td><td>@PlataCorta(com)<br /><span class="g">@FxPct(com, tot)</span></td></tr>
+                            </table>
+                            @if (p.IeReservado > 0)
+                            {
+                                <div class="fx-nota">Además hay @PlataCorta(p.IeReservado) de eventos reservados para lo que queda del mes (no están sumados).</div>
+                            }
+                            @if (p.IvaVenta is not null || p.IvaCompra is not null)
+                            {
+                                var dif = (p.IvaVenta ?? 0) - (p.IvaCompra ?? 0);
+                                <div class="fx-iva">
+                                    <b>⚖ ARCA · Balanza de IVA · @(data.ArcaEmpresa ?? "")</b>
+                                    <div class="r"><span>IVA venta</span><span>@PlataCorta(p.IvaVenta ?? 0)</span></div>
+                                    <div class="r"><span>IVA compra</span><span>− @PlataCorta(p.IvaCompra ?? 0)</span></div>
+                                    <div class="r t @(dif >= 0 ? "fx-rojo" : "fx-verde")"><span>Diferencia</span><span>@(dif >= 0 ? "+" : "−") @PlataCorta(Math.Abs(dif))</span></div>
+                                    <div class="fx-nota">Solo facturas (compra vs venta). Todavía sin retenciones ni VEP@(FxEsMesEnCurso(p) ? "; mes en curso: las compras van entrando de a poco" : "").</div>
+                                </div>
+                            }
+                            @if (ant is not null)
+                            {
+                                var tAnt = FxTotal(ant);
+                                <div class="fx-vs">
+                                    <b>Contra @NombreMes(ant.Mes).ToLowerInvariant() (@PlataCorta(tAnt)):</b><br />
+                                    MercadoLibre @FxDif(p.Iv - ant.Iv) · Directas @FxDif(p.Fk - ant.Fk) · Eventos @FxDif(p.Ie - ant.Ie)<br />
+                                    Total @FxDif(tot - tAnt)
+                                    @if (FxEsMesEnCurso(p)) { <span class="pan-muted"> (el mes todavía no terminó)</span> }
+                                </div>
+                            }
+                        </div>
                     }
-                }
-            </div>
+                </div>
+            }
+            else
+            {
+                <div class="pan-legend">
+                    @if (metrica == "kg")
+                    {
+                        <span class="pan-muted">Kilos de café vendidos por mes — solo Frikaf, que es la única pata que vende café.</span>
+                    }
+                    else
+                    {
+                        @foreach (var s in SeriesVisibles())
+                        {
+                            <span><i class="pan-dot" style="background:@ColorPata(s)"></i>@NombrePata(s)</span>
+                        }
+                        @if (metrica == "margen")
+                        {
+                            <span class="pan-muted">Alquileres y logística no aparecen: no tienen costo cargado.</span>
+                        }
+                    }
+                </div>
 
-            @* El gráfico se arma como texto SVG, así que el clic se atrapa una sola vez acá y se
-               resuelve leyendo el mes de la columna tocada. Cada columna es un botón real. *@
-            <div class="pan-chart-scroll" @onclick="ClicEnGrafico" @onclick:preventDefault="false">
-                @Grafico()
-            </div>
-            <p class="pan-nota">Tocá una barra para ver ese mes completo: las cuatro patas, los rankings y los avisos.</p>
+                @* El gráfico se arma como texto SVG, así que el clic se atrapa una sola vez acá y se
+                   resuelve leyendo el mes de la columna tocada. Cada columna es un botón real. *@
+                <div class="pan-chart-scroll" @onclick="ClicEnGrafico" @onclick:preventDefault="false">
+                    @Grafico()
+                </div>
+                <p class="pan-nota">Tocá una barra para ver ese mes completo: las cuatro patas, los rankings y los avisos.</p>
+            }
 
             @{
                 var primerConDatos = data.Serie.FirstOrDefault(x => x.Iv != 0 || x.Ie != 0 || x.Fk != 0);
@@ -637,6 +805,67 @@
 
 <style>
     .pan-wrap { padding: 0.2rem 0 2rem; }
+    /* 2026-12-02: vista Facturado */
+    .fx-wrap { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:1.4rem; margin-top:.4rem; }
+    @@media (max-width: 1250px) { .fx-wrap { grid-template-columns:1fr; } }
+    .fx-main { min-width:0; overflow-x:auto; }
+    .fx-arca-ley { font-size:.75rem; color:var(--text-secondary); margin:.2rem 0 .5rem; }
+    .fx-rojo { color:#b91c1c; font-weight:600; } .fx-verde { color:#047857; font-weight:600; }
+    .fx-dot { display:inline-block; }
+    .pan-dot.fx-rayado { background:repeating-linear-gradient(45deg,#f0d4f5 0 3px,#fff 3px 6px); border:1px dashed #a21caf; }
+    .fx-arca, .fx-chart, .fx-meses { display:flex; gap:8px; min-width:760px; }
+    .fx-arca { padding-bottom:.7rem; margin-bottom:.6rem; border-bottom:1px dashed var(--border); }
+    .fx-arca-c, .fx-col, .fx-meses > div { flex:1 1 0; min-width:0; }
+    .fx-arca-c.chico, .fx-col.chico, .fx-meses > div.chico { flex:.45 1 0; }
+    .fx-arca-c { display:flex; justify-content:center; }
+    .fx-circ { width:96px; height:96px; border-radius:50%; border:2px solid #d1d5db; background:var(--bg-card,#fff); display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:.64rem; line-height:1.15; color:var(--text-secondary); font-variant-numeric:tabular-nums; }
+    .fx-circ .fx-ic { font-size:.95rem; line-height:1; color:var(--text-muted); }
+    .fx-circ .fx-arca-t { font-weight:800; letter-spacing:.08em; color:#1e3a8a; font-size:.68rem; margin-bottom:1px; }
+    .fx-circ .fx-ln { display:flex; justify-content:space-between; width:64px; }
+    .fx-circ .fx-ln b { color:var(--text-primary); font-weight:600; }
+    .fx-circ .fx-df { font-size:.9rem; font-weight:800; border-top:1px solid var(--border); width:60px; text-align:center; margin-top:1px; }
+    .fx-circ .fx-lb { font-size:.6rem; }
+    .fx-circ.pag { border-color:#fca5a5; } .fx-circ.pag .fx-df, .fx-circ.pag .fx-lb { color:#b91c1c; }
+    .fx-circ.fav { border-color:#86efac; } .fx-circ.fav .fx-df, .fx-circ.fav .fx-lb { color:#047857; }
+    .fx-circ.vac { border-style:dashed; color:var(--text-muted); } .fx-circ.vac .fx-arca-t { color:var(--text-muted); }
+    .fx-circ.sel { box-shadow:0 0 0 4px #e0e7ff; }
+    .fx-chart { height:480px; align-items:flex-end; border-bottom:1px solid var(--border); }
+    .fx-col { height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; cursor:pointer; border-radius:6px 6px 0 0; }
+    .fx-col:hover { background:rgba(99,102,241,.05); }
+    .fx-col.sel { background:rgba(99,102,241,.09); }
+    .fx-col.chico { cursor:default; } .fx-col.chico:hover { background:none; }
+    .fx-sindatos { font-size:.7rem; color:var(--text-muted); margin-bottom:6px; }
+    .fx-tot { font-size:.82rem; font-weight:700; color:var(--text-primary); white-space:nowrap; }
+    .fx-proy { font-size:.66rem; color:#4338ca; font-weight:600; text-align:center; }
+    .fx-caf { font-size:.64rem; color:#78350f; text-align:center; line-height:1.3; }
+    .fx-com { font-size:.64rem; color:var(--text-muted); text-align:center; margin-bottom:3px; line-height:1.25; }
+    .fx-seg { width:94%; display:flex; align-items:center; justify-content:center; gap:3px; color:#fff; font-size:.62rem; line-height:1.15; white-space:nowrap; overflow:hidden; border-top:1px solid #fff; text-align:center; }
+    .fx-seg.col2 { flex-direction:column; gap:0; }
+    .fx-seg.claro { color:#7c2d12; }
+    .fx-seg .nm { font-weight:500; } .fx-seg .vl { font-weight:700; }
+    .fx-seg .ex { font-size:.58rem; opacity:.92; margin-top:2px; line-height:1.3; }
+    .fx-seg.res { background:repeating-linear-gradient(45deg,#f0d4f5 0 4px,#fff 4px 8px); border:1px dashed #a21caf; color:#86198f; font-weight:700; }
+    .fx-meses > div { text-align:center; font-size:.8rem; color:var(--text-secondary); padding-top:4px; }
+    .fx-meses > div.sel { font-weight:700; color:var(--text-primary); }
+    .fx-side { border-left:1px solid var(--border); padding-left:1.1rem; font-size:.82rem; }
+    @@media (max-width: 1250px) { .fx-side { border-left:0; padding-left:0; border-top:1px solid var(--border); padding-top:1rem; } }
+    .fx-side-mes { font-size:1rem; font-weight:700; text-transform:capitalize; }
+    .fx-side-tot { font-size:1.45rem; font-weight:800; margin:.1rem 0 .5rem; }
+    .fx-tb { width:100%; border-collapse:collapse; font-size:.76rem; font-variant-numeric:tabular-nums; margin-top:.4rem; }
+    .fx-tb th { font-weight:500; color:var(--text-muted); text-align:right; padding:3px; border-bottom:1px solid var(--border); }
+    .fx-tb td { text-align:right; padding:5px 3px; border-bottom:1px solid var(--border); white-space:nowrap; }
+    .fx-tb td:first-child { text-align:left; }
+    .fx-tb tr.sb td { color:var(--text-muted); font-size:.7rem; padding:1px 3px; border:0; }
+    .fx-tb tr.sb td:first-child { padding-left:18px; }
+    .fx-tb tr.caf td { color:#78350f; font-weight:600; }
+    .fx-tb tr.t td { font-weight:700; border-top:1px solid var(--text-muted); }
+    .fx-tb .g { color:var(--text-muted); font-weight:400; }
+    .fx-nota { font-size:.7rem; color:var(--text-muted); margin-top:.35rem; }
+    .fx-iva { margin-top:.9rem; padding-top:.6rem; border-top:1px solid var(--border); }
+    .fx-iva .r { display:flex; justify-content:space-between; padding:3px 0; }
+    .fx-iva .r.t { font-weight:700; border-top:1px solid var(--border); }
+    .fx-vs { margin-top:.9rem; font-size:.76rem; color:var(--text-secondary); line-height:1.6; }
+
 
     .pan-visitas { margin-top:1rem; }
 
@@ -1061,6 +1290,123 @@
             StateHasChanged();
         }
     }
+
+    // ── 2026-12-02: vista "Facturado" (barras con nombre, %, café/otros, .COM y ARCA) ──────────
+    private const double FxAltoUtil = 330;   // px que ocupa el mes más alto
+    private const double FxMinSeg = 17;      // un color finito igual se dibuja legible
+
+    private static decimal FxTotal(PanoramaPuntoDto p) => p.Iv + p.Fk + p.Ie;
+
+    private decimal FxEscala()
+    {
+        var max = data?.Serie.Select(p => FxTotal(p) + p.IeReservado).DefaultIfEmpty(0m).Max() ?? 0m;
+        return max > 0 ? max : 1m;
+    }
+
+    private static double FxAlto(decimal v, decimal escala) => Math.Max(FxMinSeg, (double)(v / escala) * FxAltoUtil);
+
+    private static string FxPct(decimal parte, decimal total) =>
+        total == 0 ? "0%" : Math.Round(parte / total * 100m, 0).ToString("0", Ar) + "%";
+
+    /// <summary>Millones con una coma: 58,6 (sin $ ni M, para que entre adentro de la barra).</summary>
+    private static string Mill(decimal v) => (v / 1_000_000m).ToString("0.0", Ar);
+
+    private static string FxDif(decimal v)
+    {
+        var signo = v >= 0 ? "+ " : "− ";
+        var txt = signo + PlataCorta(Math.Abs(v));
+        return v == 0 ? "igual" : txt;
+    }
+
+    /// <summary>Cuentas de MeLi del mes, siempre en el mismo orden (la que más vende en el año, primero),
+    /// para que cada cuenta conserve su color en todos los meses.</summary>
+    private List<PanoramaCuentaMeliDto> FxCuentas(PanoramaPuntoDto p)
+    {
+        var orden = FxOrdenCuentas();
+        var lista = p.Cuentas ?? new();
+        if (lista.Count == 0 && p.Iv != 0) return new() { new PanoramaCuentaMeliDto(0, "MercadoLibre", p.Iv, p.IvCafe) };
+        return orden.Select(id => lista.FirstOrDefault(c => c.Id == id)).Where(c => c is not null).Select(c => c!).ToList();
+    }
+
+    private List<int> FxOrdenCuentas() => (data?.Serie ?? new())
+        .SelectMany(p => p.Cuentas ?? new())
+        .GroupBy(c => c.Id)
+        .OrderByDescending(g => g.Sum(c => c.Facturado))
+        .Select(g => g.Key).ToList();
+
+    private string FxNombreCuenta(int i)
+    {
+        var id = FxOrdenCuentas().ElementAtOrDefault(i);
+        var n = (data?.Serie ?? new()).SelectMany(p => p.Cuentas ?? new()).FirstOrDefault(c => c.Id == id)?.Nombre;
+        return n is null ? (i == 0 ? "MercadoLibre" : "otra cuenta") : FxCorto(n);
+    }
+
+    private bool FxHaySegundaCuenta() => FxOrdenCuentas().Count > 1;
+
+    private static string FxColorCuenta(int i) => i == 0 ? "#d97706" : i == 1 ? "#f6b25c" : "#fcd9a8";
+
+    /// <summary>"TIENDA FRIKAF" → "Frikaf", "GROVAS" → "Grovas".</summary>
+    private static string FxCorto(string nombre)
+    {
+        var n = nombre.Trim();
+        if (n.StartsWith("TIENDA ", StringComparison.OrdinalIgnoreCase)) n = n[7..];
+        return n.Length == 0 ? nombre : CultureInfo.GetCultureInfo("es-AR").TextInfo.ToTitleCase(n.ToLowerInvariant());
+    }
+
+    private PanoramaPuntoDto? FxMesElegido()
+    {
+        if (data is null || data.Serie.Count == 0) return null;
+        var m = MesActual();
+        var p = m is null ? null : data.Serie.FirstOrDefault(x => x.Anio == m.Value.Year && x.Mes == m.Value.Month);
+        return p ?? data.Serie.Last();
+    }
+
+    private static bool FxEsElegido(PanoramaPuntoDto p, PanoramaPuntoDto? sel) =>
+        sel is not null && sel.Anio == p.Anio && sel.Mes == p.Mes;
+
+    private static string FxTituloArca(PanoramaPuntoDto p, decimal dif)
+    {
+        var t = "ARCA " + p.Etiqueta + " " + p.Anio + " — IVA venta " + Plata(p.IvaVenta ?? 0)
+              + " · IVA compra " + Plata(p.IvaCompra ?? 0) + " · diferencia " + Plata(dif);
+        if (FxEsMesEnCurso(p)) t += " · mes en curso: las compras van entrando de a poco";
+        return t;
+    }
+
+    private static bool FxEsMesEnCurso(PanoramaPuntoDto p)
+    {
+        var h = AhoraAr();
+        return p.Anio == h.Year && p.Mes == h.Month;
+    }
+
+    private PanoramaPuntoDto? FxAnterior(PanoramaPuntoDto p)
+    {
+        var i = data?.Serie.IndexOf(p) ?? -1;
+        return i > 0 ? data!.Serie[i - 1] : null;
+    }
+
+    /// <summary>Un tramo de color de la barra: nombre · %, importe y (si entra) el detalle.
+    /// OJO: armado con + y sin comillas anidadas dentro de $"..." (el lector de Razor se confunde).</summary>
+    private RenderFragment FxSegmento(string clave, string nombre, decimal v, decimal total, decimal escala, string? extra) => b =>
+    {
+        if (v <= 0) return;
+        var alto = FxAlto(v, escala);
+        var color = clave.StartsWith("ml") ? FxColorCuenta(int.Parse(clave.Substring(2))) : ColorPata(clave);
+        var claro = clave == "ml1" || clave == "ml2";
+        var pct = FxPct(v, total);
+        var nm = Escapar(nombre);
+        string inner;
+        if (alto >= 34)
+        {
+            inner = "<span class='nm'>" + nm + " · <b>" + pct + "</b></span><span class='vl'>" + Escapar(PlataCorta(v)) + "</span>";
+            if (extra is not null && alto >= 86) inner += "<span class='ex'>" + extra.Replace("|", "<br>") + "</span>";
+        }
+        else
+            inner = "<span class='nm'>" + nm + "</span> <b>" + Mill(v) + "</b> <span class='nm'>· " + pct + "</span>";
+        var tip = nombre + ": " + Plata(v) + " (" + pct + ")" + (extra is null ? "" : " — " + extra.Replace("|", " · "));
+        var clase = "fx-seg" + (alto >= 34 ? " col2" : "") + (claro ? " claro" : "");
+        b.AddMarkupContent(0, "<div class='" + clase + "' style='height:" + Inv(alto) + "px;background:" + color
+            + "' title='" + Escapar(tip).Replace("'", "&#39;") + "'>" + inner + "</div>");
+    };
 
     // ── identidad de cada pata ────────────────────────────────────────────
     private static string ColorPata(string clave) => clave switch
