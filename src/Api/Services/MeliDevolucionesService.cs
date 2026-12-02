@@ -104,14 +104,22 @@ public class MeliDevolucionesService
             .Where(d => d.Estado == "POR_RECIBIR" && (d.SyncAt == null || d.SyncAt < hace))
             .OrderBy(d => d.SyncAt).ThenByDescending(d => d.VentaFecha)
             .Select(d => d.Id).Take(max).ToListAsync(ct);
-        int n = 0;
+        int n = 0, limites = 0;
         foreach (var id in ids)
         {
             if (ct.IsCancellationRequested) break;
             var r = await SincronizarAsync(id, ct);
+            // 2026-12-02: MeLi frena (429) sobre todo al arrancar, cuando varios robots consultan a la vez.
+            // Esperar y reintentar la misma; si frena 3 veces en la vuelta, seguir en la próxima.
+            while (r == SyncResultado.Limite && limites < 3)
+            {
+                limites++;
+                await Task.Delay(TimeSpan.FromSeconds(20), ct);
+                r = await SincronizarAsync(id, ct);
+            }
             if (r == SyncResultado.Limite) break;
             if (r == SyncResultado.Ok) n++;
-            await Task.Delay(700, ct);
+            await Task.Delay(1500, ct);
         }
         return n;
     }
