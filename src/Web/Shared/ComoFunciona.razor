@@ -1,0 +1,50 @@
+@* 2026-12-02: botón "ⓘ Cómo funciona" reusable. Se pone al lado del título de una pantalla y abre
+   un panel a la derecha con la explicación (en palabras simples) que va adentro como ChildContent.
+   Uso:
+     <ComoFunciona Pantalla="Devoluciones MeLi">
+         <h4>Qué aparece acá</h4>
+         <p>...</p>
+     </ComoFunciona>
+   Dentro del texto se pueden usar h4 (subtítulos grises), p, ol/ul/li y b. *@
+
+<button type="button" class="cf-btn" @onclick="() => abierto = true" title="Cómo funciona esta pantalla">ⓘ Cómo funciona</button>
+
+@if (abierto)
+{
+    <div class="cf-velo" @onclick="() => abierto = false"></div>
+    <aside class="cf-panel" role="dialog" aria-label="Cómo funciona esta pantalla">
+        <button type="button" class="cf-x" @onclick="() => abierto = false" aria-label="Cerrar">✕</button>
+        <div class="cf-titulo">¿Cómo funciona esta pantalla?</div>
+        @if (!string.IsNullOrWhiteSpace(Pantalla))
+        {
+            <div class="cf-pantalla">@Pantalla</div>
+        }
+        <div class="cf-texto">@ChildContent</div>
+    </aside>
+}
+
+<style>
+    .cf-btn { font: inherit; font-size: 0.85rem; font-weight: 600; color: #6b7280; background: #fff;
+              border: 1px solid #d1d5db; border-radius: 999px; padding: 0.3rem 0.8rem; cursor: pointer; white-space: nowrap; }
+    .cf-btn:hover { color: #111827; border-color: #9ca3af; }
+    .cf-velo { position: fixed; inset: 0; background: rgba(17, 24, 39, .35); z-index: 1200; }
+    .cf-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(520px, 100vw); background: #fff; z-index: 1201;
+                box-shadow: -8px 0 30px rgba(0, 0, 0, .15); padding: 1.75rem 2rem 2rem; overflow-y: auto; color: #111827; }
+    .cf-x { position: absolute; top: 1.1rem; right: 1.2rem; font: inherit; font-size: 1.35rem; color: #6b7280;
+            background: none; border: 0; cursor: pointer; padding: 0.25rem 0.5rem; }
+    .cf-x:hover { color: #111827; }
+    .cf-titulo { font-size: 1.4rem; font-weight: 700; padding-right: 2rem; }
+    .cf-pantalla { color: #6b7280; margin-top: 0.15rem; }
+    .cf-texto h4 { margin: 1.4rem 0 0.4rem; font-size: 0.8rem; letter-spacing: .06em; text-transform: uppercase; color: #9ca3af; }
+    .cf-texto p, .cf-texto li { font-size: 0.98rem; line-height: 1.55; margin: 0.25rem 0; }
+    .cf-texto ol, .cf-texto ul { padding-left: 1.25rem; margin: 0.25rem 0; }
+    .cf-texto .cf-pie { margin-top: 1.5rem; padding-top: 0.9rem; border-top: 1px solid #f3f4f6; color: #6b7280; font-size: 0.9rem; }
+</style>
+
+@code {
+    /// <summary>Nombre de la pantalla, aparece en gris debajo del título del panel.</summary>
+    [Parameter] public string? Pantalla { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private bool abierto;
+}
