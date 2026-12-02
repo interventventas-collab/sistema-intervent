@@ -329,3 +329,38 @@ public class UbicarLugarDto
     public int Posicion { get; set; }
     public int Nivel { get; set; }
 }
+
+// 2026-12-02: panel "📦 Ubicar productos" del plano (buscar por nombre / código / marca, elegir varios).
+public partial class ApiClient
+{
+    public async Task<List<UbicarProductoDto>> GetProductosUbicarAsync(string? q, string? marca, string filtro, string planta)
+        => await GetAsync<List<UbicarProductoDto>>("/api/deposito/plano/productos-ubicar?filtro=" + Uri.EscapeDataString(filtro)
+            + "&planta=" + Uri.EscapeDataString(planta)
+            + (string.IsNullOrWhiteSpace(q) ? "" : "&q=" + Uri.EscapeDataString(q.Trim()))
+            + (string.IsNullOrWhiteSpace(marca) ? "" : "&marca=" + Uri.EscapeDataString(marca))) ?? new();
+
+    public async Task<List<UbicarMarcaDto>> GetMarcasUbicarAsync(string filtro, string planta)
+        => await GetAsync<List<UbicarMarcaDto>>($"/api/deposito/plano/marcas-ubicar?filtro={Uri.EscapeDataString(filtro)}&planta={Uri.EscapeDataString(planta)}") ?? new();
+
+    /// <summary>"Es de arriba / Es de abajo" (solo productos que todavía no tienen estante).</summary>
+    public async Task CambiarPlantaPistaAsync(int productoId, string planta)
+    {
+        await SetAuthHeaderAsync();
+        var resp = await _http.PutAsJsonAsync($"/api/deposito/plano/planta-pista/{productoId}", new { planta });
+        await ThrowIfErrorAsync(resp);
+    }
+}
+
+public class UbicarProductoDto
+{
+    public int ProductoId { get; set; }
+    public string? Sku { get; set; }
+    public string Nombre { get; set; } = "";
+    public string? Marca { get; set; }
+    public int? Stock { get; set; }
+    public string? Foto { get; set; }
+    public string? PlantaVieja { get; set; }
+    public List<UbicarLugarDto> Lugares { get; set; } = new();
+}
+
+public class UbicarMarcaDto { public string Marca { get; set; } = ""; public int N { get; set; } }
