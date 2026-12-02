@@ -378,6 +378,7 @@ builder.Services.AddScoped<CafeReciboCobranzaPdfService>();
 builder.Services.AddScoped<CafeReciboEntregaPdfService>();
 // 2026-07-31: PDF del listado de ruta del Mapeo (Descargar / Compartir ruta)
 builder.Services.AddScoped<MapeoRutaPdfService>();
+builder.Services.AddScoped<HojaDeRutaService>();   // 02/12/2026: hoja de ruta impresa del repartidor
 // 2026-06-22: CafeVentasController registrado en DI para poder reusar GenerarPdfBytesAsync/BuildPdfFilename
 // desde WhatsAppTwilioController (Fase 2.5 adjuntos: mandar factura/cotizacion por WhatsApp).
 // Solo los metodos publicos GenerarPdfBytesAsync/BuildArcaPdf/HydrateCfgFromEmisorAsync se llaman como service.

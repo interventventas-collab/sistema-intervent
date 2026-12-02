@@ -518,7 +518,7 @@
                     </button>
                     <button class="btn" style="display:flex; width:100%; justify-content:space-between; align-items:center; font-size:0.82rem; padding:0.4rem 0.6rem; background:transparent; color:#1f2937; border:none; text-align:left;"
                             @onclick="@(async () => { showConfigMenu = false; await OpenExportModal(); })">
-                        <span>📤 Descargar / Compartir ruta</span>
+                        <span>🖨 Hoja de ruta · 📤 Descargar</span>
                     </button>
                     <hr style="margin:0.3rem 0; border:none; border-top:1px solid #f3f4f6;" />
                     @* 2026-09-18: "Por dónde van" vive acá y no en la barra de abajo (pedido del usuario: afuera
@@ -2141,7 +2141,7 @@
                             }
                             <button class="btn" style="display:flex; width:100%; justify-content:space-between; align-items:center; font-size:0.82rem; padding:0.4rem 0.6rem; background:transparent; color:#1f2937; border:none; text-align:left;"
                                     @onclick="@(async () => { showConfigMenu = false; await OpenExportModal(); })">
-                                <span>📤 Descargar / Compartir ruta</span>
+                                <span>🖨 Hoja de ruta · 📤 Descargar</span>
                             </button>
                             <hr style="margin:0.3rem 0; border:none; border-top:1px solid #f3f4f6;" />
                             @* Ocultar entregados: antes era un tilde en la barra de arriba; ahora vive acá. *@
@@ -3573,7 +3573,17 @@
                     </select>
                 </div>
 
-                <label class="form-label" style="margin-top:0.7rem; display:block;">¿Qué info incluir?</label>
+                @* 02/12/2026: hoja de ruta para imprimir — productos de cada parada, total a subir y QR de
+                   cada etiqueta/comprobante. Con "Toda la ruta" sale una hoja por repartidor. *@
+                <div style="margin-top:0.6rem; padding:0.7rem 0.8rem; border:1px solid #e5e7eb; border-radius:10px;">
+                    <button class="btn btn-primary" style="width:100%;" @onclick="DescargarHojaDeRuta" disabled="@exportBusy">🖨 Hoja de ruta para imprimir</button>
+                    <p style="font-size:0.76rem; color:#6b7280; margin:0.45rem 0 0; line-height:1.35;">
+                        Lo que sube a la camioneta sumado, el recorrido en orden con lo que lleva cada parada y el QR de su etiqueta o comprobante, con casilleros para tildar.
+                        @(exportDriverSel == 0 ? "Sale una hoja por cada repartidor." : "")
+                    </p>
+                </div>
+
+                <label class="form-label" style="margin-top:0.9rem; display:block;">Listado simple: ¿qué info incluir?</label>
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.35rem 0.9rem;">
                     <label style="font-size:0.85rem; display:flex; align-items:center; gap:0.4rem;"><input type="checkbox" @bind="expOrden" /> Orden (1, 2, 3…)</label>
                     <label style="font-size:0.85rem; display:flex; align-items:center; gap:0.4rem;"><input type="checkbox" @bind="expNombre" /> Nombre / cliente</label>
@@ -7973,6 +7983,22 @@
             ToastService.Success(format == "excel" ? "Excel descargado" : "PDF descargado");
         }
         catch (Exception ex) { ToastService.Error("No se pudo descargar: " + ex.Message); }
+        finally { exportBusy = false; }
+    }
+
+    // 02/12/2026: hoja de ruta para imprimir (del día que se está mirando).
+    private async Task DescargarHojaDeRuta()
+    {
+        if (exportBusy) return;
+        exportBusy = true;
+        try
+        {
+            var qs = $"fecha={FechaMapa:yyyy-MM-dd}" + (exportDriverSel != 0 ? $"&driverId={exportDriverSel}" : "");
+            var quien = exportDriverSel != 0 ? "-" + (drivers?.FirstOrDefault(d => d.Id == exportDriverSel)?.Nombre ?? "").Replace(' ', '-').ToLowerInvariant() : "";
+            await JS.InvokeVoidAsync("filesDownload.start", $"/api/mapeo/stops/hoja-ruta?{qs}", $"hoja-de-ruta{quien}-{FechaMapa:yyyy-MM-dd}.pdf");
+            ToastService.Success("Hoja de ruta descargada");
+        }
+        catch (Exception ex) { ToastService.Error("No se pudo armar la hoja: " + ex.Message); }
         finally { exportBusy = false; }
     }
 
