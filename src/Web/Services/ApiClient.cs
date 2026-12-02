@@ -4065,6 +4065,10 @@ public partial class ApiClient
         return null;
     }
 
+    /// <summary>2026-12-02: estantes del plano de un producto + planta vieja (pista). Liviano: para abrir editores chicos.</summary>
+    public async Task<UbicacionPlanoDto?> GetUbicacionPlanoAsync(int productoId)
+        => await GetAsync<UbicacionPlanoDto>($"/api/cafe/ubicaciones/{productoId}/plano");
+
     public async Task RenombrarZonaUbicacionAsync(string planta, string codigo, string? nombre)
     {
         await SetAuthHeaderAsync();

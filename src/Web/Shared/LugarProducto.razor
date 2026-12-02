@@ -6,7 +6,11 @@
    Después de guardar muestra el cambio al toque y avisa al padre (OnCambio) por si quiere recargar.
    2026-11-26: ConEstante=true suma el chip "📦 Estante" (rack · posición · nivel del plano del
    depósito, con ElegirEstante) y "🗺 Ver en el plano" cuando el lugar es un estante (ej. PB · H-1-2).
-   Al tocar la ubicación de un estante se abre el planito emergente (PlanoEmergente). *@
+   Al tocar la ubicación de un estante se abre el planito emergente (PlanoEmergente).
+   2026-12-02: el PLANO del depósito es el único lugar donde se decide dónde va cada cosa. El editor ya
+   no pide zona ni estante: al abrirlo trae los estantes del plano (una llamada liviana, solo al abrir)
+   y muestra "📍 códigos" + "📦 Ubicar en el plano"; si no tiene estante, deja corregir solo la planta
+   (planta baja / arriba) como pista. Si el lugar no es un estante: "Sin lugar en el plano · estaba abajo". *@
 @inject ApiClient Api
 @inject ToastService ToastService
 @inject IJSRuntime JS
@@ -19,31 +23,28 @@
 @if (abierto && puedeEditar)
 {
     <span style="display:inline-flex; align-items:center; gap:0.3rem; flex-wrap:wrap; font-size:0.78rem;" @onclick:stopPropagation="true">
-        @foreach (var (cod, txt) in Plantas)
+        @if (cargandoPlano)
         {
-            <button type="button" @onclick="() => { planta = cod; enEstante = false; }"
-                    style="border:1px solid @(!enEstante && planta == cod ? "#1e293b" : "#cbd5e1"); background:@(!enEstante && planta == cod ? "#1e293b" : "white"); color:@(!enEstante && planta == cod ? "white" : "#334155"); border-radius:999px; padding:0.1rem 0.55rem; cursor:pointer; font-size:0.78rem;">@txt</button>
+            <span style="color:#94a3b8;">buscando en el plano…</span>
         }
-        @if (ConEstante)
+        else if (planoCodigos.Count > 0)
         {
-            <button type="button" @onclick="() => enEstante = true" title="Elegir rack, posición y nivel del plano del depósito"
-                    style="border:1px solid @(enEstante ? "#1e293b" : "#cbd5e1"); background:@(enEstante ? "#1e293b" : "white"); color:@(enEstante ? "white" : "#334155"); border-radius:999px; padding:0.1rem 0.55rem; cursor:pointer; font-size:0.78rem;">📦 Estante</button>
+            <span style="color:#334155;">📍 @(string.Join(", ", planoCodigos))</span>
         }
-        @if (!enEstante)
+        else
         {
-            <input @bind="zona" @bind:event="oninput" placeholder="Zona (opcional, ej. TOST)" maxlength="30"
-                   style="width:11.5rem; padding:0.12rem 0.4rem; border:1px solid #cbd5e1; border-radius:6px; font-size:0.78rem;" />
+            <span style="color:#64748b;">Sin lugar en el plano. ¿Planta?</span>
+            @foreach (var (cod, txt) in Plantas)
+            {
+                <button type="button" @onclick="() => planta = cod"
+                        style="border:1px solid @(planta == cod ? "#1e293b" : "#cbd5e1"); background:@(planta == cod ? "#1e293b" : "white"); color:@(planta == cod ? "white" : "#334155"); border-radius:999px; padding:0.1rem 0.55rem; cursor:pointer; font-size:0.78rem;">@txt</button>
+            }
             <button type="button" @onclick="Guardar" disabled="@(planta is null || guardando)"
                     style="border:1px solid #1e293b; background:#1e293b; color:white; border-radius:6px; padding:0.1rem 0.6rem; cursor:pointer; font-size:0.78rem; opacity:@(planta is null ? "0.4" : "1");">@(guardando ? "Guardando…" : "Guardar")</button>
         }
+        <a href="/deposito/plano?llevar=@ProductoId" style="color:#2563eb; font-size:0.78rem; text-decoration:none; white-space:nowrap;">📦 Ubicar en el plano</a>
         <button type="button" @onclick="Cerrar"
                 style="background:none; border:none; color:#94a3b8; cursor:pointer; font-size:0.78rem; text-decoration:underline;">cancelar</button>
-        @if (enEstante)
-        {
-            <span style="flex-basis:100%;">
-                <Web.Pages.Deposito.ElegirEstante ProductoId="ProductoId!.Value" Planta="@planta" OnGuardado="GuardadoEnEstante" />
-            </span>
-        }
     </span>
 }
 else if (!string.IsNullOrEmpty(lugar))
@@ -63,6 +64,16 @@ else if (!string.IsNullOrEmpty(lugar))
         {
             <span style="font-size:@Tamano; color:#b45309; font-weight:600;">· ⚠ no estaba acá</span>
         }
+    }
+    else if (EstanteDe(lugar) is null)
+    {
+        @* 2026-12-02: no es un estante del plano: la planta vieja como pista. *@
+        <span style="font-size:@Tamano; color:#94a3b8;">Sin lugar en el plano · @TextoPlantaVieja(lugar)@Sufijo
+            @if (dudoso)
+            {
+                <span style="color:#b45309; font-weight:600;">· ⚠ no estaba acá</span>
+            }
+        </span>
     }
     else
     {
@@ -89,8 +100,8 @@ else if (!string.IsNullOrEmpty(lugar))
 else if (puedeEditar)
 {
     <button type="button" @onclick="() => Abrir(null)" @onclick:stopPropagation="true"
-            title="Anotar en qué parte del depósito está"
-            style="background:none; border:none; padding:0; color:#94a3b8; font-size:0.74rem; text-decoration:underline; cursor:pointer;">📍 agregar lugar</button>
+            title="Ubicarlo en el plano del depósito (o decir al menos la planta)"
+            style="background:none; border:none; padding:0; color:#94a3b8; font-size:0.74rem; text-decoration:underline; cursor:pointer;">📦 ubicar</button>
 }
 
 @if (planoAbierto is not null)
@@ -136,13 +147,23 @@ else if (puedeEditar)
         else planoAbierto = codigo;
     }
 
-    private static readonly (string, string)[] Plantas = { ("PB", "PB"), ("P1", "P1"), ("OTRO", "Otro depósito") };
+    // 2026-12-02: solo planta baja / arriba (pista). El lugar exacto va en el plano.
+    private static readonly (string, string)[] Plantas = { ("PB", "Planta baja"), ("P1", "Arriba") };
 
     private bool abierto;
-    private bool enEstante;
     private bool guardando;
     private string? planta;
-    private string zona = "";
+    private bool cargandoPlano;
+    private List<string> planoCodigos = new();
+
+    /// <summary>"PB · TOST" → "estaba abajo"; "P1" → "estaba arriba".</summary>
+    private static string TextoPlantaVieja(string lugar) => lugar.Split(" · ", 2)[0].Trim() switch
+    {
+        "PB" => "estaba abajo",
+        "P1" => "estaba arriba",
+        "OTRO" => "estaba en otro depósito",
+        var x => "estaba en " + x,
+    };
     private (string? Lugar, bool Dudoso)? overrideLugar;
     private (int?, string?, bool) ultimosParametros;
 
@@ -153,7 +174,7 @@ else if (puedeEditar)
         if (p != ultimosParametros) { overrideLugar = null; ultimosParametros = p; }
     }
 
-    private void Cerrar() { abierto = false; planta = null; zona = ""; enEstante = false; }
+    private void Cerrar() { abierto = false; planta = null; planoCodigos = new(); }
 
     /// <summary>"PB · H-1-2" → "H-1-2" si la zona es un estante del plano; si no, null.</summary>
     private static string? EstanteDe(string? lugar)
@@ -163,40 +184,37 @@ else if (puedeEditar)
         return partes.Length > 1 && ApiClient.EsCodigoEstante(partes[1]) ? partes[1].Trim() : null;
     }
 
-    private async Task GuardadoEnEstante((string Codigo, string Planta) r)
+    /// <summary>Abre el editor y trae (una sola llamada) los estantes del plano de este producto.</summary>
+    private async Task Abrir(string? actual)
     {
-        overrideLugar = ($"{r.Planta} · {r.Codigo}", false);
-        Cerrar();
-        await OnCambio.InvokeAsync();
-    }
-
-    /// <summary>Abre el editor; si ya tiene lugar ("PB · TOST") arranca con esa planta y zona.</summary>
-    private void Abrir(string? actual)
-    {
-        planta = null; zona = "";
-        if (!string.IsNullOrEmpty(actual))
-        {
-            var partes = actual.Split(" · ", 2);
-            planta = partes[0];
-            zona = partes.Length > 1 ? partes[1] : "";
-        }
+        planta = null;
+        planoCodigos = new();
         abierto = true;
+        if (ProductoId is null) return;
+        cargandoPlano = true;
+        try
+        {
+            var r = await Api.GetUbicacionPlanoAsync(ProductoId.Value);
+            planoCodigos = r?.Plano ?? new();
+            planta = r?.Planta is "PB" or "P1" ? r.Planta : null;
+        }
+        catch (Exception ex) { ToastService.Error("No pude ver el plano: " + ex.Message); }
+        finally { cargandoPlano = false; }
     }
 
+    /// <summary>Solo la planta (sin zona), para productos que todavía no están en el plano.</summary>
     private async Task Guardar()
     {
         if (ProductoId is null || planta is null) return;
         guardando = true;
         try
         {
-            var z = string.IsNullOrWhiteSpace(zona) ? null : zona.Trim().ToUpperInvariant();
-            var r = await Api.AsignarUbicacionAsync(new List<int> { ProductoId.Value }, planta, z, null);
-            var texto = !string.IsNullOrEmpty(r?.Lugar) ? r!.Lugar : (z is null ? planta : $"{planta} · {z}");
-            overrideLugar = (texto, false);
+            await Api.AsignarUbicacionAsync(new List<int> { ProductoId.Value }, planta, null, null);
+            overrideLugar = (planta, false);
             Cerrar();
             await OnCambio.InvokeAsync();
         }
-        catch (Exception ex) { ToastService.Error("No pude guardar el lugar: " + ex.Message); }
+        catch (Exception ex) { ToastService.Error("No pude guardar la planta: " + ex.Message); }
         finally { guardando = false; }
     }
 

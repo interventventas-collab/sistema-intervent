@@ -9,7 +9,10 @@
 @* 2026-11-28: lo que ve CUALQUIERA que escanea el QR de un estante con un celu, SIN usuario. Solo para mirar:
    los productos con su foto y su stock. Pide un PIN corto UNA vez por celu (el dueño lo cambia desde el plano);
    después se mueve a los racks de al lado, a cualquier rack, y busca "¿Dónde está…?" un producto.
-   El que tiene usuario y escanea el mismo QR abre /deposito/estante/{codigo} de siempre. *@
+   El que tiene usuario y escanea el mismo QR abre /deposito/estante/{codigo} de siempre.
+   2026-12-02: con ?llevar=ids&volver=… (botón "📦 Ubicar en el plano" de las tareas del depósito y del celu de
+   stock ideal, que se usan SIN usuario) sirve para PONER esos productos en un estante o lugar del piso con el
+   mismo PIN. /ver-estante/ubicar arranca con la lista de racks. *@
 
 <style>
     body { background: #fff; }
@@ -56,6 +59,20 @@
     .ep-pin input { width: 11rem; text-align: center; font-size: 2rem; letter-spacing: 0.4em; font-family: monospace; border: 2px solid #cbd5e1; border-radius: 12px; padding: 0.5rem; margin-top: 1rem; }
     .ep-pin button { display: block; margin: 1rem auto 0; border: none; background: #111827; color: #fff; border-radius: 12px; padding: 0.8rem 2.2rem; font: inherit; font-weight: 800; font-size: 1.05rem; cursor: pointer; }
     .ep-err { color: #b91c1c; font-weight: 700; margin-top: 0.7rem; }
+    .ep-lleva { background: #f0fdf4; border: 2px solid #16a34a; border-radius: 14px; padding: 0.7rem 0.8rem; margin-bottom: 0.9rem; }
+    .ep-lleva-t { display: flex; align-items: center; gap: 0.5rem; font-weight: 800; color: #166534; }
+    .ep-lleva-t a { margin-left: auto; color: #374151; font-weight: 700; font-size: 0.9rem; text-decoration: none; border: 1px solid #d1d5db; background: #fff; border-radius: 9px; padding: 0.3rem 0.6rem; }
+    .ep-lleva .ep-prod { padding: 0.45rem 0; border-bottom-color: #dcfce7; }
+    .ep-lleva .ep-foto, .ep-lleva .ep-foto0 { width: 46px; height: 46px; font-size: 1.2rem; }
+    .ep-lleva label { display: flex; gap: 0.45rem; align-items: center; font-size: 0.9rem; color: #374151; margin-top: 0.45rem; }
+    .ep-poner { display: block; width: 100%; box-sizing: border-box; margin-top: 0.9rem; border: none; background: #16a34a; color: #fff; border-radius: 14px; padding: 1rem; font: inherit; font-weight: 800; font-size: 1.15rem; cursor: pointer; text-align: center; text-decoration: none; }
+    .ep-alt.btn { font: inherit; cursor: pointer; text-align: left; }
+    .ep-conf { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 3px solid #16a34a; box-shadow: 0 -10px 30px rgba(0,0,0,.18); padding: 1rem 1rem 1.4rem; z-index: 40; text-align: center; }
+    .ep-conf .ep-cod { color: #166534; }
+    .ep-conf-bs { display: flex; gap: 0.6rem; margin-top: 0.9rem; }
+    .ep-conf-bs button { flex: 1; border-radius: 12px; padding: 0.9rem; font: inherit; font-weight: 800; font-size: 1.05rem; cursor: pointer; border: 1px solid #d1d5db; background: #fff; color: #374151; }
+    .ep-conf-bs button.si { background: #16a34a; border-color: #16a34a; color: #fff; }
+    .ep-ok { text-align: center; padding: 2rem 0.5rem; }
 </style>
 
 <div class="ep">
@@ -74,8 +91,39 @@
             <button disabled="@entrando" @onclick="Entrar">@(entrando ? "Entrando…" : "Entrar")</button>
         </div>
     }
+    else if (listo is not null)
+    {
+        <div class="ep-ok">
+            <div style="font-size:3rem">✅</div>
+            <div style="font-weight:800; font-size:1.2rem; margin-top:.3rem">@(llevar.Count == 1 ? "Quedó en" : $"Los {llevar.Count} quedaron en")</div>
+            <div class="ep-cod" style="color:#166534; margin-top:.3rem">@listo</div>
+            <a class="ep-poner" href="@VolverA">⬅ Volver</a>
+        </div>
+    }
     else
     {
+        @if (Llevando)
+        {
+            <div class="ep-lleva">
+                <div class="ep-lleva-t">📦 @(llevar.Count == 1 ? "Ubicando 1 producto" : $"Ubicando {llevar.Count} productos")<a href="@VolverA">✕ Cancelar</a></div>
+                @foreach (var p in llevar)
+                {
+                    <div class="ep-prod">
+                        @if (p.Foto is not null) { <img class="ep-foto" src="@p.Foto" loading="lazy" alt="" /> } else { <span class="ep-foto0">📦</span> }
+                        <div>
+                            <div class="ep-nom" style="font-size:.95rem">@p.Nombre</div>
+                            <div class="ep-g">@(string.IsNullOrWhiteSpace(p.Sku) ? "" : $"SKU {p.Sku} · ")@(p.Lugares.Count > 0 ? "hoy en " + string.Join(", ", p.Lugares) : "sin lugar" + PlantaTexto(p.PlantaVieja))</div>
+                        </div>
+                    </div>
+                }
+                @if (llevar.Any(p => p.Lugares.Count > 0))
+                {
+                    <label><input type="checkbox" @bind="mover" /> Sacarlos de donde están hoy</label>
+                }
+                @if (errorPoner is not null) { <div class="ep-err">@errorPoner</div> }
+            </div>
+        }
+
         <input class="ep-bus" type="search" placeholder="🔎 ¿Dónde está…? (nombre o SKU)" value="@busca" @oninput="Buscando" autocomplete="off" />
 
         @if (busca.Trim().Length >= 2)
@@ -103,11 +151,32 @@
                             }
                             @foreach (var l in r.Lugares)
                             {
-                                <a href="@($"/ver-estante/{Uri.EscapeDataString(l.Codigo)}")" title="@l.Desglose" @onclick="LimpiarBusqueda">@l.Codigo</a>
+                                <a href="@Url(l.Codigo)" title="@l.Desglose" @onclick="LimpiarBusqueda">@l.Codigo</a>
                             }
                         </div>
                     </div>
                 </div>
+            }
+        }
+        else if (EsInicio)
+        {
+            <div class="ep-lbl">¿Dónde los ponés?</div>
+            <div class="ep-g">Elegí el rack o el lugar del piso de la lista, o escaneá el QR del estante desde acá abajo.</div>
+            @if (todos is null) { <div class="ep-g" style="margin-top:.6rem">Cargando racks…</div> }
+            else
+            {
+                @foreach (var g in todos)
+                {
+                    <div class="ep-grupo">
+                        <b>@g.Grupo</b>
+                        <div>
+                            @foreach (var r in g.Racks)
+                            {
+                                <a href="@Url(r.Codigo)" @onclick="() => todos = null">@r.Nombre</a>
+                            }
+                        </div>
+                    </div>
+                }
             }
         }
         else if (est is null)
@@ -128,13 +197,24 @@
 
             @if (est.Elegir)
             {
-                <div class="ep-lbl">¿Qué altura querés ver?</div>
+                <div class="ep-lbl">@(Llevando ? "¿En qué altura los ponés?" : "¿Qué altura querés ver?")</div>
                 @foreach (var a in est.Alturas)
                 {
-                    <a class="ep-alt" href="@($"/ver-estante/{Uri.EscapeDataString(a.Codigo)}")">
-                        <b>@EtiquetaAltura(a)</b>
-                        <span>@(a.Productos == 0 ? "vacío" : a.Productos == 1 ? "1 producto" : $"{a.Productos} productos")</span>
-                    </a>
+                    if (Llevando)
+                    {
+                        var cod = a.Codigo;
+                        <button class="ep-alt btn" @onclick="() => confirmar = cod">
+                            <b>@EtiquetaAltura(a)</b>
+                            <span>@(a.Productos == 0 ? "libre" : a.Productos == 1 ? "ya tiene 1 producto" : $"ya tiene {a.Productos} productos")</span>
+                        </button>
+                    }
+                    else
+                    {
+                        <a class="ep-alt" href="@Url(a.Codigo)">
+                            <b>@EtiquetaAltura(a)</b>
+                            <span>@(a.Productos == 0 ? "vacío" : a.Productos == 1 ? "1 producto" : $"{a.Productos} productos")</span>
+                        </a>
+                    }
                 }
             }
             else
@@ -144,9 +224,14 @@
                     <div class="ep-alts">
                         @foreach (var a in rack.Alturas)
                         {
-                            <a class="@(a.Codigo == est.Codigo ? "on" : "")" href="@($"/ver-estante/{Uri.EscapeDataString(a.Codigo)}")">@EtiquetaAltura(a)</a>
+                            <a class="@(a.Codigo == est.Codigo ? "on" : "")" href="@Url(a.Codigo)">@EtiquetaAltura(a)</a>
                         }
                     </div>
+                }
+
+                @if (Llevando)
+                {
+                    <button class="ep-poner" @onclick="() => confirmar = est.Codigo">📦 Ponerlos acá · @est.Codigo</button>
                 }
 
                 @if (est.Dibujo is not null || est.Foto is not null)
@@ -199,7 +284,7 @@
                         <div>
                             @foreach (var r in g.Racks)
                             {
-                                <a class="@(r.Codigo == actual ? "on" : "")" href="@($"/ver-estante/{Uri.EscapeDataString(r.Codigo)}")" @onclick="() => todos = null">@r.Nombre</a>
+                                <a class="@(r.Codigo == actual ? "on" : "")" href="@Url(r.Codigo)" @onclick="() => todos = null">@r.Nombre</a>
                             }
                         </div>
                     </div>
@@ -207,9 +292,28 @@
             }
         }
 
-        <div class="ep-pie">🔒 Solo para mirar · <a href="/login">Entrar con usuario para cambiar algo</a></div>
+        @if (Llevando)
+        {
+            <div class="ep-pie">📦 Al confirmar quedan guardados en el plano del depósito.</div>
+        }
+        else
+        {
+            <div class="ep-pie">🔒 Solo para mirar · <a href="/login">Entrar con usuario para cambiar algo</a></div>
+        }
     }
 </div>
+
+@if (confirmar is not null && listo is null)
+{
+    <div class="ep-conf">
+        <div style="font-weight:800; font-size:1.05rem">¿@(llevar.Count == 1 ? "Va" : "Van") en</div>
+        <div class="ep-cod">@confirmar ?</div>
+        <div class="ep-conf-bs">
+            <button @onclick="() => confirmar = null" disabled="@poniendo">No</button>
+            <button class="si" @onclick="Poner" disabled="@poniendo">@(poniendo ? "Guardando…" : "Sí, ponerlos")</button>
+        </div>
+    </div>
+}
 
 @if (grande is not null)
 {
@@ -218,6 +322,23 @@
 
 @code {
     [Parameter] public string Codigo { get; set; } = "";
+    [SupplyParameterFromQuery(Name = "llevar")] public string? Llevar { get; set; }
+    [SupplyParameterFromQuery(Name = "volver")] public string? Volver { get; set; }
+
+    private List<LlevaPub> llevar = new();
+    private string? llevarCargado;
+    private bool mover = true;
+    private string? confirmar;
+    private bool poniendo;
+    private string? listo;
+    private string? errorPoner;
+
+    private bool Llevando => !string.IsNullOrWhiteSpace(Llevar);
+    private bool EsInicio => string.Equals(Codigo, "ubicar", StringComparison.OrdinalIgnoreCase);
+    /// <summary>Solo rutas de esta misma web (nada de mandar a otro sitio).</summary>
+    private string VolverA => Volver is { Length: > 1 } v && v.StartsWith('/') && !v.StartsWith("//") && !v.Contains('\\') ? v : "/ver-estante/ubicar";
+    private string Url(string codigo) => $"/ver-estante/{Uri.EscapeDataString(codigo)}"
+        + (Llevando ? $"?llevar={Uri.EscapeDataString(Llevar!)}&volver={Uri.EscapeDataString(VolverA)}" : "");
 
     private const string ClavePase = "estante_publico_pase";
     private string? pase;
@@ -240,7 +361,7 @@
 
     protected override async Task OnParametersSetAsync()
     {
-        cargando = true; error = null; grande = null;
+        cargando = true; error = null; grande = null; confirmar = null; errorPoner = null; listo = null;
         if (pase is null)
         {
             try { pase = await JS.InvokeAsync<string?>("localStorage.getItem", ClavePase); } catch { }
@@ -252,6 +373,23 @@
 
     private async Task Cargar()
     {
+        if (Llevando && llevarCargado != Llevar)
+        {
+            try
+            {
+                var r = await Http.SendAsync(Pedido($"api/public/ubicar-productos?ids={Uri.EscapeDataString(Llevar!)}"));
+                if (r.StatusCode == System.Net.HttpStatusCode.Unauthorized) { await PaseVencido(); return; }
+                llevar = r.IsSuccessStatusCode ? (await r.Content.ReadFromJsonAsync<List<LlevaPub>>()) ?? new() : new();
+                llevarCargado = Llevar;
+            }
+            catch { llevar = new(); }
+        }
+        if (EsInicio)
+        {
+            est = null; rack = null;
+            if (todos is null) { await VerTodos(); }
+            return;
+        }
         est = await Traer(Codigo);
         if (pidePin) return;
         // las otras alturas del mismo rack, para pasar de una a otra sin volver a escanear
@@ -359,7 +497,38 @@
         catch { todos = new(); }
     }
 
-    private static string IrA(string? codigo) => codigo is null ? "" : $"/ver-estante/{Uri.EscapeDataString(codigo)}";
+    private string IrA(string? codigo) => codigo is null ? "" : Url(codigo);
+
+    /// <summary>Pone los productos que se están ubicando en el estante elegido (con el PIN del celu).</summary>
+    private async Task Poner()
+    {
+        if (confirmar is null || poniendo) return;
+        poniendo = true; errorPoner = null;
+        var cod = confirmar;
+        try
+        {
+            foreach (var p in llevar)
+            {
+                var m = new HttpRequestMessage(HttpMethod.Post, $"api/public/estante/{Uri.EscapeDataString(cod)}/productos")
+                {
+                    Content = JsonContent.Create(new { productoId = p.ProductoId, mover })
+                };
+                if (!string.IsNullOrWhiteSpace(pase)) m.Headers.Add("X-Pase-Estante", pase);
+                var r = await Http.SendAsync(m);
+                if (r.StatusCode == System.Net.HttpStatusCode.Unauthorized) { confirmar = null; await PaseVencido(); return; }
+                if (!r.IsSuccessStatusCode)
+                {
+                    try { errorPoner = (await r.Content.ReadFromJsonAsync<ErrorResp>())?.Error; } catch { }
+                    errorPoner = $"No se pudo guardar {p.Nombre}: " + (errorPoner ?? "probá de nuevo.");
+                    confirmar = null;
+                    return;
+                }
+            }
+            listo = cod; confirmar = null;
+        }
+        catch { errorPoner = "No se pudo guardar. Revisá la conexión y probá de nuevo."; confirmar = null; }
+        finally { poniendo = false; }
+    }
 
     /// <summary>"C5-F4-R6-A2" → "R6" (lo que va en la flecha).</summary>
     private static string CortoRack(string? codigo)
@@ -427,4 +596,14 @@
     private class LugarPub { public string Codigo { get; set; } = ""; public string? Desglose { get; set; } }
     private class GrupoPub { public string Grupo { get; set; } = ""; public List<RackPub> Racks { get; set; } = new(); }
     private class RackPub { public string Nombre { get; set; } = ""; public string Codigo { get; set; } = ""; }
+    private class LlevaPub
+    {
+        public int ProductoId { get; set; }
+        public string? Sku { get; set; }
+        public string? Nombre { get; set; }
+        public int? Stock { get; set; }
+        public string? Foto { get; set; }
+        public string? PlantaVieja { get; set; }
+        public List<string> Lugares { get; set; } = new();
+    }
 }

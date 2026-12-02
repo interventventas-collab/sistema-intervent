@@ -8,6 +8,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Api.Controllers;
 
 /// <summary>
+/// 2026-12-02: desde ahora el lugar se decide SOLO en el plano del depósito; acá se ve el estante
+/// del plano y solo se corrige la planta (PB/P1) de lo que todavía no está en el plano.
 /// 2026-09-24: ubicación de los productos en el depósito (/cafe/ubicaciones). Se carga de a poco,
 /// a mano: primero la planta (PB / P1 / otro depósito) y, si se sabe, una zona corta (TOST).
 /// Se puede asignar a un grupo entero (todo el café → PB · TOST) mirando antes qué agarra.
@@ -57,6 +59,10 @@ public class CafeUbicacionesController : ControllerBase
             conZona = prods.Count(p => p.UbicacionPlanta != null && p.UbicacionZona != null),
             sinLugar = prods.Count(p => p.UbicacionPlanta == null),
             dudosos = prods.Count(p => p.UbicacionDudosaAt != null),
+            // 2026-12-02: cuántos productos activos ya tienen estante en el plano (el lugar que manda).
+            enPlano = await _db.DepositoEstanteProductos.AsNoTracking()
+                .Where(a => _db.CafeProductos.Any(p => p.Id == a.ProductoId && p.IsActive))
+                .Select(a => a.ProductoId).Distinct().CountAsync(),
             plantas = UbicacionHelper.Plantas.Select(p => new { codigo = p.Codigo, nombre = p.Nombre }),
             lugares,
             zonas = zonas.Select(z => new { planta = z.Planta, codigo = z.Codigo, nombre = z.Nombre })
@@ -114,6 +120,8 @@ public class CafeUbicacionesController : ControllerBase
             .ToListAsync();
 
         var pedidos = await PedidosUltimos30DiasAsync(filas.Select(f => f.Id).ToList());
+        // 2026-12-02: el estante del plano de cada uno (una sola consulta para todos).
+        var plano = await LugarPlanoHelper.CodigosAsync(_db, filas.Select(f => f.Id));
 
         return Ok(filas.Select(p => new
         {
@@ -129,7 +137,8 @@ public class CafeUbicacionesController : ControllerBase
             cargadoPor = p.UbicacionPor,
             dudosaAt = p.UbicacionDudosaAt,
             dudosaPor = p.UbicacionDudosaPor,
-            pedidos = pedidos.TryGetValue(p.Id, out var n) ? n : 0
+            pedidos = pedidos.TryGetValue(p.Id, out var n) ? n : 0,
+            plano = plano.GetValueOrDefault(p.Id) ?? new List<string>()
         }));
     }
 
@@ -159,38 +168,60 @@ public class CafeUbicacionesController : ControllerBase
 
     public record AsignarRequest(List<int> Ids, string? Planta, string? Zona, string? ZonaNombre);
 
-    /// <summary>Pone el mismo lugar a uno o varios productos. Planta vacía = sacarles el lugar.
-    /// Si la zona es nueva, la crea con su nombre largo. Asignar limpia el "no estaba acá".</summary>
+    /// <summary>2026-12-02: el plano del depósito es el ÚNICO lugar donde se decide dónde va un producto.
+    /// Acá ya NO se cambia la zona (si mandan Zona → 400; ZonaNombre se ignora): solo se corrige la PLANTA (PB / P1) de
+    /// productos que todavía NO tienen estante en el plano, como pista. Si alguno ya tiene estante → 400.
+    /// Planta vacía = sacarle la planta (también solo si no está en el plano).
+    /// Si la planta cambia, la zona vieja se borra (era de la otra planta y confundiría).</summary>
     [HttpPost("asignar")]
     public async Task<IActionResult> Asignar([FromBody] AsignarRequest req)
     {
         if (req?.Ids is null || req.Ids.Count == 0) return BadRequest(new { error = "No elegiste ningún producto." });
         var planta = string.IsNullOrWhiteSpace(req.Planta) ? null : req.Planta.Trim().ToUpperInvariant();
-        if (planta is not null && !UbicacionHelper.PlantaValida(planta))
-            return BadRequest(new { error = "Esa planta no existe." });
-        var zona = planta is null ? null : UbicacionHelper.NormalizarZona(req.Zona);
+        if (planta is not null && planta != "PB" && planta != "P1")
+            return BadRequest(new { error = "Acá solo se puede decir si es de planta baja (PB) o de arriba (P1). " + LugarPlanoHelper.MsgUsarPlano });
 
-        if (zona is not null)
+        // Pantallas viejas que todavía mandan zona: se avisa en vez de ignorarla callados.
+        if (!string.IsNullOrWhiteSpace(req.Zona))
+            return BadRequest(new { error = "La zona (el lugar exacto) ya no se escribe acá: se pone en el plano del depósito. Acá solo podés decir si es de planta baja o de arriba. " + LugarPlanoHelper.MsgUsarPlano });
+
+        var plano = await LugarPlanoHelper.CodigosAsync(_db, req.Ids);
+        if (plano.Count > 0)
         {
-            var z = await _db.CafeUbicacionZonas.FirstOrDefaultAsync(x => x.Planta == planta && x.Codigo == zona);
-            var nombre = string.IsNullOrWhiteSpace(req.ZonaNombre) ? null : req.ZonaNombre.Trim();
-            if (z is null) _db.CafeUbicacionZonas.Add(new CafeUbicacionZona { Planta = planta!, Codigo = zona, Nombre = nombre });
-            else if (nombre is not null) z.Nombre = nombre;
+            if (req.Ids.Distinct().Count() == 1)
+                return BadRequest(new { error = LugarPlanoHelper.MsgYaEnPlano(plano.Values.First()) });
+            var idsPlano = plano.Keys.ToList();
+            var nombres = await _db.CafeProductos.AsNoTracking().Where(p => idsPlano.Contains(p.Id))
+                .Select(p => p.Nombre).Take(5).ToListAsync();
+            return BadRequest(new { error = $"{plano.Count} de los elegidos ya están ubicados en el plano ({string.Join(", ", nombres)}{(plano.Count > 5 ? "…" : "")}). "
+                + "A esos la planta la manda el plano: destildalos o usá 📦 Ubicar en el plano." });
         }
 
         var prods = await _db.CafeProductos.Where(p => req.Ids.Contains(p.Id)).ToListAsync();
         var ahora = DateTime.UtcNow;
         foreach (var p in prods)
         {
+            if (p.UbicacionPlanta != planta) p.UbicacionZona = null;
             p.UbicacionPlanta = planta;
-            p.UbicacionZona = zona;
             p.UbicacionAt = planta is null ? null : ahora;
             p.UbicacionPor = planta is null ? null : Usuario;
             p.UbicacionDudosaAt = null;
             p.UbicacionDudosaPor = null;
         }
         await _db.SaveChangesAsync();
-        return Ok(new { ok = true, cambiados = prods.Count, lugar = UbicacionHelper.Texto(planta, zona) });
+        return Ok(new { ok = true, cambiados = prods.Count, lugar = planta is null ? null : UbicacionHelper.NombrePlanta(planta) });
+    }
+
+    /// <summary>2026-12-02: liviano, para los editores chicos (LugarProducto) al abrirse: estantes del
+    /// plano del producto + la planta vieja (pista).</summary>
+    [HttpGet("{id:int}/plano")]
+    public async Task<IActionResult> Plano(int id)
+    {
+        var p = await _db.CafeProductos.AsNoTracking().Where(x => x.Id == id)
+            .Select(x => new { x.UbicacionPlanta }).FirstOrDefaultAsync();
+        if (p is null) return NotFound(new { error = "Producto no encontrado" });
+        var plano = await LugarPlanoHelper.CodigosAsync(_db, new[] { id });
+        return Ok(new { plano = plano.GetValueOrDefault(id) ?? new List<string>(), planta = p.UbicacionPlanta });
     }
 
     public record ZonaNombreRequest(string Planta, string Codigo, string? Nombre);

@@ -1133,7 +1133,47 @@ public class DepositoPlanoController : ControllerBase
     /// <summary>Guarda un producto en un estante (lo usa el depósito desde el celu). Si ya estaba
     /// en ese estante, solo actualiza cantidad y nota.</summary>
     [HttpPost("estante/{codigo}/productos")]
-    public async Task<IActionResult> Asignar(string codigo, [FromBody] AsignarRequest req)
+    public Task<IActionResult> Asignar(string codigo, [FromBody] AsignarRequest req) => AsignarCore(codigo, req, Usuario);
+
+    /// <summary>2026-12-02: los celus SIN usuario (tareas del depósito, stock ideal) ubican productos con el PIN
+    /// del depósito, igual que el plano. Solo poner en un estante; no borran ni editan el plano.</summary>
+    [HttpPost("~/api/public/estante/{codigo}/productos")]
+    [AllowAnonymous]
+    public async Task<IActionResult> AsignarPublico(string codigo, [FromBody] AsignarRequest req)
+    {
+        if (!await PaseValidoAsync()) return SinPase();
+        req.Cantidad = null; req.Nota = null;
+        return await AsignarCore(codigo, req, "Celu con PIN");
+    }
+
+    /// <summary>Los productos que el celu sin usuario está por ubicar: foto, nombre, SKU y dónde están hoy.</summary>
+    [HttpGet("~/api/public/ubicar-productos")]
+    [AllowAnonymous]
+    public async Task<IActionResult> UbicarProductosPublico([FromQuery] string? ids)
+    {
+        if (!await PaseValidoAsync()) return SinPase();
+        var lista = (ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => int.TryParse(x.Trim(), out var n) ? n : 0).Where(n => n > 0).Distinct().Take(50).ToList();
+        if (lista.Count == 0) return Ok(Array.Empty<object>());
+        var prods = await _db.CafeProductos.AsNoTracking().Where(p => lista.Contains(p.Id))
+            .Select(p => new { p.Id, p.Sku, p.Nombre, Stock = p.StockUnidades, p.UbicacionPlanta }).ToListAsync();
+        var fotos = await _fotos.FotosAsync(lista);
+        var asigs = await _db.DepositoEstanteProductos.AsNoTracking().Where(a => lista.Contains(a.ProductoId))
+            .Join(_db.DepositoPlanoElementos.AsNoTracking(), a => a.ElementoId, e => e.Id, (a, e) => new { a, e }).ToListAsync();
+        return Ok(prods.OrderBy(p => lista.IndexOf(p.Id)).Select(p => new
+        {
+            productoId = p.Id,
+            sku = p.Sku,
+            nombre = p.Nombre,
+            stock = p.Stock,
+            foto = fotos.TryGetValue(p.Id, out var f) ? f.Url : null,
+            plantaVieja = p.UbicacionPlanta,
+            lugares = asigs.Where(x => x.a.ProductoId == p.Id)
+                .Select(x => CodigoEstante(x.e, x.a.Cara, x.a.Posicion, x.a.Nivel)).Distinct().ToList(),
+        }));
+    }
+
+    private async Task<IActionResult> AsignarCore(string codigo, AsignarRequest req, string por)
     {
         var (rack, cara, pos, niv, error) = await ResolverEstante(codigo);
         if (rack is null) return NotFound(new { error });
@@ -1152,13 +1192,13 @@ public class DepositoPlanoController : ControllerBase
         a.Cantidad = Recortar(req.Cantidad, 50);
         a.Nota = Recortar(req.Nota, 200);
         a.At = ahora;
-        a.Por = Usuario;
+        a.Por = por;
 
         // La ubicación de siempre del producto, para que las otras pantallas lo muestren acá.
         prod.UbicacionPlanta = rack.Planta;
         prod.UbicacionZona = cod;
         prod.UbicacionAt = ahora;
-        prod.UbicacionPor = Usuario;
+        prod.UbicacionPor = por;
         prod.UbicacionDudosaAt = null;
         prod.UbicacionDudosaPor = null;
 
@@ -1241,6 +1281,108 @@ public class DepositoPlanoController : ControllerBase
             })
             .ToListAsync();
         return Ok(lista);
+    }
+
+    // ───────────────────────── 2026-12-02: 📦 Ubicar productos (panel del plano) ─────────────────────────
+
+    /// <summary>Panel "📦 Ubicar productos" del plano: buscar por nombre, código o MARCA y elegir uno o varios
+    /// para ubicarlos tocando el plano. filtro: "planta" = sin estante y con la planta vieja = la que se
+    /// mira (la pista de dónde estaban), "sinlugar" = sin estante (cualquier planta), "todos" = todos.</summary>
+    [HttpGet("productos-ubicar")]
+    public async Task<IActionResult> ProductosUbicar([FromQuery] string? q = null, [FromQuery] string? marca = null,
+        [FromQuery] string? filtro = "planta", [FromQuery] string? planta = "PB")
+    {
+        var lista = await FiltroUbicar(q, marca, filtro, planta)
+            .OrderByDescending(p => p.StockUnidades > 0).ThenBy(p => p.Nombre)
+            .Take(150)
+            .Select(p => new { p.Id, p.Sku, p.Nombre, Marca = p.MarcaNav != null ? p.MarcaNav.Nombre : p.Marca, p.StockUnidades, p.UbicacionPlanta })
+            .ToListAsync();
+        var ids = lista.Select(p => p.Id).ToList();
+        var lugares = await _db.DepositoEstanteProductos.AsNoTracking()
+            .Where(a => ids.Contains(a.ProductoId))
+            .Join(_db.DepositoPlanoElementos.AsNoTracking(), a => a.ElementoId, e => e.Id, (a, e) => new { a.ProductoId, a.Cara, a.Posicion, a.Nivel, Rack = e })
+            .ToListAsync();
+        var lugaresPor = lugares.GroupBy(l => l.ProductoId).ToDictionary(g => g.Key, g => g
+            .OrderBy(l => l.Rack.Codigo).ThenBy(l => l.Cara).ThenBy(l => l.Nivel)
+            .Select(l => new
+            {
+                codigo = CodigoEstante(l.Rack, l.Cara, l.Posicion, l.Nivel),
+                desglose = DesgloseEstante(l.Rack, l.Cara, l.Posicion, l.Nivel),
+                rackId = l.Rack.Id,
+                planta = l.Rack.Planta ?? "PB",
+                cara = l.Cara, posicion = l.Posicion, nivel = l.Nivel,
+            }).ToList());
+        var fotos = await _fotos.FotosAsync(ids);
+        return Ok(lista.Select(p => new
+        {
+            productoId = p.Id,
+            sku = p.Sku,
+            nombre = p.Nombre,
+            marca = string.IsNullOrWhiteSpace(p.Marca) ? null : p.Marca.Trim(),
+            stock = p.StockUnidades,
+            foto = fotos.TryGetValue(p.Id, out var f) ? f.Url : null,
+            plantaVieja = p.UbicacionPlanta,
+            lugares = (object?)lugaresPor.GetValueOrDefault(p.Id) ?? Array.Empty<object>(),
+        }));
+    }
+
+    /// <summary>Las marcas de lo que muestra el panel (con cuántos productos), las que más tienen primero.</summary>
+    [HttpGet("marcas-ubicar")]
+    public async Task<IActionResult> MarcasUbicar([FromQuery] string? filtro = "planta", [FromQuery] string? planta = "PB")
+    {
+        var marcas = await FiltroUbicar(null, null, filtro, planta)
+            .Select(p => p.MarcaNav != null ? p.MarcaNav.Nombre : p.Marca)
+            .Where(m => m != null && m != "")
+            .GroupBy(m => m!)
+            .Select(g => new { marca = g.Key, n = g.Count() })
+            .OrderByDescending(x => x.n).ThenBy(x => x.marca)
+            .Take(60)
+            .ToListAsync();
+        return Ok(marcas);
+    }
+
+    private IQueryable<Api.Models.CafeProducto> FiltroUbicar(string? q, string? marca, string? filtro, string? planta)
+    {
+        var pl = string.IsNullOrWhiteSpace(planta) ? "PB" : planta.Trim().ToUpperInvariant();
+        var qy = _db.CafeProductos.AsNoTracking().Where(p => p.IsActive);
+        var f = (filtro ?? "planta").Trim().ToLowerInvariant();
+        if (f != "todos") qy = qy.Where(p => !_db.DepositoEstanteProductos.Any(a => a.ProductoId == p.Id));
+        if (f == "planta") qy = qy.Where(p => p.UbicacionPlanta == pl);
+        if (!string.IsNullOrWhiteSpace(marca))
+        {
+            var m = marca.Trim();
+            qy = qy.Where(p => (p.MarcaNav != null ? p.MarcaNav.Nombre : p.Marca) == m);
+        }
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            foreach (var w in q.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(5))
+            {
+                var t = w;
+                qy = qy.Where(p => p.Nombre.Contains(t) || (p.Sku != null && p.Sku.Contains(t)) || (p.Barcode != null && p.Barcode.Contains(t))
+                    || (p.MarcaNav != null ? p.MarcaNav.Nombre.Contains(t) : (p.Marca != null && p.Marca.Contains(t))));
+            }
+        }
+        return qy;
+    }
+
+    public record PlantaPistaRequest(string Planta);
+
+    /// <summary>"Es de arriba / Es de abajo": corrige la PISTA de planta de un producto que todavía no tiene
+    /// estante en el plano (si ya tiene, la planta la manda el plano).</summary>
+    [HttpPut("planta-pista/{productoId:int}")]
+    public async Task<IActionResult> PlantaPista(int productoId, [FromBody] PlantaPistaRequest req)
+    {
+        var pl = (req?.Planta ?? "").Trim().ToUpperInvariant();
+        if (pl is not ("PB" or "P1")) return BadRequest(new { error = "Elegí planta baja o arriba." });
+        var p = await _db.CafeProductos.FirstOrDefaultAsync(x => x.Id == productoId);
+        if (p is null) return NotFound();
+        if (await _db.DepositoEstanteProductos.AnyAsync(a => a.ProductoId == productoId))
+            return BadRequest(new { error = "Este producto ya está ubicado en el plano: para cambiarlo, ubicalo en otro lugar." });
+        p.UbicacionPlanta = pl;
+        p.UbicacionAt = DateTime.UtcNow;
+        p.UbicacionPor = Usuario;
+        await _db.SaveChangesAsync();
+        return Ok(new { planta = pl });
     }
 
     // ───────────────────────── 2026-11-29: Ubicar (globitos) ─────────────────────────

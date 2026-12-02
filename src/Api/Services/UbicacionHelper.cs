@@ -1,3 +1,6 @@
+using Api.Data;
+using Microsoft.EntityFrameworkCore;
+
 namespace Api.Services;
 
 /// <summary>
@@ -34,4 +37,36 @@ public static class UbicacionHelper
         if (string.IsNullOrEmpty(planta)) return null;
         return string.IsNullOrEmpty(zona) ? planta : $"{planta} · {zona}";
     }
+}
+
+/// <summary>
+/// 2026-12-02: el PLANO del depósito es el único lugar donde se decide dónde va un producto.
+/// Las pantallas viejas (Ubicaciones, Stock ideal, tareas del depósito) solo MUESTRAN el estante
+/// del plano; la planta vieja (PB/P1) queda como pista y solo se puede corregir si el producto
+/// todavía no tiene ningún estante en el plano.
+/// </summary>
+public static class LugarPlanoHelper
+{
+    public const string MsgUsarPlano = "Para cambiarlo usá 📦 Ubicar en el plano.";
+
+    /// <summary>ProductoId → códigos de estante del plano ("C4-F1-R2-A2", ...). Una sola consulta
+    /// para todos los ids (no uno por uno). Los productos sin estante no aparecen.</summary>
+    public static async Task<Dictionary<int, List<string>>> CodigosAsync(AppDbContext db, IEnumerable<int> ids)
+    {
+        var lista = ids.Distinct().ToList();
+        if (lista.Count == 0) return new();
+        var filas = await db.DepositoEstanteProductos.AsNoTracking()
+            .Where(a => lista.Contains(a.ProductoId))
+            .Join(db.DepositoPlanoElementos.AsNoTracking(), a => a.ElementoId, e => e.Id,
+                (a, e) => new { a.ProductoId, a.Cara, a.Posicion, a.Nivel, Rack = e })
+            .ToListAsync();
+        return filas.GroupBy(f => f.ProductoId).ToDictionary(g => g.Key, g => g
+            .OrderBy(l => l.Rack.Codigo).ThenBy(l => l.Cara).ThenBy(l => l.Nivel).ThenBy(l => l.Posicion)
+            .Select(l => Api.Controllers.DepositoPlanoController.CodigoEstante(l.Rack, l.Cara, l.Posicion, l.Nivel))
+            .Distinct().ToList());
+    }
+
+    /// <summary>Mensaje de 400 cuando quieren tocar la planta de algo que ya está en el plano.</summary>
+    public static string MsgYaEnPlano(IEnumerable<string> codigos)
+        => $"Este producto ya está ubicado en el plano ({string.Join(", ", codigos)}). {MsgUsarPlano}";
 }

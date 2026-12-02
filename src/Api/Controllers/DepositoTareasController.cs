@@ -660,6 +660,9 @@ public class DepositoTareasController : ControllerBase
         // 2026-11-03: la foto de cada producto: la propia (Cafe_ProductoFoto) y, si no tiene, la de MeLi.
         var fotos = await FotosAsync(items.Select(i => i.productoId).ToList());
 
+        // 2026-12-02: el estante del plano de cada producto (manda el plano; la planta vieja es pista).
+        var plano = await LugarPlanoHelper.CodigosAsync(_db, items.Select(i => i.productoId));
+
         // las zonas van siempre: mientras cuentan también pueden corregir dónde está
         var zonas = await _db.CafeUbicacionZonas.AsNoTracking().OrderBy(z => z.Planta).ThenBy(z => z.Codigo)
             .Select(z => new { planta = z.Planta, codigo = z.Codigo, nombre = z.Nombre }).ToListAsync();
@@ -676,7 +679,7 @@ public class DepositoTareasController : ControllerBase
             alquiler,
             items = items.Select(i => new
             {
-                i.id, i.sku, i.nombre, i.barcode, i.hecho, i.contado, i.noEncontrado, i.valor, i.hechoPor, i.hechoAt,
+                i.id, i.productoId, i.sku, i.nombre, i.barcode, i.hecho, i.contado, i.noEncontrado, i.valor, i.hechoPor, i.hechoAt,
                 i.nombreSugerido, i.nombreRevision, i.planta, i.zona,
                 foto = fotos.TryGetValue(i.productoId, out var f) ? f.Url : null,
                 fotoPropia = fotos.TryGetValue(i.productoId, out var f2) && f2.Propia,
@@ -688,7 +691,9 @@ public class DepositoTareasController : ControllerBase
                 stockAntes = i.hecho ? i.stockAntes : null,
                 // CONTAR: unidades vendidas sin armar que se restaron a lo contado (guardadas en Valor)
                 apartados = t.Tipo == "CONTAR" && int.TryParse(i.valor, out var ap) ? ap : 0,
-                lugar = UbicacionHelper.Texto(i.planta, i.zona)
+                // 2026-12-02: si está en el plano, el lugar es el estante del plano.
+                lugar = plano.TryGetValue(i.productoId, out var pl) ? "📍 " + string.Join(", ", pl) : UbicacionHelper.Texto(i.planta, i.zona),
+                plano = plano.GetValueOrDefault(i.productoId) ?? new List<string>()
             }),
             plantas = UbicacionHelper.Plantas.Select(p => new { codigo = p.Codigo, nombre = p.Nombre }),
             zonas
@@ -772,18 +777,28 @@ public class DepositoTareasController : ControllerBase
                     break;
                 case "UBICACION":
                 {
+                    // 2026-12-02: el lugar se decide SOLO en el plano del depósito. La zona ya no se escribe acá.
+                    // Si el producto ya tiene estante en el plano, se marca hecho con ese lugar (la planta no se toca).
+                    // Si no tiene, alcanza con decir si está en planta baja o arriba (queda como pista).
+                    var plano = (await LugarPlanoHelper.CodigosAsync(_db, new[] { prod.Id })).GetValueOrDefault(prod.Id);
                     var planta = (req.Planta ?? "").Trim().ToUpperInvariant();
-                    if (!UbicacionHelper.PlantaValida(planta)) return BadRequest(new { error = "Elegí la planta." });
-                    var zona = UbicacionHelper.NormalizarZona(req.Zona);
-                    if (zona is not null && !await _db.CafeUbicacionZonas.AnyAsync(z => z.Planta == planta && z.Codigo == zona))
-                        _db.CafeUbicacionZonas.Add(new CafeUbicacionZona { Planta = planta, Codigo = zona });
+                    if (plano is not null)
+                    {
+                        if (planta.Length > 0 && planta != prod.UbicacionPlanta)
+                            return BadRequest(new { error = LugarPlanoHelper.MsgYaEnPlano(plano) });
+                        it.Valor = "📍 " + string.Join(", ", plano);
+                        if (it.Valor.Length > 100) it.Valor = it.Valor[..100];
+                        break;
+                    }
+                    if (planta != "PB" && planta != "P1")
+                        return BadRequest(new { error = "Ubicalo en el plano, o decí al menos si está en planta baja o arriba." });
+                    if (prod.UbicacionPlanta != planta) prod.UbicacionZona = null;
                     prod.UbicacionPlanta = planta;
-                    prod.UbicacionZona = zona;
                     prod.UbicacionAt = DateTime.UtcNow;
                     prod.UbicacionPor = quien;
                     prod.UbicacionDudosaAt = null;
                     prod.UbicacionDudosaPor = null;
-                    it.Valor = UbicacionHelper.Texto(planta, zona);
+                    it.Valor = UbicacionHelper.NombrePlanta(planta) + " (sin lugar en el plano)";
                     break;
                 }
                 case "BARCODE":
@@ -824,7 +839,9 @@ public class DepositoTareasController : ControllerBase
     public record CeluLugarRequest(string? Planta, string? Zona);
 
     /// <summary>2026-11-03: mientras cuentan, "📍 está en otro lugar": corrige la ubicación del producto
-    /// en el momento (no hace falta aprobación), sin marcar el producto como hecho.</summary>
+    /// en el momento (no hace falta aprobación), sin marcar el producto como hecho.
+    /// 2026-12-02: ahora SOLO la planta (PB / P1) y solo si el producto todavía no tiene estante en el
+    /// plano (el lugar se decide en el plano). La zona se ignora.</summary>
     [HttpPost("celu/{token}/item/{itemId:int}/lugar")]
     [AllowAnonymous]
     public async Task<IActionResult> CeluLugar(string token, int itemId, [FromBody] CeluLugarRequest req)
@@ -834,20 +851,19 @@ public class DepositoTareasController : ControllerBase
         var it = await _db.DepTareaItems.AsNoTracking().FirstOrDefaultAsync(i => i.Id == itemId);
         if (it is null || !await TareasDe(emp.Id).AnyAsync(x => x.Id == it.TareaId)) return NotFound();
         var planta = (req?.Planta ?? "").Trim().ToUpperInvariant();
-        if (!UbicacionHelper.PlantaValida(planta)) return BadRequest(new { error = "Elegí la planta." });
-        var zona = UbicacionHelper.NormalizarZona(req!.Zona);
-        if (zona is not null && !await _db.CafeUbicacionZonas.AnyAsync(z => z.Planta == planta && z.Codigo == zona))
-            _db.CafeUbicacionZonas.Add(new CafeUbicacionZona { Planta = planta, Codigo = zona });
+        if (planta != "PB" && planta != "P1") return BadRequest(new { error = "Elegí si está en planta baja o arriba." });
         var prod = await _db.CafeProductos.FirstOrDefaultAsync(p => p.Id == it.ProductoId);
         if (prod is null) return NotFound();
+        var plano = (await LugarPlanoHelper.CodigosAsync(_db, new[] { prod.Id })).GetValueOrDefault(prod.Id);
+        if (plano is not null) return BadRequest(new { error = LugarPlanoHelper.MsgYaEnPlano(plano) });
+        if (prod.UbicacionPlanta != planta) prod.UbicacionZona = null;
         prod.UbicacionPlanta = planta;
-        prod.UbicacionZona = zona;
         prod.UbicacionAt = DateTime.UtcNow;
         prod.UbicacionPor = NombreCorto(emp.Nombre);
         prod.UbicacionDudosaAt = null;
         prod.UbicacionDudosaPor = null;
         await _db.SaveChangesAsync();
-        return Ok(new { ok = true, lugar = UbicacionHelper.Texto(planta, zona) });
+        return Ok(new { ok = true, lugar = UbicacionHelper.Texto(planta, prod.UbicacionZona) });
     }
 
     public record CeluNombreRequest(string? Nombre);

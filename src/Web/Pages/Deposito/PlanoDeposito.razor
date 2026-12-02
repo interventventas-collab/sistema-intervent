@@ -35,6 +35,53 @@
     .pd-izq h3 { margin: 0 0 8px; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; }
     .pd-res { display: block; width: 100%; text-align: left; font: inherit; border: 1px solid #e5e7eb; border-radius: 8px; padding: 9px 10px; margin-bottom: 8px; font-size: .9rem; background: #fff; cursor: pointer; color: #111827; }
     .pd-res.on { border-color: #2563eb; background: #eff6ff; }
+    .pd-aco-r { display: flex; gap: 6px; align-items: flex-start; }
+    .pd-aco-r > button:first-child { flex: 1; min-width: 0; }
+    .pd-aco .pd-aco-r > .pd-ub-pl { margin-top: 8px; white-space: nowrap; width: auto; display: inline-block; border: 1px solid #d1d5db; border-radius: 6px; padding: 1px 7px; font-size: .7rem; font-weight: 700; color: #374151; background: #fff; }
+    /* 2026-12-02: panel 📦 Ubicar productos, flotando arriba a la izquierda del plano */
+    .pd-ub { position: absolute; left: 14px; top: 14px; z-index: 20; width: 370px; max-height: calc(100% - 28px); overflow-y: auto; background: #fff; border: 1px solid #d1d5db; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.16); padding: 10px 12px; font-size: .85rem; }
+    .pd-ub-cab { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .pd-ub-cab b { flex: 1; font-size: .98rem; }
+    .pd-ub-l { border: none; background: none; color: #2563eb; font-weight: 700; cursor: pointer; font-size: .8rem; }
+    .pd-ub-q { width: 100%; box-sizing: border-box; border: 1px solid #d1d5db; border-radius: 8px; padding: 8px 10px; font: inherit; font-size: .92rem; margin-bottom: 6px; }
+    .pd-ub-chips { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; margin-bottom: 6px; }
+    .pd-ub-chips button { border: 1px solid #d1d5db; background: #fff; border-radius: 99px; padding: 3px 10px; font-size: .76rem; font-weight: 700; cursor: pointer; color: #111827; }
+    .pd-ub-chips button.on { background: #111827; color: #fff; border-color: #111827; }
+    .pd-ub-chips button small { color: #9ca3af; font-weight: 400; margin-left: 2px; }
+    .pd-ub-lista { max-height: 340px; overflow-y: auto; margin: 2px -4px 0; padding: 0 4px; }
+    .pd-ub-it { display: grid; grid-template-columns: 20px 34px 1fr; gap: 8px; align-items: center; padding: 6px 4px; border-top: 1px solid #f3f4f6; cursor: pointer; border-radius: 6px; }
+    .pd-ub-it:hover { background: #f9fafb; }
+    .pd-ub-it.on { background: #eff6ff; }
+    .pd-ub-it .ck { width: 18px; height: 18px; border: 2px solid #9ca3af; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: .72rem; font-weight: 900; color: #fff; }
+    .pd-ub-it.on .ck { background: #2563eb; border-color: #2563eb; }
+    .pd-ub-it img, .pd-ub-it .f0 { width: 34px; height: 34px; border-radius: 6px; object-fit: cover; background: #f3f4f6; display: flex; align-items: center; justify-content: center; }
+    .pd-ub-it .tx { min-width: 0; }
+    .pd-ub-it .tx b { display: block; font-size: .84rem; line-height: 1.25; }
+    .pd-ub-it .lug { font: 700 .74rem ui-monospace, monospace; color: #1d4ed8; }
+    .pd-ub-pl { margin-left: 4px; border: 1px solid #d1d5db; background: #fff; border-radius: 6px; padding: 0 6px; font-size: .7rem; font-weight: 700; cursor: pointer; color: #374151; }
+    .pd-ub-go { width: 100%; margin-top: 8px; border: none; border-radius: 8px; padding: 10px; background: #2563eb; color: #fff; font-weight: 800; font-size: .9rem; cursor: pointer; }
+    .pd-ub-go:disabled { background: #cbd5e1; cursor: default; }
+    .pd-ub-mini { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 7px 9px; color: #1e3a8a; font-weight: 700; font-size: .8rem; }
+    .pd-ub-mov { display: flex; gap: 6px; align-items: center; font-size: .78rem; margin-top: 6px; color: #374151; }
+    .pd-ub-tip { margin-top: 8px; color: #1e3a8a; }
+    .pd-ub-rkt { font-weight: 800; margin: 10px 0 4px; font-size: .92rem; }
+    .pd-ub-rk { display: grid; gap: 4px; margin-top: 6px; }
+    .pd-ub-rk .h { text-align: center; color: #6b7280; font-size: .72rem; }
+    .pd-ub-rk .n { display: flex; align-items: center; justify-content: center; color: #6b7280; font-weight: 700; font-size: .74rem; }
+    .pd-ub-rk .cel { border: 1px solid #d6b35a; background: #fffbeb; border-radius: 5px; min-height: 36px; font: inherit; font-size: .72rem; padding: 3px 5px; line-height: 1.2; cursor: pointer; text-align: left; overflow: hidden; color: #374151; }
+    .pd-ub-rk .cel:hover { border-color: #2563eb; }
+    .pd-ub-rk .cel.oc { background: #f3f4f6; border-color: #d1d5db; color: #6b7280; }
+    .pd-ub-rk .cel.sel { background: #2563eb; border-color: #1d4ed8; color: #fff; font-weight: 800; }
+    .pd-ub-rk .cel.piso { border-style: dashed; }
+    .pd-ub-conf { margin-top: 10px; border-top: 1px solid #e5e7eb; padding-top: 8px; }
+    .pd-ub-conf .t { font-weight: 800; font-size: .95rem; margin-bottom: 2px; }
+    .pd-ub-conf .cod { font: 800 .95rem ui-monospace, monospace; color: #1d4ed8; }
+    .pd-ub-conf .cod.piso { color: #15803d; }
+    .pd-ub-conf .row { display: flex; gap: 8px; margin-top: 8px; }
+    .pd-ub-conf .si { flex: 1; border: none; background: #16a34a; color: #fff; border-radius: 8px; padding: 9px; font-weight: 800; cursor: pointer; font-size: .9rem; }
+    .pd-ub-conf .si:disabled { opacity: .6; }
+    .pd-ub-conf .no { border: 1px solid #d1d5db; background: #fff; border-radius: 8px; padding: 9px 12px; font-weight: 700; cursor: pointer; }
+    @@media (max-width: 900px) { .pd-ub { left: 6px; right: 6px; width: auto; top: 6px; max-height: 70%; } }
     /* 2026-12-01: ficha del producto buscado (al acercar el mouse al globito) */
     .pd-ficha { position: fixed; z-index: 60; width: 370px; display: flex; gap: 12px; background: #fff; border: 1px solid #d1d5db; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.18); padding: 10px; font-size: .85rem; line-height: 1.45; color: #374151; pointer-events: none; }
     .pd-ficha img, .pd-ficha .f0 { flex: none; width: 104px; height: 104px; object-fit: contain; border-radius: 8px; background: #f3f4f6; }
@@ -150,8 +197,17 @@
     @@media (max-width: 1100px) {
         .pd-main { grid-template-columns: 230px minmax(0, 1fr) 340px; }
     }
+    /* 2026-12-02: mirando (no editando) el plano va de punta a punta; abajo, a la izquierda "Dónde está" /
+       "Para acomodar" y a la derecha la vista de frente del rack. Las funciones quedan arriba (cabecera). */
+    .pd-main.ancha { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-areas: "centro centro" "izq panel"; gap: 0 14px; padding: 0 0 16px; }
+    .pd-main.ancha > .pd-centro { grid-area: centro; padding: 12px 16px 10px; }
+    .pd-main.ancha > .pd-izq { grid-area: izq; border: 1px solid #e5e7eb; border-radius: 10px; margin-left: 16px; }
+    .pd-main.ancha > .pd-panel { grid-area: panel; border: 1px solid #e5e7eb; border-radius: 10px; margin-right: 16px; }
+    .pd-main.ancha .pd-svg { height: clamp(380px, calc(100vh - 250px), 900px); }
     @@media (max-width: 900px) {
-        .pd-main { grid-template-columns: 1fr; }
+        .pd-main, .pd-main.ancha { grid-template-columns: 1fr; grid-template-areas: "centro" "izq" "panel"; }
+        .pd-main.ancha > .pd-izq, .pd-main.ancha > .pd-panel { margin: 0 10px 10px; }
+        .pd-main.ancha .pd-svg { height: 60vh; }
         .pd-izq { border-right: none; border-bottom: 1px solid #e5e7eb; }
         .pd-panel { border-left: none; border-top: 1px solid #e5e7eb; }
         .pd-centro { padding: 10px; }
@@ -185,6 +241,8 @@
         <div class="pd-der">
             @if (!editar)
             {
+                @* 2026-12-02: 📦 Ubicar productos (panel flotante sobre el plano) *@
+                <button class="pd-btn @(ubicarOn || llevar.Count > 0 ? "prim" : "")" @onclick="AbrirUbicar">📦 Ubicar productos</button>
                 @* 2026-11-27: hoja para imprimir / guardar PDF (todo o por zona) *@
                 @* 2026-11-28: elegir qué se ve (racks, PCs, ambientes con medidas…) *@
                 <div class="pd-capas-w">
@@ -243,7 +301,7 @@
         </div>
     </div>
 
-    <div class="pd-main">
+    <div class="pd-main @(editar ? "" : "ancha")">
         @* ───────── Izquierda: búsqueda (ver) o cosas para agregar (editar) ───────── *@
         <div class="pd-izq">
             @if (!editar)
@@ -257,96 +315,7 @@
                         <button class="pd-x" title="Cancelar" @onclick="() => enMano = null">✕</button>
                     </div>
                 }
-                @* 2026-11-30: llevando productos: tocar un rack (y la altura) o el piso de una calle *@
-                @if (llevar.Count > 0)
-                {
-                    <div class="pd-lle">
-                        <div class="pd-mk-cab">
-                            <h3>📦 Llevando @llevar.Count @(llevar.Count == 1 ? "producto" : "productos")</h3>
-                            <button class="pd-x" title="Cancelar" @onclick="CancelarLlevar">✕</button>
-                        </div>
-                        @foreach (var it in llevar)
-                        {
-                            var itc = it;
-                            <div class="pd-lle-it"><span>@it.Nombre@(it.Lugares.Count > 0 ? $" · hoy en {string.Join(", ", it.Lugares.Select(l => l.Codigo))}" : "")</span>
-                                @if (llevar.Count > 1) { <button class="pd-x" title="Sacar de la lista" @onclick="() => llevar.Remove(itc)">✕</button> }
-                            </div>
-                        }
-                        @if (llevar.Any(i => i.Lugares.Count > 0))
-                        {
-                            <label style="display:flex;gap:6px;align-items:center;font-size:.8rem;margin-top:6px;color:#1e3a8a">
-                                <input type="checkbox" @bind="llevarMover" /> Sacarlos de donde están hoy (cambiar de lugar)
-                            </label>
-                        }
-                        @if (llevarPiso is { } lp)
-                        {
-                            var codP = ApiClient.CodigoEstante(lp.Rack, lp.Cara, 1, 0);
-                            <div class="pd-lle-box">
-                                <div style="font-weight:800">⬇ Piso · @(ApiClient.DesgloseEstante(codP))</div>
-                                <div class="pd-g" style="font-family:monospace">@codP</div>
-                                <button class="pd-btn" style="width:100%;margin-top:6px;background:#2563eb;color:#fff;border-color:#2563eb;font-weight:800" disabled="@guardandoLlevar" @onclick="() => GuardarLlevar(codP)">
-                                    @(guardandoLlevar ? "Guardando…" : llevar.Count == 1 ? "Guardar acá" : $"Guardar los {llevar.Count} acá")
-                                </button>
-                            </div>
-                        }
-                        else if (llevarRack is { } lr)
-                        {
-                            var carasL = ApiClient.CarasDe(lr);
-                            var cv = llevarCara ?? carasL[0].Cara;
-                            <div class="pd-lle-box">
-                                <div style="font-weight:800">@(lr.EsPiso ? "Lugar en el piso " + ApiClient.CodigoPiso(lr) : lr.EsEstanteria ? ApiClient.TituloLugar(lr) : "Rack " + ApiClient.NombreRack(lr))</div>
-                                @if (carasL.Count > 1)
-                                {
-                                    <div class="pd-g" style="margin-top:4px">¿De qué lado?</div>
-                                    <div class="pd-lle-chips">
-                                        @foreach (var c in carasL)
-                                        {
-                                            var cc = c.Cara;
-                                            <button class="@(cc == cv ? "on" : "")" @onclick="() => { llevarCara = cc; llevarPos = 1; }">@c.Titulo</button>
-                                        }
-                                    </div>
-                                }
-                                @if (lr.EsPiso)
-                                {
-                                    var codLp = ApiClient.CodigoEstante(lr, 1, 1, 1);
-                                    <div class="pd-lle-alts"><button disabled="@guardandoLlevar" @onclick="() => GuardarLlevar(codLp)"><span>Guardar acá</span><span class="pd-g">@codLp</span></button></div>
-                                }
-                                else
-                                {
-                                    var npos = cv >= 3 ? 1 : Math.Max(1, lr.Posiciones ?? 1);
-                                    @if (npos > 1)
-                                    {
-                                        <div class="pd-g" style="margin-top:6px">¿Qué lugar del rack? (A = punta de la calle)</div>
-                                        <div class="pd-lle-chips">
-                                            @for (var p = 1; p <= npos; p++)
-                                            {
-                                                var pp = p;
-                                                <button class="@(pp == llevarPos ? "on" : "")" @onclick="() => llevarPos = pp">@ApiClient.LetraPosicion(pp)</button>
-                                            }
-                                        </div>
-                                    }
-                                    <div class="pd-g" style="margin-top:6px">Tocá la altura y queda guardado:</div>
-                                    <div class="pd-lle-alts">
-                                        @for (var n = Math.Max(1, lr.Niveles ?? 1); n >= 1; n--)
-                                        {
-                                            var codN = ApiClient.CodigoEstante(lr, cv, Math.Min(llevarPos, npos), n);
-                                            <button disabled="@guardandoLlevar" @onclick="() => GuardarLlevar(codN)"><span>A@(n)@(n == (lr.Niveles ?? 1) && n > 1 ? " · arriba" : n == 1 ? " · abajo" : "")</span><span class="pd-g">@codN</span></button>
-                                        }
-                                        @if (lr.Fila is not null && !lr.EsEstanteria && cv <= 2)
-                                        {
-                                            var codPi = ApiClient.CodigoEstante(lr, cv, 1, 0);
-                                            <button class="piso" disabled="@guardandoLlevar" @onclick="() => GuardarLlevar(codPi)"><span>⬇ Piso · frente al rack</span><span class="pd-g">@codPi</span></button>
-                                        }
-                                    </div>
-                                }
-                            </div>
-                        }
-                        else
-                        {
-                            <div class="pd-g" style="margin-top:8px;color:#1e3a8a">👆 Tocá en el plano un <b>rack</b> (después elegís la altura) o el <b>piso de una calle</b> (se guarda frente al rack más cercano).</div>
-                        }
-                    </div>
-                }
+                @* 2026-12-02: "llevando productos" pasó al panel 📦 Ubicar productos, arriba del plano *@
                 @if (cargandoMarcas)
                 {
                     <div class="pd-g" style="margin-bottom:10px">Buscando dónde está todo…</div>
@@ -409,17 +378,22 @@
                     @if (sinEstante is { Count: > 0 })
                     {
                         var lista = FiltrarSinEstante().ToList();
-                        <h3 style="margin-top:18px">Para acomodar · @sinEstante.Count @(sinEstante.Count == 1 ? "producto" : "productos") con lugar viejo sin estante</h3>
+                        <h3 style="margin-top:18px">Para acomodar · @sinEstante.Count @(sinEstante.Count == 1 ? "producto" : "productos") que estaban @(planta == "P1" ? "arriba" : "abajo") y todavía no tienen estante</h3>
+                        <div class="pd-g" style="margin:-4px 0 6px">Tocá uno y después tocá en el plano dónde va (o usá 📦 Ubicar productos para elegir varios).</div>
                         <input class="pd-aco-f" placeholder="Filtrar (nombre, código o zona)" value="@filtroSinEstante"
                                @oninput="e => filtroSinEstante = e.Value?.ToString() ?? string.Empty" />
                         <div class="pd-aco">
                             @foreach (var x in lista.Take(200))
                             {
                                 var xx = x;
-                                <button class="@(enMano?.ProductoId == xx.ProductoId ? "on" : "")" @onclick="() => TomarEnMano(xx)">
-                                    @xx.Nombre
-                                    <br /><span class="pd-g">@(string.IsNullOrWhiteSpace(xx.Sku) ? "" : xx.Sku + " · ")@xx.Planta@(string.IsNullOrWhiteSpace(xx.Zona) ? "" : " · " + xx.Zona) · stock @xx.Stock</span>
-                                </button>
+                                <div class="pd-aco-r">
+                                    <button class="@(llevar.Count == 1 && llevar[0].ProductoId == xx.ProductoId ? "on" : "")" title="Ubicarlo: tocá después el piso o un rack" @onclick="() => TomarEnMano(xx)">
+                                        @xx.Nombre
+                                        <br /><span class="pd-g">@(string.IsNullOrWhiteSpace(xx.Sku) ? "" : xx.Sku + " · ")@xx.Planta@(string.IsNullOrWhiteSpace(xx.Zona) ? "" : " · " + xx.Zona) · stock @xx.Stock</span>
+                                    </button>
+                                    @* 2026-12-02: corregir la pista de planta sin ubicarlo todavía *@
+                                    <button class="pd-ub-pl" title="Corregir la pista de planta" @onclick="() => CambiarPistaAco(xx)">@(xx.Planta == "P1" ? "Es de abajo" : "Es de arriba")</button>
+                                </div>
                             }
                             @if (lista.Count == 0)
                             {
@@ -518,6 +492,174 @@
         @* ───────── Centro: el plano ───────── *@
         <div class="pd-centro">
             <div class="pd-lienzo">
+                @* 2026-12-02: 📦 Ubicar productos. 1) elegir uno o varios (nombre, código o marca); 2) tocar el piso
+                   (cae un pin) o un rack / estantería (se ve de frente en cuadritos); 3) confirmar "¿Van acá?".
+                   Guarda con el mismo endpoint de siempre (estante/{codigo}/productos). *@
+                @if (!editar && (ubicarOn || llevar.Count > 0))
+                {
+                    <div class="pd-ub">
+                        <div class="pd-ub-cab">
+                            <b>📦 @(llevar.Count == 0 ? "Ubicar productos" : $"Ubicando {llevar.Count} {(llevar.Count == 1 ? "producto" : "productos")}")</b>
+                            @if (llevar.Count > 0 && ubicarOn) { <button class="pd-ub-l" @onclick="CancelarLlevar">← elegir otros</button> }
+                            <button class="pd-x" title="Cerrar" @onclick="CerrarUbicar">✕</button>
+                        </div>
+                        @if (llevar.Count == 0)
+                        {
+                            <input class="pd-ub-q" placeholder="Nombre, código o marca…" value="@ubQ" @oninput="OnUbQ" />
+                            <div class="pd-ub-chips">
+                                <button class="@(ubFiltro == "planta" ? "on" : "")" @onclick="@(() => CambiarUbFiltro("planta"))">Sin lugar · estaban @(planta == "P1" ? "arriba" : "abajo")</button>
+                                <button class="@(ubFiltro == "sinlugar" ? "on" : "")" @onclick="@(() => CambiarUbFiltro("sinlugar"))">Sin lugar · todos</button>
+                                <button class="@(ubFiltro == "todos" ? "on" : "")" @onclick="@(() => CambiarUbFiltro("todos"))">Todos</button>
+                            </div>
+                            @if (ubMarcas.Count > 0)
+                            {
+                                <div class="pd-ub-chips marcas">
+                                    <span class="pd-g">Marca:</span>
+                                    @foreach (var m in (ubVerTodasMarcas || ubMarca is not null ? ubMarcas : ubMarcas.Take(8)))
+                                    {
+                                        var mm = m.Marca;
+                                        <button class="@(ubMarca == mm ? "on" : "")" @onclick="() => ElegirUbMarca(mm)">@mm <small>@m.N</small></button>
+                                    }
+                                    @if (ubMarcas.Count > 8 && !ubVerTodasMarcas && ubMarca is null)
+                                    {
+                                        <button @onclick="() => ubVerTodasMarcas = true">+ ver todas (@ubMarcas.Count)</button>
+                                    }
+                                </div>
+                            }
+                            <div class="pd-ub-lista">
+                                @if (ubCargando && ubLista.Count == 0) { <div class="pd-g">Buscando…</div> }
+                                else if (ubLista.Count == 0) { <div class="pd-g">No hay productos con ese filtro.</div> }
+                                @foreach (var p in ubLista)
+                                {
+                                    var pp = p;
+                                    var on = ubSel.ContainsKey(p.ProductoId);
+                                    <div class="pd-ub-it @(on ? "on" : "")" @onclick="() => TildarUb(pp)">
+                                        <span class="ck">@(on ? "✓" : "")</span>
+                                        @if (!string.IsNullOrEmpty(p.Foto)) { <img src="@p.Foto" alt="" loading="lazy" /> } else { <span class="f0">📦</span> }
+                                        <div class="tx">
+                                            <b>@p.Nombre</b>
+                                            <div class="pd-g">@p.Sku@(p.Marca is null ? "" : " · " + p.Marca) · stock @(p.Stock?.ToString() ?? "—")</div>
+                                            @if (p.Lugares.Count > 0)
+                                            {
+                                                <div class="lug">📍 @string.Join(", ", p.Lugares.Select(l => l.Codigo))</div>
+                                            }
+                                            else
+                                            {
+                                                <div class="pd-g">Sin lugar · @(p.PlantaVieja == "P1" ? "estaba arriba" : p.PlantaVieja == "PB" ? "estaba abajo" : "sin pista")
+                                                    <button class="pd-ub-pl" title="Corregir la pista de planta" @onclick:stopPropagation="true" @onclick="() => CambiarPista(pp)">@(p.PlantaVieja == "P1" ? "Es de abajo" : "Es de arriba")</button>
+                                                </div>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                            </div>
+                            <button class="pd-ub-go" disabled="@(ubSel.Count == 0)" @onclick="EmpezarUbicar">@(ubSel.Count == 0 ? "Tildá uno o varios" : $"{ubSel.Count} {(ubSel.Count == 1 ? "elegido" : "elegidos")} · Tocá en el plano dónde van 👉")</button>
+                        }
+                        else
+                        {
+                            <div class="pd-ub-mini">@string.Join(" · ", llevar.Select(i => i.Nombre))</div>
+                            @if (llevar.Any(i => i.Lugares.Count > 0))
+                            {
+                                <label class="pd-ub-mov"><input type="checkbox" @bind="llevarMover" /> Sacarlos de donde están hoy (@string.Join(", ", llevar.SelectMany(i => i.Lugares).Select(l => l.Codigo).Distinct().Take(4)))</label>
+                            }
+                            @if (llevarPiso is { } lpz)
+                            {
+                                var codP = ApiClient.CodigoEstante(lpz.Rack, lpz.Cara, 1, 0);
+                                <div class="pd-ub-conf">
+                                    <div class="t">¿Van acá?</div>
+                                    <div class="cod piso">@codP</div>
+                                    <div class="pd-g">En el piso, frente al rack @ApiClient.NombreRack(lpz.Rack) · @ApiClient.DesgloseEstante(codP)</div>
+                                    <div class="row">
+                                        <button class="si" disabled="@guardandoLlevar" @onclick="() => GuardarLlevar(codP)">@(guardandoLlevar ? "Guardando…" : "✓ Sí, van acá")</button>
+                                        <button class="no" @onclick="NoVanAca">Mover el pin</button>
+                                    </div>
+                                </div>
+                            }
+                            else if (llevarRack is { } lr)
+                            {
+                                @if (lr.EsPiso)
+                                {
+                                    var codLp = ApiClient.CodigoEstante(lr, 1, 1, 1);
+                                    <div class="pd-ub-conf">
+                                        <div class="t">¿Van acá?</div>
+                                        <div class="cod piso">@codLp</div>
+                                        <div class="pd-g">@ApiClient.TituloLugar(lr)</div>
+                                        <div class="row">
+                                            <button class="si" disabled="@guardandoLlevar" @onclick="() => GuardarLlevar(codLp)">@(guardandoLlevar ? "Guardando…" : "✓ Sí, van acá")</button>
+                                            <button class="no" @onclick="NoVanAca">Elegir otro</button>
+                                        </div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    var carasL = ApiClient.CarasDe(lr);
+                                    var cv = llevarCara ?? carasL[0].Cara;
+                                    var npos = cv >= 3 ? 1 : Math.Max(1, lr.Posiciones ?? 1);
+                                    var nniv = Math.Max(1, lr.Niveles ?? 1);
+                                    var conPiso = lr.Fila is not null && !lr.EsEstanteria && cv <= 2;
+                                    <div class="pd-ub-rkt">@(lr.EsEstanteria ? ApiClient.TituloLugar(lr) : "Rack " + ApiClient.NombreRack(lr)) · de frente</div>
+                                    @if (carasL.Count > 1)
+                                    {
+                                        <div class="pd-ub-chips">
+                                            @foreach (var c in carasL)
+                                            {
+                                                var cc = c.Cara;
+                                                <button class="@(cc == cv ? "on" : "")" @onclick="() => { llevarCara = cc; llevarCod = null; }">@c.Titulo</button>
+                                            }
+                                        </div>
+                                    }
+                                    <div class="pd-g">Tocá el lugar. Gris = ya tiene algo (igual se puede).</div>
+                                    <div class="pd-ub-rk" style="grid-template-columns:30px repeat(@npos, minmax(0, 1fr))">
+                                        @if (npos > 1)
+                                        {
+                                            <div></div>
+                                            @for (var p = 1; p <= npos; p++)
+                                            {
+                                                <div class="h">@ApiClient.LetraPosicion(p)@(p == 1 ? " (punta)" : "")</div>
+                                            }
+                                        }
+                                        @for (var n = nniv; n >= 1; n--)
+                                        {
+                                            <div class="n">A@(n)</div>
+                                            @for (var p = 1; p <= npos; p++)
+                                            {
+                                                var codC = ApiClient.CodigoEstante(lr, cv, p, n);
+                                                var hay = OcupadoEn(codC);
+                                                <button class="cel @(hay.Count > 0 ? "oc" : "") @(llevarCod == codC ? "sel" : "")" title="@codC" @onclick="() => llevarCod = codC">
+                                                    @(llevarCod == codC ? "✓ acá" : hay.Count > 0 ? string.Join(", ", hay) : "libre")
+                                                </button>
+                                            }
+                                        }
+                                        @if (conPiso)
+                                        {
+                                            var codPi = ApiClient.CodigoEstante(lr, cv, 1, 0);
+                                            var hayP = OcupadoEn(codPi);
+                                            <div class="n">⬇</div>
+                                            <button class="cel piso @(hayP.Count > 0 ? "oc" : "") @(llevarCod == codPi ? "sel" : "")" style="grid-column: span @npos" title="@codPi" @onclick="() => llevarCod = codPi">
+                                                @(llevarCod == codPi ? "✓ acá · piso frente al rack" : hayP.Count > 0 ? "Piso: " + string.Join(", ", hayP) : "Piso, frente al rack")
+                                            </button>
+                                        }
+                                    </div>
+                                    @if (llevarCod is { } lc)
+                                    {
+                                        <div class="pd-ub-conf">
+                                            <div class="t">¿Van en <span class="cod">@lc</span>?</div>
+                                            <div class="pd-g">@ApiClient.DesgloseEstante(lc)</div>
+                                            <div class="row">
+                                                <button class="si" disabled="@guardandoLlevar" @onclick="() => GuardarLlevar(lc)">@(guardandoLlevar ? "Guardando…" : "✓ Sí, van acá")</button>
+                                                <button class="no" @onclick="() => llevarCod = null">Elegir otro</button>
+                                            </div>
+                                        </div>
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                <div class="pd-ub-tip">👆 Tocá en el plano el <b>piso</b> de una calle (cae un pin) o un <b>rack / estantería</b> (elegís el lugar en cuadritos).</div>
+                            }
+                        }
+                    </div>
+                }
                 <svg @ref="svgRef" class="pd-svg @(editar ? "editar" : "")" xmlns="http://www.w3.org/2000/svg">
                     <defs>
                         <pattern id="pd-cuad" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0 L0 0 0 1" fill="none" stroke="#e5e7eb" stroke-width="0.03" /></pattern>
@@ -855,7 +997,7 @@
                             <rect x="@F(cz.X - cz.W / 2)" y="@F(top)" width="@F(cz.W)" height="1.2" rx="0.6" fill="#fff" stroke="#334155" stroke-width="0.06" pointer-events="none" />
                             <g><text x="@F(cz.X)" y="@F(top + 0.6 + 0.7 * 0.35)" font-size="0.7" font-weight="800" fill="#111827" text-anchor="middle" pointer-events="none">@cz.Txt</text></g>
                             <line x1="@F(cz.X)" y1="@F(top + 1.2)" x2="@F(cz.X)" y2="@F(vy - 0.25)" stroke="#334155" stroke-width="0.06" pointer-events="none" />
-                            <path d="M@F(cz.X - 0.2) @F(vy - 0.3) L@F(cz.X + 0.2) @F(vy - 0.3) L@F(cz.X) @F(vy - 0.02) Z" fill="#334155" pointer-events="none" />
+                            <path d="@($"M{F(cz.X - 0.2)} {F(vy - 0.3)} L{F(cz.X + 0.2)} {F(vy - 0.3)} L{F(cz.X)} {F(vy - 0.02)} Z")" fill="#334155" pointer-events="none" />
                         }
                         @foreach (var ct in EtiquetasCalles())
                         {
@@ -874,7 +1016,7 @@
                         {
                             var ancho = cartel.Length * 0.27 + 0.5;
                             var cy = r.Y - 1.3;
-                            <path d="M@F(r.CX - 0.4) @F(cy + 0.95) l0.4 0.3 l0.4 -0.3 z" fill="#2563eb" pointer-events="none" />
+                            <path d="@($"M{F(r.CX - 0.4)} {F(cy + 0.95)} l0.4 0.3 l0.4 -0.3 z")" fill="#2563eb" pointer-events="none" />
                             <rect x="@F(r.CX - ancho / 2)" y="@F(cy)" width="@F(ancho)" height="0.95" rx="0.2" fill="#2563eb" pointer-events="none" />
                             <g><text x="@F(r.CX)" y="@F(cy + 0.65)" font-size="0.48" font-weight="700" fill="#fff" text-anchor="middle" pointer-events="none">@cartel</text></g>
                         }
@@ -892,9 +1034,15 @@
                             var (qx, qy) = PlanoDibujo.PuntoLugar(lpp.Rack, lpp.Cara, 0, WT);
                             var rq = Rect(lpp.Rack);
                             <rect x="@F(rq.X - 0.1)" y="@F(rq.Y - 0.1)" width="@F(rq.W + 0.2)" height="@F(rq.H + 0.2)" rx="0.1" fill="none" stroke="#93c5fd" stroke-width="0.08" pointer-events="none" />
-                            <g transform="translate(@F(qx) @F(qy)) scale(1.6)" pointer-events="none">
-                                <path d="M0 0 C-0.16 -0.32 -0.5 -0.55 -0.5 -0.95 A0.5 0.5 0 1 1 0.5 -0.95 C0.5 -0.55 0.16 -0.32 0 0Z" fill="#2563eb" stroke="#fff" stroke-width="0.07" />
-                                <circle cx="0" cy="-0.95" r="0.2" fill="#fff" />
+                            @* 2026-12-02: pin verde tipo Google Maps, mismo tamaño siempre, con el código del lugar abajo *@
+                            var codPin = ApiClient.CodigoEstante(lpp.Rack, lpp.Cara, 1, 0);
+                            var wp = codPin.Length * 7.4 + 16;
+                            <g class="pd-fijo" data-x="@F(qx)" data-y="@F(qy)" transform="translate(@F(qx) @F(qy)) scale(0.04)" pointer-events="none">
+                                <ellipse cx="0" cy="2" rx="8" ry="3" fill="#000" opacity=".2" />
+                                <path d="M0 0 C-5 -10 -17 -17 -17 -30 A17 17 0 1 1 17 -30 C17 -17 5 -10 0 0Z" fill="#16a34a" stroke="#fff" stroke-width="2.5" />
+                                <circle cx="0" cy="-30" r="6" fill="#fff" />
+                                <rect x="@F(-wp / 2)" y="6" width="@F(wp)" height="21" rx="10.5" fill="#16a34a" />
+                                <text x="0" y="21" font-size="12" font-weight="800" fill="#fff" text-anchor="middle" style="font-family:Arial,Helvetica,sans-serif">@codPin</text>
                             </g>
                         }
                     }
@@ -905,16 +1053,14 @@
                     {
                         var bp = pinBusca!.Value;
                         var cod = string.IsNullOrWhiteSpace(bp.P.Sku) ? "?" : bp.P.Sku!;
-                        var kb = 2.7;
-                        // el código siempre entra en la cabeza del globito (mayúsculas en Arial ≈ 0,7 de ancho por letra)
-                        var fsb = Math.Min(0.4, 0.9 / (cod.Length * 0.68));
-                        <g class="pd-pin" style="cursor:pointer" @onmouseenter="AbrirFichaPin" @onmouseleave="() => pinHover = false" @onclick="TocarPin">
-                            <circle cx="@F(pb.X)" cy="@F(pb.Y - kb * 0.95)" r="@F(kb * 1.25)" fill="#2563eb" fill-opacity="@(pinHover ? "0.08" : "0")" />
-                            <g transform="translate(@F(pb.X) @F(pb.Y)) scale(@F(kb))">
-                                <ellipse cx="0" cy="0.02" rx="0.14" ry="0.05" fill="#000" opacity=".2" />
-                                <path d="M0 0 C-0.16 -0.32 -0.5 -0.55 -0.5 -0.95 A0.5 0.5 0 1 1 0.5 -0.95 C0.5 -0.55 0.16 -0.32 0 0Z" fill="#2563eb" stroke="#fff" stroke-width="0.06" />
-                                <text x="0" y="@F(-0.95 + fsb * 0.36)" font-size="@F(fsb)" font-weight="800" fill="#fff" text-anchor="middle" style="font-family:Arial,Helvetica,sans-serif" pointer-events="none">@cod</text>
-                            </g>
+                        // 2026-12-02: etiquetita tipo precio de Google Maps, del mismo tamaño SIEMPRE (pd-fijo: el
+                        // contenido va en píxeles y el JS lo escala según el zoom). La puntita toca el lugar.
+                        var wl = cod.Length * 8.2 + 18;
+                        <g class="pd-fijo pd-pin" data-x="@F(pb.X)" data-y="@F(pb.Y)" transform="translate(@F(pb.X) @F(pb.Y)) scale(0.04)" style="cursor:pointer" @onmouseenter="AbrirFichaPin" @onmouseleave="() => pinHover = false" @onclick="TocarPin">
+                            <circle cx="0" cy="-20" r="30" fill="#2563eb" fill-opacity="@(pinHover ? "0.1" : "0")" />
+                            <path d="M-6 -10 L0 0 L6 -10Z" fill="#2563eb" />
+                            <rect x="@F(-wl / 2)" y="-34" width="@F(wl)" height="25" rx="12.5" fill="#2563eb" stroke="#fff" stroke-width="2" />
+                            <text x="0" y="-17" font-size="13" font-weight="800" fill="#fff" text-anchor="middle" style="font-family:Arial,Helvetica,sans-serif" pointer-events="none">@cod</text>
                         </g>
                     }
                     @* 2026-11-29: globitos de lo marcado (ventas, pedidos o productos), como en Mapeo *@
@@ -1616,8 +1762,18 @@
         });
     }
 
-    private void TomarEnMano(PlanoSinEstanteDto x)
-        => enMano = enMano?.ProductoId == x.ProductoId ? null : x;
+    private async Task TomarEnMano(PlanoSinEstanteDto x)
+    {
+        // 2026-12-02: antes quedaba "en mano" para tocar un estante de la vista de frente; ahora va directo al
+        // panel 📦 Ubicar productos (tocar el piso o un rack y confirmar), igual que todo lo demás.
+        ubicarOn = true;
+        ubSel.Clear();
+        llevar = new() { new UbicarItemDto { ProductoId = x.ProductoId, Sku = x.Sku, Nombre = x.Nombre ?? "", Stock = x.Stock } };
+        llevarRack = null; llevarPiso = null; llevarCara = null; llevarPos = 1; llevarCod = null; llevarRackDet = null;
+        llevarMover = true;
+        rack = null; celdaSel = null; cartel = null; pinBusca = null; infoSel = null;
+        try { await JS.InvokeVoidAsync("eval", "document.querySelector('.pd-lienzo')?.scrollIntoView({behavior:'smooth',block:'start'})"); } catch { }
+    }
 
     private PlanoBuscarDto? PreselEnMano => enMano is null ? null
         : new PlanoBuscarDto { ProductoId = enMano.ProductoId, Sku = enMano.Sku, Nombre = enMano.Nombre };
@@ -2069,7 +2225,7 @@
     [JSInvokable]
     public async Task PuntoTocado(int id, double x, double y)
     {
-        if (llevar.Count > 0 && !editar) { TocadoLlevando(id, x, y); StateHasChanged(); return; }
+        if (llevar.Count > 0 && !editar) { await TocadoLlevando(id, x, y); StateHasChanged(); return; }
         if (id > 0) await ElementoTocado(id);
         else FondoTocado();
     }
@@ -2086,18 +2242,113 @@
     private void EmpezarLlevar()
     {
         llevar = grupos.SelectMany(g => g.Items).Where(i => i.ProductoId > 0).DistinctBy(i => i.ProductoId).ToList();
-        llevarRack = null; llevarPiso = null; llevarCara = null; llevarPos = 1;
+        llevarRack = null; llevarPiso = null; llevarCara = null; llevarPos = 1; llevarCod = null; llevarRackDet = null;
         llevarMover = true;
         rack = null; celdaSel = null; cartel = null; pinBusca = null; infoSel = null;
     }
 
     private void LlevarMarcados() => EmpezarLlevar();
 
-    private void CancelarLlevar() { llevar = new(); llevarRack = null; llevarPiso = null; }
+    private void CancelarLlevar() { llevar = new(); llevarRack = null; llevarPiso = null; llevarCod = null; llevarRackDet = null; }
 
-    private void TocadoLlevando(int id, double x, double y)
+    // ───────────── 2026-12-02: 📦 Ubicar productos (panel) ─────────────
+    private bool ubicarOn, ubCargando, ubVerTodasMarcas;
+    private string ubQ = "", ubFiltro = "planta";
+    private string? ubMarca;
+    private List<UbicarProductoDto> ubLista = new();
+    private List<UbicarMarcaDto> ubMarcas = new();
+    private readonly Dictionary<int, UbicarProductoDto> ubSel = new();
+    private CancellationTokenSource? ctsUb;
+    /// <summary>El cuadrito elegido del rack tocado (falta confirmar) y lo que ya tiene el rack.</summary>
+    private string? llevarCod;
+    private PlanoRackDto? llevarRackDet;
+
+    private async Task AbrirUbicar()
     {
-        llevarRack = null; llevarPiso = null; llevarCara = null; llevarPos = 1;
+        if (ubicarOn && llevar.Count == 0) { ubicarOn = false; return; }
+        ubicarOn = true;
+        CancelarLlevar();
+        rack = null; celdaSel = null; cartel = null; pinBusca = null; infoSel = null;
+        await CargarUb(true);
+    }
+
+    private void CerrarUbicar() { ubicarOn = false; CancelarLlevar(); ubSel.Clear(); }
+
+    private async Task OnUbQ(ChangeEventArgs e)
+    {
+        ubQ = e.Value?.ToString() ?? "";
+        ctsUb?.Cancel();
+        var cts = ctsUb = new CancellationTokenSource();
+        try { await Task.Delay(300, cts.Token); } catch (TaskCanceledException) { return; }
+        await CargarUb(false, cts.Token);
+    }
+
+    private async Task CambiarUbFiltro(string f) { ubFiltro = f; ubMarca = null; ubVerTodasMarcas = false; await CargarUb(true); }
+
+    private async Task ElegirUbMarca(string m) { ubMarca = ubMarca == m ? null : m; await CargarUb(false); }
+
+    private async Task CargarUb(bool conMarcas, CancellationToken ct = default)
+    {
+        ubCargando = true; StateHasChanged();
+        try
+        {
+            var lista = await Api.GetProductosUbicarAsync(ubQ, ubMarca, ubFiltro, planta);
+            if (ct.IsCancellationRequested) return;
+            ubLista = lista;
+            if (conMarcas) ubMarcas = await Api.GetMarcasUbicarAsync(ubFiltro, planta);
+        }
+        catch (Exception ex) { ToastService.Error(ex.Message); }
+        finally { ubCargando = false; StateHasChanged(); }
+    }
+
+    private void TildarUb(UbicarProductoDto p) { if (!ubSel.Remove(p.ProductoId)) ubSel[p.ProductoId] = p; }
+
+    /// <summary>"Es de arriba / Es de abajo": corrige la pista de planta (solo si todavía no tiene estante).</summary>
+    private async Task CambiarPista(UbicarProductoDto p)
+    {
+        var nueva = p.PlantaVieja == "P1" ? "PB" : "P1";
+        try
+        {
+            await Api.CambiarPlantaPistaAsync(p.ProductoId, nueva);
+            p.PlantaVieja = nueva;
+            ToastService.Success($"Anotado: {p.Nombre} es de {(nueva == "P1" ? "arriba" : "abajo")}");
+            if (ubFiltro == "planta" && nueva != planta) { ubLista.Remove(p); ubSel.Remove(p.ProductoId); }
+            if (nueva != planta) sinEstante?.RemoveAll(x => x.ProductoId == p.ProductoId);
+        }
+        catch (Exception ex) { ToastService.Error(ex.Message); }
+    }
+
+    private async Task CambiarPistaAco(PlanoSinEstanteDto x)
+    {
+        var nueva = x.Planta == "P1" ? "PB" : "P1";
+        try
+        {
+            await Api.CambiarPlantaPistaAsync(x.ProductoId, nueva);
+            ToastService.Success($"Anotado: {x.Nombre} es de {(nueva == "P1" ? "arriba" : "abajo")}");
+            x.Planta = nueva;
+            if (nueva != planta) sinEstante?.Remove(x);
+        }
+        catch (Exception ex) { ToastService.Error(ex.Message); }
+    }
+
+    private void EmpezarUbicar()
+    {
+        llevar = ubSel.Values.Select(p => new UbicarItemDto { ProductoId = p.ProductoId, Sku = p.Sku, Nombre = p.Nombre, Stock = p.Stock, Foto = p.Foto, Lugares = p.Lugares }).ToList();
+        llevarRack = null; llevarPiso = null; llevarCara = null; llevarPos = 1; llevarCod = null; llevarRackDet = null;
+        llevarMover = true;
+        rack = null; celdaSel = null; cartel = null; pinBusca = null; infoSel = null;
+    }
+
+    private void NoVanAca() { llevarPiso = null; llevarRack = null; llevarCod = null; llevarRackDet = null; }
+
+    /// <summary>Nombres de lo que ya hay en ese lugar del rack tocado (para pintar el cuadrito gris).</summary>
+    private List<string> OcupadoEn(string cod)
+        => llevarRackDet?.Estantes.Where(e => string.Equals(e.Codigo, cod, StringComparison.OrdinalIgnoreCase))
+               .SelectMany(e => e.Productos).Select(x => x.Nombre ?? x.Sku ?? "?").Take(3).ToList() ?? new();
+
+    private async Task TocadoLlevando(int id, double x, double y)
+    {
+        llevarRack = null; llevarPiso = null; llevarCara = null; llevarPos = 1; llevarCod = null; llevarRackDet = null;
         var e = elementos.FirstOrDefault(z => z.Id == id);
         // si se tocó encima de un rack (aunque arriba haya un globito o un nombre), es el rack
         if (e is null || e.Tipo != "rack")
@@ -2112,6 +2363,9 @@
             var r = Rect(e);
             var lado = r.W >= r.H ? (y > r.CY ? 1 : 2) : (x < r.CX ? 1 : 2);
             llevarCara = caras.Any(c => c.Cara == lado) ? lado : caras[0].Cara;
+            StateHasChanged();
+            // 2026-12-02: lo que ya tiene, para pintar los cuadritos ocupados
+            if (!e.EsPiso) { try { llevarRackDet = await Api.GetRackPlanoAsync(e.Id); } catch { } }
             return;
         }
         var cerca = PisoCercano(x, y);
@@ -2161,6 +2415,8 @@
         foreach (var er in errores.Take(3)) ToastService.Error(er);
         var ids = llevar.Select(i => i.ProductoId).ToList();
         CancelarLlevar();
+        foreach (var id in ids) ProductoAcomodado(id);
+        if (ubicarOn) { ubSel.Clear(); _ = CargarUb(true); }
         // se ven los globitos en el lugar nuevo
         await CargarMarcas(new(), ids);
         try { elementos = (await Api.GetPlanoDepositoAsync(planta))?.Elementos ?? elementos; } catch { }

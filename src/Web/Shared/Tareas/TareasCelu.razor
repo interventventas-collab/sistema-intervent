@@ -5,6 +5,7 @@
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject IJSRuntime JS
+@inject NavigationManager Nav
 
 <style>
     .tc-sec { font-size:0.72rem; font-weight:800; color:#6b7280; text-transform:uppercase; letter-spacing:0.04em; margin:0.2rem 0.15rem 0.4rem; }
@@ -224,25 +225,26 @@ else if (error && !Embebido)
                             </div>
                             break;
                         case "UBICACION":
-                            <div class="tc-lab">¿En qué planta está?</div>
-                            <div class="tc-chips">
-                                @foreach (var p in tarea.Plantas)
-                                {
-                                    var pSel = p;
-                                    <button type="button" class="tc-chip @(planta == pSel.Codigo ? "on" : "")" @onclick="() => { planta = pSel.Codigo; zona = null; }">@pSel.Nombre</button>
-                                }
-                            </div>
-                            @if (planta is not null)
+                            @* 2026-12-02: el lugar se decide SOLO en el plano. Acá: botón al plano y, si todavía
+                               no tiene estante, decir si está en planta baja o arriba (pista). Sin zona. *@
+                            @if (TienePlano(it))
                             {
-                                <div class="tc-lab">¿En qué zona? (si no sabés, dejalo así)</div>
+                                <div class="tc-lab">Ya está en el plano: <b>📍 @(string.Join(", ", it.Plano!))</b></div>
+                                <a class="tc-btn tc-big" href="@LinkPlano(it)" style="box-sizing:border-box; text-align:center; text-decoration:none;">📦 Ubicar en el plano</a>
+                                <div class="tc-lab" style="color:#6b7280;">Si está bien, tocá "Guardar y siguiente". Si está en otro lado, cambialo en el plano.</div>
+                            }
+                            else
+                            {
+                                <div class="tc-lab">Todavía no está en el plano.</div>
+                                <a class="tc-btn tc-big" href="@LinkPlano(it)" style="box-sizing:border-box; text-align:center; text-decoration:none;">📦 Ubicar en el plano</a>
+                                <div class="tc-lab">…o al menos decí en qué planta está:</div>
                                 <div class="tc-chips">
-                                    @foreach (var z in (tarea.Zonas ?? new()).Where(z => z.Planta == planta))
+                                    @foreach (var p in PlantasPbP1)
                                     {
-                                        var zSel = z;
-                                        <button type="button" class="tc-chip @(zona == zSel.Codigo ? "on" : "")" @onclick="() => zona = zona == zSel.Codigo ? null : zSel.Codigo">@zSel.Codigo</button>
+                                        var pSel = p;
+                                        <button type="button" class="tc-chip @(planta == pSel.Codigo ? "on" : "")" @onclick="() => planta = pSel.Codigo">@pSel.Nombre</button>
                                     }
                                 </div>
-                                <input class="tc-input" placeholder="…o escribí una zona nueva" @bind="zona" @bind:event="oninput" maxlength="30" />
                             }
                             break;
                         case "BARCODE":
@@ -294,25 +296,27 @@ else if (error && !Embebido)
                 @if (verLugar)
                 {
                     <div class="tc-box">
-                        <div class="tc-lab" style="margin-top:0;">¿Dónde está? (se corrige ya, sin aprobación)</div>
-                        <div class="tc-chips">
-                            @foreach (var p in tarea.Plantas)
-                            {
-                                var pSel = p;
-                                <button type="button" class="tc-chip @(lugarPlanta == pSel.Codigo ? "on" : "")" @onclick="() => { lugarPlanta = pSel.Codigo; lugarZona = null; }">@pSel.Nombre</button>
-                            }
-                        </div>
-                        @if (lugarPlanta is not null)
+                        @* 2026-12-02: el lugar se cambia en el plano. Sin estante: solo se corrige la planta. *@
+                        <div class="tc-lab" style="margin-top:0;">¿Dónde está? El lugar se pone en el plano del depósito.</div>
+                        <a class="tc-btn dark tc-big" href="@LinkPlano(it)" style="box-sizing:border-box; text-align:center; text-decoration:none;">📦 Ubicar en el plano</a>
+                        @if (TienePlano(it))
                         {
+                            <div class="tc-lab">Ahora en el plano dice: <b>📍 @(string.Join(", ", it.Plano!))</b></div>
+                        }
+                        else
+                        {
+                            <div class="tc-lab">…o corregí solo la planta (se guarda ya, sin aprobación):</div>
                             <div class="tc-chips">
-                                @foreach (var z in (tarea.Zonas ?? new()).Where(z => z.Planta == lugarPlanta))
+                                @foreach (var p in PlantasPbP1)
                                 {
-                                    var zSel = z;
-                                    <button type="button" class="tc-chip @(lugarZona == zSel.Codigo ? "on" : "")" @onclick="() => lugarZona = lugarZona == zSel.Codigo ? null : zSel.Codigo">@zSel.Codigo</button>
+                                    var pSel = p;
+                                    <button type="button" class="tc-chip @(lugarPlanta == pSel.Codigo ? "on" : "")" @onclick="() => lugarPlanta = pSel.Codigo">@pSel.Nombre</button>
                                 }
                             </div>
-                            <input class="tc-input" placeholder="…o escribí una zona nueva" @bind="lugarZona" @bind:event="oninput" maxlength="30" />
-                            <button type="button" class="tc-btn dark tc-big" @onclick="GuardarLugar">Guardar lugar</button>
+                            @if (lugarPlanta is not null)
+                            {
+                                <button type="button" class="tc-btn dark tc-big" @onclick="GuardarLugar">Guardar planta</button>
+                            }
                         }
                     </div>
                 }
@@ -392,7 +396,12 @@ else if (error && !Embebido)
     private record InicioRes(string Nombre, List<TareaRes> Tareas);
     private record ItemRes(int Id, string? Sku, string Nombre, string? Barcode, bool Hecho, int? Contado, bool NoEncontrado, string? Valor, string? Lugar,
         string? NombreSugerido, string? NombreRevision, string? Planta, string? Zona, string? Foto, bool FotoPropia,
-        bool FotoEnRevision, string? FotoRevision, string? FotoPropuesta);
+        bool FotoEnRevision, string? FotoRevision, string? FotoPropuesta, List<string>? Plano = null, int ProductoId = 0);
+    // 2026-12-02: el lugar lo manda el plano del depósito.
+    private static bool TienePlano(ItemRes it) => it.Plano is { Count: > 0 };
+    // 2026-12-02: estos celus no tienen usuario → la pantalla del QR del estante con el PIN del depósito, y vuelve acá.
+    private string LinkPlano(ItemRes it) => $"/ver-estante/ubicar?llevar={it.ProductoId}&volver={Uri.EscapeDataString("/" + Nav.ToBaseRelativePath(Nav.Uri))}";
+    private IEnumerable<PlantaRes> PlantasPbP1 => (tarea?.Plantas ?? new()).Where(p => p.Codigo is "PB" or "P1");
     private string? zoom;          // foto agrandada
     private bool subiendoFoto, verFoto;
     private string? fotoMotivo, fotoLink;
@@ -506,7 +515,7 @@ else if (error && !Embebido)
     private bool PuedeGuardar => tarea?.Tipo switch
     {
         "CONTAR" => numero.Length > 0,
-        "UBICACION" => planta is not null,
+        "UBICACION" => planta is not null || (Actual is { } u && TienePlano(u)),
         "BARCODE" => (barcode ?? "").Trim().Length >= 4,
         "FOTOS" => Actual?.FotoPropuesta is not null || Actual?.FotoRevision == "APROBADA",
         "REVISAR" or "OTRO" => true,
@@ -531,7 +540,7 @@ else if (error && !Embebido)
     private async Task GuardarLugar()
     {
         if (Actual is not { } it || lugarPlanta is null) return;
-        var r = await Http.PostAsJsonAsync($"api/deposito-tareas/celu/{Token}/item/{it.Id}/lugar", new { planta = lugarPlanta, zona = lugarZona });
+        var r = await Http.PostAsJsonAsync($"api/deposito-tareas/celu/{Token}/item/{it.Id}/lugar", new { planta = lugarPlanta });
         if (!r.IsSuccessStatusCode) { errorItem = await LeerError(r); return; }
         await Recargar(it);
         verLugar = false;

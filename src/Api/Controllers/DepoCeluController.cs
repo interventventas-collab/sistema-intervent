@@ -58,20 +58,25 @@ public class DepoCeluController : ControllerBase
 
     public record UbicacionRequest(string? Planta, string? Zona);
 
-    /// <summary>Pone (o saca, con planta vacía) la ubicación de un producto. Misma regla que Ubicaciones.</summary>
+    /// <summary>Pone (o saca, con planta vacía) la ubicación de un producto. Misma regla que Ubicaciones.
+    /// 2026-12-02: el lugar se decide SOLO en el plano del depósito. Acá ya no se manda zona (si viene → 400)
+    /// y la planta (PB / P1, pista) solo se cambia si el producto todavía no tiene estante en el plano.</summary>
     [HttpPut("producto/{id:int}/ubicacion")]
     public async Task<IActionResult> Ubicacion(int id, [FromBody] UbicacionRequest? req)
     {
         if (!_clave.PaseValido(Request)) return PaseVencido();
         var planta = string.IsNullOrWhiteSpace(req?.Planta) ? null : req!.Planta!.Trim().ToUpperInvariant();
-        if (planta is not null && !UbicacionHelper.PlantaValida(planta))
-            return BadRequest(new { error = "Esa planta no existe." });
-        var zona = planta is null ? null : UbicacionHelper.NormalizarZona(req?.Zona);
-        if (zona is not null && !await _db.CafeUbicacionZonas.AnyAsync(z => z.Planta == planta && z.Codigo == zona))
-            return BadRequest(new { error = "Ese lugar no existe. Pedí que lo creen desde la compu." });
+        if (planta is not null && planta != "PB" && planta != "P1")
+            return BadRequest(new { error = "Acá solo se puede decir si está en planta baja o arriba. " + LugarPlanoHelper.MsgUsarPlano });
+        if (!string.IsNullOrWhiteSpace(req?.Zona))
+            return BadRequest(new { error = "El lugar exacto ya no se escribe acá: se pone en el plano del depósito. " + LugarPlanoHelper.MsgUsarPlano });
 
         var p = await _db.CafeProductos.FirstOrDefaultAsync(x => x.Id == id);
         if (p is null) return NotFound(new { error = "Producto no encontrado" });
+        var plano = (await LugarPlanoHelper.CodigosAsync(_db, new[] { id })).GetValueOrDefault(id);
+        if (plano is not null) return BadRequest(new { error = LugarPlanoHelper.MsgYaEnPlano(plano) });
+        // si cambia la planta, la zona vieja era de la otra planta: se borra
+        var zona = p.UbicacionPlanta == planta ? p.UbicacionZona : null;
         p.UbicacionPlanta = planta;
         p.UbicacionZona = zona;
         p.UbicacionAt = planta is null ? null : DateTime.UtcNow;

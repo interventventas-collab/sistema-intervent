@@ -149,7 +149,7 @@
                     <button class="btn @(tildarPlano ? "btn-secondary" : "btn-primary")" @onclick="AbrirMandarDeposito" disabled="@(IdsTarea.Count == 0)">📋 Mandar al depósito @IdsTarea.Count</button>
                     <button class="btn btn-secondary" disabled="@(IdsTarea.Count == 0)" @onclick="@(() => Navigation.NavigateTo($"/deposito/plano?productos={string.Join(",", IdsTarea)}"))"
                             title="Un globito por cada producto, donde está guardado">📍 Ver en el plano @IdsTarea.Count</button>
-                    <button class="btn @(tildarPlano ? "btn-primary" : "btn-secondary")" disabled="@(IdsTarea.Count == 0)" @onclick="@(() => Navigation.NavigateTo($"/deposito/plano?llevar={string.Join(",", IdsTarea)}"))"
+                    <button class="btn @(tildarPlano ? "btn-primary" : "btn-secondary")" disabled="@(IdsTarea.Count == 0)" @onclick="IrAGuardarEnPlano"
                             title="Se abre el plano: tocás un rack (y la altura) o el piso de una calle y quedan guardados ahí">📦 Guardar en el plano @IdsTarea.Count</button>
                 </div>
             }
@@ -193,19 +193,20 @@
                         🗑 Dar de baja a @IdsBajaBulk.Count…
                     </button>
 
-                    @* 2026-09-24: lugar en el depósito para todos los tildados (mismos botones que el renglón) *@
+                    @* 2026-09-24: lugar en el depósito para todos los tildados (mismos botones que el renglón)
+                       2026-12-02: el lugar se decide en el plano. Acá solo la planta (pista) de los que no tienen estante. *@
                     <div style="flex-basis:100%; display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center; padding-top:0.4rem; border-top:1px dashed #f59e0b;">
-                        <span style="font-weight:600; color:#78350f; font-size:0.85rem;">📍 Poner lugar a los tildados:</span>
-                        @foreach (var (cod, txt) in new[] { ("PB", "PB"), ("P1", "P1"), ("OTRO", "Otro depósito") })
+                        <button class="btn btn-primary" disabled="@(IdsTarea.Count == 0)" @onclick="IrAGuardarEnPlano"
+                                title="Se abre el plano: tocás un rack (y la altura) o el piso de una calle y quedan guardados ahí">📦 Ubicar en el plano @IdsTarea.Count</button>
+                        <span style="font-weight:600; color:#78350f; font-size:0.85rem;">…o solo la planta (los que no están en el plano):</span>
+                        @foreach (var (cod, txt) in new[] { ("PB", "Planta baja"), ("P1", "Arriba") })
                         {
                             <button type="button" @onclick="() => bulkPlanta = cod"
                                     style="border:1px solid @(bulkPlanta == cod ? "#1e293b" : "#cbd5e1"); background:@(bulkPlanta == cod ? "#1e293b" : "white"); color:@(bulkPlanta == cod ? "white" : "#334155"); border-radius:999px; padding:0.15rem 0.7rem; cursor:pointer; font-size:0.82rem;">@txt</button>
                         }
-                        <input class="form-input" @bind="bulkZona" @bind:event="oninput" maxlength="30"
-                               placeholder="Zona (opcional, ej. TOST)" style="max-width:190px; font-size:0.85rem;" />
                         <button class="btn btn-primary" @onclick="AplicarLugarABulk"
                                 disabled="@(selProductos.Count == 0 || bulkPlanta is null || isBusyBulk)">
-                            @(isBusyBulk ? "Aplicando..." : bulkPlanta is null ? "Elegí la planta" : $"Poner en {TextoLugarBulk} a {selProductos.Count}")
+                            @(isBusyBulk ? "Aplicando..." : bulkPlanta is null ? "Elegí la planta" : $"Marcar {TextoLugarBulk}")
                         </button>
                     </div>
                 </div>
@@ -2017,10 +2018,12 @@
     }
 
     // 2026-09-24: lugar en el depósito para todos los tildados (Edición ON)
+    // 2026-12-02: solo la planta (PB / P1) y solo a los que todavía no tienen estante en el plano.
     private string? bulkPlanta;
-    private string bulkZona = "";
-    private string? ZonaBulk => string.IsNullOrWhiteSpace(bulkZona) ? null : bulkZona.Trim().ToUpperInvariant();
-    private string TextoLugarBulk => bulkPlanta + (ZonaBulk is null ? "" : " · " + ZonaBulk);
+    private string TextoLugarBulk => bulkPlanta == "P1" ? "arriba" : "planta baja";
+
+    // 2026-12-02: el mismo botón "📦 Guardar/Ubicar en el plano" de las dos barras.
+    private void IrAGuardarEnPlano() => Navigation.NavigateTo($"/deposito/plano?llevar={string.Join(",", IdsTarea)}");
 
     private async Task AplicarLugarABulk()
     {
@@ -2030,21 +2033,25 @@
         var ids = productosVisibles.Where(p => !p.EsCompuestoFake && selProductos.Contains(p.Id))
             .Select(p => p.Id).Distinct().ToList();
         if (ids.Count == 0) { ToastService.Warning("Los tildados son combos: el lugar va en los productos que los forman."); return; }
-        var yaTienen = ids.Count(id => lugares.TryGetValue(id, out var u) && u.Lugar != TextoLugarBulk);
-        var msg = $"¿Poner {ids.Count} productos en {TextoLugarBulk}?"
-            + (yaTienen > 0 ? $"\n\nOjo: {yaTienen} ya tenían otro lugar y se les cambia." : "")
-            + (ids.Count < selProductos.Count ? $"\n\n({selProductos.Count - ids.Count} tildados quedan afuera: son combos o no están en la lista de ahora.)" : "");
+        // los que ya están en el plano no se tocan: su planta la manda el plano
+        var enPlano = ids.Where(id => lugares.TryGetValue(id, out var u) && u.Plano.Count > 0).ToList();
+        ids = ids.Except(enPlano).ToList();
+        if (ids.Count == 0) { ToastService.Warning($"Los {enPlano.Count} ya están ubicados en el plano: para cambiarlos usá 📦 Ubicar en el plano."); return; }
+        var msg = $"¿Marcar {ids.Count} productos como de {TextoLugarBulk}? Es solo una pista: el lugar exacto se pone en el plano."
+            + (enPlano.Count > 0 ? $"\n\n{enPlano.Count} se saltean porque ya están en el plano." : "")
+            + (ids.Count + enPlano.Count < selProductos.Count ? $"\n\n({selProductos.Count - ids.Count - enPlano.Count} tildados quedan afuera: son combos o no están en la lista de ahora.)" : "");
         if (!await JS.InvokeAsync<bool>("confirm", msg)) return;
         isBusyBulk = true;
         try
         {
-            var r = await Api.AsignarUbicacionAsync(ids, bulkPlanta, ZonaBulk, null);
-            ToastService.Success($"Listo: {r?.Cambiados} productos en {r?.Lugar}");
+            var r = await Api.AsignarUbicacionAsync(ids, bulkPlanta, null, null);
+            ToastService.Success($"Listo: {r?.Cambiados} productos en {TextoLugarBulk}"
+                + (enPlano.Count > 0 ? $" · {enPlano.Count} salteados (ya están en el plano)" : ""));
             selProductos.Clear();
-            bulkPlanta = null; bulkZona = "";
+            bulkPlanta = null;
             await LoadLugares();
         }
-        catch (Exception ex) { ToastService.Error("No pude guardar el lugar: " + ex.Message); }
+        catch (Exception ex) { ToastService.Error("No pude guardar la planta: " + ex.Message); }
         finally { isBusyBulk = false; }
     }
 

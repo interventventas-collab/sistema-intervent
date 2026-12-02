@@ -128,7 +128,8 @@
                         <div class="ic-d">@if (string.IsNullOrWhiteSpace(f.Barcode)) { <span class="ic-gris">Sin código de barras</span> } else { <text>Barras @f.Barcode</text> }</div>
                         <div class="ic-d">
                             <span style="@(f.StockActual <= 0 ? "color:#b91c1c; font-weight:700;" : "")">Hay @Num(f.StockActual)@(kilos ? " kilos" : "")</span> ·
-                            📍 @if (f.Ubicacion is null) { <span class="ic-gris">sin ubicación</span> } else { <b>@f.Ubicacion</b> }
+                            @* 2026-12-02: manda el plano; sin estante, la planta vieja como pista *@
+                            📍 @if (f.Plano?.Count > 0) { <b>@(string.Join(", ", f.Plano))</b> } else if (f.Ubicacion is null) { <span class="ic-gris">sin lugar en el plano</span> } else { <span class="ic-gris">sin lugar en el plano · @TextoPlantaVieja(f.Ubicacion)</span> }
                         </div>
                         <div class="ic-d">
                             📅 @if (f.Vence is null) { <span class="ic-gris">sin vencimiento</span> } else { <text>Vence <b>@f.Vence.Value.ToString("dd/MM/yyyy")</b> (@Num(f.VenceQuedan)@(kilos ? " kg" : " u"))</text> }
@@ -158,27 +159,24 @@
                 @if (panel == (pid, "ubic"))
                 {
                     <div class="ic-panel">
-                        @if (zonas is null)
+                        @* 2026-12-02: el lugar se pone en el plano; sin estante solo se corrige la planta (pista) *@
+                        <a class="ic-d" href="@($"/ver-estante/ubicar?llevar={pid}&volver={Uri.EscapeDataString("/ideal-celu")}")" style="display:block; font-weight:700; color:#2563eb; text-decoration:none; margin-bottom:0.4rem;">📦 Ubicar en el plano</a>
+                        @if (f.Plano?.Count > 0)
                         {
-                            <div class="ic-d">Cargando lugares…</div>
+                            <div class="ic-d">Ya está en el plano: <b>@(string.Join(", ", f.Plano))</b>. Para cambiarlo usá 📦 Ubicar en el plano.</div>
+                            <div class="ic-panel-bs">
+                                <button @onclick="() => panel = null">Cerrar</button>
+                            </div>
                         }
                         else
                         {
-                            <label>Planta
-                                <select value="@plantaSel" @onchange="ElegirPlanta">
+                            <label>…o solo la planta
+                                <select @bind="plantaSel">
                                     <option value="">— Sin ubicación —</option>
-                                    @foreach (var pl in zonas.Plantas) { <option value="@pl.Codigo">@pl.Nombre</option> }
+                                    <option value="PB">Planta baja</option>
+                                    <option value="P1">Arriba</option>
                                 </select>
                             </label>
-                            @if (plantaSel != "")
-                            {
-                                <label>Lugar
-                                    <select @bind="zonaSel">
-                                        <option value="">— Solo la planta —</option>
-                                        @foreach (var z in zonas.Zonas.Where(z => z.Planta == plantaSel)) { <option value="@z.Codigo">@(z.Nombre is null ? z.Codigo : $"{z.Codigo} · {z.Nombre}")</option> }
-                                    </select>
-                                </label>
-                            }
                             <div class="ic-panel-bs">
                                 <button @onclick="() => panel = null">Cancelar</button>
                                 <button class="prim" disabled="@guardandoPanel" @onclick="() => GuardarUbicacion(f)">@(guardandoPanel ? "Guardando…" : "Guardar")</button>
@@ -243,39 +241,35 @@
     private bool soloSinDato;
 
     private (int Id, string Tipo)? panel;
-    private string plantaSel = "", zonaSel = "", cantidadSel = "";
+    private string plantaSel = "", cantidadSel = "";
     private DateTime? fechaSel;
     private bool guardandoPanel;
     private int? abriendoFoto;
-    private ZonasDepoCeluDto? zonas;
+
+    /// <summary>2026-12-02: "PB · TOST" → "estaba abajo".</summary>
+    private static string TextoPlantaVieja(string ubicacion) => ubicacion.Split('·', 2)[0].Trim() switch
+    {
+        "PB" => "estaba abajo",
+        "P1" => "estaba arriba",
+        "OTRO" => "estaba en otro depósito",
+        var x => "estaba en " + x,
+    };
 
     private async Task AbrirPanel(StockIdealRowDto f, string tipo)
     {
         if (panel == (f.ProductoId, tipo)) { panel = null; return; }
         panel = (f.ProductoId, tipo);
         if (tipo == "venc") { fechaSel = null; cantidadSel = ""; return; }
-        // Ubicación: arranca con la que tiene (la API la manda como "PB · RACK 2").
+        // Ubicación: arranca con la planta que tiene (la API la manda como "PB · RACK 2"). 2026-12-02: sin zona.
         var partes = (f.Ubicacion ?? "").Split('·', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-        if (zonas is null)
-        {
-            var r = await Api.GetZonasDepoCeluAsync(pase!);
-            if (r.Vencido) { await PedirClaveDeNuevo(); return; }
-            zonas = r.Dato ?? new();
-        }
-        plantaSel = zonas.Plantas.FirstOrDefault(p => partes.Length > 0 && (p.Codigo == partes[0] || p.Nombre == partes[0]))?.Codigo ?? "";
-        zonaSel = partes.Length > 1 ? partes[1] : "";
-    }
-
-    private void ElegirPlanta(ChangeEventArgs e)
-    {
-        plantaSel = e.Value?.ToString() ?? "";
-        zonaSel = "";
+        plantaSel = partes.Length > 0 && partes[0] is "PB" or "P1" ? partes[0] : "";
+        await Task.CompletedTask;
     }
 
     private async Task GuardarUbicacion(StockIdealRowDto f)
     {
         guardandoPanel = true;
-        var r = await Api.PonerUbicacionCeluAsync(pase!, f.ProductoId, plantaSel == "" ? null : plantaSel, zonaSel == "" ? null : zonaSel);
+        var r = await Api.PonerUbicacionCeluAsync(pase!, f.ProductoId, plantaSel == "" ? null : plantaSel, null);
         guardandoPanel = false;
         if (r.Vencido) { await PedirClaveDeNuevo(); return; }
         if (r.Error is not null) { ToastService.Error(r.Error); return; }

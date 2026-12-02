@@ -17,6 +17,23 @@ window.planoDeposito = (function () {
   }
   function setVb(svg, v) {
     svg.setAttribute('viewBox', v.x + ' ' + v.y + ' ' + v.w + ' ' + v.h);
+    fijos(svg);
+  }
+  // 2026-12-02: cosas que se ven SIEMPRE del mismo tamaño en pantalla aunque se agrande o achique el
+  // plano (la etiquetita de lo buscado, el pin al ubicar). Blazor dibuja <g class="pd-fijo" data-x data-y>
+  // con el contenido en PÍXELES; acá se le pone translate(x y) scale(1/píxeles-por-metro).
+  function fijos(svg) {
+    if (!svg) return;
+    var els = svg.querySelectorAll('.pd-fijo');
+    if (!els.length) return;
+    var m = svg.getScreenCTM();
+    if (!m || !m.a) return;
+    var k = 1 / m.a;
+    els.forEach(function (g) {
+      var x = parseFloat(g.getAttribute('data-x')), y = parseFloat(g.getAttribute('data-y'));
+      if (isNaN(x) || isNaN(y)) return;
+      g.setAttribute('transform', 'translate(' + x + ' ' + y + ') scale(' + k + ')');
+    });
   }
   function aSvg(svg, cx, cy, m) {
     var pt = svg.createSVGPoint();
@@ -39,6 +56,11 @@ window.planoDeposito = (function () {
     var st = { ref: ref, editar: false, punteros: new Map(), modo: null, handlers: {} };
     estados.set(svg, st);
     svg.style.touchAction = 'none';
+    // los .pd-fijo nuevos (o que Blazor movió de lugar) se acomodan apenas aparecen
+    st.obs = new MutationObserver(function () { fijos(svg); });
+    st.obs.observe(svg, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-x', 'data-y'] });
+    st.onResize = function () { fijos(svg); };
+    window.addEventListener('resize', st.onResize);
 
     function down(e) {
       if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
@@ -194,8 +216,10 @@ window.planoDeposito = (function () {
     var st = svg && estados.get(svg);
     if (!st) return;
     Object.keys(st.handlers).forEach(function (k) { svg.removeEventListener(k, st.handlers[k]); });
+    if (st.obs) st.obs.disconnect();
+    if (st.onResize) window.removeEventListener('resize', st.onResize);
     estados.delete(svg);
   }
 
-  return { init: init, setEditar: setEditar, encuadrar: encuadrar, zoom: zoom, centro: centro, dispose: dispose };
+  return { init: init, setEditar: setEditar, encuadrar: encuadrar, zoom: zoom, centro: centro, dispose: dispose, fijos: fijos };
 })();
