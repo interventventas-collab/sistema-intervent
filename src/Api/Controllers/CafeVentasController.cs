@@ -4727,6 +4727,9 @@ public class CafeVentasController : ControllerBase
                     esEnvasePlateado = i.EsEnvasePlateado,
                     categoria = i.Categoria,
                     esConceptoLibre = i.EsConceptoLibre,
+                    // 01/12/2026: renglón bonificado (100% de descuento) → cartel "OJO: lleva bonificación"
+                    // y totales grandes en la card (Núcleo: mandaron 4 kg de bonificación en vez de 9).
+                    esBonificado = i.DescuentoPct >= 100,
                     // 2026-06-08: si el item viene de un combo, exponerlo para que el armador vea
                     // el header "📦 COMBO XYZ" arriba de los componentes en /cafe/preparacion
                     comboOrigenId = i.ComboOrigenId,
