@@ -3879,6 +3879,18 @@
                                 </label>
                             </div>
                         }
+                        @* 01/12/2026: cambiar los sellos de una venta ya emitida. *@
+                        <div style="margin-top: 0.3rem;">
+                            @SellosChipsUI(false)
+                            @if (showSelloNuevo && !showConfirmEmision)
+                            {
+                                <div class="cierre-pop" style="position: static; margin-top: 0.3rem; box-shadow: none;">@SelloNuevoUI()</div>
+                            }
+                            @if (editingVentaTieneDrive && formTipoComprobante != "PRO")
+                            {
+                                <div style="font-size: 0.72rem; color: #6b7280;">El sello se ve enseguida en la tarjeta de Preparación. Para que también salga en el papel que imprimen, al guardar decí que sí a volver a subirlo.</div>
+                            }
+                        </div>
                     }
 
                     @if (preguntarResubir)
@@ -4330,26 +4342,7 @@
                 </div>
 
                 @* ── Sellos ── *@
-                <div style="padding: 0 1.1rem 0.6rem;">
-                    <div class="cierre-t">SELLOS · tocá para ponerlo o sacarlo</div>
-                    @if (!editingVentaId.HasValue)
-                    {
-                        <button type="button" class="cierre-ch @(formIsPaid ? "on" : "")" @onclick="@(() => formIsPaid = !formIsPaid)"
-                                title="Sale con sello PAGADO y al emitir se abre la cobranza (igual que 'Cobrar al guardar')">PAGADO</button>
-                    }
-                    @foreach (var s in sellosConf)
-                    {
-                        var sc = s; var onS = formSellos.Any(x => x.Texto == s.Texto); var guardado = sellosGuardados.Any(x => x.Texto == s.Texto);
-                        <span style="display: inline-flex; align-items: center;">
-                            <button type="button" class="cierre-ch @(onS ? "on" : "")" @onclick="() => ToggleSelloCierre(sc)">@s.Texto</button>
-                            @if (guardado)
-                            {
-                                <button type="button" class="cierre-x" title="Sacarlo de la lista de sellos guardados" @onclick="() => BorrarSelloGuardado(sc)">×</button>
-                            }
-                        </span>
-                    }
-                    <button type="button" class="cierre-ch add" @onclick="AbrirSelloNuevo">＋ otro…</button>
-                </div>
+                <div style="padding: 0 1.1rem 0.6rem;">@SellosChipsUI(!editingVentaId.HasValue)</div>
 
                 @* ── Tildes ── *@
                 <div style="padding: 0.2rem 1.1rem 0.8rem; display: flex; gap: 1.1rem; flex-wrap: wrap; font-size: 0.85rem;">
@@ -4365,28 +4358,7 @@
             @* ── Sello nuevo ── *@
             @if (showSelloNuevo)
             {
-                <div class="cierre-pop" @onclick:stopPropagation="true">
-                    <b>＋ Sello nuevo</b>
-                    <input id="cierre-sello-txt" class="form-input" @bind="selloNuevoTexto" @bind:event="oninput" maxlength="40" placeholder="Ej: RETIRA EL LUNES POR LA TARDE" style="text-transform: uppercase; margin: 0.3rem 0 0.5rem;" />
-                    <div style="display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap;">
-                        Color:
-                        @foreach (var col in ColoresSello)
-                        {
-                            var cc = col;
-                            <button type="button" @onclick="() => selloNuevoColor = cc" title="@cc"
-                                    style="width: 20px; height: 20px; border-radius: 50%; border: none; cursor: pointer; background: @col; outline: @(selloNuevoColor == col ? "2px solid #111" : "none"); outline-offset: 2px;"></button>
-                        }
-                        <label style="margin-left: 0.6rem; display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer;"><input type="checkbox" @bind="selloNuevoGuardar" style="margin: 0;" /> guardarlo para usarlo siempre</label>
-                    </div>
-                    @if (!string.IsNullOrWhiteSpace(selloNuevoTexto))
-                    {
-                        <div style="margin-top: 0.9rem; padding-left: 0.3rem;"><span class="cierre-sello" style="color: @selloNuevoColor; border-color: @selloNuevoColor; transform: rotate(-3deg);">@selloNuevoTexto.Trim().ToUpperInvariant()</span></div>
-                    }
-                    <div style="text-align: right; margin-top: 0.5rem;">
-                        <button type="button" class="btn btn-secondary" style="padding: 0.3rem 0.8rem;" @onclick="@(() => showSelloNuevo = false)">Cancelar</button>
-                        <button type="button" class="btn btn-primary" style="padding: 0.3rem 0.9rem; background: #16a34a; border-color: #15803d;" disabled="@string.IsNullOrWhiteSpace(selloNuevoTexto)" @onclick="PonerSelloNuevo">Poner</button>
-                    </div>
-                </div>
+                <div class="cierre-pop" @onclick:stopPropagation="true">@SelloNuevoUI()</div>
             }
 
             <div class="modal-footer" style="justify-content: space-between;">
@@ -4400,7 +4372,10 @@
             </div>
         </div>
     </div>
-    <style>
+}
+
+@* 01/12/2026: estilos del cierre / sellos (los usa el cartel de emitir y el editar venta). *@
+<style>
         .cierre-papel { position: relative; margin: 0.8rem 1.1rem; padding: 0.9rem 1rem; border: 1px solid #e5e7eb; border-radius: 8px; background: #fcfcfd; }
         .cierre-cli { font-size: 1.15rem; font-weight: 800; color: #111827; }
         .cierre-sub { font-size: 0.78rem; color: #6b7280; }
@@ -4427,8 +4402,7 @@
         .cierre-x { border: none; background: none; color: #9ca3af; cursor: pointer; font-size: 0.9rem; margin: 0 0.4rem 0.35rem -0.2rem; padding: 0; }
         .cierre-x:hover { color: #b91c1c; }
         .cierre-pop { position: absolute; left: 1.1rem; right: 1.1rem; bottom: 4rem; z-index: 5; background: white; border: 2px solid #2563eb; border-radius: 10px; padding: 0.7rem 0.8rem; box-shadow: 0 8px 24px rgba(0,0,0,0.2); font-size: 0.85rem; }
-    </style>
-}
+</style>
 
 @* ═══════════════ MODAL VIEWER / PDF ═══════════════ *@
 @* 2026-11-03: ventanita con el PDF de una factura / NC de alquiler (ojito del listado). *@
@@ -12378,6 +12352,65 @@
     }
 
     // ═════ 01/12/2026: cierre de la venta — renglones para corregir + sellos ═════
+    /// <summary>Fila de chips de sellos (cartel de emitir y editar venta). PAGADO solo en venta nueva:
+    /// al editar, el "pagado" lo deciden las cobranzas.</summary>
+    private RenderFragment SellosChipsUI(bool conPagado) => __builder =>
+    {
+        <div class="cierre-t">SELLOS · tocá para ponerlo o sacarlo</div>
+        @if (conPagado)
+        {
+            <button type="button" class="cierre-ch @(formIsPaid ? "on" : "")" @onclick="@(() => formIsPaid = !formIsPaid)"
+                    title="Sale con sello PAGADO y al emitir se abre la cobranza (igual que 'Cobrar al guardar')">PAGADO</button>
+        }
+        @foreach (var s in SellosEnCierre())
+        {
+            var sc = s; var onS = formSellos.Any(x => x.Texto == s.Texto); var guardado = sellosGuardados.Any(x => x.Texto == s.Texto);
+            <span style="display: inline-flex; align-items: center;">
+                <button type="button" class="cierre-ch @(onS ? "on" : "")" @onclick="() => ToggleSelloCierre(sc)">@s.Texto</button>
+                @if (guardado)
+                {
+                    <button type="button" class="cierre-x" title="Sacarlo de la lista de sellos guardados" @onclick="() => BorrarSelloGuardado(sc)">×</button>
+                }
+            </span>
+        }
+        <button type="button" class="cierre-ch add" @onclick="AbrirSelloNuevo">＋ otro…</button>
+    };
+
+    /// <summary>Cartelito "＋ Sello nuevo": texto, color, guardarlo para siempre.</summary>
+    private RenderFragment SelloNuevoUI() => __builder =>
+    {
+        <b>＋ Sello nuevo</b>
+        <input id="cierre-sello-txt" class="form-input" @bind="selloNuevoTexto" @bind:event="oninput" maxlength="40" placeholder="Ej: RETIRA EL LUNES POR LA TARDE" style="text-transform: uppercase; margin: 0.3rem 0 0.5rem;"
+               @onkeydown="OnKeyDownSelloNuevo" />
+        <div style="display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap;">
+            Color:
+            @foreach (var col in ColoresSello)
+            {
+                var cc = col;
+                <button type="button" @onclick="() => selloNuevoColor = cc" title="@cc"
+                        style="width: 20px; height: 20px; border-radius: 50%; border: none; cursor: pointer; background: @col; outline: @(selloNuevoColor == col ? "2px solid #111" : "none"); outline-offset: 2px;"></button>
+            }
+            <label style="margin-left: 0.6rem; display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer;"><input type="checkbox" @bind="selloNuevoGuardar" style="margin: 0;" /> guardarlo para usarlo siempre</label>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(selloNuevoTexto))
+        {
+            <div style="margin-top: 0.9rem; padding-left: 0.3rem;"><span class="cierre-sello" style="color: @selloNuevoColor; border-color: @selloNuevoColor; transform: rotate(-3deg);">@selloNuevoTexto.Trim().ToUpperInvariant()</span></div>
+        }
+        <div style="text-align: right; margin-top: 0.5rem;">
+            <button type="button" class="btn btn-secondary" style="padding: 0.3rem 0.8rem;" @onclick="@(() => showSelloNuevo = false)">Cancelar</button>
+            <button type="button" class="btn btn-primary" style="padding: 0.3rem 0.9rem; background: #16a34a; border-color: #15803d;" disabled="@string.IsNullOrWhiteSpace(selloNuevoTexto)" @onclick="PonerSelloNuevo">Poner</button>
+        </div>
+    };
+
+    /// <summary>En el editar venta no hay cartel que atrape las teclas: Enter pone el sello, Esc cancela.
+    /// (Dentro del cartel de emitir eso ya lo hace OnKeyDownConfirmModal.)</summary>
+    private async Task OnKeyDownSelloNuevo(KeyboardEventArgs e)
+    {
+        if (showConfirmEmision) return;
+        if (e.Key == "Escape") showSelloNuevo = false;
+        else if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(selloNuevoTexto)) await PonerSelloNuevo();
+    }
+
     private string? confEditando;          // null | "entrega" | "cli" | "dep"
     private List<VentaSello> formSellos = new();
     private List<VentaSello> sellosGuardados = new();
@@ -12457,7 +12490,7 @@
             }
             catch { ToastService.Error("El sello quedó en esta venta, pero no se pudo guardar para la próxima"); }
         }
-        await FocusFieldAsync("confirm-emision-btn");
+        if (showConfirmEmision) await FocusFieldAsync("confirm-emision-btn");
     }
 
     private async Task BorrarSelloGuardado(VentaSello s)
@@ -13292,6 +13325,7 @@
         formEsFragil = v.EsFragil;
         formIsPaid = v.IsPaid;
         formSellos = VentaSello.Parse(v.Sellos);   // 01/12/2026
+        showSelloNuevo = false; _ = CargarSellosGuardadosAsync();
         formEntregaPor = v.EntregaPor ?? "";
         formComentarioArmado = v.ComentarioArmado ?? "";
         // 2026-10-06: las máquinas que ya salían en el comprobante arrancan tildadas (se arma en Recompute).
