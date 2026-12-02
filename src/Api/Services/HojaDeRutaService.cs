@@ -31,10 +31,12 @@ public class HojaDeRutaService
 
     private readonly AppDbContext _db;
     private readonly CobranzaVisitaService _cobranzas;
+    private readonly IHttpClientFactory _http;
     private static readonly CultureInfo Es = new("es-AR");
 
-    public HojaDeRutaService(AppDbContext db, CobranzaVisitaService cobranzas)
+    public HojaDeRutaService(AppDbContext db, CobranzaVisitaService cobranzas, IHttpClientFactory http)
     {
+        _http = http;
         _db = db;
         _cobranzas = cobranzas;
     }
@@ -43,9 +45,14 @@ public class HojaDeRutaService
 
     public record Renglon(int Cant, string Nombre);
     public record Parada(int Nro, string Tipo, string Cliente, string Direccion, string? Telefono,
-        List<Renglon> Lleva, string? Nota, string? Cobrar, string? Qr, string? QrTexto, bool EsRetiro, bool SinMercaderia);
+        List<Renglon> Lleva, string? Nota, string? Cobrar, string? Qr, string? QrTexto, bool EsRetiro, bool SinMercaderia,
+        double Lat = 0, double Lng = 0);
     public record Total(string Grupo, int Cant, string Nombre, SortedSet<int> VaA);
-    public record Hoja(string Repartidor, DateTime Dia, List<Parada> Paradas, List<Total> Totales, string? QrCelu);
+    public record Hoja(string Repartidor, DateTime Dia, List<Parada> Paradas, List<Total> Totales, string? QrCelu)
+    {
+        /// <summary>02/12/2026: mapa de la zona (PNG), solo si lo pidieron con el tilde "Incluir mapa".</summary>
+        public byte[]? Mapa { get; set; }
+    }
 
     private static string? Primero(params string?[] xs) => xs.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim();
     private static string Plata(decimal v) => "$ " + v.ToString("N0", Es);
@@ -228,7 +235,8 @@ public class HojaDeRutaService
                 }
 
                 var dir = string.IsNullOrWhiteSpace(s.Localidad) ? s.Direccion : $"{s.Direccion} · {s.Localidad}";
-                paradas.Add(new Parada(nro, tipo, cliente, dir, s.Telefono, lleva, nota, cobrar, qr, qrTexto, esRetiro, sinMerca));
+                paradas.Add(new Parada(nro, tipo, cliente, dir, s.Telefono, lleva, nota, cobrar, qr, qrTexto, esRetiro, sinMerca,
+                    (double)s.Latitude, (double)s.Longitude));
             }
 
             string? qrCelu = drv?.CafeRepartidorId is int rid2 && tokens.TryGetValue(rid2, out var tok)
@@ -264,13 +272,48 @@ public class HojaDeRutaService
 
     private static void Casillero(IContainer c) => c.AlignCenter().Width(10).Height(10).Border(1).BorderColor(Colors.Black);
 
+    /// <summary>02/12/2026: le pone a cada hoja el mapa de su zona (una página aparte, después del listado).</summary>
+    public async Task AgregarMapasAsync(List<Hoja> hojas)
+    {
+        var http = _http.CreateClient();
+        http.Timeout = TimeSpan.FromSeconds(20);
+        foreach (var h in hojas)
+            h.Mapa = await HojaDeRutaMapa.GenerarAsync(http,
+                h.Paradas.Select(p => new HojaDeRutaMapa.Punto(p.Nro, p.Lat, p.Lng)).ToList(), 1100, 1520);
+    }
+
     public byte[] Generar(List<Hoja> hojas)
     {
         var doc = Document.Create(container =>
         {
-            foreach (var h in hojas) container.Page(page => Pagina(page, h));
+            foreach (var h in hojas)
+            {
+                container.Page(page => Pagina(page, h));
+                if (h.Mapa is not null) container.Page(page => PaginaMapa(page, h));
+            }
         });
         return doc.GeneratePdf();
+    }
+
+    private static void PaginaMapa(PageDescriptor page, Hoja h)
+    {
+        page.Size(PageSizes.A4);
+        page.Margin(26);
+        page.DefaultTextStyle(x => x.FontSize(8.5f).FontColor(Colors.Black));
+        var sinUbic = h.Paradas.Where(p => Math.Abs(p.Lat) < 0.0001 || Math.Abs(p.Lng) < 0.0001).Select(p => p.Nro).ToList();
+        page.Content().Column(c =>
+        {
+            c.Item().Text(t =>
+            {
+                t.Span($"MAPA DE LA ZONA · {h.Repartidor.ToUpperInvariant()}").FontSize(13).Bold();
+                t.Span($"   {h.Dia:dd/MM/yyyy} · los números son el orden del recorrido").FontSize(8.5f).FontColor(Colors.Grey.Darken1);
+            });
+            if (sinUbic.Count > 0)
+                c.Item().Text($"Sin ubicación en el mapa: parada{(sinUbic.Count == 1 ? "" : "s")} {string.Join(", ", sinUbic)}.")
+                    .FontSize(8).Italic().FontColor(Colors.Grey.Darken2);
+            c.Item().PaddingTop(6).Border(0.5f).BorderColor(Colors.Grey.Medium).Image(h.Mapa!).FitArea();
+        });
+        page.Footer().AlignRight().Text($"{h.Repartidor} · {h.Dia:dd/MM} · mapa").FontSize(7).FontColor(Colors.Grey.Medium);
     }
 
     private static void Pagina(PageDescriptor page, Hoja h)
