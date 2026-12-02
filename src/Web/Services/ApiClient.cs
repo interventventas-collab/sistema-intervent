@@ -9149,6 +9149,14 @@ public partial class ApiClient
         var resp = await _http.PostAsync($"/api/cafe/stock-masivo/planilla/{depositoId}/aplicar", content);
         await ThrowIfErrorAsync(resp);
     }
+    // 02/12/2026: pantalla "Stock de café" (tolvas). Modo "sumar" (lo tostado) o "fijar" (conteo).
+    public record CafeTolvaDto(int ProductoId, string Nombre, decimal Kg, DateTime? UltimoMovimiento);
+    public record CafeTolvaCargaResp(decimal Kg, bool SinCambios);
+    public async Task<List<CafeTolvaDto>?> GetCafeTolvasAsync()
+        => await GetAsync<List<CafeTolvaDto>>("/api/cafe/stock-masivo/cafe-tolvas");
+    public async Task<CafeTolvaCargaResp?> CargarCafeTolvaAsync(int productoId, decimal kg, string modo)
+        => await PostAsync<CafeTolvaCargaResp>("/api/cafe/stock-masivo/cafe-tolvas/cargar", new { productoId, kg, modo });
+
     public async Task<bool> ActualizarStockMasivoAsync(int depositoId, List<StockMasivoItemReq> items, string? comentario = null)
     {
         var r = await PostAsync<object>("/api/cafe/stock-masivo", new { depositoId, items, comentario });
