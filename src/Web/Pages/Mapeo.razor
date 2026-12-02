@@ -3580,6 +3580,9 @@
                     <label style="font-size:0.85rem; display:flex; align-items:center; gap:0.4rem; margin-top:0.5rem;">
                         <input type="checkbox" @bind="hojaConMapa" /> Incluir el mapa de la zona (una hoja más por repartidor, con los números de cada parada)
                     </label>
+                    <label style="font-size:0.85rem; display:flex; align-items:center; gap:0.4rem; margin-top:0.3rem;">
+                        <input type="checkbox" @bind="hojaSoloResumen" /> Solo el resumen (lo que sube a la camioneta, sin el recorrido)
+                    </label>
                     <p style="font-size:0.76rem; color:#6b7280; margin:0.45rem 0 0; line-height:1.35;">
                         Lo que sube a la camioneta sumado, el recorrido en orden con lo que lleva cada parada y el QR de su etiqueta o comprobante, con casilleros para tildar.
                         @(exportDriverSel == 0 ? "Sale una hoja por cada repartidor." : "")
@@ -7990,6 +7993,7 @@
     }
 
     private bool hojaConMapa = false;   // 02/12/2026: sumar la página del mapa de la zona
+    private bool hojaSoloResumen = false;   // 03/12/2026: imprimir solo "Lo que sube a la camioneta"
     // 02/12/2026: hoja de ruta para imprimir (del día que se está mirando).
     private async Task DescargarHojaDeRuta()
     {
@@ -7999,8 +8003,9 @@
         {
             var qs = $"fecha={FechaMapa:yyyy-MM-dd}" + (exportDriverSel != 0 ? $"&driverId={exportDriverSel}" : "");
             if (hojaConMapa) qs += "&mapa=true";
+            if (hojaSoloResumen) qs += "&soloResumen=true";
             var quien = exportDriverSel != 0 ? "-" + (drivers?.FirstOrDefault(d => d.Id == exportDriverSel)?.Nombre ?? "").Replace(' ', '-').ToLowerInvariant() : "";
-            await JS.InvokeVoidAsync("filesDownload.start", $"/api/mapeo/stops/hoja-ruta?{qs}", $"hoja-de-ruta{quien}-{FechaMapa:yyyy-MM-dd}.pdf");
+            await JS.InvokeVoidAsync("filesDownload.start", $"/api/mapeo/stops/hoja-ruta?{qs}", $"{(hojaSoloResumen ? "resumen-carga" : "hoja-de-ruta")}{quien}-{FechaMapa:yyyy-MM-dd}.pdf");
             ToastService.Success("Hoja de ruta descargada");
         }
         catch (Exception ex) { ToastService.Error("No se pudo armar la hoja: " + ex.Message); }
