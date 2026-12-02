@@ -225,15 +225,16 @@
     <div class="vad-fondo" @onclick="CerrarEscaner">
         <div class="vad-modal vad-modal-esc" @onclick:stopPropagation="true">
             <div class="vad-mt">📷 Escanear etiqueta</div>
-            <div class="vad-s">Apuntá la cámara al QR o al código de barras de la etiqueta del paquete que volvió.</div>
-            <div id="vad-reader" class="vad-reader"></div>
+            <div class="vad-s">Pasá el lector por la etiqueta del paquete que volvió, o apuntá la cámara al QR o al código de barras.</div>
+            @* 2026-12-02: en la PC del depósito no hay cámara: se esconde el cuadro negro y queda el casillero (el lector escribe ahí). *@
+            <div id="vad-reader" class="vad-reader @(escSinCamara ? "vad-oculto" : "")"></div>
             @if (!string.IsNullOrEmpty(escMsg))
             {
-                <div class="vad-escmsg @(escOk ? "" : "vad-rojo")">@escMsg</div>
+                <div class="vad-escmsg @(escOk ? "vad-gris" : "vad-rojo")">@escMsg</div>
             }
-            <div class="vad-lbl">O escribí el número (envío, seguimiento o venta)</div>
+            <div class="vad-lbl">Lector o número a mano (envío, seguimiento o venta)</div>
             <div class="vad-escfila">
-                <input class="vad-in" @bind="escTexto" @bind:event="oninput" @onkeydown="EscTecla" placeholder="Ej.: 48664171942" />
+                <input class="vad-in" @ref="escInputRef" @bind="escTexto" @bind:event="oninput" @onkeydown="EscTecla" placeholder="Pasá el lector o escribí el número" />
                 <button class="vad-btn neg" disabled="@escBuscando" @onclick="BuscarTipeado">Buscar</button>
             </div>
             <div class="vad-mbtns">
@@ -294,6 +295,7 @@
     .vad-reader { width: 100%; margin-top: 0.6rem; border-radius: 8px; overflow: hidden; background: #111827; min-height: 220px; }
     .vad-escmsg { font-size: 0.82rem; margin-top: 0.5rem; overflow-wrap: anywhere; }
     .vad-escfila { display: flex; gap: 0.5rem; }
+    .vad-oculto { display: none; }
     .vad-sub { color: #6b7280; font-size: 0.8rem; margin-bottom: 0.8rem; }
     .vad-gris { color: #6b7280; }
     .vad-chico { font-size: 0.8rem; margin-bottom: 0.3rem; }
@@ -399,17 +401,54 @@
     private bool escOk;
     private string? escMsg;
     private string escTexto = "";
+    private bool escSinCamara;
+    private ElementReference escInputRef;
+    private const string SinCamaraMsg = "Esta compu no tiene cámara: pasá el lector por la etiqueta o escribí el número.";
     private string? escUltimo;
     private DotNetObjectReference<VuelvenAlDeposito>? escRef;
 
     private async Task AbrirEscaner()
     {
-        escaner = true; escMsg = null; escTexto = ""; escUltimo = null;
+        escaner = true; escMsg = null; escTexto = ""; escUltimo = null; escSinCamara = false;
         escRef ??= DotNetObjectReference.Create(this);
+        // El cursor queda en el casillero (lo pone OnAfterRenderAsync): el lector de etiquetas de la PC
+        // escribe ahí y manda Enter. La cámara arranca recién cuando el cuadro ya está dibujado.
+        escEnfocar = true;
+        escArrancarCamara = true;
         StateHasChanged();
-        await Task.Yield(); // que el <div id="vad-reader"> entre al DOM
-        try { await JS.InvokeVoidAsync("scannerBarcode.start", "vad-reader", escRef); }
-        catch (Exception ex) { escOk = false; escMsg = "No pude abrir la cámara: " + ex.Message + ". Podés escribir el número abajo."; }
+        await Task.CompletedTask;
+    }
+
+    private bool escEnfocar, escArrancarCamara;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!escaner) return;
+        if (escArrancarCamara)
+        {
+            escArrancarCamara = false;
+            await EnfocarCasillero();
+            try { await JS.InvokeVoidAsync("scannerBarcode.start", "vad-reader", escRef); }
+            catch { SinCamara(); StateHasChanged(); }
+            escEnfocar = true; // por si la cámara se llevó el foco
+        }
+        if (escEnfocar)
+        {
+            escEnfocar = false;
+            await EnfocarCasillero();
+        }
+    }
+
+    private async Task EnfocarCasillero()
+    {
+        try { await escInputRef.FocusAsync(); } catch { }
+    }
+
+    private void SinCamara()
+    {
+        escSinCamara = true;
+        escOk = true; // no es un error: en la PC se usa el lector
+        escMsg = SinCamaraMsg;
     }
 
     private async Task CerrarEscaner()
@@ -430,8 +469,8 @@
     [JSInvokable]
     public void OnScanError(string message)
     {
-        escOk = false;
-        escMsg = message + " Podés escribir el número abajo.";
+        SinCamara();
+        escEnfocar = true;
         InvokeAsync(StateHasChanged);
     }
 
@@ -452,6 +491,10 @@
             {
                 escOk = false;
                 escMsg = r?.Mensaje ?? "No encontré ninguna devolución con esa etiqueta.";
+                // Listo para pasar la próxima etiqueta sin tocar nada.
+                escTexto = "";
+                escUltimo = null;
+                escEnfocar = true;
                 try { await JS.InvokeVoidAsync("scanBeep", false); } catch { }
                 return;
             }
