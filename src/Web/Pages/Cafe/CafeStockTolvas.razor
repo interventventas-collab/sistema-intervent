@@ -1,0 +1,391 @@
+@page "/cafe/stock-cafe"
+@attribute [Authorize]
+@using System.Globalization
+@inject ApiClient Api
+@inject ToastService ToastService
+
+@* 02/12/2026: "Stock de café" (botón en la tarjeta Frikaf). Maqueta aprobada Stock_cafe_tolvas_PROPUESTA:
+   una tolva por café que se llena según los kilos (llena = 1.000 kg), los de menos stock primero.
+   Tocando una tolva se abre la tostadora que vuelca lo tostado: "Sumar lo tostado" o "Corregir: hay exactamente…".
+   Guarda en /api/cafe/stock-masivo/cafe-tolvas/cargar (depósito donde ya está el café, historial en gramos). *@
+
+<style>
+    .tv-page, .tv-velo { --crema:#f6efe6; --papel:#fffaf4; --cafe:#4a2c1d; --cafe2:#6f4430; --linea:#e6d8c7; --gris:#8a7a6c; --rojo:#c0392b; --ambar:#c98a1a; }
+    .tv-page { --crema:#f6efe6; --papel:#fffaf4; --cafe:#4a2c1d; --cafe2:#6f4430; --linea:#e6d8c7; --gris:#8a7a6c; --rojo:#c0392b; --ambar:#c98a1a;
+               background:var(--crema); color:var(--cafe); min-height:calc(100vh - 90px); border-radius:12px; padding-bottom:1.5rem; }
+    .tv-head { display:flex; align-items:center; gap:16px; padding:16px 26px; border-bottom:1px solid var(--linea); background:var(--papel); flex-wrap:wrap; }
+    .tv-head h1 { margin:0; font-size:22px; color:var(--cafe); }
+    .tv-head .sub { color:var(--gris); font-size:13px; }
+    .tv-tot { margin-left:auto; display:flex; gap:26px; font-size:13px; color:var(--gris); }
+    .tv-tot b { display:block; font-size:20px; color:var(--cafe); font-weight:600; }
+    .tv-tot .alarma b { color:var(--rojo); }
+    .tv-barra { display:flex; gap:8px; align-items:center; padding:12px 26px; flex-wrap:wrap; }
+    .tv-barra input { flex:0 0 260px; padding:8px 12px; border:1px solid var(--linea); border-radius:10px; background:#fff; font-size:14px; color:var(--cafe); }
+    .tv-chip { padding:6px 12px; border-radius:999px; border:1px solid var(--linea); background:#fff; font-size:13px; color:var(--cafe2); cursor:pointer; }
+    .tv-chip.on { background:var(--cafe); color:#fff; border-color:var(--cafe); }
+    .tv-barra .der { margin-left:auto; font-size:12px; color:var(--gris); }
+    .tv-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(168px, 1fr)); gap:14px; padding:6px 26px 10px; }
+    .tv-card { background:var(--papel); border:1px solid var(--linea); border-radius:16px; padding:12px 12px 10px; display:flex; flex-direction:column; align-items:center; cursor:pointer; transition:transform .15s, box-shadow .15s; position:relative; }
+    .tv-card:hover { transform:translateY(-3px); box-shadow:0 8px 20px rgba(74,44,29,.12); }
+    .tv-card .nom { font-size:13px; font-weight:600; text-align:center; min-height:34px; line-height:1.25; margin-top:4px; }
+    .tv-card .kg { font-size:22px; font-weight:700; margin-top:2px; }
+    .tv-card .kg small { font-size:12px; font-weight:500; color:var(--gris); }
+    .tv-card .meta { font-size:11px; color:var(--gris); margin-top:2px; }
+    .tv-card.vacia { border-color:#e9b4ad; background:#fff6f4; }
+    .tv-card.vacia .kg { color:var(--rojo); }
+    .tv-card.baja .kg { color:var(--ambar); }
+    .tv-card .cargar { margin-top:8px; font-size:12px; padding:5px 12px; border-radius:999px; border:1px solid var(--cafe2); color:var(--cafe2); background:#fff; cursor:pointer; }
+    .tv-card:hover .cargar { background:var(--cafe); color:#fff; }
+    .tv-etq { position:absolute; top:8px; left:8px; font-size:10px; font-weight:700; letter-spacing:.4px; padding:2px 7px; border-radius:999px; background:var(--rojo); color:#fff; }
+    .tv-etq.b { background:var(--ambar); }
+    .tv-vacio { padding:40px 26px; color:var(--gris); }
+
+    .tv-velo { position:fixed; inset:0; background:rgba(40,22,12,.55); display:flex; align-items:center; justify-content:center; z-index:2000; }
+    .tv-panel { width:min(880px, 96vw); background:var(--papel); border-radius:22px; padding:22px 26px; display:grid; grid-template-columns:430px 1fr; gap:24px; box-shadow:0 20px 60px rgba(0,0,0,.35); color:var(--cafe); }
+    .tv-escena { background:linear-gradient(#fbf4ea, #f1e4d3); border-radius:16px; height:430px; overflow:hidden; }
+    .tv-lado h2 { margin:2px 0; font-size:22px; color:var(--cafe); }
+    .tv-lado .ahora { color:var(--gris); font-size:13px; }
+    .tv-modo { display:flex; margin-top:10px; border:1px solid var(--linea); border-radius:12px; overflow:hidden; width:max-content; }
+    .tv-modo button { padding:7px 14px; font-size:13px; color:var(--gris); background:#fff; border:0; cursor:pointer; }
+    .tv-modo button.on { background:var(--cafe); color:#fff; }
+    .tv-num { display:flex; align-items:baseline; gap:8px; margin:18px 0 6px; }
+    .tv-num input { width:160px; font-size:34px; font-weight:700; color:var(--cafe); border:2px solid var(--cafe2); border-radius:14px; padding:6px 12px; text-align:right; background:#fff; }
+    .tv-num span { font-size:20px; color:var(--gris); }
+    .tv-rap { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 16px; }
+    .tv-rap button { font-size:15px; padding:9px 14px; border-radius:12px; border:1px solid var(--linea); background:#fff; color:var(--cafe); cursor:pointer; }
+    .tv-rap button:hover { background:var(--crema); }
+    .tv-resumen { background:#fff; border:1px dashed var(--linea); border-radius:12px; padding:12px 14px; font-size:14px; line-height:1.7; }
+    .tv-resumen b { font-size:16px; }
+    .tv-btns { display:flex; gap:10px; margin-top:16px; }
+    .tv-btns .ok { flex:1; font-size:16px; font-weight:700; padding:13px; border-radius:14px; border:0; background:var(--cafe); color:#fff; cursor:pointer; }
+    .tv-btns .ok:disabled { opacity:.45; cursor:default; }
+    .tv-btns .no { padding:13px 18px; border-radius:14px; border:1px solid var(--linea); background:#fff; color:var(--gris); cursor:pointer; }
+    .tv-grano { animation:tvcae 1.1s linear infinite; }
+    @@keyframes tvcae { from { transform:translateY(0); } to { transform:translateY(150px); } }
+    .tv-humo { animation:tvhumo 3s ease-in-out infinite; opacity:0; }
+    @@keyframes tvhumo { 0% { opacity:0; transform:translateY(0); } 30% { opacity:.5; } 100% { opacity:0; transform:translateY(-40px); } }
+    .tv-tambor { animation:tvgira 2.4s linear infinite; transform-origin:150px 132px; }
+    @@keyframes tvgira { to { transform:rotate(360deg); } }
+    @@media (max-width: 900px) { .tv-panel { grid-template-columns:1fr; } .tv-escena { height:300px; } .tv-escena svg { height:300px; } }
+</style>
+
+@* patrón de granos (lo usan todas las tolvas de la página) *@
+<svg width="0" height="0" style="position:absolute">
+    <defs>
+        <pattern id="tvgr" width="14" height="10" patternUnits="userSpaceOnUse">
+            <rect width="14" height="10" fill="#5b3420" />
+            <ellipse cx="4" cy="3" rx="3.2" ry="2.2" fill="#7a4a2e" /><path d="M1.5 3 Q4 2 6.5 3" stroke="#3c2014" stroke-width=".7" fill="none" />
+            <ellipse cx="11" cy="7.5" rx="3.2" ry="2.2" fill="#87553a" /><path d="M8.5 7.5 Q11 6.5 13.5 7.5" stroke="#3c2014" stroke-width=".7" fill="none" />
+        </pattern>
+    </defs>
+</svg>
+
+<div class="tv-page">
+    <div class="tv-head">
+        <svg width="34" height="34" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="7" ry="10" transform="rotate(30 12 12)" fill="#6f4430" /><path d="M8 5 C 13 9, 11 15, 16 19" stroke="#f6efe6" stroke-width="1.6" fill="none" /></svg>
+        <div><h1>Stock de café</h1><div class="sub">Frikaf · tocá una tolva para cargarle kilos desde la tostadora</div></div>
+        @if (cafes is not null)
+        {
+            <div class="tv-tot">
+                <div>en tolvas<b>@Kg(cafes.Sum(c => c.Kg), 0) kg</b></div>
+                <div>cafés<b>@cafes.Count</b></div>
+                <div class="alarma">vacías<b>@cafes.Count(c => c.Kg <= 0)</b></div>
+            </div>
+        }
+    </div>
+
+    <div class="tv-barra">
+        <input placeholder="Buscar café…" @bind="buscar" @bind:event="oninput" />
+        <button class="tv-chip @(orden == "stock" ? "on" : "")" @onclick='() => orden = "stock"'>Menos stock primero</button>
+        <button class="tv-chip @(orden == "az" ? "on" : "")" @onclick='() => orden = "az"'>A–Z</button>
+        @foreach (var g in new[] { "Specialty", "Descafeinados", "Blends" })
+        {
+            var gg = g;
+            <button class="tv-chip @(grupo == gg ? "on" : "")" @onclick="() => grupo = grupo == gg ? null : gg">@gg</button>
+        }
+        <span class="der">la tolva se llena hasta 1.000 kg</span>
+    </div>
+
+    @if (cafes is null)
+    {
+        <div class="tv-vacio">Cargando cafés…</div>
+    }
+    else
+    {
+        var lista = Filtrados().ToList();
+        @if (lista.Count == 0)
+        {
+            <div class="tv-vacio">No hay cafés con ese filtro.</div>
+        }
+        <div class="tv-grid">
+            @foreach (var c in lista)
+            {
+                var cc = c;
+                var est = c.Kg <= 0 ? "vacia" : c.Kg < 300 ? "baja" : "";
+                <div class="tv-card @est" @onclick="() => Abrir(cc)">
+                    @if (est == "vacia") { <span class="tv-etq">SIN STOCK</span> }
+                    else if (est == "baja") { <span class="tv-etq b">POCO</span> }
+                    @Tolva(c.Kg, c.ProductoId.ToString())
+                    <div class="nom">@NombreCorto(c.Nombre)</div>
+                    <div class="kg">@Kg(c.Kg) <small>kg</small></div>
+                    <div class="meta">último movimiento @Cuando(c.UltimoMovimiento)</div>
+                    <button class="cargar">+ Cargar tostado</button>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@if (sel is not null)
+{
+    var despues = KgDespues();
+    <div class="tv-velo" @onclick="Cerrar">
+        <div class="tv-panel" @onclick:stopPropagation="true">
+            <div class="tv-escena">@Escena(sel.Kg, despues ?? sel.Kg)</div>
+            <div class="tv-lado">
+                <div class="ahora">@(modo == "sumar" ? "Cargar tostado en la tolva de" : "Corregir lo que hay en la tolva de")</div>
+                <h2>@sel.Nombre</h2>
+                <div class="ahora">Ahora tiene <b>@Kg(sel.Kg) kg</b></div>
+                <div class="tv-modo">
+                    <button class="@(modo == "sumar" ? "on" : "")" @onclick='() => CambiarModo("sumar")'>Sumar lo tostado</button>
+                    <button class="@(modo == "fijar" ? "on" : "")" @onclick='() => CambiarModo("fijar")'>Corregir: hay exactamente…</button>
+                </div>
+                <div class="tv-num">
+                    <input id="tv-kg" inputmode="decimal" placeholder="0" @bind="kgTxt" @bind:event="oninput" @onkeydown="Tecla" />
+                    <span>kg</span>
+                </div>
+                @if (modo == "sumar")
+                {
+                    <div class="tv-rap">
+                        @foreach (var n in new[] { 1, 5, 10, 12, 25, 60 })
+                        {
+                            var nn = n;
+                            <button @onclick="() => Sumar(nn)">+@n</button>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(kgTxt)) { <button @onclick='() => kgTxt = ""' title="Borrar">✕</button> }
+                    </div>
+                }
+                else
+                {
+                    <div class="ahora" style="margin:6px 0 16px;">Poné los kilos que hay de verdad en total (por ejemplo, después de contar).</div>
+                }
+                <div class="tv-resumen">
+                    @if (despues is null)
+                    {
+                        <span style="color:var(--gris)">@(modo == "sumar" ? "Escribí cuántos kilos tostaste." : "Escribí cuántos kilos hay.")</span>
+                    }
+                    else
+                    {
+                        <span>Queda en <b>@Kg(despues.Value) kg</b></span>
+                    }
+                    <br />
+                    <span style="color:var(--gris);font-size:12.5px">Se guarda en el historial de stock como @(modo == "sumar" ? "“Tostado”" : "“Corrección”") con tu usuario y la hora.</span>
+                </div>
+                <div class="tv-btns">
+                    <button class="no" @onclick="Cerrar">Cancelar</button>
+                    <button class="ok" disabled="@(despues is null || guardando)" @onclick="Guardar">
+                        @(guardando ? "Guardando…" : modo == "sumar" ? "☕ Volcar a la tolva" : "✓ Corregir stock")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private const decimal Cap = 1000m;
+    private static readonly CultureInfo Ar = new("es-AR");
+    private List<ApiClient.CafeTolvaDto>? cafes;
+    private string buscar = "";
+    private string orden = "stock";
+    private string? grupo;
+    private ApiClient.CafeTolvaDto? sel;
+    private string modo = "sumar";
+    private string kgTxt = "";
+    private bool guardando;
+
+    protected override async Task OnInitializedAsync() => await Cargar();
+
+    private async Task Cargar()
+    {
+        try { cafes = await Api.GetCafeTolvasAsync() ?? new(); }
+        catch (Exception ex) { cafes = new(); ToastService.Error("No se pudieron traer los cafés: " + ex.Message); }
+    }
+
+    private IEnumerable<ApiClient.CafeTolvaDto> Filtrados()
+    {
+        IEnumerable<ApiClient.CafeTolvaDto> q = cafes ?? new();
+        if (!string.IsNullOrWhiteSpace(buscar))
+        {
+            var b = Sin(buscar);
+            q = q.Where(c => Sin(c.Nombre).Contains(b));
+        }
+        if (grupo == "Specialty") q = q.Where(c => Sin(c.Nombre).Contains("specialty") || Sin(c.Nombre).Contains("geisha"));
+        else if (grupo == "Descafeinados") q = q.Where(c => Sin(c.Nombre).Contains("descafeinado"));
+        else if (grupo == "Blends") q = q.Where(c => Sin(c.Nombre).Contains("blend") || Sin(c.Nombre).Contains("mezcla"));
+        return orden == "az" ? q.OrderBy(c => NombreCorto(c.Nombre)) : q.OrderBy(c => c.Kg).ThenBy(c => c.Nombre);
+    }
+
+    private static string Sin(string s)
+    {
+        var n = s.ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD);
+        return new string(n.Where(ch => CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark).ToArray());
+    }
+
+    private static string NombreCorto(string n)
+    {
+        var t = n.Trim();
+        foreach (var p in new[] { "Café ", "Cafe " })
+            if (t.StartsWith(p, StringComparison.OrdinalIgnoreCase)) return t[p.Length..].Trim();
+        return t;
+    }
+
+    private static string Kg(decimal kg, int dec = 1) => kg.ToString(dec == 0 ? "#,0" : "#,0.#", Ar);
+
+    private static string Cuando(DateTime? utc)
+    {
+        if (utc is null) return "—";
+        var ar = utc.Value.AddHours(-3);
+        var hoy = DateTime.UtcNow.AddHours(-3).Date;
+        if (ar.Date == hoy) return "hoy " + ar.ToString("HH:mm");
+        if (ar.Date == hoy.AddDays(-1)) return "ayer";
+        return ar.ToString(ar.Year == hoy.Year ? "dd/MM" : "dd/MM/yy");
+    }
+
+    private void Abrir(ApiClient.CafeTolvaDto c) { sel = c; modo = "sumar"; kgTxt = ""; }
+    private void Cerrar() { if (!guardando) sel = null; }
+
+    private void CambiarModo(string m)
+    {
+        modo = m;
+        kgTxt = m == "fijar" && sel is not null ? sel.Kg.ToString("0.###", Ar) : "";
+    }
+
+    private decimal? KgIngresado()
+    {
+        var t = (kgTxt ?? "").Trim().Replace(" ", "");
+        if (t.Length == 0) return null;
+        // punto o coma como decimal (12.5 o 12,5)
+        t = t.Replace(',', '.');
+        if (t.Count(ch => ch == '.') > 1) return null;
+        return decimal.TryParse(t, NumberStyles.Number, CultureInfo.InvariantCulture, out var v) ? v : null;
+    }
+
+    private decimal? KgDespues()
+    {
+        if (sel is null) return null;
+        var v = KgIngresado();
+        if (v is null) return null;
+        if (modo == "sumar") return v.Value > 0 ? sel.Kg + v.Value : null;
+        return v.Value >= 0 ? v.Value : null;
+    }
+
+    private void Sumar(int n)
+    {
+        var actual = KgIngresado() ?? 0m;
+        kgTxt = (actual + n).ToString("0.###", Ar);
+    }
+
+    private async Task Tecla(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && KgDespues() is not null) await Guardar();
+        else if (e.Key == "Escape") Cerrar();
+    }
+
+    private async Task Guardar()
+    {
+        if (sel is null || guardando) return;
+        var v = KgIngresado();
+        if (v is null || KgDespues() is null) return;
+        guardando = true;
+        try
+        {
+            var r = await Api.CargarCafeTolvaAsync(sel.ProductoId, v.Value, modo);
+            if (r is null) { ToastService.Error("No se pudo guardar, probá de nuevo."); return; }
+            var nombre = NombreCorto(sel.Nombre);
+            if (r.SinCambios) ToastService.Info($"{nombre} ya tenía {Kg(r.Kg)} kg, no cambió nada.");
+            else if (modo == "sumar") ToastService.Success($"☕ {Kg(v.Value)} kg volcados a {nombre} → ahora {Kg(r.Kg)} kg");
+            else ToastService.Success($"✓ {nombre} corregido: ahora {Kg(r.Kg)} kg");
+            guardando = false;
+            sel = null;
+            await Cargar();
+        }
+        catch (Exception ex) { ToastService.Error(ex.Message); }
+        finally { guardando = false; }
+    }
+
+    // ---------- dibujos ----------
+    private static string F(decimal d) => d.ToString("0.##", CultureInfo.InvariantCulture);
+
+    /// <summary>Tolva (cuerpo + cono + pico + patas) llena de granos según los kilos.</summary>
+    private static string TolvaSvg(decimal kg, string id, bool conSvg)
+    {
+        var lvl = Math.Clamp(kg / Cap, 0m, 1m);
+        const decimal top = 12m, fondo = 100m;
+        var y = fondo - lvl * (fondo - top);
+        var vacia = kg <= 0;
+        var borde = vacia ? "#c0392b" : "#4a2c1d";
+        var cuerpo = "M14 12 H106 V68 L72 100 H48 L14 68 Z";
+        var sb = new System.Text.StringBuilder();
+        if (conSvg) sb.Append("<svg viewBox=\"0 0 120 140\" width=\"104\" height=\"120\">");
+        sb.Append($"<clipPath id=\"tvc{id}\"><path d=\"{cuerpo}\"/></clipPath>");
+        sb.Append($"<path d=\"{cuerpo}\" fill=\"#fff\"/>");
+        sb.Append($"<g clip-path=\"url(#tvc{id})\"><rect x=\"0\" y=\"{F(y)}\" width=\"120\" height=\"{F(140 - y)}\" fill=\"url(#tvgr)\"/>");
+        if (lvl > 0 && lvl < 1) sb.Append($"<path d=\"M0 {F(y)} Q30 {F(y - 6)} 60 {F(y - 7)} T120 {F(y)}\" fill=\"url(#tvgr)\"/>");
+        sb.Append("</g>");
+        sb.Append($"<path d=\"{cuerpo}\" fill=\"none\" stroke=\"{borde}\" stroke-width=\"3\" stroke-linejoin=\"round\"/>");
+        sb.Append($"<rect x=\"8\" y=\"6\" width=\"104\" height=\"8\" rx=\"3\" fill=\"{borde}\"/>");
+        sb.Append("<rect x=\"50\" y=\"100\" width=\"20\" height=\"14\" fill=\"#4a2c1d\"/><rect x=\"44\" y=\"113\" width=\"32\" height=\"5\" rx=\"2\" fill=\"#4a2c1d\"/>");
+        sb.Append("<path d=\"M30 118 L24 136 M90 118 L96 136\" stroke=\"#8a7a6c\" stroke-width=\"3\" stroke-linecap=\"round\"/>");
+        foreach (var p in new[] { .25m, .5m, .75m })
+        {
+            var yy = fondo - p * (fondo - top);
+            var x1 = yy > 68 ? 14 + (yy - 68) * 1.06m : 14;
+            sb.Append($"<line x1=\"{F(x1)}\" x2=\"{F(x1 + 10)}\" y1=\"{F(yy)}\" y2=\"{F(yy)}\" stroke=\"#c9b6a2\" stroke-width=\"1.5\"/>");
+        }
+        if (vacia) sb.Append("<text x=\"60\" y=\"58\" text-anchor=\"middle\" font-size=\"13\" font-weight=\"700\" fill=\"#c0392b\">VACÍA</text>");
+        if (conSvg) sb.Append("</svg>");
+        return sb.ToString();
+    }
+
+    private static MarkupString Tolva(decimal kg, string id) => new(TolvaSvg(kg, id, true));
+
+    /// <summary>Tostadora que vuelca los granos por un caño a la tolva (ya con los kilos de después).</summary>
+    private MarkupString Escena(decimal antes, decimal despues)
+    {
+        var suma = Math.Max(0m, despues - antes);
+        var sb = new System.Text.StringBuilder();
+        sb.Append("<svg viewBox=\"0 0 430 430\" width=\"100%\" height=\"430\" preserveAspectRatio=\"xMidYMid meet\">");
+        sb.Append("<rect x=\"0\" y=\"392\" width=\"430\" height=\"38\" fill=\"#e3d2bd\"/>");
+        // tolva de café verde arriba + cuerpo de la tostadora
+        sb.Append("<rect x=\"60\" y=\"40\" width=\"44\" height=\"34\" fill=\"#9a9a9a\"/><path d=\"M50 40 H114 L100 18 H64 Z\" fill=\"#b8b8b8\" stroke=\"#555\" stroke-width=\"2\"/>");
+        sb.Append("<text x=\"82\" y=\"14\" text-anchor=\"middle\" font-size=\"11\" fill=\"#8a7a6c\">verde</text>");
+        sb.Append("<rect x=\"40\" y=\"74\" width=\"200\" height=\"118\" rx=\"18\" fill=\"#2f2f33\"/>");
+        sb.Append("<circle cx=\"150\" cy=\"132\" r=\"46\" fill=\"#1d1d20\" stroke=\"#c9a14a\" stroke-width=\"5\"/>");
+        sb.Append("<g class=\"tv-tambor\"><line x1=\"150\" y1=\"92\" x2=\"150\" y2=\"172\" stroke=\"#c9a14a\" stroke-width=\"3\"/><line x1=\"110\" y1=\"132\" x2=\"190\" y2=\"132\" stroke=\"#c9a14a\" stroke-width=\"3\"/></g>");
+        sb.Append("<circle cx=\"150\" cy=\"132\" r=\"8\" fill=\"#c9a14a\"/>");
+        sb.Append("<rect x=\"58\" y=\"96\" width=\"30\" height=\"16\" rx=\"3\" fill=\"#111\"/><text x=\"73\" y=\"108\" text-anchor=\"middle\" font-size=\"10\" fill=\"#ff7a3d\" font-family=\"monospace\">212°</text>");
+        sb.Append("<rect x=\"52\" y=\"192\" width=\"14\" height=\"190\" fill=\"#3a3a3e\"/><rect x=\"214\" y=\"192\" width=\"14\" height=\"190\" fill=\"#3a3a3e\"/>");
+        sb.Append("<rect x=\"196\" y=\"20\" width=\"16\" height=\"54\" fill=\"#555\"/>");
+        sb.Append("<circle class=\"tv-humo\" cx=\"204\" cy=\"14\" r=\"9\" fill=\"#d9cfc4\"/><circle class=\"tv-humo\" style=\"animation-delay:1s\" cx=\"210\" cy=\"6\" r=\"7\" fill=\"#d9cfc4\"/>");
+        // bandeja de enfriado
+        sb.Append("<ellipse cx=\"150\" cy=\"226\" rx=\"74\" ry=\"14\" fill=\"#8a8a8f\"/><ellipse cx=\"150\" cy=\"222\" rx=\"70\" ry=\"11\" fill=\"url(#tvgr)\"/>");
+        if (suma > 0) sb.Append($"<text x=\"150\" y=\"258\" text-anchor=\"middle\" font-size=\"11\" fill=\"#8a7a6c\">enfriando · {Kg(suma)} kg</text>");
+        sb.Append("<path d=\"M224 222 L300 222 L300 250\" stroke=\"#6b6b70\" stroke-width=\"12\" fill=\"none\" stroke-linejoin=\"round\"/>");
+        // granos cayendo (solo si hay algo para volcar)
+        if (suma > 0)
+            for (var k = 0; k < 10; k++)
+            {
+                var cx = 296 + (k % 3) * 4;
+                sb.Append($"<ellipse class=\"tv-grano\" style=\"animation-delay:{(k * 0.11m).ToString("0.00", CultureInfo.InvariantCulture)}s\" cx=\"{cx}\" cy=\"252\" rx=\"4\" ry=\"2.8\" fill=\"#6f4430\" transform=\"rotate({k * 37} {cx} 252)\"/>");
+            }
+        // tolva grande
+        sb.Append("<g transform=\"translate(240,258) scale(1.25)\">").Append(TolvaSvg(despues, "big", false)).Append("</g>");
+        // cartelito antes → después
+        sb.Append("<rect x=\"250\" y=\"16\" width=\"160\" height=\"58\" rx=\"12\" fill=\"#fff\" stroke=\"#e6d8c7\"/>");
+        sb.Append($"<text x=\"330\" y=\"38\" text-anchor=\"middle\" font-size=\"12\" fill=\"#8a7a6c\">{Kg(antes)} kg  →</text>");
+        sb.Append($"<text x=\"330\" y=\"62\" text-anchor=\"middle\" font-size=\"20\" font-weight=\"700\" fill=\"#4a2c1d\">{Kg(despues)} kg</text>");
+        sb.Append("</svg>");
+        return new MarkupString(sb.ToString());
+    }
+}

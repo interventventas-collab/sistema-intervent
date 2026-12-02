@@ -70,6 +70,8 @@ public static class MenuNuevoCatalogo
         }, Directo: "/comunicaciones"),
         new("Frikaf", "solo café", true, new Item[]
         {
+            // 2026-12-02: ☕ Stock de café (tolvas): ver los kilos de cada café y cargar lo tostado.
+            new("Stock de café", "/cafe/stock-cafe", "cafe-depositos"),
             new("Kilos de café vendidos", "/panorama?ver=kg"),
             new("Máquinas (comodato y financiación)", "/cafe/maquinas"),
             new("Fichas técnicas de café", "/cafe/fichas-tecnicas"),

@@ -257,6 +257,78 @@ public class CafeStockMasivoController : ControllerBase
         return Ok(new { actualizados = cambios });
     }
 
+    // ───────────────────────── STOCK DE CAFÉ (TOLVAS) ─────────────────────────
+    // 02/12/2026: pantalla "Stock de café" (botón en la tarjeta Frikaf). Una tolva por café, se le
+    // carga lo tostado (suma) o se corrige el total (cuando cuentan lo que hay). El café vive en el
+    // depósito donde ya tiene stock (hoy todo en "9 de Abril"); nunca en "Full MeLi".
+    // A diferencia del POST masivo, el historial se anota en GRAMOS (como las ventas de café).
+
+    public record CafeTolvaDto(int ProductoId, string Nombre, decimal Kg, DateTime? UltimoMovimiento);
+    public record CafeTolvaCargaReq(int ProductoId, decimal Kg, string Modo);
+
+    [HttpGet("cafe-tolvas")]
+    public async Task<IActionResult> CafeTolvas()
+    {
+        var lista = await _db.CafeProductos
+            .Where(p => p.Categoria == "CAFE" && p.IsActive)
+            .OrderBy(p => p.StockGramos).ThenBy(p => p.Nombre)
+            .Select(p => new CafeTolvaDto(p.Id, p.Nombre, p.StockGramos / 1000m, p.StockChangedAt))
+            .ToListAsync();
+        return Ok(lista);
+    }
+
+    [HttpPost("cafe-tolvas/cargar")]
+    public async Task<IActionResult> CargarTolva([FromBody] CafeTolvaCargaReq req)
+    {
+        var sumar = !string.Equals(req.Modo, "fijar", StringComparison.OrdinalIgnoreCase);
+        if (sumar && req.Kg <= 0) return BadRequest(new { error = "Poné cuántos kilos tostaste" });
+        if (!sumar && req.Kg < 0) return BadRequest(new { error = "Los kilos no pueden ser negativos" });
+        if (req.Kg > 5000) return BadRequest(new { error = "Son demasiados kilos, revisá el número" });
+
+        var prod = await _db.CafeProductos.FirstOrDefaultAsync(p => p.Id == req.ProductoId && p.Categoria == "CAFE");
+        if (prod is null) return NotFound(new { error = "Ese café no existe" });
+
+        var deps = await _db.CafeDepositos.Where(d => d.IsActive && d.Nombre != "Full MeLi")
+            .OrderBy(d => d.Orden).ThenBy(d => d.Id).ToListAsync();
+        if (deps.Count == 0) return BadRequest(new { error = "No hay depósito para el café" });
+        var filas = await _db.CafeStockPorDeposito.Where(s => s.ProductoId == prod.Id).ToListAsync();
+        var depIds = deps.Select(d => d.Id).ToHashSet();
+        // el depósito donde ya está ese café (el que más tiene); si no está en ninguno, el primero
+        var fila = filas.Where(s => depIds.Contains(s.DepositoId)).OrderByDescending(s => s.StockGramos).FirstOrDefault();
+        var dep = fila is null ? deps[0] : deps.First(d => d.Id == fila.DepositoId);
+        if (fila is null)
+        {
+            fila = new CafeStockPorDeposito { ProductoId = prod.Id, DepositoId = dep.Id, StockGramos = 0, StockUnidades = 0 };
+            _db.CafeStockPorDeposito.Add(fila);
+            filas.Add(fila);
+        }
+
+        var gramos = Math.Round(req.Kg * 1000m, 0);
+        var otros = filas.Where(s => s != fila).Sum(s => s.StockGramos);
+        var antesG = prod.StockGramos;
+        fila.StockGramos = sumar ? fila.StockGramos + gramos : Math.Max(0m, gramos - otros);
+        fila.UpdatedAt = DateTime.UtcNow;
+        var totalG = otros + fila.StockGramos;
+        if (totalG == antesG) return Ok(new { kg = totalG / 1000m, sinCambios = true });
+
+        prod.StockGramos = totalG;
+        prod.UpdatedAt = DateTime.UtcNow;
+        prod.StockChangedAt = DateTime.UtcNow;
+
+        var operador = User?.Identity?.Name ?? User?.FindFirst("name")?.Value ?? "admin";
+        await _stockLogger.LogAsync(prod.Id, sumar ? "SUMA" : "SET", (int)Math.Round(antesG), (int)Math.Round(totalG),
+            operadorNombre: operador,
+            comentario: sumar ? $"Tostado · Stock de café · {dep.Nombre}" : $"Corrección (conteo) · Stock de café · {dep.Nombre}",
+            saveChanges: false);
+        await _db.SaveChangesAsync();
+
+        FireAndForgetPushMeli(new List<int> { prod.Id });
+        await _audit.LogAsync("CafeStockTolva", prod.Id.ToString(), sumar ? "SUMA" : "SET",
+            $"{prod.Nombre}: {antesG / 1000m:0.###} kg → {totalG / 1000m:0.###} kg ({dep.Nombre})");
+
+        return Ok(new { kg = totalG / 1000m, sinCambios = false });
+    }
+
     // ───────────────────────── PLANILLA EXCEL QUE SUMA ─────────────────────────
     // 30/10/2026: planilla para cargar mercaderia que llega. Hoja "Carga": se escribe el codigo y la
     // cantidad que llega; nombre y stock se completan solos (BUSCARV contra la hoja "Productos").
