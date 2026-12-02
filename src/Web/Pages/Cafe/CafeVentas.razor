@@ -4185,90 +4185,249 @@
     </div>
 }
 
-@* ════════ Modal de confirmacion de emision (resumen + doble-check) ════════
-   2026-06-30: ahora se muestra para TODOS los tipos cuando se emite con Ctrl+Enter
-   (antes solo para FA/FB/FC). Sirve de preview rapido para confirmar con Enter. *@
+@* ════════ Cierre de la venta: "Antes de emitir" (resumen + doble-check) ════════
+   01/12/2026: rehecho. Se abre LIMPIO, como el comprobante, para leer y dar Enter. Cada renglón
+   (entrega, comentario del cliente, comentario del depósito) tiene un ✏ que lo abre ahí mismo para
+   corregir. Sellos: PAGADO (= "Cobrar al guardar") + SOLO ENTREGAR, URGENTE… + frases propias
+   ("＋ otro…", se pueden guardar para siempre). Salen en el PDF y en la tarjeta de Preparación. *@
 @if (showConfirmEmision && cotizacion is not null)
 {
     var esArca = formTipoComprobante is "FA" or "FB" or "FC";
+    var sumaIvaConfirm = formTipoComprobante is "FA" or "FB";
+    var ivaConfirm = sumaIvaConfirm ? Math.Round(cotizacion.Total * 0.21m, 2, MidpointRounding.AwayFromZero) : 0m;
+    var totalFinalConfirm = cotizacion.Total + ivaConfirm;
+    var cliConf = formClienteId > 0 ? clientes?.FirstOrDefault(x => x.Id == formClienteId) : null;
+    var dirConf = cliConf is null ? null : (!string.IsNullOrWhiteSpace(cliConf.DomicilioEntrega) ? cliConf.DomicilioEntrega : cliConf.Direccion);
+    var sellosConf = SellosEnCierre();
     <div class="modal-overlay" style="z-index: 9100;" @onclick="@(() => showConfirmEmision = false)" @onkeydown="OnKeyDownConfirmModal">
-        <div id="confirm-emision-modal" class="modal-card" @onclick:stopPropagation="true" style="max-width: 480px;">
-            <div class="modal-header" style="background: @(esArca ? "#fef3c7" : "#dcfce7");">
-                <h3 style="margin: 0; color: @(esArca ? "#92400e" : "#166534");">@(esArca ? "⚠ Confirmar emisión" : "✅ Confirmar emisión")</h3>
+        <div id="confirm-emision-modal" class="modal-card cierre-v" @onclick:stopPropagation="true" style="max-width: 580px; position: relative;">
+            <div class="modal-header" style="background: white; border-bottom: 1px solid #eee; padding: 0.7rem 1.1rem;">
+                <h3 style="margin: 0; font-size: 1rem; color: @(esArca ? "#92400e" : "#166534");">✅ Antes de emitir · @TipoComprobanteLargo(formTipoComprobante)</h3>
                 <button class="btn-close" @onclick="@(() => showConfirmEmision = false)">&times;</button>
             </div>
-            <div class="modal-body" style="padding: 1.2rem;">
+            <div class="modal-body" style="padding: 0; max-height: 72vh; overflow-y: auto;">
                 @if (esArca)
                 {
-                    <p style="margin: 0 0 1rem; color: #4b5563;">Estás por <strong>emitir un comprobante con CAE</strong>. Una vez emitido <strong>no se puede deshacer</strong>: solo se puede revertir con Nota de Crédito.</p>
+                    <div style="margin: 0.7rem 1.1rem 0; font-size: 0.78rem; color: #92400e;">⚠ Sale con CAE: una vez emitida no se puede deshacer, solo con Nota de Crédito.</div>
                 }
-                else
-                {
-                    <p style="margin: 0 0 1rem; color: #4b5563;">Resumen de la venta. Revisalo y dale <strong>Enter</strong> para emitir.</p>
-                }
-
-                <div style="background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 8px; padding: 0.8rem; margin-bottom: 1rem;">
-                    <div style="display: flex; justify-content: space-between; padding: 0.2rem 0; font-size: 0.88rem;">
-                        <span style="color: #6b7280;">Tipo:</span>
-                        <strong>@TipoComprobanteLargo(formTipoComprobante)</strong>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; padding: 0.2rem 0; font-size: 0.88rem;">
-                        <span style="color: #6b7280;">Cliente:</span>
-                        <strong>@(NombreClienteConfirmacion())</strong>
-                    </div>
-                    <div style="display: flex; justify-content: space-between; padding: 0.2rem 0; font-size: 0.88rem;">
-                        <span style="color: #6b7280;">Items:</span>
-                        <strong>@formItems.Count</strong>
-                    </div>
-                    @{
-                        // Para FA/FB/FC el cotizacion.Total es NETO. El cliente paga Total + 21% IVA.
-                        // Para FC (Monotributo) NO se suma IVA discriminado al cliente.
-                        var sumaIvaConfirm = formTipoComprobante is "FA" or "FB";
-                        var ivaConfirm = sumaIvaConfirm
-                            ? Math.Round(cotizacion.Total * 0.21m, 2, MidpointRounding.AwayFromZero)
-                            : 0m;
-                        var totalFinalConfirm = cotizacion.Total + ivaConfirm;
+                <div class="cierre-papel">
+                    <div class="cierre-cli">@(NombreClienteConfirmacion())</div>
+                    @if (!string.IsNullOrWhiteSpace(dirConf) || !string.IsNullOrWhiteSpace(cliConf?.Telefono))
+                    {
+                        <div class="cierre-sub">
+                            @if (!string.IsNullOrWhiteSpace(dirConf)) { <span>📍 @dirConf@(string.IsNullOrWhiteSpace(cliConf?.Localidad) ? "" : $", {cliConf!.Localidad}")</span> }
+                            @if (!string.IsNullOrWhiteSpace(dirConf) && !string.IsNullOrWhiteSpace(cliConf?.Telefono)) { <span> · </span> }
+                            @if (!string.IsNullOrWhiteSpace(cliConf?.Telefono)) { <span>📞 @cliConf!.Telefono</span> }
+                        </div>
                     }
+                    @if (unpaidPrevSales.Count > 0)
+                    {
+                        <div style="font-size: 0.8rem; color: #b91c1c;">⚠ ya debía $@FormatMoney(UnpaidPrevTotal) de antes</div>
+                    }
+                    <div class="cierre-its">
+                        @foreach (var it in cotizacion.Items)
+                        {
+                            <div><span><span class="cierre-q">@it.Cantidad</span>@it.ProductoNombre@(it.Formato is "1KG" or "MEDIO" or "CUARTO" ? $" · {FormatoLabel(it.Formato)}" : "")</span><span>$@FormatMoney(it.Subtotal)</span></div>
+                        }
+                    </div>
                     @if (sumaIvaConfirm)
                     {
-                        <div style="display: flex; justify-content: space-between; padding: 0.2rem 0; font-size: 0.82rem; color: #6b7280; border-top: 1px solid #e5e7eb; margin-top: 0.4rem; padding-top: 0.4rem;">
-                            <span>Neto sin IVA:</span>
-                            <span>$@FormatMoney(cotizacion.Total)</span>
+                        <div class="cierre-sub" style="display: flex; justify-content: space-between;"><span>Neto $@FormatMoney(cotizacion.Total) + IVA 21% $@FormatMoney(ivaConfirm)</span></div>
+                    }
+                    <div class="cierre-tot">
+                        <div class="cierre-sellos-papel">
+                            @if (formIsPaid) { <span class="cierre-sello" style="color: #b91c1c; border-color: #b91c1c;">PAGADO</span> }
+                            @foreach (var s in formSellos) { <span class="cierre-sello" style="color: @s.Color; border-color: @s.Color;">@s.Texto</span> }
                         </div>
-                        <div style="display: flex; justify-content: space-between; padding: 0.2rem 0; font-size: 0.82rem; color: #1d4ed8;">
-                            <span>IVA 21%:</span>
-                            <span>$@FormatMoney(ivaConfirm)</span>
+                        <div style="text-align: right;">
+                            <div class="cierre-sub">@(sumaIvaConfirm ? "TOTAL c/IVA" : "TOTAL")</div>
+                            <b style="font-size: 1.7rem; line-height: 1.1;">$@FormatMoney(totalFinalConfirm)</b>
                         </div>
-                        <div style="display: flex; justify-content: space-between; padding: 0.4rem 0 0; border-top: 1px solid #e5e7eb; margin-top: 0.4rem; font-size: 1.1rem;">
-                            <span style="color: #6b7280;">TOTAL c/IVA:</span>
-                            <strong style="color: #15803d;">$@FormatMoney(totalFinalConfirm)</strong>
+                    </div>
+
+                    @* ── Entrega ── *@
+                    @if (confEditando == "entrega")
+                    {
+                        var hoyC = DateTimeExt.AhoraAr(); var hoyCodC = AllWeekDays[((int)hoyC.DayOfWeek + 6) % 7];
+                        <div class="cierre-edit">
+                            <div class="cierre-sub" style="margin-bottom: 0.3rem;">🚚 Día de entrega y repartidor</div>
+                            <div style="display: flex; gap: 0.25rem; flex-wrap: wrap;">
+                                @foreach (var d in AllWeekDays)
+                                {
+                                    var on = formWeekDays.Contains(d); var dc = d;
+                                    <button type="button" @onclick="() => ToggleFormDay(dc)"
+                                            style="padding: @(on ? "0.25rem 0.55rem" : "0.2rem 0.45rem"); border: @(d == hoyCodC ? "2px solid #ea580c" : on ? "2px solid #1e3a8a" : "1px solid #d1d5db"); background: @(on ? "#1d4ed8" : "white"); color: @(on ? "white" : "#374151"); border-radius: 5px; font-weight: @(on ? 800 : 700); font-size: @(on ? "0.82rem" : "0.7rem"); cursor: pointer;">@(on ? "✓ " : "")@d</button>
+                                }
+                            </div>
+                            <div style="display: flex; gap: 0.3rem; flex-wrap: wrap; align-items: center; margin-top: 0.4rem;">
+                                <button type="button" @onclick="ToggleEnRadar" class="cierre-modo @(formEnRadar ? "on" : "")">@(formEnRadar ? "✓ " : "")🛰 Radar</button>
+                                <button type="button" @onclick="ToggleRetira" class="cierre-modo @(formRetira ? "on" : "")">@(formRetira ? "✓ " : "")🚗 Retira</button>
+                                <button type="button" @onclick="ToggleTransporte" class="cierre-modo @(formPorTransporte ? "on" : "")">@(formPorTransporte ? "✓ " : "")🚛 Transporte</button>
+                                <span class="cierre-sub" style="margin-left: 0.3rem;">Repartidor:</span>
+                                <select class="form-input" @bind="formEntregaPor" style="font-size: 0.78rem; padding: 0.2rem 0.4rem; width: auto;">
+                                    <option value="">— sin asignar —</option>
+                                    @foreach (var nom in EntregaResponsables) { <option value="@nom">@nom</option> }
+                                    <option value="Logística tercerizada">📦 Logística tercerizada</option>
+                                </select>
+                            </div>
+                            @if (formPorTransporte)
+                            {
+                                <select class="form-input" @bind="formTransporteId" style="font-size: 0.78rem; padding: 0.2rem 0.4rem; margin-top: 0.35rem; width: auto;">
+                                    <option value="0">— Elegí transporte —</option>
+                                    @foreach (var tr in ventaTransportes) { <option value="@tr.Id">@tr.Nombre</option> }
+                                </select>
+                            }
+                            <div style="text-align: right;"><button type="button" class="cierre-listo" @onclick="@(() => confEditando = null)">✓ listo</button></div>
                         </div>
                     }
                     else
                     {
-                        <div style="display: flex; justify-content: space-between; padding: 0.4rem 0 0; border-top: 1px solid #e5e7eb; margin-top: 0.4rem; font-size: 1.05rem;">
-                            <span style="color: #6b7280;">TOTAL:</span>
-                            <strong style="color: #1d4ed8;">$@FormatMoney(cotizacion.Total)</strong>
+                        <div class="cierre-line" @onclick="@(() => confEditando = "entrega")" title="Tocá para cambiar el día o el repartidor">
+                            <span class="cierre-ic">🚚</span>
+                            <span style="flex: 1;"><span class="cierre-big">@ResumenEntregaCierre()</span>@(string.IsNullOrWhiteSpace(formEntregaPor) ? "" : $" · {formEntregaPor}")</span>
+                            <span class="cierre-pen">✏</span>
+                        </div>
+                    }
+
+                    @* ── Comentario que ve el cliente ── *@
+                    @if (confEditando == "cli")
+                    {
+                        <div class="cierre-edit">
+                            <div class="cierre-sub" style="margin-bottom: 0.3rem;">🧾 Comentario · lo ve el cliente en el comprobante</div>
+                            <textarea id="cierre-ta-cli" class="form-input" rows="3" @bind="formObservaciones" @bind:event="oninput" style="font-size: 0.85rem;"></textarea>
+                            <div style="text-align: right;"><button type="button" class="cierre-listo" @onclick="@(() => confEditando = null)">✓ listo</button></div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="cierre-line" @onclick="@(() => AbrirEdicionCierre("cli"))" title="Tocá para corregirlo">
+                            <span class="cierre-ic">🧾</span>
+                            <span style="flex: 1; white-space: pre-line;">@(string.IsNullOrWhiteSpace(formObservaciones) ? "" : formObservaciones.Trim())<span class="cierre-sub">@(string.IsNullOrWhiteSpace(formObservaciones) ? "sin comentario para el cliente" : " · lo ve el cliente")</span></span>
+                            <span class="cierre-pen">✏</span>
+                        </div>
+                    }
+
+                    @* ── Comentario solo depósito ── *@
+                    @if (confEditando == "dep")
+                    {
+                        <div class="cierre-edit">
+                            <div class="cierre-sub" style="margin-bottom: 0.3rem;">📦 Solo depósito · lo ve quien arma, no sale en el comprobante</div>
+                            <textarea id="cierre-ta-dep" class="form-input" rows="3" @bind="formComentarioArmado" @bind:event="oninput" style="font-size: 0.85rem; background: #fffbeb;"></textarea>
+                            <div style="text-align: right;"><button type="button" class="cierre-listo" @onclick="@(() => confEditando = null)">✓ listo</button></div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="cierre-line" @onclick="@(() => AbrirEdicionCierre("dep"))" title="Tocá para corregirlo">
+                            <span class="cierre-ic">📦</span>
+                            <span style="flex: 1;">
+                                @if (!string.IsNullOrWhiteSpace(formComentarioArmado)) { <span style="display: inline-block; vertical-align: top; white-space: pre-line; background: #fffbeb; padding: 0 0.3rem; border-radius: 4px;">@formComentarioArmado.Trim()</span><span class="cierre-sub"> · solo depósito</span> }
+                                else { <span class="cierre-sub">sin comentario para el depósito</span> }
+                            </span>
+                            <span class="cierre-pen">✏</span>
                         </div>
                     }
                 </div>
 
-                @if (sumaIvaConfirm)
-                {
-                    <p style="font-size: 0.78rem; color: #1d4ed8; margin: 0 0 0.5rem; background: #eff6ff; padding: 0.4rem 0.6rem; border-radius: 4px; border-left: 3px solid #1d4ed8;">
-                        💵 El cliente paga <strong>$@FormatMoney(totalFinalConfirm)</strong> (incluye 21% IVA).
-                    </p>
-                }
-                <p style="font-size: 0.78rem; color: #6b7280; margin: 0;">💡 Tip: si querés ver el PDF antes de confirmar, tocá <em>Cancelar</em> y después <em>Previsualizar PDF</em>.</p>
+                @* ── Sellos ── *@
+                <div style="padding: 0 1.1rem 0.6rem;">
+                    <div class="cierre-t">SELLOS · tocá para ponerlo o sacarlo</div>
+                    @if (!editingVentaId.HasValue)
+                    {
+                        <button type="button" class="cierre-ch @(formIsPaid ? "on" : "")" @onclick="@(() => formIsPaid = !formIsPaid)"
+                                title="Sale con sello PAGADO y al emitir se abre la cobranza (igual que 'Cobrar al guardar')">PAGADO</button>
+                    }
+                    @foreach (var s in sellosConf)
+                    {
+                        var sc = s; var onS = formSellos.Any(x => x.Texto == s.Texto); var guardado = sellosGuardados.Any(x => x.Texto == s.Texto);
+                        <span style="display: inline-flex; align-items: center;">
+                            <button type="button" class="cierre-ch @(onS ? "on" : "")" @onclick="() => ToggleSelloCierre(sc)">@s.Texto</button>
+                            @if (guardado)
+                            {
+                                <button type="button" class="cierre-x" title="Sacarlo de la lista de sellos guardados" @onclick="() => BorrarSelloGuardado(sc)">×</button>
+                            }
+                        </span>
+                    }
+                    <button type="button" class="cierre-ch add" @onclick="AbrirSelloNuevo">＋ otro…</button>
+                </div>
+
+                @* ── Tildes ── *@
+                <div style="padding: 0.2rem 1.1rem 0.8rem; display: flex; gap: 1.1rem; flex-wrap: wrap; font-size: 0.85rem;">
+                    @if (formTipoComprobante != "PRO")
+                    {
+                        <label style="display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer;"><input type="checkbox" @bind="envioDrive" style="width: 17px; height: 17px; margin: 0;" /> 📦 Subir a Preparación</label>
+                    }
+                    <label style="display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer;"><input type="checkbox" @bind="envioWhatsappApi" style="width: 17px; height: 17px; margin: 0;" /> 💬 WhatsApp al cliente</label>
+                    <label style="display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer;"><input type="checkbox" checked="@formYaEntregado" @onchange="e => ToggleYaEntregado((bool)e.Value!)" style="width: 17px; height: 17px; margin: 0;" /> Ya entregado</label>
+                </div>
             </div>
-            <div class="modal-footer">
-                <button class="btn btn-secondary" @onclick="@(() => showConfirmEmision = false)" disabled="@saving">Cancelar (Esc)</button>
-                <button id="confirm-emision-btn" class="btn btn-primary" style="background: #16a34a; border-color: #15803d;" @onclick="ConfirmarYEmitir" disabled="@saving">
-                    @(saving ? "Emitiendo..." : "✓ Emitir (Enter)")
-                </button>
+
+            @* ── Sello nuevo ── *@
+            @if (showSelloNuevo)
+            {
+                <div class="cierre-pop" @onclick:stopPropagation="true">
+                    <b>＋ Sello nuevo</b>
+                    <input id="cierre-sello-txt" class="form-input" @bind="selloNuevoTexto" @bind:event="oninput" maxlength="40" placeholder="Ej: RETIRA EL LUNES POR LA TARDE" style="text-transform: uppercase; margin: 0.3rem 0 0.5rem;" />
+                    <div style="display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap;">
+                        Color:
+                        @foreach (var col in ColoresSello)
+                        {
+                            var cc = col;
+                            <button type="button" @onclick="() => selloNuevoColor = cc" title="@cc"
+                                    style="width: 20px; height: 20px; border-radius: 50%; border: none; cursor: pointer; background: @col; outline: @(selloNuevoColor == col ? "2px solid #111" : "none"); outline-offset: 2px;"></button>
+                        }
+                        <label style="margin-left: 0.6rem; display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer;"><input type="checkbox" @bind="selloNuevoGuardar" style="margin: 0;" /> guardarlo para usarlo siempre</label>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(selloNuevoTexto))
+                    {
+                        <div style="margin-top: 0.9rem; padding-left: 0.3rem;"><span class="cierre-sello" style="color: @selloNuevoColor; border-color: @selloNuevoColor; transform: rotate(-3deg);">@selloNuevoTexto.Trim().ToUpperInvariant()</span></div>
+                    }
+                    <div style="text-align: right; margin-top: 0.5rem;">
+                        <button type="button" class="btn btn-secondary" style="padding: 0.3rem 0.8rem;" @onclick="@(() => showSelloNuevo = false)">Cancelar</button>
+                        <button type="button" class="btn btn-primary" style="padding: 0.3rem 0.9rem; background: #16a34a; border-color: #15803d;" disabled="@string.IsNullOrWhiteSpace(selloNuevoTexto)" @onclick="PonerSelloNuevo">Poner</button>
+                    </div>
+                </div>
+            }
+
+            <div class="modal-footer" style="justify-content: space-between;">
+                <span class="cierre-sub">@(confEditando is null && !showSelloNuevo ? "Enter emite · Esc vuelve" : "Tocá ✓ listo para seguir")</span>
+                <span style="display: flex; gap: 0.5rem;">
+                    <button class="btn btn-secondary" @onclick="@(() => showConfirmEmision = false)" disabled="@saving">Volver</button>
+                    <button id="confirm-emision-btn" class="btn btn-primary" style="background: #16a34a; border-color: #15803d;" @onclick="ConfirmarYEmitir" disabled="@saving">
+                        @(saving ? "Emitiendo..." : "✓ Emitir (Enter)")
+                    </button>
+                </span>
             </div>
         </div>
     </div>
+    <style>
+        .cierre-papel { position: relative; margin: 0.8rem 1.1rem; padding: 0.9rem 1rem; border: 1px solid #e5e7eb; border-radius: 8px; background: #fcfcfd; }
+        .cierre-cli { font-size: 1.15rem; font-weight: 800; color: #111827; }
+        .cierre-sub { font-size: 0.78rem; color: #6b7280; }
+        .cierre-its { margin: 0.7rem 0 0.2rem; font-size: 0.86rem; }
+        .cierre-its > div { display: flex; justify-content: space-between; gap: 0.8rem; padding: 0.1rem 0; }
+        .cierre-q { color: #6b7280; display: inline-block; min-width: 1.7rem; }
+        .cierre-tot { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; border-top: 2px solid #111; margin-top: 0.4rem; padding-top: 0.4rem; min-height: 3rem; }
+        .cierre-sellos-papel { display: flex; flex-wrap: wrap; gap: 0.3rem 0.6rem; align-items: center; }
+        .cierre-sello { display: inline-block; transform: rotate(-8deg); border: 3px double; font-weight: 900; letter-spacing: 2px; padding: 0 0.5rem; font-size: 0.95rem; background: #ffffffcc; white-space: nowrap; }
+        .cierre-line { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.45rem 0.2rem; border-top: 1px solid #f0f0f0; font-size: 0.9rem; cursor: pointer; border-radius: 4px; }
+        .cierre-line:hover { background: #f3f4f6; }
+        .cierre-ic { width: 1.3rem; text-align: center; }
+        .cierre-pen { color: #9ca3af; font-size: 0.82rem; }
+        .cierre-line:hover .cierre-pen { color: #2563eb; }
+        .cierre-big { font-size: 1.05rem; font-weight: 800; color: #1d4ed8; }
+        .cierre-edit { border: 2px solid #2563eb; border-radius: 8px; padding: 0.5rem; background: #eff6ff; margin: 0.3rem 0; }
+        .cierre-listo { border: none; background: none; color: #2563eb; font-weight: 700; font-size: 0.8rem; cursor: pointer; margin-top: 0.3rem; }
+        .cierre-modo { border: 1px solid #d1d5db; border-radius: 5px; padding: 0.2rem 0.5rem; font-size: 0.72rem; font-weight: 700; background: white; cursor: pointer; }
+        .cierre-modo.on { border: 2px solid #166534; background: #dcfce7; color: #166534; }
+        .cierre-t { font-size: 0.68rem; letter-spacing: 0.04em; color: #6b7280; font-weight: 700; margin-bottom: 0.35rem; }
+        .cierre-ch { display: inline-block; border: 1px solid #d1d5db; border-radius: 999px; padding: 0.3rem 0.7rem; font-size: 0.78rem; margin: 0 0.25rem 0.35rem 0; background: white; font-weight: 600; color: #374151; cursor: pointer; }
+        .cierre-ch.on { background: #111827; color: white; border-color: #111827; }
+        .cierre-ch.add { border-style: dashed; color: #2563eb; }
+        .cierre-x { border: none; background: none; color: #9ca3af; cursor: pointer; font-size: 0.9rem; margin: 0 0.4rem 0.35rem -0.2rem; padding: 0; }
+        .cierre-x:hover { color: #b91c1c; }
+        .cierre-pop { position: absolute; left: 1.1rem; right: 1.1rem; bottom: 4rem; z-index: 5; background: white; border: 2px solid #2563eb; border-radius: 10px; padding: 0.7rem 0.8rem; box-shadow: 0 8px 24px rgba(0,0,0,0.2); font-size: 0.85rem; }
+    </style>
 }
 
 @* ═══════════════ MODAL VIEWER / PDF ═══════════════ *@
@@ -9135,7 +9294,7 @@
         addMode = "PRODUCTO";
         addComboId = 0; addComboCantidad = 1;
         comboSearch = ""; comboSearchOpen = false;
-        formWeekDays = new(); formEnRadar = false; formRetira = false; formIsPaid = false; formEntregaPor = "";
+        formWeekDays = new(); formEnRadar = false; formRetira = false; formIsPaid = false; formEntregaPor = ""; formSellos = new(); confEditando = null; showSelloNuevo = false;
         formYaEntregado = false; formEntregadoRepartidorId = null; formEntregadoRetiroCliente = false;
         formPorTransporte = false; formTransporteEmpresa = ""; formTransporteDestino = "";
         formTransporteId = 0; formCantidadBultos = null; formEsFragil = false;
@@ -9207,6 +9366,7 @@
         public bool FormEnRadar { get; set; }
         public bool FormRetira { get; set; }
         public bool FormIsPaid { get; set; }
+        public string? FormSellos { get; set; }
         public string FormEntregaPor { get; set; } = "";
         public string FormComentarioArmado { get; set; } = "";
         public string FormMapeoLink { get; set; } = "";
@@ -9249,6 +9409,7 @@
             FormEnRadar = formEnRadar,
             FormRetira = formRetira,
             FormIsPaid = formIsPaid,
+            FormSellos = VentaSello.Join(formSellos),
             FormEntregaPor = formEntregaPor ?? "",
             FormComentarioArmado = formComentarioArmado ?? "",
             FormMapeoLink = formMapeoLink ?? "",
@@ -9389,6 +9550,7 @@
         formComentarioArmado = b.FormComentarioArmado ?? "";
         formMapeoLink = b.FormMapeoLink ?? "";
         formIsPaid = b.FormIsPaid;
+        formSellos = VentaSello.Parse(b.FormSellos);
         formEntregaPor = b.FormEntregaPor;
         modoVentaRapida = b.ModoVentaRapida;
         vrNombre = b.VrNombre; vrRazonSocial = b.VrRazonSocial; vrCuit = b.VrCuit;
@@ -10231,6 +10393,7 @@
                     EntregaPor = formEntregaPor,
                     ComentarioArmado = formComentarioArmado,
                     LeyendaMaquinas = LeyendaMaquinasParaGuardar(true),   // 2026-10-06
+                    Sellos = SellosParaGuardar(true),   // 01/12/2026
                     YaEntregado = formYaEntregado,
                     EntregadoPorRepartidorId = formYaEntregado ? formEntregadoRepartidorId : null,
                     EntregadoRetiroCliente = formYaEntregado && formEntregadoRetiroCliente
@@ -10317,6 +10480,7 @@
             formEnRadar = payload.EnRadar;
             formRetira = payload.Retira;
             formIsPaid = false; // empezás impago, el cobro de la nueva es independiente
+            formSellos = new(); // 01/12/2026: los sellos no se copian al duplicar
             // 2026-07-07: el duplicado es una venta NUEVA → arranca con la empresa emisora POR
             // DEFECTO (PALANICA HERMANOS), NO la del comprobante original. Pedido de Osmar: siempre
             // debe salir la predeterminada al duplicar (igual que en una venta nueva desde cero).
@@ -11126,8 +11290,21 @@
     private Task OnKeyDownDia(KeyboardEventArgs e, string currentDay) => OnKeyDownEntrega(e, $"nv-dia-{currentDay}");
 
     // 2026-06-30: Enter en el modal de confirmacion = emitir. Escape = cancelar.
+    // 01/12/2026: si hay un renglón abierto para corregir (o el cartelito de sello nuevo), Enter NO
+    // emite (se está escribiendo) y Esc cierra solo eso.
     private async Task OnKeyDownConfirmModal(KeyboardEventArgs e)
     {
+        if (showSelloNuevo)
+        {
+            if (e.Key == "Escape") showSelloNuevo = false;
+            else if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(selloNuevoTexto)) await PonerSelloNuevo();
+            return;
+        }
+        if (confEditando is not null)
+        {
+            if (e.Key == "Escape") confEditando = null;
+            return;
+        }
         if (e.Key == "Enter" && !saving)
         {
             await ConfirmarYEmitir();
@@ -12156,6 +12333,7 @@
                 MostrarIvaProforma = formMostrarIvaProforma,
                 ComentarioArmado = formComentarioArmado,
                 LeyendaMaquinas = LeyendaMaquinasParaGuardar(false),   // 2026-10-06
+                Sellos = SellosParaGuardar(false),   // 01/12/2026
                 Concepto = formConcepto,
                 ConceptoServDesde = formConcepto != 1 ? formConceptoServDesde : null,
                 ConceptoServHasta = formConcepto != 1 ? formConceptoServHasta : null,
@@ -12193,8 +12371,139 @@
         }
         // Nueva emisión de cualquier tipo → doble-check. El modal enfoca el botón "Emitir (Enter)"
         // así se confirma con Enter al toque (útil sobre todo viniendo del atajo Ctrl+Espacio).
+        confEditando = null; showSelloNuevo = false;
         showConfirmEmision = true;
         _focusConfirmBtn = true;
+        _ = CargarSellosGuardadosAsync();
+    }
+
+    // ═════ 01/12/2026: cierre de la venta — renglones para corregir + sellos ═════
+    private string? confEditando;          // null | "entrega" | "cli" | "dep"
+    private List<VentaSello> formSellos = new();
+    private List<VentaSello> sellosGuardados = new();
+    private bool sellosGuardadosCargados;
+    private bool showSelloNuevo;
+    private string selloNuevoTexto = "";
+    private string selloNuevoColor = "#1d4ed8";
+    private bool selloNuevoGuardar = true;
+    private static readonly string[] ColoresSello = { "#b91c1c", "#1d4ed8", "#166534", "#111827" };
+    private static readonly VentaSello[] SellosFijos =
+    {
+        new("SOLO ENTREGAR", "#1d4ed8"),
+        new("COBRAR AL ENTREGAR", "#166534"),
+        new("URGENTE", "#b91c1c"),
+        new("NO COBRAR", "#111827"),
+    };
+
+    /// <summary>Chips de sellos para elegir: los fijos, los guardados y los que ya tiene puestos esta venta.</summary>
+    private List<VentaSello> SellosEnCierre()
+    {
+        var l = new List<VentaSello>();
+        foreach (var x in SellosFijos.Concat(sellosGuardados).Concat(formSellos))
+            if (!l.Any(y => y.Texto == x.Texto)) l.Add(x);
+        return l;
+    }
+
+    private void ToggleSelloCierre(VentaSello s)
+    {
+        var ya = formSellos.FirstOrDefault(x => x.Texto == s.Texto);
+        if (ya is not null) formSellos.Remove(ya);
+        else if (formSellos.Count < 6) formSellos.Add(s);
+        else ToastService.Error("Como mucho 6 sellos por venta");
+    }
+
+    private string? SellosParaGuardar(bool esUpdate)
+        => VentaSello.Join(formSellos) ?? (esUpdate ? "" : null);
+
+    private async Task CargarSellosGuardadosAsync()
+    {
+        if (sellosGuardadosCargados) return;
+        try
+        {
+            sellosGuardados = VentaSello.Parse(await Api.GetSellosGuardadosAsync());
+            sellosGuardadosCargados = true;
+            StateHasChanged();
+        }
+        catch { /* sin la lista igual se puede poner un sello propio */ }
+    }
+
+    private async Task AbrirSelloNuevo()
+    {
+        confEditando = null;
+        selloNuevoTexto = ""; selloNuevoColor = "#1d4ed8"; selloNuevoGuardar = true;
+        showSelloNuevo = true;
+        StateHasChanged();
+        await Task.Delay(30);
+        try { await JS.InvokeVoidAsync("focusElementById", "cierre-sello-txt"); } catch { }
+    }
+
+    private async Task PonerSelloNuevo()
+    {
+        var txt = (selloNuevoTexto ?? "").Replace("|", " ").Replace("\n", " ").Trim().ToUpperInvariant();
+        if (txt.Length == 0) return;
+        if (txt.Length > 40) txt = txt[..40];
+        var sello = new VentaSello(txt, selloNuevoColor);
+        formSellos.RemoveAll(x => x.Texto == txt);
+        if (formSellos.Count < 6) formSellos.Add(sello);
+        showSelloNuevo = false;
+        if (selloNuevoGuardar && !sellosGuardados.Any(x => x.Texto == txt))
+        {
+            var nueva = sellosGuardados.Append(sello).ToList();
+            try
+            {
+                var r = await Api.GuardarSellosGuardadosAsync(VentaSello.Join(nueva));
+                if (r is not null) sellosGuardados = VentaSello.Parse(r);
+                else ToastService.Error("El sello quedó en esta venta, pero no se pudo guardar para la próxima");
+            }
+            catch { ToastService.Error("El sello quedó en esta venta, pero no se pudo guardar para la próxima"); }
+        }
+        await FocusFieldAsync("confirm-emision-btn");
+    }
+
+    private async Task BorrarSelloGuardado(VentaSello s)
+    {
+        var nueva = sellosGuardados.Where(x => x.Texto != s.Texto).ToList();
+        try
+        {
+            var r = await Api.GuardarSellosGuardadosAsync(VentaSello.Join(nueva) ?? "");
+            if (r is not null) { sellosGuardados = VentaSello.Parse(r); ToastService.Success($"\"{s.Texto}\" ya no queda guardado"); }
+        }
+        catch { ToastService.Error("No se pudo sacar de la lista"); }
+    }
+
+    private async Task AbrirEdicionCierre(string que)
+    {
+        confEditando = que;
+        StateHasChanged();
+        await Task.Delay(30);
+        try { await JS.InvokeVoidAsync("focusElementById", que == "cli" ? "cierre-ta-cli" : "cierre-ta-dep"); } catch { }
+    }
+
+    /// <summary>"JUEVES 03/12", "RETIRA EN EL LOCAL", "EN RADAR (a coordinar)"… para el renglón de entrega.</summary>
+    private string ResumenEntregaCierre()
+    {
+        var partes = new List<string>();
+        if (formRetira) partes.Add("RETIRA EN EL LOCAL");
+        if (formPorTransporte)
+        {
+            var tr = ventaTransportes.FirstOrDefault(t => t.Id == formTransporteId)?.Nombre ?? formTransporteEmpresa;
+            partes.Add("POR TRANSPORTE" + (string.IsNullOrWhiteSpace(tr) ? "" : $" {tr}"));
+        }
+        if (formEnRadar) partes.Add("EN RADAR (a coordinar)");
+        if (formWeekDays.Count > 0)
+        {
+            var hoy = DateTimeExt.AhoraAr().Date;
+            var nombres = new Dictionary<string, string> { ["LUN"] = "LUNES", ["MAR"] = "MARTES", ["MIE"] = "MIÉRCOLES", ["JUE"] = "JUEVES", ["VIE"] = "VIERNES", ["SAB"] = "SÁBADO", ["DOM"] = "DOMINGO" };
+            var dias = AllWeekDays.Where(formWeekDays.Contains).Select(d =>
+            {
+                var idx = Array.IndexOf(AllWeekDays, d);
+                var hoyIdx = ((int)hoy.DayOfWeek + 6) % 7;
+                var f = hoy.AddDays((idx - hoyIdx + 7) % 7);
+                return $"{nombres[d]} {f:dd/MM}" + (f == hoy ? " (hoy)" : "");
+            });
+            partes.Add(string.Join(" o ", dias));
+        }
+        return partes.Count == 0 ? "Sin día de entrega" : string.Join(" · ", partes);
     }
 
     /// <summary>Confirma la emisión desde el modal de doble-check y dispara la emisión real.</summary>
@@ -12297,6 +12606,7 @@
                     EntregaPor = formEntregaPor,
                     ComentarioArmado = formComentarioArmado,
                     LeyendaMaquinas = LeyendaMaquinasParaGuardar(true),   // 2026-10-06
+                    Sellos = SellosParaGuardar(true),   // 01/12/2026
                     MapeoLink = string.IsNullOrWhiteSpace(formMapeoLink) ? null : formMapeoLink.Trim(),
                     GuardarMapeoEnCliente = formGuardarMapeoEnCliente,
                     YaEntregado = formYaEntregado,
@@ -12394,6 +12704,7 @@
                     EntregaPor = formEntregaPor,
                     ComentarioArmado = formComentarioArmado,
                     LeyendaMaquinas = LeyendaMaquinasParaGuardar(false),   // 2026-10-06
+                    Sellos = SellosParaGuardar(false),   // 01/12/2026
                     // 2026-06-23: Concepto AFIP. Solo se aplica a facturas (FA/FB/FC).
                     // Para X/PRO el backend lo ignora — siempre va a ser Productos en cotizaciones.
                     Concepto = formConcepto,
@@ -12980,6 +13291,7 @@
         formCantidadBultos = v.CantidadBultos;
         formEsFragil = v.EsFragil;
         formIsPaid = v.IsPaid;
+        formSellos = VentaSello.Parse(v.Sellos);   // 01/12/2026
         formEntregaPor = v.EntregaPor ?? "";
         formComentarioArmado = v.ComentarioArmado ?? "";
         // 2026-10-06: las máquinas que ya salían en el comprobante arrancan tildadas (se arma en Recompute).

@@ -104,5 +104,10 @@ public class CafeSetting
     [MaxLength(500)]
     public string? WhatsappMensajeClienteTemplate { get; set; }
 
+    /// <summary>01/12/2026: sellos propios guardados desde "＋ otro…" en el cierre de la venta, para
+    /// usarlos siempre. Un sello por renglón: "TEXTO|#color".</summary>
+    [MaxLength(2000)]
+    public string? SellosGuardados { get; set; }
+
     public DateTime? UpdatedAt { get; set; }
 }

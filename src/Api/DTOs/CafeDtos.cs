@@ -630,7 +630,9 @@ public record CafeVentaDto(
     // 2026-10-07: lo que escribió el repartidor al marcarla entregada (ej. quién la recibió) y el
     // nombre del receptor si lo cargó. Se ven en el chip "Entregó X" y en su ventanita de detalle.
     string? ComentarioEntrega = null,
-    string? NombreReceptor = null);
+    string? NombreReceptor = null,
+    // 01/12/2026: sellos extra ("TEXTO|#color" por renglón).
+    string? Sellos = null);
 
 /// <summary>2026-08-20: cómo le fue al envío del comprobante por un canal.
 /// Estado: PENDIENTE (está en la cola, sale a la hora de ProgramadoPara) | ENVIADO | ERROR | CANCELADO.</summary>
@@ -771,6 +773,8 @@ public class CreateCafeVentaRequest
     /// <summary>2026-10-06: renglones de máquinas que salen en el comprobante (texto ya armado, \n entre renglones).
     /// En el Update: null = no tocar, "" = sacarlo.</summary>
     public string? LeyendaMaquinas { get; set; }
+    /// <summary>01/12/2026: sellos extra ("TEXTO|#color" por renglón).</summary>
+    public string? Sellos { get; set; }
     /// <summary>2026-06-22: override del flag del cliente. Si es null se hereda del cliente; si viene true/false el operador
     /// decidio manualmente para esta venta puntual.</summary>
     public bool? SolicitarFirmaEntrega { get; set; }
@@ -856,6 +860,8 @@ public class UpdateCafeVentaRequest
     /// <summary>2026-10-06: renglones de máquinas que salen en el comprobante (texto ya armado, \n entre renglones).
     /// En el Update: null = no tocar, "" = sacarlo.</summary>
     public string? LeyendaMaquinas { get; set; }
+    /// <summary>01/12/2026: sellos extra. Null = no tocar, "" = sacarlos.</summary>
+    public string? Sellos { get; set; }
     /// <summary>2026-06-23: Concepto AFIP. 1=Productos, 2=Servicios, 3=Productos y Servicios.</summary>
     public int? Concepto { get; set; }
     public DateTime? ConceptoServDesde { get; set; }

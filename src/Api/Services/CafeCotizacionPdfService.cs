@@ -230,6 +230,18 @@ public class CafeCotizacionPdfService
                                         .Padding(3).Text("PAGADO").FontSize(11).Bold().FontColor(Colors.Red.Darken2);
                                 });
                             }
+                            // 01/12/2026: sellos extra del cierre de la venta (SOLO ENTREGAR, frases propias…).
+                            if (v.Estado != "anulado")
+                            {
+                                foreach (var (selloTxt, selloColor) in Controllers.CafeVentasController.ParseSellos(v.Sellos))
+                                {
+                                    c.Item().PaddingTop(3).Row(rr =>
+                                    {
+                                        rr.AutoItem().Background(Colors.White).Border(1.5f).BorderColor(selloColor)
+                                            .Padding(3).Text(selloTxt).FontSize(10).Bold().FontColor(selloColor);
+                                    });
+                                }
+                            }
 
                             // 2026-06-16 v5: cliente metido dentro del header (antes era una fila aparte que duplicaba info y dejaba mucho espacio en blanco).
                             c.Item().PaddingTop(6).Column(cc =>
