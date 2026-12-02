@@ -22,12 +22,20 @@ public record PanoramaPataDto(
     // venta, esa venta no entra en el margen. Null = la pata no tiene margen.
     decimal? MargenCobertura = null);
 
+// 2026-12-02: Ie = alquileres que YA pasaron; IeReservado = los que vienen. IvCafe/FkCafe = parte café.
+// FkCom = venta directa sin factura (".COM"). IvaVenta/IvaCompra = balanza ARCA (null si no hay datos).
 public record PanoramaPuntoDto(
     int Anio, int Mes, string Etiqueta,
     decimal Iv, decimal Ie, decimal Fk, decimal Lg,
     decimal MargenIv, decimal MargenFk,
     int OpsIv, int OpsIe, int OpsFk, int OpsLg,
-    decimal KgCafe);
+    decimal KgCafe,
+    List<PanoramaCuentaMeliDto>? Cuentas = null, decimal IvCafe = 0,
+    decimal FkCom = 0, decimal FkCafe = 0,
+    decimal IeReservado = 0, decimal IeConFactura = 0,
+    decimal? IvaVenta = null, decimal? IvaCompra = null, decimal? Proyeccion = null);
+
+public record PanoramaCuentaMeliDto(int Id, string Nombre, decimal Facturado, decimal Cafe);
 
 public record PanoramaFilaDto(string Nombre, string Pata, decimal Valor, decimal? Margen,
     decimal? Var, string? Detalle);
@@ -51,7 +59,8 @@ public record PanoramaDto(
     DateTime? PrimerMesConDatos,
     DateTime GeneradoAt,
     PanoramaAlquilerDto? Alquiler = null,
-    PanoramaLogisticaDto? Logistica = null);
+    PanoramaLogisticaDto? Logistica = null,
+    string? ArcaEmpresa = null);
 
 // 2026-11-19: detalle de las tarjetas Intereventos y Logística.
 public record PanoramaParDto(string Nombre, int Cantidad);
