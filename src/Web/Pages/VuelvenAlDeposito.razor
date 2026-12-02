@@ -14,6 +14,32 @@
 <div class="vad">
     <div class="vad-cab">
         <h2 class="vad-t">📦 Devoluciones MeLi</h2>
+        @* 2026-12-02: explicación para quien no conoce la pantalla (aprobado "ⓘ Cómo funciona") *@
+        <ComoFunciona Pantalla="Devoluciones MeLi">
+            <h4>Qué aparece acá</h4>
+            <p>Los paquetes de MercadoLibre que <b>vuelven al depósito</b>: porque el comprador lo devolvió o porque el correo no lo pudo entregar.</p>
+            <p>Aparecen solos: el sistema revisa MeLi cada 30 minutos. Sirve para las dos cuentas, <b>FRIKAF y GROVAS</b>.</p>
+
+            <h4>Cuando llega un paquete</h4>
+            <ol>
+                <li>Apretá <b>📷 Escanear etiqueta</b> y pasá el lector por la etiqueta (o buscalo en la lista).</li>
+                <li>Abrí el paquete y revisá el producto.</li>
+                <li>Elegí una opción:
+                    <ul>
+                        <li><b>✓ LLEGÓ BIEN</b> → se suma al stock y se actualiza en MeLi.</li>
+                        <li><b>✕ LLEGÓ ROTO</b> → queda anotado, no se suma.</li>
+                        <li><b>NO VUELVE</b> → el comprador se quedó con el producto.</li>
+                    </ul>
+                </li>
+            </ol>
+            <p>¿Te equivocaste? En <b>Recibidos</b> o <b>Rotos</b> está el botón <b>Deshacer</b>.</p>
+
+            <h4>Lo que NO tenés que cargar acá</h4>
+            <p>Si una venta se cancela <b>antes de despachar</b>, el stock vuelve solo en segundos. No aparece en esta pantalla porque el paquete nunca salió.</p>
+            <p>Las ventas <b>Full</b> tampoco: esas devoluciones las maneja MeLi en su depósito.</p>
+
+            <div class="cf-pie">El stock se suma solo cuando alguien confirma que llegó bien, así nunca se cuenta algo que no está.</div>
+        </ComoFunciona>
         @* 2026-12-02: leer la etiqueta del paquete que volvió (lector de la PC, cámara o número a mano) *@
         <button class="vad-escanear" @onclick="AbrirEscaner">📷 Escanear etiqueta</button>
     </div>
