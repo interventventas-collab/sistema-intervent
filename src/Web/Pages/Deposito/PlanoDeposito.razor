@@ -150,8 +150,17 @@
     @@media (max-width: 1100px) {
         .pd-main { grid-template-columns: 230px minmax(0, 1fr) 340px; }
     }
+    /* 2026-12-02: mirando (no editando) el plano va de punta a punta; abajo, a la izquierda "Dónde está" /
+       "Para acomodar" y a la derecha la vista de frente del rack. Las funciones quedan arriba (cabecera). */
+    .pd-main.ancha { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-areas: "centro centro" "izq panel"; gap: 0 14px; padding: 0 0 16px; }
+    .pd-main.ancha > .pd-centro { grid-area: centro; padding: 12px 16px 10px; }
+    .pd-main.ancha > .pd-izq { grid-area: izq; border: 1px solid #e5e7eb; border-radius: 10px; margin-left: 16px; }
+    .pd-main.ancha > .pd-panel { grid-area: panel; border: 1px solid #e5e7eb; border-radius: 10px; margin-right: 16px; }
+    .pd-main.ancha .pd-svg { height: clamp(380px, calc(100vh - 250px), 900px); }
     @@media (max-width: 900px) {
-        .pd-main { grid-template-columns: 1fr; }
+        .pd-main, .pd-main.ancha { grid-template-columns: 1fr; grid-template-areas: "centro" "izq" "panel"; }
+        .pd-main.ancha > .pd-izq, .pd-main.ancha > .pd-panel { margin: 0 10px 10px; }
+        .pd-main.ancha .pd-svg { height: 60vh; }
         .pd-izq { border-right: none; border-bottom: 1px solid #e5e7eb; }
         .pd-panel { border-left: none; border-top: 1px solid #e5e7eb; }
         .pd-centro { padding: 10px; }
@@ -243,7 +252,7 @@
         </div>
     </div>
 
-    <div class="pd-main">
+    <div class="pd-main @(editar ? "" : "ancha")">
         @* ───────── Izquierda: búsqueda (ver) o cosas para agregar (editar) ───────── *@
         <div class="pd-izq">
             @if (!editar)
@@ -905,16 +914,14 @@
                     {
                         var bp = pinBusca!.Value;
                         var cod = string.IsNullOrWhiteSpace(bp.P.Sku) ? "?" : bp.P.Sku!;
-                        var kb = 2.7;
-                        // el código siempre entra en la cabeza del globito (mayúsculas en Arial ≈ 0,7 de ancho por letra)
-                        var fsb = Math.Min(0.4, 0.9 / (cod.Length * 0.68));
-                        <g class="pd-pin" style="cursor:pointer" @onmouseenter="AbrirFichaPin" @onmouseleave="() => pinHover = false" @onclick="TocarPin">
-                            <circle cx="@F(pb.X)" cy="@F(pb.Y - kb * 0.95)" r="@F(kb * 1.25)" fill="#2563eb" fill-opacity="@(pinHover ? "0.08" : "0")" />
-                            <g transform="translate(@F(pb.X) @F(pb.Y)) scale(@F(kb))">
-                                <ellipse cx="0" cy="0.02" rx="0.14" ry="0.05" fill="#000" opacity=".2" />
-                                <path d="M0 0 C-0.16 -0.32 -0.5 -0.55 -0.5 -0.95 A0.5 0.5 0 1 1 0.5 -0.95 C0.5 -0.55 0.16 -0.32 0 0Z" fill="#2563eb" stroke="#fff" stroke-width="0.06" />
-                                <text x="0" y="@F(-0.95 + fsb * 0.36)" font-size="@F(fsb)" font-weight="800" fill="#fff" text-anchor="middle" style="font-family:Arial,Helvetica,sans-serif" pointer-events="none">@cod</text>
-                            </g>
+                        // 2026-12-02: etiquetita tipo precio de Google Maps, del mismo tamaño SIEMPRE (pd-fijo: el
+                        // contenido va en píxeles y el JS lo escala según el zoom). La puntita toca el lugar.
+                        var wl = cod.Length * 8.2 + 18;
+                        <g class="pd-fijo pd-pin" data-x="@F(pb.X)" data-y="@F(pb.Y)" transform="translate(@F(pb.X) @F(pb.Y)) scale(0.04)" style="cursor:pointer" @onmouseenter="AbrirFichaPin" @onmouseleave="() => pinHover = false" @onclick="TocarPin">
+                            <circle cx="0" cy="-20" r="30" fill="#2563eb" fill-opacity="@(pinHover ? "0.1" : "0")" />
+                            <path d="M-6 -10 L0 0 L6 -10Z" fill="#2563eb" />
+                            <rect x="@F(-wl / 2)" y="-34" width="@F(wl)" height="25" rx="12.5" fill="#2563eb" stroke="#fff" stroke-width="2" />
+                            <text x="0" y="-17" font-size="13" font-weight="800" fill="#fff" text-anchor="middle" style="font-family:Arial,Helvetica,sans-serif" pointer-events="none">@cod</text>
                         </g>
                     }
                     @* 2026-11-29: globitos de lo marcado (ventas, pedidos o productos), como en Mapeo *@
