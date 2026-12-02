@@ -175,10 +175,35 @@
         InvokeAsync(StateHasChanged);
     }
 
+    // 02/12/2026: si la lista se recarga (🔄, entregar) esta pantalla se vuelve a dibujar.
+    // La llamada sigue andando en el celu: acá se reengancha y muestra "Hablando con..." de nuevo.
+    private class EstadoJs { public string Num { get; set; } = ""; public string Nom { get; set; } = ""; public bool Hablando { get; set; } public int Segundos { get; set; } }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        EstadoJs? e = null;
+        try { e = await JS.InvokeAsync<EstadoJs?>("telefono.estado"); } catch { }
+        if (e is null) return;
+        yo ??= DotNetObjectReference.Create(this);
+        try { await JS.InvokeVoidAsync("telefono.reenganchar", yo); } catch { }
+        conectado = true;
+        destinoNombre = e.Num switch { "200" => "la oficina", "210" => "el depósito", _ => string.IsNullOrEmpty(e.Nom) ? e.Num : e.Nom };
+        if (e.Hablando)
+        {
+            modo = "hablando"; desde = DateTime.UtcNow.AddSeconds(-e.Segundos);
+            reloj?.Dispose();
+            reloj = new System.Threading.Timer(_ => InvokeAsync(StateHasChanged), null, 1000, 1000);
+        }
+        else modo = "llamando";
+        StateHasChanged();
+    }
+
     public async ValueTask DisposeAsync()
     {
         reloj?.Dispose();
-        try { await JS.InvokeVoidAsync("telefono.apagar"); } catch { }
+        // "soltar": si hay una llamada NO la corta (la pantalla se está redibujando); si no, desconecta.
+        try { await JS.InvokeVoidAsync("telefono.soltar"); } catch { }
         yo?.Dispose();
     }
 }

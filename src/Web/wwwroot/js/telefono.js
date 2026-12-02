@@ -4,9 +4,59 @@
 // La pantalla (Shared/TelefonoSistema.razor) llama a estas funciones y recibe avisos
 // por dotnet.invokeMethodAsync: OnEstado, OnEntrante, OnLlamando, OnHablando, OnFin.
 (function () {
-    const LIB = 'js/lib/jssip-3.13.9.min.js';
+    const LIB = 'js/lib/jssip-3.13.9.min.js?v=20261202';
     let ua = null, sesion = null, dotnet = null, cfg = null;
     let audioRemoto = null, ring = null;
+    // 02/12/2026: datos de la llamada en curso, para que la pantalla se pueda "reenganchar"
+    // si Blazor la vuelve a dibujar (ej. el repartidor toca 🔄 hablando).
+    let enCurso = null;   // { num, nom, hablando, desde }
+    let wakeLock = null, iceTimer = null;
+
+    // ---- 02/12/2026: que la llamada aguante en el celu ----
+    // 1) pantalla prendida mientras dura la llamada (si la apagan con el botón, sigue igual)
+    async function pantallaOn() {
+        try { if ('wakeLock' in navigator && !wakeLock && document.visibilityState === 'visible') {
+            wakeLock = await navigator.wakeLock.request('screen');
+            wakeLock.addEventListener('release', () => { wakeLock = null; });
+        } } catch (e) { wakeLock = null; }
+    }
+    function pantallaOff() { try { if (wakeLock) wakeLock.release(); } catch (e) { } wakeLock = null; }
+    // 2) la llamada figura como "sonido en curso" en el celu: Android no duerme tan fácil la página
+    function avisoCelu(nom) {
+        try {
+            if (!('mediaSession' in navigator)) return;
+            if (nom) {
+                navigator.mediaSession.metadata = new MediaMetadata({ title: 'Llamada en curso', artist: nom });
+                navigator.mediaSession.playbackState = 'playing';
+            } else {
+                navigator.mediaSession.metadata = null;
+                navigator.mediaSession.playbackState = 'none';
+            }
+        } catch (e) { }
+    }
+    // 3) si la conexión se traba (cambio de antena, celu en segundo plano), NO colgar:
+    // se intenta reconectar y recién se corta si a los 45 s sigue sin volver.
+    function reconectar() {
+        const s = sesion;
+        if (!s || !s.isEstablished()) return;
+        try { s.renegotiate({ rtcOfferConstraints: { iceRestart: true } }); } catch (e) { }
+    }
+    function iceFallo(s) {
+        reconectar();
+        if (iceTimer) return;
+        iceTimer = setTimeout(() => {
+            iceTimer = null;
+            const st = s.connection && s.connection.iceConnectionState;
+            if (sesion === s && st !== 'connected' && st !== 'completed') { try { s.terminate(); } catch (e) { } }
+        }, 45000);
+    }
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible' || !sesion) return;
+        if (enCurso && enCurso.hablando) pantallaOn();
+        const st = sesion.connection && sesion.connection.iceConnectionState;
+        if (st === 'failed' || st === 'disconnected') reconectar();
+        if (audioRemoto && audioRemoto.paused) audioRemoto.play().catch(() => { });
+    });
 
     function cargarLib() {
         if (window.JsSIP) return Promise.resolve();
@@ -90,7 +140,13 @@
         }
         sesion = s;
         const { num, nom } = nombreDe(s);
+        enCurso = { num, nom, hablando: false, desde: 0 };
         engancharAudio(s);
+        s.on('icefailed', () => iceFallo(s));
+        s.on('peerconnection', ev => ev.peerconnection.addEventListener('iceconnectionstatechange', () => {
+            const st = ev.peerconnection.iceConnectionState;
+            if ((st === 'connected' || st === 'completed') && iceTimer) { clearTimeout(iceTimer); iceTimer = null; }
+        }));
         // JsSIP espera a juntar TODAS las direcciones de red antes de mandar la llamada y eso
         // puede tardar mucho (o no terminar). Con la primera direccion publica, o a los 1,5 s,
         // alcanza: la central esta en una IP publica.
@@ -99,11 +155,19 @@
             if (!listo) listo = setTimeout(() => { try { e.ready(); } catch (x) { } }, 1500);
             if (e.candidate && e.candidate.type === 'srflx') { clearTimeout(listo); try { e.ready(); } catch (x) { } }
         });
-        s.on('accepted', () => { timbreOff(); avisar('OnHablando', num, nom); });
+        s.on('accepted', () => {
+            timbreOff();
+            if (enCurso) { enCurso.hablando = true; enCurso.desde = Date.now(); }
+            pantallaOn(); avisoCelu(nom || num);
+            avisar('OnHablando', num, nom);
+        });
         s.on('confirmed', () => { timbreOff(); });
         const fin = (e) => {
             timbreOff();
-            sesion = null;
+            if (sesion !== s) return;
+            sesion = null; enCurso = null;
+            if (iceTimer) { clearTimeout(iceTimer); iceTimer = null; }
+            pantallaOff(); avisoCelu(null);
             if (audioRemoto) audioRemoto.srcObject = null;
             avisar('OnFin', (e && e.cause) || '');
         };
@@ -169,11 +233,24 @@
         tecla: function (t) {
             if (sesion && sesion.isEstablished()) { try { sesion.sendDTMF(String(t)); } catch (e) { } }
         },
+        // 02/12/2026: la pantalla se cierra/redibuja. Si hay una llamada, NO cortarla: queda
+        // andando y la pantalla nueva se reengancha con estado() + reenganchar().
+        soltar: function () {
+            if (sesion) { dotnet = null; return; }
+            window.telefono.apagar();
+        },
+        estado: function () {
+            if (!sesion || !enCurso) return null;
+            return { num: enCurso.num, nom: enCurso.nom, hablando: enCurso.hablando,
+                     segundos: enCurso.hablando ? Math.floor((Date.now() - enCurso.desde) / 1000) : 0 };
+        },
+        reenganchar: function (dotnetRef) { dotnet = dotnetRef; },
         apagar: function () {
             timbreOff();
             try { if (sesion) sesion.terminate(); } catch (e) { }
             try { if (ua) ua.stop(); } catch (e) { }
-            ua = null; sesion = null; dotnet = null;
+            ua = null; sesion = null; dotnet = null; enCurso = null;
+            pantallaOff(); avisoCelu(null);
         }
     };
 })();
