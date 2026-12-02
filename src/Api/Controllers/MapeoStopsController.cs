@@ -2238,6 +2238,23 @@ public class MapeoStopsController : ControllerBase
         return File(png, "image/png");
     }
 
+    // ==== 02/12/2026: Hoja de ruta para imprimir ====
+    // Una hoja por repartidor: lo que sube a la camioneta (sumado), el recorrido en orden con lo que
+    // lleva cada parada y el QR de su etiqueta/comprobante, y casilleros para tildar a mano.
+    // driverId opcional: sin él, sale una hoja por cada repartidor del día (cada uno en su página).
+    [HttpGet("hoja-ruta")]
+    public async Task<IActionResult> HojaDeRuta([FromQuery] DateTime? fecha = null, [FromQuery] int? driverId = null)
+    {
+        var dia = FechaDelMapa(fecha);
+        var svc = HttpContext.RequestServices.GetRequiredService<HojaDeRutaService>();
+        var hojas = await svc.ArmarAsync(dia, driverId);
+        if (hojas.Count == 0)
+            return NotFound(new { error = $"No hay paradas asignadas a repartidores el {dia:dd/MM}." });
+        var pdf = svc.Generar(hojas);
+        var quien = hojas.Count == 1 ? "-" + hojas[0].Repartidor.Replace(' ', '-').ToLowerInvariant() : "";
+        return File(pdf, "application/pdf", $"hoja-de-ruta{quien}-{dia:yyyy-MM-dd}.pdf");
+    }
+
     // ==== Descargar / Compartir ruta ====
     // 2026-07-31: exporta el listado de la ruta con las columnas que elige el usuario.
     // format = "pdf" | "excel" | "text" (texto plano, para pegar en WhatsApp).
