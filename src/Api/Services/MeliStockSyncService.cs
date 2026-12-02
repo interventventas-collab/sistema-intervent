@@ -107,6 +107,13 @@ public class MeliStockSyncService
             ord.StockDiscounted = true;
             ord.UpdatedAt = DateTime.UtcNow;
 
+            // 2026-12-02: si la orden llega YA cancelada (nunca la vimos activa), no se descuenta nada.
+            if (string.Equals(ord.Status, "cancelled", StringComparison.OrdinalIgnoreCase))
+            {
+                procesadas++;
+                continue;
+            }
+
             try
             {
                 List<(CafeProducto prod, decimal cant, string? formato)>? toDiscount = null;
@@ -309,5 +316,134 @@ public class MeliStockSyncService
         }
 
         return new StockSyncResult(procesadas, descCafe, descOtros, sinLink, errores);
+    }
+
+    public record ReponerResult(int Repuestas, int SaltadasPorConteo);
+
+    /// <summary>
+    /// 2026-12-02: devuelve al stock lo descontado por ventas MeLi que se CANCELARON ANTES de despacharse
+    /// (la mercadería nunca salió del depósito). Las canceladas ya enviadas (devoluciones, no entregadas)
+    /// NO se tocan: depende de si el paquete vuelve, eso se carga a mano.
+    ///
+    /// Cómo evita devolver dos veces: el movimiento VENTA_MELI de la orden se marca Reverted=1 con un
+    /// UPDATE atómico (solo uno gana). Al quedar Reverted además deja de contar como venta en los reportes.
+    ///
+    /// Si alguien corrigió el stock de ese producto A MANO después de la venta (conteo, stock masivo),
+    /// se confía en ese conteo y NO se suma nada (si no, quedaría contado dos veces). Igual se anota.
+    ///
+    /// Solo aplica a ventas descontadas desde que se activó esto (setting meli.reponer_canceladas_desde):
+    /// las canceladas viejas no se tocan porque el depósito ya pudo haber contado esos productos.
+    /// </summary>
+    public async Task<ReponerResult> ReponerCanceladasAsync(CancellationToken ct = default)
+    {
+        const string claveDesde = "meli.reponer_canceladas_desde";
+        var setting = await _db.AppSettings.FindAsync(new object[] { claveDesde }, ct);
+        if (setting is null)
+        {
+            setting = new AppSetting { Key = claveDesde, Value = DateTime.UtcNow.ToString("o"), UpdatedAt = DateTime.UtcNow };
+            _db.AppSettings.Add(setting);
+            await _db.SaveChangesAsync(ct);
+        }
+        if (!DateTime.TryParse(setting.Value, null, System.Globalization.DateTimeStyles.RoundtripKind, out var desde))
+            return new ReponerResult(0, 0);
+        desde = desde.ToUniversalTime();
+
+        // Envíos que todavía no salieron: sin envío, cancelado por MeLi, o pendiente de preparar.
+        var sinDespachar = new[] { "cancelled", "pending", "handling" };
+        var canceladas = await _db.MeliOrders.AsNoTracking()
+            .Where(o => o.Status == "cancelled" && o.StockDiscounted
+                        && o.UpdatedAt >= desde
+                        && (o.ShippingStatus == null || sinDespachar.Contains(o.ShippingStatus)))
+            .Select(o => o.MeliOrderId)
+            .Distinct()
+            .ToListAsync(ct);
+        if (canceladas.Count == 0) return new ReponerResult(0, 0);
+
+        var aMano = new[] { "SUMA", "RESTA", "SET", "AJUSTE_ADMIN" };
+        int repuestas = 0, saltadas = 0;
+        var productosTocados = new HashSet<int>();
+
+        foreach (var orderId in canceladas)
+        {
+            var prefijo = $"Orden MeLi #{orderId} ";
+            var movs = await _db.StockMovimientos
+                .Where(m => m.TipoMov == "VENTA_MELI" && !m.Reverted && m.CreatedAt >= desde
+                            && m.Comentario != null && m.Comentario.StartsWith(prefijo))
+                .ToListAsync(ct);
+
+            foreach (var mov in movs)
+            {
+                var claimed = await _db.Database.ExecuteSqlInterpolatedAsync(
+                    $"UPDATE Stock_Movimientos SET Reverted = 1 WHERE Id = {mov.Id} AND Reverted = 0", ct);
+                if (claimed == 0) continue;
+                mov.Reverted = true;
+
+                var prod = await _db.CafeProductos.FindAsync(new object[] { mov.ProductoId }, ct);
+                if (prod is null) continue;
+
+                var esCafe = string.Equals(prod.Categoria, "CAFE", StringComparison.OrdinalIgnoreCase);
+                var cantidad = mov.StockAntes - mov.StockDespues; // lo que se había descontado
+                var unidad = esCafe ? "g" : "u";
+
+                var hayConteoDespues = await _db.StockMovimientos.AsNoTracking()
+                    .AnyAsync(m => m.ProductoId == prod.Id && m.Id > mov.Id && !m.Reverted
+                                   && aMano.Contains(m.TipoMov), ct);
+
+                if (hayConteoDespues || cantidad <= 0)
+                {
+                    var actual = esCafe ? (int)Math.Round(prod.StockGramos) : prod.StockUnidades;
+                    await _stockLogger.LogAsync(prod.Id, "CANCELACION", actual, actual,
+                        comentario: $"Orden MeLi #{orderId} cancelada sin despachar · NO se sumó: el stock se corrigió a mano después de la venta",
+                        saveChanges: false);
+                    saltadas++;
+                    continue;
+                }
+
+                int antes, despues;
+                if (esCafe)
+                {
+                    antes = (int)Math.Round(prod.StockGramos);
+                    prod.StockGramos += cantidad;
+                    despues = (int)Math.Round(prod.StockGramos);
+                }
+                else
+                {
+                    antes = prod.StockUnidades;
+                    prod.StockUnidades += cantidad;
+                    despues = prod.StockUnidades;
+                }
+                prod.StockChangedAt = DateTime.UtcNow;
+                await _stockLogger.LogAsync(prod.Id, "CANCELACION", antes, despues,
+                    comentario: $"Orden MeLi #{orderId} cancelada sin despachar · +{cantidad}{unidad} vuelven al stock",
+                    saveChanges: false);
+                await Api.Services.CafeStockHelper.SyncStockPorDepositoAsync(_db, prod, ct);
+                productosTocados.Add(prod.Id);
+                repuestas++;
+            }
+        }
+
+        await _db.SaveChangesAsync(ct);
+
+        // Igual que al vender: republicar en MeLi todas las publicaciones de los productos que cambiaron.
+        foreach (var pid in productosTocados)
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    using var scope = _scopeFactory.CreateScope();
+                    var pushSvc = scope.ServiceProvider.GetRequiredService<MeliStockPushService>();
+                    await pushSvc.PushStockForProductoAsync(pid);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Error pusheando producto {Id} tras devolver stock de cancelada MeLi", pid);
+                }
+            });
+        }
+
+        if (repuestas > 0 || saltadas > 0)
+            _logger.LogInformation("[MeLi canceladas] stock devuelto: {R} movimientos, {S} sin sumar por conteo a mano", repuestas, saltadas);
+        return new ReponerResult(repuestas, saltadas);
     }
 }

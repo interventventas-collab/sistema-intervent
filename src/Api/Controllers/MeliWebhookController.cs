@@ -241,6 +241,10 @@ public class MeliWebhookController : ControllerBase
                 stockResult.Procesadas, stockResult.DescontadasCafe, stockResult.DescontadasOtros, stockResult.SinLinkear);
         }
 
+        // 2026-12-02: si la orden se canceló antes de despacharse, devolver al stock lo descontado.
+        try { await stockSync.ReponerCanceladasAsync(); }
+        catch (Exception ex) { logger.LogWarning(ex, "[MeLi webhook] devolver stock de canceladas falló (no fatal)"); }
+
         // Identificar productos cuyo stock cambio (los de los items de esta orden) y pushearlos a MeLi
         // para mantener consistencia (mostrar stock real ya descontado, no el viejo).
         // En el flujo normal MeLi ya descuenta solo cuando crea la orden — pero pushear de nuevo
