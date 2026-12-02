@@ -5,6 +5,7 @@
 @using System.Net.Http.Json
 @inject HttpClient Http
 @inject IJSRuntime JS
+@inject NavigationManager Nav
 
 <style>
     .tc-sec { font-size:0.72rem; font-weight:800; color:#6b7280; text-transform:uppercase; letter-spacing:0.04em; margin:0.2rem 0.15rem 0.4rem; }
@@ -398,7 +399,8 @@ else if (error && !Embebido)
         bool FotoEnRevision, string? FotoRevision, string? FotoPropuesta, List<string>? Plano = null, int ProductoId = 0);
     // 2026-12-02: el lugar lo manda el plano del depósito.
     private static bool TienePlano(ItemRes it) => it.Plano is { Count: > 0 };
-    private static string LinkPlano(ItemRes it) => "/deposito/plano?llevar=" + it.ProductoId;
+    // 2026-12-02: estos celus no tienen usuario → la pantalla del QR del estante con el PIN del depósito, y vuelve acá.
+    private string LinkPlano(ItemRes it) => $"/ver-estante/ubicar?llevar={it.ProductoId}&volver={Uri.EscapeDataString("/" + Nav.ToBaseRelativePath(Nav.Uri))}";
     private IEnumerable<PlantaRes> PlantasPbP1 => (tarea?.Plantas ?? new()).Where(p => p.Codigo is "PB" or "P1");
     private string? zoom;          // foto agrandada
     private bool subiendoFoto, verFoto;

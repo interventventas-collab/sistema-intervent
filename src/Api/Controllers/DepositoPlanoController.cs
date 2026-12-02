@@ -1133,7 +1133,47 @@ public class DepositoPlanoController : ControllerBase
     /// <summary>Guarda un producto en un estante (lo usa el depósito desde el celu). Si ya estaba
     /// en ese estante, solo actualiza cantidad y nota.</summary>
     [HttpPost("estante/{codigo}/productos")]
-    public async Task<IActionResult> Asignar(string codigo, [FromBody] AsignarRequest req)
+    public Task<IActionResult> Asignar(string codigo, [FromBody] AsignarRequest req) => AsignarCore(codigo, req, Usuario);
+
+    /// <summary>2026-12-02: los celus SIN usuario (tareas del depósito, stock ideal) ubican productos con el PIN
+    /// del depósito, igual que el plano. Solo poner en un estante; no borran ni editan el plano.</summary>
+    [HttpPost("~/api/public/estante/{codigo}/productos")]
+    [AllowAnonymous]
+    public async Task<IActionResult> AsignarPublico(string codigo, [FromBody] AsignarRequest req)
+    {
+        if (!await PaseValidoAsync()) return SinPase();
+        req.Cantidad = null; req.Nota = null;
+        return await AsignarCore(codigo, req, "Celu con PIN");
+    }
+
+    /// <summary>Los productos que el celu sin usuario está por ubicar: foto, nombre, SKU y dónde están hoy.</summary>
+    [HttpGet("~/api/public/ubicar-productos")]
+    [AllowAnonymous]
+    public async Task<IActionResult> UbicarProductosPublico([FromQuery] string? ids)
+    {
+        if (!await PaseValidoAsync()) return SinPase();
+        var lista = (ids ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => int.TryParse(x.Trim(), out var n) ? n : 0).Where(n => n > 0).Distinct().Take(50).ToList();
+        if (lista.Count == 0) return Ok(Array.Empty<object>());
+        var prods = await _db.CafeProductos.AsNoTracking().Where(p => lista.Contains(p.Id))
+            .Select(p => new { p.Id, p.Sku, p.Nombre, Stock = p.StockUnidades, p.UbicacionPlanta }).ToListAsync();
+        var fotos = await _fotos.FotosAsync(lista);
+        var asigs = await _db.DepositoEstanteProductos.AsNoTracking().Where(a => lista.Contains(a.ProductoId))
+            .Join(_db.DepositoPlanoElementos.AsNoTracking(), a => a.ElementoId, e => e.Id, (a, e) => new { a, e }).ToListAsync();
+        return Ok(prods.OrderBy(p => lista.IndexOf(p.Id)).Select(p => new
+        {
+            productoId = p.Id,
+            sku = p.Sku,
+            nombre = p.Nombre,
+            stock = p.Stock,
+            foto = fotos.TryGetValue(p.Id, out var f) ? f.Url : null,
+            plantaVieja = p.UbicacionPlanta,
+            lugares = asigs.Where(x => x.a.ProductoId == p.Id)
+                .Select(x => CodigoEstante(x.e, x.a.Cara, x.a.Posicion, x.a.Nivel)).Distinct().ToList(),
+        }));
+    }
+
+    private async Task<IActionResult> AsignarCore(string codigo, AsignarRequest req, string por)
     {
         var (rack, cara, pos, niv, error) = await ResolverEstante(codigo);
         if (rack is null) return NotFound(new { error });
@@ -1152,13 +1192,13 @@ public class DepositoPlanoController : ControllerBase
         a.Cantidad = Recortar(req.Cantidad, 50);
         a.Nota = Recortar(req.Nota, 200);
         a.At = ahora;
-        a.Por = Usuario;
+        a.Por = por;
 
         // La ubicación de siempre del producto, para que las otras pantallas lo muestren acá.
         prod.UbicacionPlanta = rack.Planta;
         prod.UbicacionZona = cod;
         prod.UbicacionAt = ahora;
-        prod.UbicacionPor = Usuario;
+        prod.UbicacionPor = por;
         prod.UbicacionDudosaAt = null;
         prod.UbicacionDudosaPor = null;
 

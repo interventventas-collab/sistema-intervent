@@ -160,7 +160,7 @@
                 {
                     <div class="ic-panel">
                         @* 2026-12-02: el lugar se pone en el plano; sin estante solo se corrige la planta (pista) *@
-                        <a class="ic-d" href="/deposito/plano?llevar=@pid" style="display:block; font-weight:700; color:#2563eb; text-decoration:none; margin-bottom:0.4rem;">📦 Ubicar en el plano</a>
+                        <a class="ic-d" href="@($"/ver-estante/ubicar?llevar={pid}&volver={Uri.EscapeDataString("/ideal-celu")}")" style="display:block; font-weight:700; color:#2563eb; text-decoration:none; margin-bottom:0.4rem;">📦 Ubicar en el plano</a>
                         @if (f.Plano?.Count > 0)
                         {
                             <div class="ic-d">Ya está en el plano: <b>@(string.Join(", ", f.Plano))</b>. Para cambiarlo usá 📦 Ubicar en el plano.</div>
