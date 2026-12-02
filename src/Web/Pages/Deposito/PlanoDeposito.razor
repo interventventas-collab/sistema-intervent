@@ -25,6 +25,20 @@
     .pd-tabs button.on { background: #111827; color: #fff; border-color: #111827; }
     .pd-busca { flex: 1; min-width: 200px; max-width: 430px; display: flex; align-items: center; gap: 8px; border: 1px solid #d1d5db; border-radius: 8px; padding: 0 12px; background: #fff; }
     .pd-busca input { border: none; outline: none; flex: 1; font: inherit; font-size: .95rem; padding: 7px 0; background: transparent; }
+    .pd-busca { position: relative; }
+    .pd-drop { position: absolute; left: -1px; width: max(100%, 560px); max-width: 92vw; box-sizing: border-box; top: calc(100% + 4px); z-index: 70; background: #fff; border: 1px solid #d1d5db; border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.16); max-height: 60vh; overflow: auto; padding: 4px 0; }
+    .pd-drop button { display: flex; align-items: center; gap: 8px; width: 100%; border: none; background: none; text-align: left; padding: 6px 12px; cursor: pointer; font: inherit; font-size: .88rem; color: #111827; }
+    .pd-drop button:hover { background: #eff6ff; }
+    .pd-drop img, .pd-drop .f0 { width: 32px; height: 32px; object-fit: contain; border-radius: 5px; background: #f3f4f6; flex: none; display: flex; align-items: center; justify-content: center; }
+    .pd-drop .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pd-drop .cd { font-family: monospace; font-weight: 800; color: #1e40af; background: #dbeafe; border-radius: 6px; padding: 1px 6px; white-space: nowrap; }
+    .pd-drop .pie { padding: 6px 12px 4px; font-size: .8rem; color: #6b7280; border-top: 1px solid #f3f4f6; margin-top: 4px; }
+    .pd-drop .pie b { color: #1d4ed8; }
+    .pd-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 18px 0; }
+    .pd-chip { display: inline-flex; align-items: center; gap: 6px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; border-radius: 999px; padding: 3px 4px 3px 11px; font-size: .84rem; }
+    .pd-chip b { font-family: monospace; }
+    .pd-chip button { border: none; background: #dbeafe; color: #1e3a8a; border-radius: 999px; width: 20px; height: 20px; cursor: pointer; font-size: .7rem; line-height: 1; }
+    .pd-chip.todo { background: #fff; border-color: #d1d5db; color: #374151; cursor: pointer; padding: 3px 11px; font-weight: 700; }
     .pd-busca.edit { border-style: dashed; color: #6b7280; padding: 7px 12px; font-size: .9rem; }
     .pd-btn { border: 1px solid #d1d5db; border-radius: 8px; padding: 7px 14px; font-weight: 700; font-size: .9rem; background: #fff; white-space: nowrap; cursor: pointer; color: #111827; }
     .pd-btn.prim { background: #111827; color: #fff; border-color: #111827; }
@@ -227,10 +241,38 @@
         {
             <div class="pd-busca">
                 <span>🔍</span>
-                <input placeholder="¿Dónde está…? (nombre o código)" value="@busca" @oninput="OnBuscar" />
+                <input placeholder="¿Dónde está…? (nombre o código) · Enter marca todo y podés buscar otro" value="@busca" @oninput="OnBuscar" @onkeydown="TeclaBusca" @onfocus="() => dropAbierto = true" />
                 @if (!string.IsNullOrEmpty(busca))
                 {
                     <button class="pd-x" title="Borrar búsqueda" @onclick="LimpiarBusqueda">✕</button>
+                }
+                @* 2026-12-02: los resultados justo debajo del buscador (antes quedaban abajo del plano y no se veían) *@
+                @if (dropAbierto && busca.Trim().Length >= 2)
+                {
+                    var fd = FilasBusqueda();
+                    var sl = resultados.Count(r => r.Lugares.Count == 0);
+                    <div class="pd-drop">
+                        @if (buscando && resultados.Count == 0) { <div class="pie" style="border:none">Buscando…</div> }
+                        else if (fd.Count == 0 && sl == 0) { <div class="pie" style="border:none">No encontré productos con “@busca”.</div> }
+                        @foreach (var (p, l) in fd.Take(12))
+                        {
+                            var pp = p; var ll = l;
+                            <button @onclick="@(() => ElegirDeLista(pp, ll))">
+                                @if (!string.IsNullOrEmpty(pp.Foto)) { <img src="@pp.Foto" alt="" loading="lazy" /> } else { <span class="f0">📦</span> }
+                                <span class="nm"><b>@pp.Sku</b> · @pp.Nombre</span>
+                                <span class="cd">@ll.Codigo</span>
+                                @if (!string.Equals(ll.Planta, planta, StringComparison.OrdinalIgnoreCase)) { <span class="pd-g">@NombrePlanta(ll.Planta)</span> }
+                            </button>
+                        }
+                        @if (fd.Count > 0 || sl > 0)
+                        {
+                            <div class="pie">
+                                @if (fd.Count > 12) { <text>y @(fd.Count - 12) lugares más · </text> }
+                                @if (sl > 0) { <text>@sl sin lugar en el plano · </text> }
+                                @if (fd.Count > 0) { <text><b>Enter ↵</b> marca @(fd.Count == 1 ? "el lugar" : $"los {fd.Count} lugares") en el plano y podés buscar otro</text> }
+                            </div>
+                        }
+                    </div>
                 }
             </div>
         }
@@ -300,6 +342,24 @@
             }
         </div>
     </div>
+
+    @if (!editar && chipsBusca.Count > 0)
+    {
+        <div class="pd-chips">
+            @foreach (var c in chipsBusca)
+            {
+                var cc = c;
+                var otra = cc.Pines.Count(x => !string.Equals(x.L.Planta, planta, StringComparison.OrdinalIgnoreCase));
+                <span class="pd-chip" title="@string.Join(" · ", cc.Pines.Select(x => $"{x.P.Sku} {x.L.Codigo}").Distinct())">📍 <b>@cc.Q</b> · @(cc.Pines.Count == 1 ? "1 lugar" : $"{cc.Pines.Count} lugares")@(otra > 0 ? $" ({otra} en {NombrePlanta(planta == "P1" ? "PB" : "P1")})" : "")@(cc.SinLugar > 0 ? $" · {cc.SinLugar} sin lugar" : "")
+                    <button title="Sacar esta búsqueda del plano" @onclick="() => chipsBusca.Remove(cc)">✕</button>
+                </span>
+            }
+            @if (chipsBusca.Count > 1)
+            {
+                <span class="pd-chip todo" @onclick="() => chipsBusca.Clear()">Sacar todas</span>
+            }
+        </div>
+    }
 
     <div class="pd-main @(editar ? "" : "ancha")">
         @* ───────── Izquierda: búsqueda (ver) o cosas para agregar (editar) ───────── *@
@@ -1049,19 +1109,25 @@
                     @* 2026-12-01: lo buscado → un globito tipo Google Maps con el CÓDIGO del producto adentro (antes era un
                        cartel azul enorme que tapaba medio plano). Al acercar el mouse (o tocarlo en el celu) sale la ficha
                        con foto, nombre, código de sistema, dónde está y stock. *@
-                    @if (!editar && llevar.Count == 0 && PuntoBuscado() is { } pb)
+                    @* 2026-12-02: VARIAS etiquetitas: lo buscado con Enter (cartelitos de arriba) + lo elegido de la lista.
+                       Si en el mismo rack hay varias, se apilan hacia arriba. La elegida va más oscura. *@
+                    @if (!editar && llevar.Count == 0)
                     {
-                        var bp = pinBusca!.Value;
-                        var cod = string.IsNullOrWhiteSpace(bp.P.Sku) ? "?" : bp.P.Sku!;
-                        // 2026-12-02: etiquetita tipo precio de Google Maps, del mismo tamaño SIEMPRE (pd-fijo: el
-                        // contenido va en píxeles y el JS lo escala según el zoom). La puntita toca el lugar.
-                        var wl = cod.Length * 8.2 + 18;
-                        <g class="pd-fijo pd-pin" data-x="@F(pb.X)" data-y="@F(pb.Y)" transform="translate(@F(pb.X) @F(pb.Y)) scale(0.04)" style="cursor:pointer" @onmouseenter="AbrirFichaPin" @onmouseleave="() => pinHover = false" @onclick="TocarPin">
-                            <circle cx="0" cy="-20" r="30" fill="#2563eb" fill-opacity="@(pinHover ? "0.1" : "0")" />
-                            <path d="M-6 -10 L0 0 L6 -10Z" fill="#2563eb" />
-                            <rect x="@F(-wl / 2)" y="-34" width="@F(wl)" height="25" rx="12.5" fill="#2563eb" stroke="#fff" stroke-width="2" />
-                            <text x="0" y="-17" font-size="13" font-weight="800" fill="#fff" text-anchor="middle" style="font-family:Arial,Helvetica,sans-serif" pointer-events="none">@cod</text>
-                        </g>
+                        @foreach (var pn in PinesParaDibujar())
+                        {
+                            var pq = pn;
+                            var cod = string.IsNullOrWhiteSpace(pq.P.Sku) ? "?" : pq.P.Sku!;
+                            var wl = cod.Length * 8.2 + 18;
+                            var dy = -28 * pq.Pila;
+                            var col = pq.Elegido ? "#1e3a8a" : "#2563eb";
+                            var hov = pinFicha is { } hf && hf.L.AsignacionId == pq.L.AsignacionId && pinHover;
+                            <g class="pd-fijo pd-pin" data-x="@F(pq.X)" data-y="@F(pq.Y)" transform="translate(@F(pq.X) @F(pq.Y)) scale(0.04)" style="cursor:pointer" @onmouseenter="@(ev => AbrirFichaPin(ev, pq.P, pq.L))" @onmouseleave="() => pinHover = false" @onclick="@(ev => TocarPin(ev, pq.P, pq.L))">
+                                <circle cx="0" cy="@(dy - 20)" r="30" fill="#2563eb" fill-opacity="@(hov ? "0.1" : "0")" />
+                                @if (pq.Pila == 0) { <path d="M-6 -10 L0 0 L6 -10Z" fill="@col" /> }
+                                <rect x="@F(-wl / 2)" y="@(dy - 34)" width="@F(wl)" height="25" rx="12.5" fill="@col" stroke="#fff" stroke-width="2" />
+                                <text x="0" y="@(dy - 17)" font-size="13" font-weight="800" fill="#fff" text-anchor="middle" style="font-family:Arial,Helvetica,sans-serif" pointer-events="none">@cod</text>
+                            </g>
+                        }
                     }
                     @* 2026-11-29: globitos de lo marcado (ventas, pedidos o productos), como en Mapeo *@
                     @if (!editar && marcas.Count > 0)
@@ -1098,7 +1164,7 @@
                 </svg>
                 @* 2026-12-01: ficha del producto buscado. Va en tamaño fijo (no se achica con el zoom del plano),
                    al lado del mouse cuando se acerca al globito. *@
-                @if (pinHover && pinBusca is { } fp && !editar)
+                @if (pinHover && pinFicha is { } fp && !editar)
                 {
                     var izq = pinMouseX + 400 > pinVentanaW;
                     <div class="pd-ficha" style="top:@(Math.Max(8, pinMouseY - 70).ToString(System.Globalization.CultureInfo.InvariantCulture))px;@(izq ? $"right:{(pinVentanaW - pinMouseX + 24).ToString(System.Globalization.CultureInfo.InvariantCulture)}px" : $"left:{(pinMouseX + 24).ToString(System.Globalization.CultureInfo.InvariantCulture)}px")">
@@ -1809,6 +1875,7 @@
     private async Task OnBuscar(ChangeEventArgs e)
     {
         busca = e.Value?.ToString() ?? "";
+        dropAbierto = true;
         ctsBusca?.Cancel();
         var cts = ctsBusca = new CancellationTokenSource();
         try { await Task.Delay(300, cts.Token); } catch (TaskCanceledException) { return; }
@@ -1831,6 +1898,83 @@
         // si hay un solo lugar, lo marcamos directo
         var filas = FilasBusqueda();
         if (filas.Count == 1) await IrALugar(filas[0].P, filas[0].L);
+    }
+
+    // ───────────── 2026-12-02: buscar VARIOS y marcarlos todos ─────────────
+    private class ChipBusca
+    {
+        public string Q { get; set; } = "";
+        public List<(PlanoBuscarDto P, PlanoLugarDto L)> Pines { get; set; } = new();
+        public int SinLugar { get; set; }
+    }
+    private List<ChipBusca> chipsBusca = new();
+    private bool dropAbierto;
+    private (PlanoBuscarDto P, PlanoLugarDto L)? pinFicha;
+
+    /// <summary>Enter: marca en el plano TODO lo encontrado, lo deja como cartelito arriba y vacía el buscador
+    /// para buscar otro. Esc cierra la lista.</summary>
+    private async Task TeclaBusca(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") { dropAbierto = false; return; }
+        if (e.Key != "Enter") return;
+        var q = busca.Trim();
+        if (q.Length < 2) return;
+        ctsBusca?.Cancel();
+        var cts = ctsBusca = new CancellationTokenSource();
+        buscando = true;
+        try { resultados = await Api.BuscarEnPlanoAsync(q); }
+        catch (Exception ex) { ToastService.Error(ex.Message); return; }
+        finally { buscando = false; }
+        if (cts.IsCancellationRequested) return;
+        var filas = resultados.SelectMany(p => p.Lugares.Select(l => (p, l))).ToList();
+        var sin = resultados.Count(r => r.Lugares.Count == 0);
+        if (filas.Count == 0)
+        {
+            ToastService.Warning(sin > 0 ? $"“{q}”: {sin} {(sin == 1 ? "producto" : "productos")} sin lugar en el plano." : $"No encontré productos con “{q}”.");
+            return;
+        }
+        chipsBusca.RemoveAll(c => string.Equals(c.Q, q, StringComparison.OrdinalIgnoreCase));
+        chipsBusca.Add(new ChipBusca { Q = q, Pines = filas, SinLugar = sin });
+        // si todo lo encontrado está en la otra planta, se pasa a esa
+        if (filas.All(f => !string.Equals(f.l.Planta, planta, StringComparison.OrdinalIgnoreCase)) && !string.IsNullOrWhiteSpace(filas[0].l.Planta))
+            await CargarPlanta(filas[0].l.Planta!);
+        busca = ""; resultados = new(); dropAbierto = false; pinBusca = null; lugarSel = null;
+    }
+
+    private async Task ElegirDeLista(PlanoBuscarDto p, PlanoLugarDto l)
+    {
+        dropAbierto = false;
+        await IrALugar(p, l);
+    }
+
+    /// <summary>De qué lado del rack es el código ("C4-F1-R1-PISO" → la cara que da a la calle 4).</summary>
+    private static int CaraDeCodigo(PlanoElementoDto e, string codigo)
+    {
+        var caras = ApiClient.CarasDe(e);
+        foreach (var c in caras)
+            if (string.Equals(ApiClient.CodigoEstante(e, c.Cara, 1, 0), codigo, StringComparison.OrdinalIgnoreCase)) return c.Cara;
+        return caras.Count > 0 ? caras[0].Cara : 1;
+    }
+
+    private record PinDibujo(PlanoBuscarDto P, PlanoLugarDto L, double X, double Y, int Pila, bool Elegido);
+
+    /// <summary>Todas las etiquetitas de esta planta: las de los cartelitos + la elegida de la lista, sin repetir,
+    /// apiladas cuando caen en el mismo punto.</summary>
+    private List<PinDibujo> PinesParaDibujar()
+    {
+        var todos = chipsBusca.SelectMany(c => c.Pines).ToList();
+        if (pinBusca is { } pb) todos.Add(pb);
+        var res = new List<PinDibujo>();
+        var pila = new Dictionary<string, int>();
+        foreach (var (p, l) in todos.GroupBy(x => x.L.AsignacionId).Select(g => g.Last()))
+        {
+            if (PuntoDe(p, l) is not { } pt) continue;
+            var k = $"{Math.Round(pt.X, 1)}|{Math.Round(pt.Y, 1)}";
+            var n = pila.GetValueOrDefault(k);
+            pila[k] = n + 1;
+            res.Add(new PinDibujo(p, l, pt.X, pt.Y, n, pinBusca is { } sel && sel.L.AsignacionId == l.AsignacionId));
+        }
+        return res;
     }
 
     private void LimpiarBusqueda()
@@ -1859,27 +2003,30 @@
     private bool pinHover;
     private double pinMouseX, pinMouseY, pinVentanaW = 1400;
 
-    private async Task AbrirFichaPin(MouseEventArgs ev)
+    private async Task AbrirFichaPin(MouseEventArgs ev, PlanoBuscarDto p, PlanoLugarDto l)
     {
+        pinFicha = (p, l);
         pinMouseX = ev.ClientX; pinMouseY = ev.ClientY; pinHover = true;
         try { pinVentanaW = await JS.InvokeAsync<double>("eval", "window.innerWidth"); } catch { }
     }
 
     /// <summary>En el celu no hay mouse: tocar el globito abre la ficha (se cierra tocando en otro lado).</summary>
-    private Task TocarPin(MouseEventArgs ev) => AbrirFichaPin(ev);
+    private Task TocarPin(MouseEventArgs ev, PlanoBuscarDto p, PlanoLugarDto l) => AbrirFichaPin(ev, p, l);
 
     /// <summary>Dónde va parado el globito de lo buscado: en el medio del lugar del piso, en el piso frente
     /// al rack si está ahí (nivel 0), o sobre el rack si está en un estante.</summary>
-    private (double X, double Y)? PuntoBuscado()
+    private (double X, double Y)? PuntoDe(PlanoBuscarDto p, PlanoLugarDto l)
     {
-        if (pinBusca is not { } pb) return null;
-        if (!string.IsNullOrWhiteSpace(pb.L.Planta) && !string.Equals(pb.L.Planta, planta, StringComparison.OrdinalIgnoreCase)) return null;
-        var e = elementos.FirstOrDefault(x => x.Id == pb.L.RackId);
+        if (!string.IsNullOrWhiteSpace(l.Planta) && !string.Equals(l.Planta, planta, StringComparison.OrdinalIgnoreCase)) return null;
+        var e = elementos.FirstOrDefault(x => x.Id == l.RackId);
         if (e is null) return null;
         if (e.EsPiso) { var r = Rect(e); return (r.CX, r.CY); }
         var est = rack?.Elemento.Id == e.Id
-            ? rack.Estantes.FirstOrDefault(x => string.Equals(x.Codigo, pb.L.Codigo, StringComparison.OrdinalIgnoreCase))
+            ? rack.Estantes.FirstOrDefault(x => string.Equals(x.Codigo, l.Codigo, StringComparison.OrdinalIgnoreCase))
             : null;
+        // sin el rack abierto: "-PISO" al final del código = el piso frente al rack
+        if (est is null && l.Codigo.EndsWith("-PISO", StringComparison.OrdinalIgnoreCase))
+            return PlanoDibujo.PuntoLugar(e, CaraDeCodigo(e, l.Codigo), 0, WT);
         return est is { Nivel: 0 }
             ? PlanoDibujo.PuntoLugar(e, est.Cara, 0, WT)
             : PlanoDibujo.PuntoLugar(e, 1, 1, WT);
