@@ -119,7 +119,7 @@ public static class MenuNuevoCatalogo
             new("Stock", "/cafe/stock"),
             new("Cargar stock", "/cafe/stock-masivo"),
             // 02/12/2026: devoluciones de MeLi que vuelven al depósito (el stock se suma al confirmar).
-            new("Vuelven al depósito", "/stock/devoluciones"),
+            new("Devoluciones MeLi", "/stock/devoluciones"),
             new("Vencimientos", "/cafe/vencimientos"),
             new("Historial stock", "/cafe/historial-stock"),
             new("Faltantes para pedir", "/stock/ideal"),

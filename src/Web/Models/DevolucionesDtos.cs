@@ -8,7 +8,7 @@ public record DevolucionesResumenDto(int PorRecibir, int YaLlegaron, int Recibid
 public record DevolucionFilaDto(
     int Id, string Producto, int Cantidad, string? Comprador, DateTime VentaFecha, string Motivo,
     string EstadoTexto, bool Llego, bool Alerta, string Estado, int? CantidadOk,
-    string? ConfirmadoPor, DateTime? ConfirmadoAt);
+    string? ConfirmadoPor, DateTime? ConfirmadoAt, string? Foto = null);
 
 public record DevolucionPasoDto(DateTime? Cuando, string Texto, bool Destacado, bool Pendiente);
 
