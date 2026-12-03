@@ -272,6 +272,23 @@
        sube y baja, abajo los botones. Cada botón abre su panel flotando encima, sin correr nada. */
     .modal-overlay.nvx-full { left: 0 !important; z-index: 2000; }
     .nvx-contents { display: contents; }
+    /* Totales + Emitir abajo a la derecha, a la altura de la fila de botones (la columna derecha se va). */
+    .modal-body.nv-body.nvx-body { grid-template-columns: minmax(0, 1fr); position: relative; }
+    .nvx-aside { position: absolute; right: 18px; bottom: 14px; width: 600px; z-index: 50; }
+    .nvx-pie { margin-right: 616px; }
+    .nvx-bar { min-height: 128px; align-content: center; }
+    .nvx-aside > .nv-card:first-child { display: grid; grid-template-columns: minmax(0, 1fr) 300px; column-gap: 18px; align-items: start; padding: 12px 16px; }
+    .nvx-aside > .nv-card:first-child > * { grid-column: 1; }
+    .nvx-aside > .nv-card:first-child > .nv-card-t { display: none; }
+    .nvx-aside > .nv-card:first-child > .nv-res-acts { grid-column: 2; grid-row: 1 / span 9; margin-top: 0; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+    .nvx-aside .nv-res-acts > .nv-res-emitir, .nvx-aside .nv-res-acts > .nv-entregado { grid-column: 1 / -1; }
+    .nvx-aside .nv-res-acts > .nv-entregado { padding: 0.2rem 0; border: none; }
+    .nvx-aside .nv-res-par { display: contents; }
+    .nvx-aside .nv-res-linea { padding: 0.05rem 0; font-size: 0.8rem; }
+    .nvx-aside .nv-res-total { margin-top: 0.25rem; padding-top: 0.3rem; }
+    .nvx-aside .nv-res-total strong { font-size: 1.6rem; }
+    .nvx-aside .nvx-top { position: absolute; right: 0; bottom: calc(100% + 8px); width: 600px; max-height: 62vh; overflow-y: auto;
+        border: 1.5px solid #2563eb; box-shadow: 0 14px 36px rgba(15,23,42,0.25); }
     .nv-main.nvx { position: relative; }
     .nvx-linea { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; }
     .nvx-cli-num { font-family: monospace; font-weight: 700; color: #1d4ed8; font-size: 0.85rem; }
@@ -1627,7 +1644,7 @@
             @* 2026-09-15: dos columnas — nv-main (scrollea) y nv-aside (Resumen + Lo que más compra).
                El </div> "huérfano" de 2026-06-17 no era tal: el panel absoluto quedaba afuera del wrapper
                y se posicionaba contra la tarjeta del modal. Ahora es una grilla común (ver .nv-body). *@
-            <div class="modal-body nv-body">
+            <div class="modal-body nv-body @(nvNueva ? "nvx-body" : "")">
                 <div class="nv-main @(nvNueva ? "nvx" : "")">
                 @* 2026-07-14: Borradores del EQUIPO (servidor, hasta 10). Cualquiera los retoma. *@
                 @if (borradorBannerVisible && teamBorradores.Count > 0 && !editingVentaId.HasValue)
@@ -3981,12 +3998,16 @@
                         {
                             <button type="button" tabindex="-1" class="nvx-pill @NvSel("map") @(!formSumarAlMapa && string.IsNullOrWhiteSpace(formMapeoLink) ? "nvx-off" : "")" @onclick='() => NvAbrir("map")'>📍 <b>Mapa</b> <span class="nvx-v">@(formSumarAlMapa ? "se suma al emitir ✓" : (string.IsNullOrWhiteSpace(formMapeoLink) ? "sin sumar" : "con ubicación"))</span></button>
                         }
+                        @if (MostrarPanelTopProductos)
+                        {
+                            <button type="button" tabindex="-1" class="nvx-pill @NvSel("top")" @onclick='() => NvAbrir("top")'>⭐ <b>Lo que más compra</b> <span class="nvx-v">@topProductsForClient.Count</span></button>
+                        }
                     </div>
                 }
                 </div> @* fin nvx-pie / nvx-contents *@
                 </div> @* fin nv-main *@
 
-            <aside class="nv-aside">
+            <aside class="nv-aside @(nvNueva ? "nvx-aside" : "")">
             @* 2026-09-15: RESUMEN — lo que antes era la fila verde fija de abajo. Mismos datos y mismos
                botones (Cancelar / Guardar y empezar otra / PDF / Emitir), apilados en la columna derecha. *@
             <div class="nv-card" style="flex: none;">
@@ -4098,7 +4119,7 @@
                restaurar descartados), en blanco y debajo del Resumen. *@
             @if (MostrarPanelTopProductos)
             {
-                <div class="nv-card nv-top">
+                <div class="nv-card nv-top @NvOc("top") @(nvNueva ? "nvx-top" : "")">
                     <div class="nv-card-t">⭐ Lo que más compra <span class="nv-muted">(@topProductsForClient.Count) · tocá para sumar</span></div>
                     <input type="text" tabindex="-1" class="form-input" placeholder="🔍 Buscar..." @bind="topProductsSearch" @bind:event="oninput"
                            style="padding: 0.35rem 0.55rem; font-size: 0.8rem; margin-bottom: 0.35rem;" />
