@@ -3326,7 +3326,9 @@ async function leerOtpShellDesdeGmail(gmailUser, gmailPass, sinceEpochMs) {
       let lock;
       try { lock = await client.getMailboxLock(carpeta); } catch { continue; }
       try {
-        const desde = new Date(sinceEpochMs - 90000);
+        // 02/12/2026: Gmail evalúa el SINCE (solo fecha) en otro huso: de 21 a 05 AR un "desde hoy UTC"
+        // le dejaba afuera el mail recién llegado. Pedimos 2 días y filtramos por hora exacta más abajo.
+        const desde = new Date(sinceEpochMs - 2 * 86400000);
         let ids = [];
         try { ids = await client.search({ from: 'shellflota', since: desde }, { uid: true }); } catch {}
         if (ids && ids.length) {
