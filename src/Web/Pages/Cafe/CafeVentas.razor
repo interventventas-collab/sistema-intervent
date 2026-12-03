@@ -1556,7 +1556,7 @@
         </div>
         <div style="flex:1; display:flex; position:relative; min-height:0;">
             <div class="nvm-back" data-nvm-bg="#fefce8"></div>
-            <textarea class="form-input" data-nvm-key="nv-com" @bind="formComentarioArmado" @bind:event="oninput"
+            <textarea id="nv-com-flot" class="form-input" data-nvm-key="nv-com" @bind="formComentarioArmado" @bind:event="oninput"
                       placeholder="Ej: SOBRES CORTESIA"
                       style="flex:1; margin:0; border:none; background:transparent; position:relative; z-index:1; resize:none; width:100%; padding:0.55rem 0.6rem; font-size:0.9rem; box-shadow:none;"></textarea>
         </div>
@@ -4005,7 +4005,15 @@
                             <button type="button" tabindex="-1" class="nvx-pill @NvSel("ent")" @onclick='() => NvAbrir("ent")'>🚚 <b>Entrega</b> <span class="nvx-v">@NvTxtEntrega()</span></button>
                         }
                         <button type="button" tabindex="-1" class="nvx-pill @NvSel("cli") @(string.IsNullOrWhiteSpace(formObservaciones) ? "nvx-off" : "")" @onclick='() => NvAbrir("cli")'>🧾 <b>Nota cliente</b> <span class="nvx-v">@NvCorto(formObservaciones)</span></button>
-                        <button type="button" tabindex="-1" class="nvx-pill @NvSel("dep") @(string.IsNullOrWhiteSpace(formComentarioArmado) ? "nvx-off" : "")" @onclick='() => NvAbrir("dep")'>📦 <b>Depósito</b> <span class="nvx-v">@NvCorto(formComentarioArmado)</span></button>
+                        @* 2026-12-03: "Nota depósito" + botón "↗ Ventana" afuera (abre directo la ventanita movible). *@
+                        <span class="nvx-pill nvx-maq @NvSel("dep") @(string.IsNullOrWhiteSpace(formComentarioArmado) ? "nvx-off" : "")">
+                            <button type="button" tabindex="-1" @onclick='() => NvAbrir("dep")'>📦 <b>Nota depósito</b> <span class="nvx-v">@(comentarioArmadoFlotante ? "en ventana" : NvCorto(formComentarioArmado))</span></button>
+                            @if (!comentarioArmadoFlotante)
+                            {
+                                <button type="button" tabindex="-1" class="nvx-maq-ver" title="Sacar la nota del depósito a una ventanita que podés mover y agrandar"
+                                        @onclick='async () => { if (nvPanel == "dep") nvPanel = null; AbrirComentarioFlotante(); StateHasChanged(); await Task.Delay(40); await FocusFieldAsync("nv-com-flot"); }'>↗ Ventana</button>
+                            }
+                        </span>
                         <button type="button" tabindex="-1" class="nvx-pill @NvSel("env")" @onclick='() => NvAbrir("env")'>📤 <b>@(editingVentaId.HasValue ? "Al guardar" : "Enviar")</b> <span class="nvx-v">@NvTxtEnvio()</span></button>
                         @if (formClienteId > 0 && maquinasRenglones.Count > 0)
                         {
