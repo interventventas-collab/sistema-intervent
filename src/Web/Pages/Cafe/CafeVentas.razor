@@ -268,6 +268,14 @@
     /* Tarjetas de abajo: Entrega | Al emitir */
     .nv-fin { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
     .nv-fin > .nv-card:only-child { grid-column: 1 / -1; }
+    /* 2026-12-03: versión nueva — renglón que se está CAMBIANDO (azul) y renglón recién agregado (destello verde). */
+    .nvx-lista tr.nvx-reemp > td { background: #eff6ff !important; box-shadow: inset 0 2px 0 #3b82f6, inset 0 -2px 0 #3b82f6; }
+    .nvx-lista tr.nvx-flash > td { animation: nvxFlash 1.8s ease-out; }
+    @@keyframes nvxFlash { 0% { background: #bbf7d0; } 100% { background: transparent; } }
+    .nvx-cambiar { border: 1px solid #cbd5e1; background: #fff; color: #475569; border-radius: 5px; font-size: 0.95rem; font-weight: 700; padding: 0 0.4rem; cursor: pointer; line-height: 1.4; }
+    .nvx-cambiar:hover { border-color: #3b82f6; color: #1d4ed8; background: #eff6ff; }
+    .nvx-reemp-aviso { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.5rem; padding: 0.4rem 0.7rem; border: 1.5px solid #3b82f6; background: #eff6ff; color: #1e3a8a; border-radius: 8px; font-size: 0.85rem; }
+    .nvx-reemp-aviso button { margin-left: auto; border: 1px solid #93c5fd; background: #fff; color: #1d4ed8; border-radius: 6px; padding: 0.1rem 0.6rem; cursor: pointer; font-size: 0.8rem; }
     /* 2026-12-02: VERSIÓN NUEVA — marco FIJO: arriba la cabecera, en el medio SOLO la lista de productos
        sube y baja, abajo los botones. Cada botón abre su panel flotando encima, sin correr nada. */
     .modal-overlay.nvx-full { left: 0 !important; z-index: 2000; }
@@ -2942,7 +2950,7 @@
                                 }
                             </div>
                         </div>
-                        <button class="btn btn-primary" type="button" @onclick="@(() => AddItem())" style="height: 38px; padding: 0 1.1rem; font-weight: 700; white-space: nowrap;">+ Agregar</button>
+                        <button class="btn btn-primary" type="button" @onclick="@(() => AddItem())" style="height: 38px; padding: 0 1.1rem; font-weight: 700; white-space: nowrap;">@(nvReemplazoIdx.HasValue ? "⇄ Cambiar" : "+ Agregar")</button>
                     </div>
                     @* Antes Cant. estaba en la fila 1 a la derecha. Ahora va al principio. *@
                     @if (AvisoBultoConviene is not null)
@@ -2965,6 +2973,11 @@
                     }
                     else if (cotizacion is not null)
                     {
+                        @if (nvNueva && nvReemplazoIdx is int nvRi && nvRi < formItems.Count && cotizacion is not null && nvRi < cotizacion.Items.Count)
+                        {
+                            <div class="nvx-reemp-aviso">✏ <span>Cambiando el renglón <b>@(nvRi + 1)</b>: <b>@cotizacion.Items[nvRi].ProductoNombre</b> — buscá el nuevo producto arriba y queda en el mismo lugar.</span>
+                                <button type="button" tabindex="-1" @onclick="NvCancelarReemplazo">✕ No cambiar</button></div>
+                        }
                         <div class="table-responsive @(nvNueva ? "nvx-lista" : "")" style="margin-top: 0.5rem;">
                             <table class="data-table" style="font-size: 0.85rem;">
                                 <thead>
@@ -3106,7 +3119,7 @@
                                            con raya del color al costado. Rojo solo si el cliente casi siempre lleva 1 kg. *@
                                         var fracColor = FraccionColor(ci.ProductoId, ci.Formato);
                                         var fmtRojo = fmtAlerta && (fracColor is null || ClienteSueleLlevar1Kg(ci.ProductoId, ci.Formato));
-                                        <tr style="@(rojo || (fmtRojo && fracColor is null) ? "background: #fef2f2;" : fracColor is not null ? $"background: {fracColor.Value.Fondo};" : "")">
+                                        <tr class="@NvFilaClase(i)" data-nvi="@i" style="@(rojo || (fmtRojo && fracColor is null) ? "background: #fef2f2;" : fracColor is not null ? $"background: {fracColor.Value.Fondo};" : "")">
                                             <td style="text-align: right; @(fracColor is not null ? $"box-shadow: inset 5px 0 0 {fracColor.Value.Borde};" : "")">
                                                 <input class="form-input" type="number" step="1" min="1"
                                                        style="width: 70px; text-align: right; padding: 0.25rem 0.4rem; font-size: 0.9rem; font-weight: 700;"
@@ -3148,6 +3161,11 @@
                                                     var nombrePisado = !string.IsNullOrWhiteSpace(formItem.DescripcionOverride);
                                                 }
                                                 <div style="display:flex; align-items:center; gap:0.3rem; flex-wrap:wrap;">
+                                                    @if (nvNueva)
+                                                    {
+                                                        @* 2026-12-03: ⇄ cambiar este renglón por otro producto (queda en el mismo lugar). *@
+                                                        <button type="button" tabindex="-1" class="nvx-cambiar" title="Cambiar este producto por otro (queda en este mismo lugar)" @onclick="() => NvEmpezarReemplazo(i)">⇄</button>
+                                                    }
                                                     @if (!string.IsNullOrEmpty(skuItem))
                                                     {
                                                         <span style="font-family:monospace; font-size:0.7rem; color:#1d4ed8; font-weight:700;">@skuItem</span>
@@ -5814,7 +5832,7 @@
 
             <div style="display:flex; gap:0.5rem; margin-top:1rem; justify-content:flex-end;">
                 <button class="btn btn-secondary" @onclick="CerrarAddItemModal">Cancelar</button>
-                <button class="btn btn-primary" style="background:#16a34a; border-color:#16a34a;" @onclick="ConfirmarAddItemModal">✓ Agregar</button>
+                <button class="btn btn-primary" style="background:#16a34a; border-color:#16a34a;" @onclick="ConfirmarAddItemModal">@(nvReemplazoIdx.HasValue ? "⇄ Cambiar" : "✓ Agregar")</button>
             </div>
         </div>
     </div>
@@ -8538,6 +8556,12 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender) await NvLeerVersionAsync();   // 2026-12-02: versión nueva de Nueva venta (por computadora)
+        if (nvScrollA is int nvSa)
+        {
+            nvScrollA = null;
+            // Se repite un par de veces: algunos renglones terminan de dibujarse un instante después (vencimiento, stock).
+            try { await JS.InvokeVoidAsync("eval", $"(function(){{var f=function(){{var l=document.querySelector('.nvx-lista');if(!l)return;var r=l.querySelector('tr[data-nvi=\"{nvSa}\"]');if({(nvSaAbajo ? "true" : "false")}||!r){{l.scrollTop=l.scrollHeight;}}else{{r.scrollIntoView({{block:'nearest'}});}}}};f();setTimeout(f,150);setTimeout(f,500);setTimeout(f,1200);}})()"); } catch { }
+        }
         AvisarMenuSiCambioLaVentana();
         // 2026-06-22: cuando el usuario activa un filtro (escribe en el buscador, selecciona
         // un tipo, etc.) y estamos en modo paginado, automaticamente cargamos los ultimos 30
@@ -11355,7 +11379,7 @@
         addItemModalNombre = nombre;
         addItemModalSku = p.Sku ?? "";
         addItemModalCategoria = p.Categoria;
-        addItemModalCantidad = 1;
+        addItemModalCantidad = NvCantInicial();
         addItemModalDescuento = "";
         addItemModalFormato = !string.IsNullOrEmpty(fmt) ? fmt : FormatoInicialProducto(p);
         addItemModalMolienda = DefaultMolienda(prodId) ?? "EN GRANOS";
@@ -11505,6 +11529,57 @@
     // El usuario apreta Enter en cada campo y salta al siguiente. Al cargar la cantidad,
     // Enter ejecuta "+ Agregar" y vuelve solo al buscador de producto. El comportamiento
     // de mouse sigue intacto — esto solo suma atajos, no reemplaza nada.
+    // ── 2026-12-03: versión nueva — ⇄ cambiar un renglón por otro producto (queda en el mismo lugar)
+    //    y la lista baja sola al último agregado. Todos los caminos de "agregar" terminan en Cotizar(),
+    //    así que ahí se acomoda: lo agregado al final se mueve al lugar del renglón que se cambia. ──
+    private int? nvReemplazoIdx;      // renglón que se va a cambiar
+    private int nvReemplazoBase;      // cuántos renglones había al empezar
+    private int nvUltimaCant;         // para saber si se agregó algo
+    private int? nvUltimoIdx;         // renglón recién agregado/cambiado (destello verde)
+    private int? nvScrollA; private bool nvSaAbajo;
+
+    private string NvFilaClase(int i) => !nvNueva ? "" : i == nvReemplazoIdx ? "nvx-reemp" : i == nvUltimoIdx ? "nvx-flash" : "";
+    private int NvCantInicial() => nvReemplazoIdx is int r && r < formItems.Count ? Math.Max(1, formItems[r].Cantidad) : 1;
+
+    private async Task NvEmpezarReemplazo(int i)
+    {
+        if (i < 0 || i >= formItems.Count) return;
+        nvReemplazoIdx = i; nvReemplazoBase = formItems.Count; nvUltimoIdx = null;
+        addCantidad = Math.Max(1, formItems[i].Cantidad);
+        nvScrollA = i; nvSaAbajo = false;
+        StateHasChanged(); await Task.Delay(30);
+        await FocusFieldAsync("nv-producto");
+    }
+    private void NvCancelarReemplazo() { nvReemplazoIdx = null; addCantidad = 1; }
+
+    private void NvAplicarReemplazo()
+    {
+        var n = formItems.Count;
+        if (nvReemplazoIdx is int ri)
+        {
+            if (n < nvReemplazoBase || ri >= nvReemplazoBase) nvReemplazoIdx = null;   // se borró algo: se cancela
+            else if (n > nvReemplazoBase)
+            {
+                var nuevos = formItems.GetRange(nvReemplazoBase, n - nvReemplazoBase);
+                formItems.RemoveRange(nvReemplazoBase, nuevos.Count);
+                formItems.RemoveAt(ri);
+                formItems.InsertRange(ri, nuevos);
+                nvReemplazoIdx = null;
+                nvUltimoIdx = ri + nuevos.Count - 1;
+                nvScrollA = ri; nvSaAbajo = false;
+                nvUltimaCant = formItems.Count;
+                return;
+            }
+        }
+        if (n > nvUltimaCant && nvUltimaCant >= 0 && n - nvUltimaCant < 30)
+        {
+            nvUltimoIdx = n - 1;
+            nvScrollA = n - 1; nvSaAbajo = true;
+        }
+        else if (n < nvUltimaCant) nvUltimoIdx = null;
+        nvUltimaCant = n;
+    }
+
     private async Task FocusFieldAsync(string id)
     {
         // 2026-12-02: versión nueva — al pasar a cargar productos se cierra la cabecera flotante.
@@ -11544,6 +11619,8 @@
 
     private async Task OnKeyDownProducto(KeyboardEventArgs e)
     {
+        // 2026-12-03: Esc con el buscador vacío cancela el "⇄ cambiar renglón".
+        if (e.Key == "Escape" && nvReemplazoIdx.HasValue && string.IsNullOrWhiteSpace(productoSearch)) { NvCancelarReemplazo(); return; }
         // 2026-07-01: Enter en buscador vacio = "no hay mas productos" -> salta a Notas.
         // Reemplaza al viejo Ctrl+Enter. Modelo teclado: Tab / Shift+Tab / flechas / Enter.
         if (e.Key == "Enter" && string.IsNullOrWhiteSpace(productoSearch))
@@ -11758,7 +11835,7 @@
         addItemModalNombre = p.Nombre;
         addItemModalSku = p.Sku ?? "";
         addItemModalCategoria = p.Categoria;
-        addItemModalCantidad = 1;
+        addItemModalCantidad = NvCantInicial();
         addItemModalDescuento = "";
         addItemModalFormato = FormatoInicialProducto(p);
         addItemModalMolienda = DefaultMolienda(id) ?? "EN GRANOS";
@@ -11936,7 +12013,7 @@
                 dPct = Math.Clamp(dPct, 0m, 100m);
                 if (dPct > 0m)
                 {
-                    formItems[^1].DescuentoPct = dPct;
+                    formItems[nvUltimoIdx is int nui && nui < formItems.Count ? nui : formItems.Count - 1].DescuentoPct = dPct;   // 2026-12-03: con ⇄ el nuevo no queda al final
                     await Cotizar();
                 }
             }
@@ -12089,7 +12166,7 @@
         if (combo is null) return;
         addItemModalMode = "COMBO";
         addItemModalNombre = combo.Nombre;
-        addItemModalCantidad = 1;
+        addItemModalCantidad = NvCantInicial();
         StateHasChanged();
         await Task.Delay(40);
         try { await JS.InvokeVoidAsync("eval", "document.getElementById('add-item-cant')?.select()"); } catch { }
@@ -12182,6 +12259,7 @@
     /// El orden de la lista es el orden en que se guarda la venta y sale en el comprobante.</summary>
     private async Task MoverItem(int idx, int dir)
     {
+        nvReemplazoIdx = null;
         var bloques = BloquesDeItems();
         var b = bloques.FindIndex(bl => bl[0] == idx);
         var destino = b + dir;
@@ -12199,6 +12277,7 @@
 
     private async Task RemoveItem(int idx)
     {
+        nvReemplazoIdx = null;
         if (idx < 0 || idx >= formItems.Count) return;
         formItems.RemoveAt(idx);
         await Cotizar();
@@ -12574,6 +12653,7 @@
         // desde TODOS los caminos que fijan el cliente (elegirlo a mano, restaurar un borrador,
         // abrir una preventa, editar una venta). El método no pide nada si el cliente no cambió.
         await EnsurePreciosEspecialesAsync();
+        NvAplicarReemplazo();   // 2026-12-03: versión nueva — ⇄ cambiar renglón + bajar la lista al agregar
         AplicarDescuentoMarca();
         if (formItems.Count == 0) { cotizacion = null; return; }
         try
