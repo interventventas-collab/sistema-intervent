@@ -268,6 +268,30 @@
     /* Tarjetas de abajo: Entrega | Al emitir */
     .nv-fin { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
     .nv-fin > .nv-card:only-child { grid-column: 1 / -1; }
+    /* 2026-12-03: versión nueva — título con triangulito, disquete de borradores, barra más compacta */
+    .nv-form .modal-header h3:has(.nvx-tsel) { display: flex; align-items: center; gap: 10px; font-size: 1rem; white-space: nowrap; }
+    .nvx-tsel { display: inline-flex; align-items: center; gap: 8px; border: 1px solid #9ca3af; border-radius: 6px; padding: 3px 4px 3px 10px; background: #fff; font-size: 1.05rem; font-weight: 700; cursor: pointer; font-family: inherit; color: #111827; white-space: nowrap; }
+    .nvx-tsel.nvx-tsel-on, .nvx-tsel:focus { outline: 2px solid #16a34a; outline-offset: -1px; }
+    .nvx-tri { width: 22px; height: 22px; border: 1px solid #9ca3af; background: #f3f4f6; display: inline-flex; align-items: center; justify-content: center; font-size: 9px; color: #374151; border-radius: 2px; }
+    .nvx-tmenu { min-width: 300px; padding: 0; border-radius: 4px; border-color: #9ca3af; }
+    .nvx-tmenu button { font-size: 0.95rem; padding: 10px 14px; border-radius: 0; border-bottom: 1px solid #eef0f3; font-weight: 600; }
+    .nvx-tmenu button small { display: block; font-size: 0.75rem; font-weight: 400; color: #6b7280; }
+    .nvx-tmenu .nvx-tmenu-sel { background: #dbeafe; }
+    .nvx-disk-wrap { position: relative; display: inline-flex; padding-bottom: 6px; margin-bottom: -6px; }
+    .nvx-disk { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 34px; border: 1.5px solid #f59e0b; background: #fffbeb; border-radius: 9px; font-size: 1.15rem; cursor: pointer; padding: 0; }
+    .nvx-disk-n { position: absolute; top: -8px; right: -9px; background: #ea580c; color: #fff; border-radius: 999px; font-size: 0.7rem; font-weight: 800; min-width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; padding: 0 5px; border: 2px solid #fff; }
+    .nvx-disk-pop { display: none; position: absolute; top: 100%; left: 0; z-index: 80; width: 600px; background: #fff; border: 1.5px solid #f59e0b; border-radius: 12px; box-shadow: 0 14px 36px rgba(15,23,42,0.25); padding: 10px 12px; font-size: 0.85rem; font-weight: 400; white-space: normal; }
+    .nvx-disk-wrap:hover .nvx-disk-pop, .nvx-disk-wrap.nvx-disk-abierto .nvx-disk-pop { display: block; }
+    .nvx-borr-h { font-weight: 700; color: #92400e; font-size: 0.85rem; margin-bottom: 4px; }
+    .nvx-borr-lista { display: flex; flex-direction: column; max-height: 50vh; overflow-y: auto; }
+    .nvx-borr-it { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 7px 6px; border-top: 1px solid #f1f5f9; font-size: 0.85rem; color: #1f2937; }
+    .nvx-borr-it:hover { background: #fffbeb; }
+    .nvx-borr-it small { display: block; color: #6b7280; font-size: 0.75rem; }
+    .nvx-borr-ret { background: #16a34a; color: #fff; border: 1px solid #16a34a; border-radius: 7px; padding: 4px 12px; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+    .nvx-borr-del { background: #fff; border: 1px solid #cbd5e1; border-radius: 7px; padding: 4px 9px; cursor: pointer; }
+    .nvx-borr-del:hover { background: #fee2e2; border-color: #fca5a5; }
+    .nvx-borr-inline { margin-top: 10px; border: 1.5px dashed #f59e0b; background: #fffdf5; border-radius: 10px; padding: 8px 12px; }
+    .nvx-borr-inline .nvx-borr-lista { max-height: 205px; }
     /* 2026-12-03: versión nueva — lista tipo EXCEL: filas y columnas marcadas, número de fila, filas intercaladas. */
     .nvx-lista { border: 1px solid #9ca3af; border-radius: 4px; background: #fff; }
     .nvx-lista table.data-table { border-collapse: collapse; width: 100%; }
@@ -1634,12 +1658,37 @@
                     {
                         <span>📋 Nueva Venta <span style="font-weight: 400; font-size: 0.85rem; color: #6b7280;">— duplicado de <strong style="color: #16a34a;">@duplicadoDeNumero</strong></span></span>
                     }
+                    else if (nvNueva)
+                    {
+                        @* 2026-12-03: versión nueva — el título es una "celda" con triangulito ▼ (Nueva Venta / Nuevo Alquiler)
+                           y al lado el disquete 💾 de borradores con el numerito; pasando el mouse se ve la lista. *@
+                        <span class="nvx-menu">
+                            <button type="button" tabindex="-1" class="nvx-tsel @(nvTitMenu ? "nvx-tsel-on" : "")" @onclick="() => nvTitMenu = !nvTitMenu">🧾 Nueva Venta <span class="nvx-tri">▼</span></button>
+                            @if (nvTitMenu)
+                            {
+                                <div class="nvx-drop nvx-tmenu">
+                                    <button type="button" class="nvx-tmenu-sel" @onclick="() => nvTitMenu = false">🧾 Nueva Venta<small>lo que estás cargando ahora</small></button>
+                                    <button type="button" @onclick="async () => { nvTitMenu = false; await PasarAAlquiler(); }">🎪 Nuevo Alquiler<small>pasa a cargar un alquiler@(formClienteId > 0 ? " con este mismo cliente" : "")</small></button>
+                                </div>
+                            }
+                        </span>
+                        @if (teamBorradores.Count > 0)
+                        {
+                            <span class="nvx-disk-wrap @(nvBorrVer ? "nvx-disk-abierto" : "")">
+                                <button type="button" tabindex="-1" class="nvx-disk" title="Borradores guardados del equipo" @onclick="() => nvBorrVer = !nvBorrVer">💾<span class="nvx-disk-n">@teamBorradores.Count</span></button>
+                                <div class="nvx-disk-pop">
+                                    <div class="nvx-borr-h">💾 Borradores guardados del equipo (@teamBorradores.Count de 10)</div>
+                                    @NvFragBorrItems
+                                </div>
+                            </span>
+                        }
+                    }
                     else
                     {
                         <span>🧾 Nueva Venta</span>
                     }
                     @* 2026-11-03: Venta | Alquiler — "Alquiler" abre Nueva Reserva con el mismo cliente ya elegido. *@
-                    @if (!editingVentaId.HasValue)
+                    @if (!editingVentaId.HasValue && !nvNueva)
                     {
                         <span style="display:inline-flex; border:1px solid #d1d5db; border-radius:999px; overflow:hidden; font-size:0.82rem; font-weight:600; margin-left:0.6rem; vertical-align:middle;">
                             <span style="padding:0.2rem 0.75rem; background:#eff6ff; color:#1d4ed8; border:none;">🧾 Venta</span>
@@ -1653,8 +1702,16 @@
                     @* 2026-12-02: probar la VERSIÓN NUEVA de la pantalla. Queda guardado en esta computadora. *@
                     @if (nvNueva)
                     {
-                        <span style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; border-radius:999px; padding:0.15rem 0.6rem; font-size:0.78rem; font-weight:600;">✨ Versión nueva</span>
-                        <button type="button" tabindex="-1" @onclick="() => NvCambiarVersion(false)" style="background:none; border:none; color:@(editingVentaId.HasValue ? "white" : "#2563eb"); text-decoration:underline; font-size:0.78rem; cursor:pointer; padding:0;">volver a la de siempre</button>
+                        @* 2026-12-03: "volver a la de siempre" va adentro del botón, para que la barra entre en una línea. *@
+                        <span class="nvx-menu">
+                            <button type="button" tabindex="-1" @onclick="() => nvVerMenu = !nvVerMenu" style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; border-radius:999px; padding:0.15rem 0.6rem; font-size:0.78rem; font-weight:600; cursor:pointer; white-space:nowrap;">✨ Versión nueva ▾</button>
+                            @if (nvVerMenu)
+                            {
+                                <div class="nvx-drop" style="left:auto; right:0;">
+                                    <button type="button" @onclick="async () => { nvVerMenu = false; await NvCambiarVersion(false); }">↩ Volver a la de siempre</button>
+                                </div>
+                            }
+                        </span>
                     }
                     else
                     {
@@ -1666,7 +1723,7 @@
                         <button class="btn btn-secondary btn-sm" @onclick="AbrirSelectorPedidoWhatsApp"
                                 style="background:#25D366; border-color:#25D366; color:white; font-weight:600;"
                                 title="Traer un pedido recibido por WhatsApp y verlo en una ventana flotante mientras cargás la venta">
-                            💬 Traer pedido WhatsApp@(pedidoWhatsAppCount > 0 ? $" ({pedidoWhatsAppCount})" : "")
+                            💬 @(nvNueva ? "WhatsApp" : "Traer pedido WhatsApp")@(pedidoWhatsAppCount > 0 ? $" ({pedidoWhatsAppCount})" : "")
                         </button>
                     }
                     @* 2026-06-17: controles de ventana — minimizar, maximizar/restaurar, cerrar *@
@@ -1686,7 +1743,7 @@
             <div class="modal-body nv-body @(nvNueva ? "nvx-body" : "")">
                 <div class="nv-main @(nvNueva ? "nvx" : "")">
                 @* 2026-07-14: Borradores del EQUIPO (servidor, hasta 10). Cualquiera los retoma. *@
-                @if (borradorBannerVisible && teamBorradores.Count > 0 && !editingVentaId.HasValue)
+                @if (borradorBannerVisible && teamBorradores.Count > 0 && !editingVentaId.HasValue && !nvNueva)
                 {
                     <div style="background:#fffbeb; border:2px solid #f59e0b; border-radius:8px; padding:0.7rem 1rem; margin-bottom:0.8rem;">
                         <div style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0.5rem;">
@@ -2315,6 +2372,14 @@
                                                 </div>
                                             }
                                         }
+                                    </div>
+                                }
+                                @if (nvNueva && teamBorradores.Count > 0 && !editingVentaId.HasValue)
+                                {
+                                    @* 2026-12-03: versión nueva — al arrancar, los borradores del equipo se ven acá mismo. *@
+                                    <div class="nvx-borr-inline">
+                                        <div class="nvx-borr-h">💾 O retomá un borrador del equipo <span class="nvx-mut">(@teamBorradores.Count)</span></div>
+                                        @NvFragBorrItems
                                     </div>
                                 }
                             }
@@ -11603,6 +11668,24 @@
     private int? nvUltimoIdx;         // renglón recién agregado/cambiado (destello verde)
     private int? nvScrollA; private bool nvSaAbajo;
 
+    private bool nvTitMenu, nvVerMenu;   // 2026-12-03: menú del título (Venta/Alquiler) y del botón "Versión nueva"
+    // 2026-12-03: lista de borradores del equipo (disquete 💾 y debajo del buscador de cliente).
+    private RenderFragment NvFragBorrItems => @<div class="nvx-borr-lista">
+        @foreach (var bd in teamBorradores)
+        {
+            var bdId = bd.Id;
+            var mins = (int)(DateTime.UtcNow - bd.UpdatedAt).TotalMinutes;
+            <div class="nvx-borr-it">
+                <div>
+                    <b>@(string.IsNullOrWhiteSpace(bd.ClienteNombre) ? "Sin cliente" : bd.ClienteNombre)</b>
+                    <span> · @bd.ItemsCount producto@(bd.ItemsCount == 1 ? "" : "s")@(bd.Total > 0 ? $" · ${bd.Total:N0}" : "")</span>
+                    <small>@(string.IsNullOrWhiteSpace(bd.CreadoPorOperador) ? "" : bd.CreadoPorOperador + " · ")@(mins < 60 ? $"hace {mins} min" : mins < 1440 ? $"hace {mins / 60} h" : $"hace {mins / 1440} día{(mins / 1440 == 1 ? "" : "s")}")</small>
+                </div>
+                <button type="button" class="nvx-borr-ret" @onclick="async () => { nvBorrVer = false; await CargarBorradorServerAsync(bd); }">Retomar</button>
+                <button type="button" class="nvx-borr-del" title="Borrar este borrador" @onclick="() => DiscardBorradorServerAsync(bdId)">🗑</button>
+            </div>
+        }
+    </div>;
     private int nvFilasVis = 12;      // cuántos renglones entran en la pantalla (se mide al abrir)
     private bool nvMedido;
     private string nvMedidoKey = "";
