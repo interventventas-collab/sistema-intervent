@@ -272,6 +272,22 @@
        sube y baja, abajo los botones. Cada botón abre su panel flotando encima, sin correr nada. */
     .modal-overlay.nvx-full { left: 0 !important; z-index: 2000; }
     .nvx-contents { display: contents; }
+    .nv-main.nvx { position: relative; }
+    .nvx-linea { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; }
+    .nvx-cli-num { font-family: monospace; font-weight: 700; color: #1d4ed8; font-size: 0.85rem; }
+    .nvx-cli-nom { font-size: 1rem; font-weight: 700; color: #111827; }
+    .nvx-mut { color: #6b7280; font-size: 0.78rem; font-weight: 400; }
+    .nvx-pill.nvx-debe { background: #fffbeb; border-color: #f59e0b; color: #92400e; font-weight: 600; }
+    .nvx-pill.nvx-comp { margin-left: auto; }
+    .nvx-pill.nvx-comp .nvx-v { max-width: 520px; }
+    .nvx-menu { position: relative; }
+    .nvx-drop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; background: #fff; border: 1px solid #d1d5db; border-radius: 10px;
+        box-shadow: 0 12px 28px rgba(15,23,42,0.18); padding: 6px; min-width: 260px; display: flex; flex-direction: column; }
+    .nvx-drop button { text-align: left; background: none; border: none; padding: 8px 10px; border-radius: 6px; font-size: 0.86rem; cursor: pointer; font-family: inherit; color: #1f2937; white-space: nowrap; }
+    .nvx-drop button:hover { background: #f3f4f6; }
+    .nv-main.nvx > .nvx-cabwrap { position: relative; z-index: 45; }
+    .nvx-cab-flot { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 45; border: 1.5px solid #2563eb !important;
+        box-shadow: 0 14px 36px rgba(15,23,42,0.25); max-height: 72vh; overflow-y: auto; }
     .nvx-oculto { display: none !important; }
     .nv-main.nvx { padding-bottom: 0; }
     .nv-main.nvx > * { flex: 0 0 auto; }
@@ -1687,7 +1703,48 @@
                 @* 2026-06-30 v2: Header simplificado — Fila 1 con los 4 campos chicos (Tipo, IVA, Pago,
                    Fecha) en una sola linea grid. Fila 2 abajo: Cliente full-width.
                    En modo Venta Rapida sigue siendo vertical apilado por los campos extra. *@
-                <div class="nv-card @(modoVentaRapida ? "" : "nv-cab")" style="@(modoVentaRapida ? "display: flex; flex-direction: column; gap: 1rem; align-items: stretch;" : "")">
+                @* 2026-12-02: VERSIÓN NUEVA — con el cliente elegido, la cabecera se resume en UNA línea fija.
+                   Tocando el comprobante (o lo que debe / bonificación) la cabecera completa se abre flotando
+                   encima, sin correr nada. Sin cliente, venta rápida o editando: cabecera de siempre. *@
+                <div class="@(nvNueva ? "nvx-cabwrap" : "nvx-contents")">
+                @if (NvCompacta)
+                {
+                    var nvCli = clientes?.FirstOrDefault(x => x.Id == formClienteId);
+                    <div class="nv-card nvx-linea">
+                        <span class="nvx-cli-num">#@(nvCli?.CodigoInterno?.ToString() ?? nvCli?.Codigo ?? "—")</span>
+                        <b class="nvx-cli-nom">@(nvCli?.Nombre ?? "?")</b>
+                        <span class="nvx-mut">@CategoriaClienteTxt</span>
+                        @if (unpaidPrevSales.Count > 0)
+                        {
+                            <button type="button" tabindex="-1" class="nvx-pill nvx-debe" title="Ver y elegir qué se suma al saldo anterior"
+                                    @onclick='() => { nvPanel = "cab"; saldoAnteriorExpandido = true; }'>⚠ Debe $@FormatMoney(UnpaidPrevTotal) <span class="nvx-v">· @unpaidPrevSales.Count cbte@(unpaidPrevSales.Count == 1 ? "" : "s")</span></button>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(nvCli?.Notas))
+                        {
+                            <span class="nvx-pill" title="@nvCli!.Notas" style="cursor: help;">📌 <span class="nvx-v">Notas del cliente</span></span>
+                        }
+                        @if (bonifVenta?.Vigente == true)
+                        {
+                            <button type="button" tabindex="-1" class="nvx-pill" @onclick='() => NvAbrir("cab")'>🎁 <span class="nvx-v">Plan de bonificación</span></button>
+                        }
+                        <span class="nvx-menu">
+                            <button type="button" tabindex="-1" class="nvx-pill @(nvCliMenu ? "nvx-sel" : "")" @onclick="() => nvCliMenu = !nvCliMenu">👤 <b>Cliente</b> ▾</button>
+                            @if (nvCliMenu)
+                            {
+                                <div class="nvx-drop">
+                                    <button type="button" @onclick="() => { nvCliMenu = false; AbrirFichaCliente(formClienteId); }">👁️ Ver comprobantes @if (!string.IsNullOrEmpty(UltimoComprobanteTxt)) { <span class="nvx-mut">· @UltimoComprobanteTxt</span> }</button>
+                                    <button type="button" @onclick="() => { nvCliMenu = false; mostrarListasPrecios = !mostrarListasPrecios; }">💲 Listas de precios <span class="nvx-mut">· @CategoriaClienteTxt</span></button>
+                                    <button type="button" @onclick="async () => { nvCliMenu = false; await AbrirEditarClienteVentana(nvCli); }">✏️ Editar cliente</button>
+                                    <button type="button" @onclick="async () => { nvCliMenu = false; nvPanel = null; await ClearCliente(); }">× Cambiar cliente</button>
+                                </div>
+                            }
+                        </span>
+                        <button type="button" tabindex="-1" class="nvx-pill nvx-comp @NvSel("cab")" @onclick='() => NvAbrir("cab")' title="Tipo de comprobante, empresa, condición de IVA, pago y fecha">
+                            <b>@NvTipoCorto()</b> <span class="nvx-v">@NvCabResumen()</span> @(nvPanel == "cab" ? "▴" : "▾")
+                        </button>
+                    </div>
+                }
+                <div class="nv-card @(modoVentaRapida ? "" : "nv-cab") @(NvCompacta ? (nvPanel == "cab" ? "nvx-cab-flot" : "nvx-oculto") : "")" style="@(modoVentaRapida ? "display: flex; flex-direction: column; gap: 1rem; align-items: stretch;" : "")">
 
                 @* 2026-07-01: Al editar, arranca colapsado — barra resumen (cliente + tipo + fecha)
                    con boton "Editar cabecera" que expande los campos completos. Foco: los productos. *@
@@ -2330,6 +2387,7 @@
                 @if (!nvNueva) { @NvFragMaquinas }
 
                 </div> @* fin wrapper header (Fila 1 + Cliente) *@
+                </div> @* fin nvx-cabwrap / nvx-contents *@
 
                 @* ── Items ── *@
                 @* 2026-06-17: bloque compactado — sin caja, header chico. *@
@@ -5897,6 +5955,31 @@
     private bool nvNueva;            // versión nueva activa en ESTA computadora (localStorage "nv-version")
     private string? nvPanel;         // botón abierto: ent | cli | dep | env | maq | esp | map
     private bool nvBorrVer;          // versión nueva: lista de borradores del equipo desplegada
+    private bool nvCliMenu;          // versión nueva: menú "Cliente ▾" abierto
+    /// <summary>Versión nueva con cliente elegido: la cabecera va resumida en una línea.</summary>
+    private bool NvCompacta => nvNueva && formClienteId > 0 && !modoVentaRapida && !editingVentaId.HasValue;
+
+    private string NvTipoCorto() => formTipoComprobante switch
+    {
+        "FA" => "Factura A", "FB" => "Factura B", "FC" => "Factura C",
+        "X" => "Cotización X", "PRO" => "Presupuesto",
+        _ => formTipoComprobante
+    };
+
+    private string NvCabResumen()
+    {
+        var p = new List<string>();
+        if (formTipoComprobante is "FA" or "FB" or "FC")
+        {
+            var acc = arcaAccounts.FirstOrDefault(a => a.Id == formArcaAccountId);
+            if (acc is not null) p.Add(ArcaAccountLabel(acc).Split(" — ")[0].Trim());
+        }
+        p.Add(CondicionIvaLabel(formCondicionIva));
+        if (!string.IsNullOrWhiteSpace(formCondicionPago))
+            p.Add(char.ToUpper(formCondicionPago[0]) + formCondicionPago[1..].ToLowerInvariant());
+        p.Add(formFecha.ToString("dd/MM"));
+        return "· " + string.Join(" · ", p);
+    }
     private string NvOc(string k) => nvNueva && nvPanel != k ? "nvx-oculto" : "";
     private string NvSel(string k) => nvPanel == k ? "nvx-sel" : "";
     private void NvAbrir(string k) => nvPanel = nvPanel == k ? null : k;
