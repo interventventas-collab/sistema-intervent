@@ -268,6 +268,22 @@
     /* Tarjetas de abajo: Entrega | Al emitir */
     .nv-fin { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
     .nv-fin > .nv-card:only-child { grid-column: 1 / -1; }
+    /* 2026-12-03: versión nueva — lista tipo EXCEL: filas y columnas marcadas, número de fila, filas intercaladas. */
+    .nvx-lista { border: 1px solid #9ca3af; border-radius: 4px; background: #fff; }
+    .nvx-lista table.data-table { border-collapse: collapse; width: 100%; }
+    .nvx-lista table.data-table th, .nvx-lista table.data-table td { border: 1px solid #c7ccd4; }
+    .nvx-lista table.data-table thead th { background: #e5e7eb; color: #374151; border-bottom: 2px solid #9ca3af; }
+    .nvx-lista table.data-table tbody tr.nvx-par:not([style*="background"]) > td { background-color: #f4f7fb; }
+    .nvx-lista table.data-table tbody tr:hover > td { background-color: #eef6ff; }
+    .nvx-lista table.data-table .nvx-n { width: 44px; min-width: 44px; text-align: center; background: #f1f3f5 !important; color: #6b7280; font-size: 0.78rem; font-weight: 600; border-right: 2px solid #c7ccd4; padding: 0.3rem 0.2rem; }
+    .nvx-lista table.data-table thead .nvx-n { background: #e5e7eb !important; }
+    .nvx-lista tr.nvx-vacia > td { height: 40px; padding: 0; }
+    /* triangulito ▼ de Formato, como la lista desplegable de Excel */
+    .nvx-fmt { position: relative; display: block; }
+    .nvx-fmt > select.form-input { appearance: none; -webkit-appearance: none; width: 100%; min-width: 110px; padding: 0.3rem 32px 0.3rem 0.5rem; font-size: 0.88rem; border: 1px solid #d1d5db; border-radius: 3px; background-color: #fff; cursor: pointer; font-family: inherit; font-style: normal; color: #111827; }
+    .nvx-fmt > select.form-input:focus { outline: 2px solid #16a34a; outline-offset: -1px; }
+    .nvx-fmt::after { content: "▼"; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; display: flex; align-items: center; justify-content: center;
+        font-size: 9px; color: #374151; background: #f3f4f6; border: 1px solid #9ca3af; border-radius: 2px; pointer-events: none; }
     /* 2026-12-03: versión nueva — renglón que se está CAMBIANDO (azul) y renglón recién agregado (destello verde). */
     .nvx-lista tr.nvx-reemp > td { background: #eff6ff !important; box-shadow: inset 0 2px 0 #3b82f6, inset 0 -2px 0 #3b82f6; }
     .nvx-lista tr.nvx-flash > td { animation: nvxFlash 1.8s ease-out; }
@@ -304,6 +320,15 @@
         border: 1.5px solid #2563eb; box-shadow: 0 14px 36px rgba(15,23,42,0.25); }
     .nv-main.nvx { position: relative; }
     .nvx-linea { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; }
+    /* 2026-12-03: la línea del cliente va en la barra de título */
+    .nvx-linea.nvx-linea-tit { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; padding: 0 0 0 14px; margin-left: 12px; margin-right: 12px; border-left: 1px solid #d1d5db; gap: 8px; }
+    .nvx-linea-tit .nvx-pill { flex: 0 0 auto; }
+    .nvx-linea-tit .nvx-pill.nvx-comp { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+    .nvx-linea-tit .nvx-pill.nvx-comp .nvx-v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nvx-cli-caja { display: inline-flex; align-items: center; gap: 8px; border: 1.5px solid #93c5fd; background: #f8fbff; border-radius: 10px; padding: 3px 4px 3px 10px; white-space: nowrap; flex: 0 1 auto; min-width: 0; }
+    .nvx-cli-caja .nvx-cli-nom { overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
+    .nvx-lapiz { border: 1px solid #cbd5e1; background: #fff; border-radius: 7px; padding: 1px 7px; cursor: pointer; font-size: 0.9rem; line-height: 1.3; }
+    .nvx-lapiz:hover { border-color: #3b82f6; background: #eff6ff; }
     .nvx-cli-num { font-family: monospace; font-weight: 700; color: #1d4ed8; font-size: 0.85rem; }
     .nvx-cli-nom { font-size: 1rem; font-weight: 700; color: #111827; }
     .nvx-mut { color: #6b7280; font-size: 0.78rem; font-weight: 400; }
@@ -1623,6 +1648,7 @@
                         </span>
                     }
                 </h3>
+                @if (NvCompacta) { @NvFragLinea }
                 <div style="display:flex; gap:0.4rem; align-items:center;">
                     @* 2026-12-02: probar la VERSIÓN NUEVA de la pantalla. Queda guardado en esta computadora. *@
                     @if (nvNueva)
@@ -1737,54 +1763,7 @@
                    Tocando el comprobante (o lo que debe / bonificación) la cabecera completa se abre flotando
                    encima, sin correr nada. Sin cliente, venta rápida o editando: cabecera de siempre. *@
                 <div class="@(nvNueva ? "nvx-cabwrap" : "nvx-contents")">
-                @if (NvCompacta)
-                {
-                    var nvCli = clientes?.FirstOrDefault(x => x.Id == formClienteId);
-                    <div class="nv-card nvx-linea">
-                    @if (modoVentaRapida)
-                    {
-                        @* 2026-12-02: venta rápida — el nombre que se cargó a mano; tocando se abren los datos. *@
-                        <button type="button" tabindex="-1" class="nvx-pill @NvSel("cab")" @onclick='() => NvAbrir("cab")' title="Datos del cliente de la venta rápida">
-                            ⚡ <b>Venta rápida</b> <span class="nvx-v">@(string.IsNullOrWhiteSpace(vrNombre) ? "sin nombre" : vrNombre)@(string.IsNullOrWhiteSpace(vrCuit) ? "" : $" · {vrCuit}")</span>
-                        </button>
-                        <button type="button" tabindex="-1" class="nvx-pill" @onclick="DesactivarVentaRapida" title="Volver a buscar un cliente de la lista">× Elegir cliente de la lista</button>
-                    }
-                    else
-                    {
-                        <span class="nvx-cli-num">#@(nvCli?.CodigoInterno?.ToString() ?? nvCli?.Codigo ?? "—")</span>
-                        <b class="nvx-cli-nom">@(nvCli?.Nombre ?? "?")</b>
-                        <span class="nvx-mut">@CategoriaClienteTxt</span>
-                        @if (unpaidPrevSales.Count > 0)
-                        {
-                            <button type="button" tabindex="-1" class="nvx-pill nvx-debe" title="Ver y elegir qué se suma al saldo anterior"
-                                    @onclick='() => { nvPanel = "cab"; saldoAnteriorExpandido = true; }'>⚠ Debe $@FormatMoney(UnpaidPrevTotal) <span class="nvx-v">· @unpaidPrevSales.Count cbte@(unpaidPrevSales.Count == 1 ? "" : "s")</span></button>
-                        }
-                        @if (!string.IsNullOrWhiteSpace(nvCli?.Notas))
-                        {
-                            <span class="nvx-pill" title="@nvCli!.Notas" style="cursor: help;">📌 <span class="nvx-v">Notas del cliente</span></span>
-                        }
-                        @if (bonifVenta?.Vigente == true)
-                        {
-                            <button type="button" tabindex="-1" class="nvx-pill" @onclick='() => NvAbrir("cab")'>🎁 <span class="nvx-v">Plan de bonificación</span></button>
-                        }
-                        <span class="nvx-menu">
-                            <button type="button" tabindex="-1" class="nvx-pill @(nvCliMenu ? "nvx-sel" : "")" @onclick="() => nvCliMenu = !nvCliMenu">👤 <b>Cliente</b> ▾</button>
-                            @if (nvCliMenu)
-                            {
-                                <div class="nvx-drop">
-                                    <button type="button" @onclick="() => { nvCliMenu = false; AbrirFichaCliente(formClienteId); }">👁️ Ver comprobantes @if (!string.IsNullOrEmpty(UltimoComprobanteTxt)) { <span class="nvx-mut">· @UltimoComprobanteTxt</span> }</button>
-                                    <button type="button" @onclick="() => { nvCliMenu = false; mostrarListasPrecios = !mostrarListasPrecios; }">💲 Listas de precios <span class="nvx-mut">· @CategoriaClienteTxt</span></button>
-                                    <button type="button" @onclick="async () => { nvCliMenu = false; await AbrirEditarClienteVentana(nvCli); }">✏️ Editar cliente</button>
-                                    <button type="button" @onclick="async () => { nvCliMenu = false; nvPanel = null; await ClearCliente(); }">× Cambiar cliente</button>
-                                </div>
-                            }
-                        </span>
-                    }
-                        <button type="button" tabindex="-1" class="nvx-pill nvx-comp @NvSel("cab")" @onclick='() => NvAbrir("cab")' title="Tipo de comprobante, empresa, condición de IVA, pago y fecha">
-                            <b>@NvTipoCorto()</b> <span class="nvx-v">@NvCabResumen()</span> @(nvPanel == "cab" ? "▴" : "▾")
-                        </button>
-                    </div>
-                }
+                @* 2026-12-03: la línea del cliente subió a la barra de título (NvFragLinea). *@
                 <div class="nv-card @(modoVentaRapida ? "" : "nv-cab") @(NvCompacta ? (nvPanel == "cab" ? "nvx-cab-flot" : "nvx-oculto") : "")" style="@(modoVentaRapida ? "display: flex; flex-direction: column; gap: 1rem; align-items: stretch;" : "")">
 
                 @* 2026-07-01: Al editar, arranca colapsado — barra resumen (cliente + tipo + fecha)
@@ -2965,7 +2944,17 @@
                     }
                     }
 
-                    @if (formItems.Count == 0)
+                    @if (formItems.Count == 0 && nvNueva)
+                    {
+                        @* 2026-12-03: versión nueva — grilla tipo Excel vacía, con los renglones numerados. *@
+                        <div class="table-responsive nvx-lista" style="margin-top: 0.5rem;">
+                            <table class="data-table" style="font-size: 0.85rem;">
+                                <thead><tr><th class="nvx-n">#</th><th style="width: 70px; text-align: right;">Cant.</th><th style="width: 130px;">Formato</th><th>Producto</th><th style="width: 130px; text-align: right;">P. Unit.</th><th style="width: 90px; text-align: right;">Desc %</th><th style="width: 140px; text-align: right;">Subtotal</th><th style="width: 70px;"></th></tr></thead>
+                                <tbody>@NvFilasVacias(0)</tbody>
+                            </table>
+                        </div>
+                    }
+                    else if (formItems.Count == 0)
                     {
                         <div style="padding: 0.8rem; text-align: center; color: #9ca3af; font-size: 0.9rem;">
                             Sin items. Elegí un producto, formato y tocá <strong>+ Agregar</strong>.
@@ -2982,6 +2971,7 @@
                             <table class="data-table" style="font-size: 0.85rem;">
                                 <thead>
                                     <tr>
+                                        @if (nvNueva) { <th class="nvx-n">#</th> }
                                         <th style="width: 70px; text-align: right;">Cant.</th>
                                         <th style="width: 130px;">Formato</th>
                                         <th>Producto</th>
@@ -3010,6 +3000,7 @@
                                         // 2026-09-15: bloques para las flechitas de subir/bajar (un combo se mueve entero).
                                         var bloquesItems = BloquesDeItems();
                                         var ultimoBloqueInicio = bloquesItems.Count > 0 ? bloquesItems[^1][0] : -1;
+                                        var nvNro = 0;   // 2026-12-03: número de renglón (versión nueva, tipo Excel)
                                     }
                                     @for (int idx = 0; idx < cotizacion.Items.Count; idx++)
                                     {
@@ -3043,7 +3034,9 @@
                                             }));
                                             var hayPrecioOverride = idxsGrupo.Any(ix => formItems[ix].PrecioUnitarioOverride.HasValue);
                                             var descPctCombo = formItems[i].DescuentoPct;
-                                            <tr style="background: #fff7ed;">
+                                            nvNro++;
+                                            <tr class="@NvFilaClase(i) @(nvNueva && nvNro % 2 == 0 ? "nvx-par" : "")" data-nvi="@i" style="background: #fff7ed;">
+                                                @if (nvNueva) { <td class="nvx-n">@nvNro</td> }
                                                 <td style="text-align: right;">
                                                     <input class="form-input" type="number" step="1" min="1"
                                                            style="width: 70px; text-align: right; padding: 0.25rem 0.4rem; font-size: 0.9rem; font-weight: 700;"
@@ -3119,7 +3112,9 @@
                                            con raya del color al costado. Rojo solo si el cliente casi siempre lleva 1 kg. *@
                                         var fracColor = FraccionColor(ci.ProductoId, ci.Formato);
                                         var fmtRojo = fmtAlerta && (fracColor is null || ClienteSueleLlevar1Kg(ci.ProductoId, ci.Formato));
-                                        <tr class="@NvFilaClase(i)" data-nvi="@i" style="@(rojo || (fmtRojo && fracColor is null) ? "background: #fef2f2;" : fracColor is not null ? $"background: {fracColor.Value.Fondo};" : "")">
+                                        nvNro++;
+                                        <tr class="@NvFilaClase(i) @(nvNueva && nvNro % 2 == 0 ? "nvx-par" : "")" data-nvi="@i" style="@(rojo || (fmtRojo && fracColor is null) ? "background: #fef2f2;" : fracColor is not null ? $"background: {fracColor.Value.Fondo};" : "")">
+                                            @if (nvNueva) { <td class="nvx-n">@nvNro</td> }
                                             <td style="text-align: right; @(fracColor is not null ? $"box-shadow: inset 5px 0 0 {fracColor.Value.Borde};" : "")">
                                                 <input class="form-input" type="number" step="1" min="1"
                                                        style="width: 70px; text-align: right; padding: 0.25rem 0.4rem; font-size: 0.9rem; font-weight: 700;"
@@ -3138,8 +3133,10 @@
                                                 }
                                                 @if (fmtEditable)
                                                 {
+                                                    @* 2026-12-03: versión nueva — triangulito ▼ tipo Excel (envoltorio .nvx-fmt). *@
+                                                    <span class="@(nvNueva ? "nvx-fmt" : "nvx-contents")">
                                                     <select class="form-input"
-                                                            style="@(fmtAlerta ? "padding:0.2rem 0.4rem; font-size:0.9rem; text-transform:uppercase; border-radius:6px; width:100%; min-width:120px; max-width:170px; " + FmtCss(ci.ProductoId, ci.Formato) : "padding:0.15rem 0.4rem; font-size:0.82rem; font-family:Georgia,serif; font-style:italic; background:#f3f4f6; border:1px dashed #9ca3af; border-radius:12px; color:#4b5563; width:100%; min-width:120px; max-width:170px;")"
+                                                            style="@(nvNueva ? (fmtAlerta ? FmtCss(ci.ProductoId, ci.Formato) : "") : "") @(nvNueva ? "" : fmtAlerta ? "padding:0.2rem 0.4rem; font-size:0.9rem; text-transform:uppercase; border-radius:6px; width:100%; min-width:120px; max-width:170px; " + FmtCss(ci.ProductoId, ci.Formato) : "padding:0.15rem 0.4rem; font-size:0.82rem; font-family:Georgia,serif; font-style:italic; background:#f3f4f6; border:1px dashed #9ca3af; border-radius:12px; color:#4b5563; width:100%; min-width:120px; max-width:170px;")"
                                                             value="@ci.Formato"
                                                             @onchange="@(e => OnItemFormatoChanged(i, e.Value?.ToString()))"
                                                             title="@(FormatoParaMostrar(ci.ProductoId, ci.Formato)) — Formato de venta. Al cambiarlo se recalcula el precio del catálogo (se pierde el precio manual si lo habías pisado).">
@@ -3148,6 +3145,7 @@
                                                             <option value="@opt.Value">@opt.Label</option>
                                                         }
                                                     </select>
+                                                    </span>
                                                 }
                                                 else
                                                 {
@@ -3416,6 +3414,7 @@
                                             </td>
                                         </tr>
                                     }
+                                    @if (nvNueva) { @NvFilasVacias(nvNro) }
                                 </tbody>
                             </table>
                         </div>
@@ -6083,6 +6082,7 @@
     private async Task NvCambiarVersion(bool nueva)
     {
         nvNueva = nueva;
+        nvMedido = false;   // 2026-12-03: volver a medir cuántos renglones entran
         nvPanel = null;
         if (nueva) formModalMode = "MAXIMIZADO";   // la nueva va a pantalla completa
         try { await JS.InvokeVoidAsync("localStorage.setItem", "nv-version", nueva ? "nueva" : "vieja"); } catch { }
@@ -6137,6 +6137,59 @@
 
     // Estas tres partes de la cabecera se dibujan arriba en la versión de siempre y, en la nueva,
     // abajo cuando se toca su botón (Especial / Mapa / Máquina). Es el MISMO código en los dos lados.
+
+    // 2026-12-03: versión nueva — cliente + comprobante en la barra de título (al lado de Venta | Alquiler).
+    private RenderFragment NvFragLinea => @<div class="nvx-linea nvx-linea-tit">
+                    @{ var nvCli = clientes?.FirstOrDefault(x => x.Id == formClienteId); }
+                    @if (modoVentaRapida)
+                    {
+                        @* 2026-12-02: venta rápida — el nombre que se cargó a mano; tocando se abren los datos. *@
+                        <button type="button" tabindex="-1" class="nvx-pill @NvSel("cab")" @onclick='() => NvAbrir("cab")' title="Datos del cliente de la venta rápida">
+                            ⚡ <b>Venta rápida</b> <span class="nvx-v">@(string.IsNullOrWhiteSpace(vrNombre) ? "sin nombre" : vrNombre)@(string.IsNullOrWhiteSpace(vrCuit) ? "" : $" · {vrCuit}")</span>
+                        </button>
+                        <button type="button" tabindex="-1" class="nvx-pill" @onclick="DesactivarVentaRapida" title="Volver a buscar un cliente de la lista">× Elegir cliente de la lista</button>
+                    }
+                    else
+                    {
+                        <span class="nvx-cli-caja">
+                            <span class="nvx-cli-num">#@(nvCli?.CodigoInterno?.ToString() ?? nvCli?.Codigo ?? "—")</span>
+                            <b class="nvx-cli-nom">@(nvCli?.Nombre ?? "?")</b>
+                            <span class="nvx-mut">@CategoriaClienteTxt</span>
+                            @* 2026-12-03: ✏️ = cambiar de cliente (los productos quedan cargados). *@
+                            <button type="button" tabindex="-1" class="nvx-lapiz" title="Cambiar de cliente (los productos quedan cargados)"
+                                    @onclick="async () => { nvCliMenu = false; nvPanel = null; await ClearCliente(); }">✏️</button>
+                        </span>
+                        @if (unpaidPrevSales.Count > 0)
+                        {
+                            <button type="button" tabindex="-1" class="nvx-pill nvx-debe" title="Ver y elegir qué se suma al saldo anterior"
+                                    @onclick='() => { nvPanel = "cab"; saldoAnteriorExpandido = true; }'>⚠ Debe $@FormatMoney(UnpaidPrevTotal) <span class="nvx-v">· @unpaidPrevSales.Count cbte@(unpaidPrevSales.Count == 1 ? "" : "s")</span></button>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(nvCli?.Notas))
+                        {
+                            <span class="nvx-pill" title="@nvCli!.Notas" style="cursor: help;">📌 <span class="nvx-v">Notas del cliente</span></span>
+                        }
+                        @if (bonifVenta?.Vigente == true)
+                        {
+                            <button type="button" tabindex="-1" class="nvx-pill" @onclick='() => NvAbrir("cab")'>🎁 <span class="nvx-v">Plan de bonificación</span></button>
+                        }
+                        <span class="nvx-menu">
+                            <button type="button" tabindex="-1" class="nvx-pill @(nvCliMenu ? "nvx-sel" : "")" @onclick="() => nvCliMenu = !nvCliMenu">👤 <b>Cliente</b> ▾</button>
+                            @if (nvCliMenu)
+                            {
+                                <div class="nvx-drop">
+                                    <button type="button" @onclick="() => { nvCliMenu = false; AbrirFichaCliente(formClienteId); }">👁️ Ver comprobantes @if (!string.IsNullOrEmpty(UltimoComprobanteTxt)) { <span class="nvx-mut">· @UltimoComprobanteTxt</span> }</button>
+                                    <button type="button" @onclick="() => { nvCliMenu = false; mostrarListasPrecios = !mostrarListasPrecios; }">💲 Listas de precios <span class="nvx-mut">· @CategoriaClienteTxt</span></button>
+                                    <button type="button" @onclick="async () => { nvCliMenu = false; await AbrirEditarClienteVentana(nvCli); }">✏️ Editar cliente</button>
+                                    <button type="button" @onclick="async () => { nvCliMenu = false; nvPanel = null; await ClearCliente(); }">× Cambiar cliente</button>
+                                </div>
+                            }
+                        </span>
+                    }
+                        <button type="button" tabindex="-1" class="nvx-pill nvx-comp @NvSel("cab")" @onclick='() => NvAbrir("cab")' title="Tipo de comprobante, empresa, condición de IVA, pago y fecha">
+                            <b>@NvTipoCorto()</b> <span class="nvx-v">@NvCabResumen()</span> @(nvPanel == "cab" ? "▴" : "▾")
+                        </button>
+    </div>;
+
     private RenderFragment NvFragEspecial => @<div style="display: contents;">
                 @if (formClienteId > 0)
                 {
@@ -8556,11 +8609,23 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender) await NvLeerVersionAsync();   // 2026-12-02: versión nueva de Nueva venta (por computadora)
+        // 2026-12-03: se vuelve a medir cuando cambia lo que rodea a la lista (cliente elegido, lista vacía, tamaño de ventana, borradores).
+        var nvKey = $"{NvCompacta}|{formItems.Count == 0}|{formModalMode}|{borradorBannerVisible}|{teamBorradores.Count > 0}";
+        if (nvKey != nvMedidoKey) { nvMedido = false; nvMedidoKey = nvKey; }
+        if (nvNueva && showForm && !nvMedido)
+        {
+            try
+            {
+                var filas = await JS.InvokeAsync<int>("eval", "(function(){var l=document.querySelector('.nvx-lista');if(!l)return 0;var h=(l.querySelector('thead')||{offsetHeight:34}).offsetHeight;return Math.floor((l.clientHeight-h)/41);})()");
+                if (filas > 0) { nvMedido = true; if (filas != nvFilasVis) { nvFilasVis = Math.Clamp(filas, 3, 40); StateHasChanged(); } }
+            }
+            catch { nvMedido = true; }
+        }
         if (nvScrollA is int nvSa)
         {
             nvScrollA = null;
             // Se repite un par de veces: algunos renglones terminan de dibujarse un instante después (vencimiento, stock).
-            try { await JS.InvokeVoidAsync("eval", $"(function(){{var f=function(){{var l=document.querySelector('.nvx-lista');if(!l)return;var r=l.querySelector('tr[data-nvi=\"{nvSa}\"]');if({(nvSaAbajo ? "true" : "false")}||!r){{l.scrollTop=l.scrollHeight;}}else{{r.scrollIntoView({{block:'nearest'}});}}}};f();setTimeout(f,150);setTimeout(f,500);setTimeout(f,1200);}})()"); } catch { }
+            try { await JS.InvokeVoidAsync("eval", $"(function(){{var f=function(){{var l=document.querySelector('.nvx-lista');if(!l)return;var r=l.querySelector('tr[data-nvi=\"{nvSa}\"]');if({(nvSaAbajo ? "true" : "false")}||!r){{var rs=l.querySelectorAll('tr[data-nvi]');var u=rs[rs.length-1];if(u){{var d=u.getBoundingClientRect().bottom-l.getBoundingClientRect().bottom+42;if(d>0)l.scrollTop+=d;}}}}else{{r.scrollIntoView({{block:'nearest'}});}}}};f();setTimeout(f,150);setTimeout(f,500);setTimeout(f,1200);}})()"); } catch { }
         }
         AvisarMenuSiCambioLaVentana();
         // 2026-06-22: cuando el usuario activa un filtro (escribe en el buscador, selecciona
@@ -11537,6 +11602,26 @@
     private int nvUltimaCant;         // para saber si se agregó algo
     private int? nvUltimoIdx;         // renglón recién agregado/cambiado (destello verde)
     private int? nvScrollA; private bool nvSaAbajo;
+
+    private int nvFilasVis = 12;      // cuántos renglones entran en la pantalla (se mide al abrir)
+    private bool nvMedido;
+    private string nvMedidoKey = "";
+    private int NvVacias(int ocupadas) => Math.Max(1, nvFilasVis - ocupadas);
+    private RenderFragment NvFilasVacias(int ocupadas) => __b =>
+    {
+        int seq = 0;
+        for (var e = 1; e <= NvVacias(ocupadas); e++)
+        {
+            var nro = ocupadas + e;
+            __b.OpenElement(seq++, "tr");
+            __b.SetKey(nro);
+            __b.AddAttribute(seq++, "class", nro % 2 == 0 ? "nvx-vacia nvx-par" : "nvx-vacia");
+            __b.OpenElement(seq++, "td"); __b.AddAttribute(seq++, "class", "nvx-n"); __b.AddContent(seq++, nro); __b.CloseElement();
+            for (var c = 0; c < 7; c++) { __b.OpenElement(seq++, "td"); __b.CloseElement(); }
+            __b.CloseElement();
+            seq = 0;
+        }
+    };
 
     private string NvFilaClase(int i) => !nvNueva ? "" : i == nvReemplazoIdx ? "nvx-reemp" : i == nvUltimoIdx ? "nvx-flash" : "";
     private int NvCantInicial() => nvReemplazoIdx is int r && r < formItems.Count ? Math.Max(1, formItems[r].Cantidad) : 1;
