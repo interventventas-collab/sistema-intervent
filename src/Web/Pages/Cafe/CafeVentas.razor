@@ -272,6 +272,11 @@
        sube y baja, abajo los botones. Cada botón abre su panel flotando encima, sin correr nada. */
     .modal-overlay.nvx-full { left: 0 !important; z-index: 2000; }
     .nvx-contents { display: contents; }
+    .nvx-pill.nvx-maq { padding: 0; gap: 0; overflow: hidden; }
+    .nvx-pill.nvx-maq > button { background: none; border: none; font: inherit; color: inherit; cursor: pointer; padding: 6px 10px 6px 12px; display: inline-flex; align-items: center; gap: 6px; }
+    .nvx-pill.nvx-maq > .nvx-maq-ver { padding: 6px 10px; border-left: 1px solid #e5e7eb; color: #6b7280; }
+    .nvx-pill.nvx-maq.nvx-on { border-color: #86efac; background: #f0fdf4; }
+    .nvx-pill.nvx-maq.nvx-on .nvx-v { color: #166534; }
     /* Totales + Emitir abajo a la derecha, a la altura de la fila de botones (la columna derecha se va). */
     .modal-body.nv-body.nvx-body { grid-template-columns: minmax(0, 1fr); position: relative; }
     .nvx-aside { position: absolute; right: 18px; bottom: 14px; width: 600px; z-index: 50; }
@@ -1728,6 +1733,16 @@
                 {
                     var nvCli = clientes?.FirstOrDefault(x => x.Id == formClienteId);
                     <div class="nv-card nvx-linea">
+                    @if (modoVentaRapida)
+                    {
+                        @* 2026-12-02: venta rápida — el nombre que se cargó a mano; tocando se abren los datos. *@
+                        <button type="button" tabindex="-1" class="nvx-pill @NvSel("cab")" @onclick='() => NvAbrir("cab")' title="Datos del cliente de la venta rápida">
+                            ⚡ <b>Venta rápida</b> <span class="nvx-v">@(string.IsNullOrWhiteSpace(vrNombre) ? "sin nombre" : vrNombre)@(string.IsNullOrWhiteSpace(vrCuit) ? "" : $" · {vrCuit}")</span>
+                        </button>
+                        <button type="button" tabindex="-1" class="nvx-pill" @onclick="DesactivarVentaRapida" title="Volver a buscar un cliente de la lista">× Elegir cliente de la lista</button>
+                    }
+                    else
+                    {
                         <span class="nvx-cli-num">#@(nvCli?.CodigoInterno?.ToString() ?? nvCli?.Codigo ?? "—")</span>
                         <b class="nvx-cli-nom">@(nvCli?.Nombre ?? "?")</b>
                         <span class="nvx-mut">@CategoriaClienteTxt</span>
@@ -1756,6 +1771,7 @@
                                 </div>
                             }
                         </span>
+                    }
                         <button type="button" tabindex="-1" class="nvx-pill nvx-comp @NvSel("cab")" @onclick='() => NvAbrir("cab")' title="Tipo de comprobante, empresa, condición de IVA, pago y fecha">
                             <b>@NvTipoCorto()</b> <span class="nvx-v">@NvCabResumen()</span> @(nvPanel == "cab" ? "▴" : "▾")
                         </button>
@@ -1765,7 +1781,7 @@
 
                 @* 2026-07-01: Al editar, arranca colapsado — barra resumen (cliente + tipo + fecha)
                    con boton "Editar cabecera" que expande los campos completos. Foco: los productos. *@
-                @if (editingVentaId.HasValue && !editHeaderExpanded)
+                @if (editingVentaId.HasValue && !editHeaderExpanded && !nvNueva)
                 {
                     var clienteResumen = clientes?.FirstOrDefault(c => c.Id == formClienteId);
                     var tipoLabel = formTipoComprobante switch
@@ -1819,7 +1835,7 @@
                 }
 
                 @* ── FILA 1: 4 CAMPOS CHICOS EN GRID ── *@
-                @if (!modoVentaRapida && (!editingVentaId.HasValue || editHeaderExpanded))
+                @if (!modoVentaRapida && (!editingVentaId.HasValue || editHeaderExpanded || nvNueva))
                 {
                     <div class="nv-cab-fila1">
                         <div class="form-group" style="margin: 0;">
@@ -1969,7 +1985,7 @@
                 }
 
                 @* ── ② CLIENTE ── (oculto en modo edicion cuando la cabecera esta colapsada) *@
-                @if (!editingVentaId.HasValue || editHeaderExpanded)
+                @if (!editingVentaId.HasValue || editHeaderExpanded || nvNueva)
                 {
                 <div class="nv-cab-cli" style="min-width: 0;">
                     <div style="display: flex; align-items: center; gap: 0.4rem; margin-bottom: 0.5rem; flex-wrap: wrap;">
@@ -2001,7 +2017,7 @@
                         <div class="form-row">
                             <div class="form-group" style="flex: 2;">
                                 <label class="form-label">Nombre / Razón social *</label>
-                                <input class="form-input" type="text" @bind="vrNombre" placeholder="Ej: Juan Pérez · CONSUMIDOR FINAL · Kiosko de la esquina..." />
+                                <input id="vr-nombre" class="form-input" type="text" @bind="vrNombre" placeholder="Ej: Juan Pérez · CONSUMIDOR FINAL · Kiosko de la esquina..." />
                             </div>
                             <div class="form-group" style="flex: 1;">
                                 <label class="form-label">Tipo</label>
@@ -2047,6 +2063,13 @@
                                 <input class="form-input" type="text" @bind="vrRazonSocial" placeholder="Si difiere del nombre" />
                             </div>
                         </div>
+                        @if (nvNueva)
+                        {
+                            @* 2026-12-03: versión nueva — los datos flotan encima de la lista; este botón los cierra y pasa a cargar productos. *@
+                            <div style="display: flex; justify-content: flex-end; margin-top: 0.4rem;">
+                                <button type="button" class="btn btn-primary" @onclick='() => FocusFieldAsync("nv-producto")'>Listo, cargar productos ↓</button>
+                            </div>
+                        }
                     }
                     else
                     {
@@ -3987,8 +4010,15 @@
                         @if (formClienteId > 0 && maquinasRenglones.Count > 0)
                         {
                             var nvMaqSi = maquinasRenglones.Count(m => m.Tildado);
-                            <button type="button" tabindex="-1" class="nvx-pill @NvSel("maq") @(nvMaqSi == 0 ? "nvx-off" : "")" @onclick='() => NvAbrir("maq")'
-                                    title="@(string.Join("\n", maquinasRenglones.Select(m => (m.Tildado ? "✓ " : "✗ ") + m.Texto)))">☕ <b>Máquina@(maquinasRenglones.Count > 1 ? "s" : "")</b> <span class="nvx-v">@(nvMaqSi == 0 ? "no sale" : (maquinasRenglones.Count > 1 ? $"salen {nvMaqSi} ✓" : "sale ✓"))</span></button>
+                            @* 2026-12-02: ☕ tocar = sale / no sale (queda guardado en el cliente). Pasando el mouse
+                               se ve el detalle; con ▾ se abre para elegir máquina por máquina. *@
+                            <span class="nvx-pill nvx-maq @(nvMaqSi == 0 ? "nvx-off" : "nvx-on") @NvSel("maq")">
+                                <button type="button" tabindex="-1" @onclick="() => MaquinasSaleTodasAsync(nvMaqSi == 0)"
+                                        title="@(string.Join("\n", maquinasRenglones.Select(m => m.Texto)) + "\n\nTocá para que " + (nvMaqSi == 0 ? "salga" : "NO salga") + " en el comprobante. Queda guardado para la próxima venta de este cliente.")">
+                                    @(nvMaqSi == 0 ? "☐" : "☑") ☕ <b>Máquina@(maquinasRenglones.Count > 1 ? "s" : "")</b> <span class="nvx-v">@(nvMaqSi == 0 ? "no sale" : (maquinasRenglones.Count > 1 ? $"salen {nvMaqSi}" : "sale en el comprobante"))</span>
+                                </button>
+                                <button type="button" tabindex="-1" class="nvx-maq-ver" title="Ver el detalle" @onclick='() => NvAbrir("maq")'>▾</button>
+                            </span>
                         }
                         @if (formClienteId > 0)
                         {
@@ -4404,6 +4434,25 @@
                             <span class="cierre-ic">🧾</span>
                             <span style="flex: 1; white-space: pre-line;">@(string.IsNullOrWhiteSpace(formObservaciones) ? "" : formObservaciones.Trim())<span class="cierre-sub">@(string.IsNullOrWhiteSpace(formObservaciones) ? "sin comentario para el cliente" : " · lo ve el cliente")</span></span>
                             <span class="cierre-pen">✏</span>
+                        </div>
+                    }
+
+                    @* ── 2026-12-02: ☕ máquina del cliente (sale o no en el comprobante). Tocar = cambiar. ── *@
+                    @if (formClienteId > 0 && maquinasRenglones.Count > 0)
+                    {
+                        var cMaqSi = maquinasRenglones.Where(m => m.Tildado).ToList();
+                        <div class="cierre-line" @onclick="() => MaquinasSaleTodasAsync(cMaqSi.Count == 0)"
+                             title="Tocá para que @(cMaqSi.Count == 0 ? "salga" : "NO salga") en el comprobante (queda guardado en el cliente)">
+                            <span class="cierre-ic">☕</span>
+                            @if (cMaqSi.Count > 0)
+                            {
+                                <span style="flex: 1;">@string.Join(" · ", cMaqSi.Select(m => MaquinaCorta(m.Texto)))<span class="cierre-sub"> · sale en el comprobante</span></span>
+                            }
+                            else
+                            {
+                                <span style="flex: 1; color: #9ca3af;">Máquina@(maquinasRenglones.Count > 1 ? "s" : "") del cliente · <b>NO sale</b> en el comprobante</span>
+                            }
+                            <span class="cierre-pen">⇄</span>
                         </div>
                     }
 
@@ -5978,7 +6027,7 @@
     private bool nvBorrVer;          // versión nueva: lista de borradores del equipo desplegada
     private bool nvCliMenu;          // versión nueva: menú "Cliente ▾" abierto
     /// <summary>Versión nueva con cliente elegido: la cabecera va resumida en una línea.</summary>
-    private bool NvCompacta => nvNueva && formClienteId > 0 && !modoVentaRapida && !editingVentaId.HasValue;
+    private bool NvCompacta => nvNueva && (modoVentaRapida || formClienteId > 0);
 
     private string NvTipoCorto() => formTipoComprobante switch
     {
@@ -6140,7 +6189,7 @@
                             <label style="display: flex; align-items: flex-start; gap: 0.35rem; margin-top: 0.15rem; cursor: pointer; @(mr.Tildado ? "" : "color:#9ca3af;")"
                                    title="Que salga en el comprobante">
                                 <input type="checkbox" tabindex="-1" checked="@mr.Tildado" style="margin: 0.1rem 0 0;"
-                                       @onchange="@(e => mrRef.Tildado = (bool)(e.Value ?? false))" />
+                                       @onchange="@(async e => { mrRef.Tildado = (bool)(e.Value ?? false); await GuardarPrefMaquinasAsync(); })" />
                                 <span>@mr.Texto</span>
                             </label>
                         }
@@ -8264,6 +8313,35 @@
     // Mismo criterio que el "Saldo anterior": venta nueva arranca tildado, al editar arranca
     // destildado (no meter nada retroactivo) salvo lo que la venta ya tenía guardado.
     private class MaquinaRenglon { public string Texto = ""; public bool Tildado; }
+
+    /// <summary>2026-12-02: ☕ tildar / destildar TODAS las máquinas y recordarlo en la ficha del cliente.</summary>
+    private async Task MaquinasSaleTodasAsync(bool sale)
+    {
+        foreach (var m in maquinasRenglones) m.Tildado = sale;
+        await GuardarPrefMaquinasAsync();
+    }
+
+    /// <summary>Guarda en la ficha si la máquina sale (alguna tildada) para que la próxima venta arranque igual.</summary>
+    private async Task GuardarPrefMaquinasAsync()
+    {
+        var c = clientes?.FirstOrDefault(x => x.Id == formClienteId);
+        if (c is null || maquinasRenglones.Count == 0) return;
+        var sale = maquinasRenglones.Any(m => m.Tildado);
+        if ((c.MaquinasEnComprobante != false) == sale) return;   // ya estaba así
+        try
+        {
+            var r = await Api.UpdateCafeClienteAsync(formClienteId, new UpdateCafeClienteRequest { MaquinasEnComprobante = sale });
+            if (r is not null) c.MaquinasEnComprobante = sale ? null : false;
+        }
+        catch { /* si no se pudo guardar, la venta sigue igual */ }
+    }
+
+    /// <summary>Texto corto de la máquina para la línea ☕ ("Máquina en comodato: molino X").</summary>
+    private static string MaquinaCorta(string t)
+    {
+        var i = t.IndexOf(". Es propiedad", StringComparison.OrdinalIgnoreCase);
+        return (i > 0 ? t[..i] : t).Trim().TrimEnd('.');
+    }
     private List<MaquinaRenglon> maquinasRenglones = new();
     // true = se pudo leer el resumen de máquinas. Si falló, al editar NO se toca lo guardado.
     private bool maquinasCargadas;
@@ -8283,7 +8361,9 @@
         try
         {
             var lista = await Api.GetMaquinasResumenAsync(formClienteId) ?? new();
-            var porDefecto = !editingVentaId.HasValue;
+            // 2026-12-02: si a este cliente le destildaron la máquina, la próxima venta arranca destildada.
+            var porDefecto = !editingVentaId.HasValue
+                && clientes?.FirstOrDefault(x => x.Id == formClienteId)?.MaquinasEnComprobante != false;
             foreach (var m in lista)
             {
                 // Si ya está en lo guardado (mismo tipo + misma máquina), no la repetimos.
@@ -11088,13 +11168,16 @@
         unpaidPrevSales = new();
         maquinasRenglones = new();  // 2026-10-06
         topProductsForClient = new();
+        if (nvNueva) nvPanel = "cab";   // 2026-12-02: versión nueva — los datos del cliente se cargan en la cabecera flotante
         await Cotizar();
+        if (nvNueva) { StateHasChanged(); await Task.Delay(30); await FocusFieldAsync("vr-nombre"); }
     }
 
     /// <summary>Sale del modo "Venta Rápida" y vuelve al buscador de clientes del catálogo.</summary>
     private void DesactivarVentaRapida()
     {
         modoVentaRapida = false;
+        if (nvPanel == "cab") nvPanel = null;
         vrNombre = vrRazonSocial = vrCuit = vrDireccion = vrLocalidad = vrCiudad = vrCp = vrTelefono = vrDomicilioEntrega = "";
     }
 
@@ -11416,6 +11499,8 @@
     // de mouse sigue intacto — esto solo suma atajos, no reemplaza nada.
     private async Task FocusFieldAsync(string id)
     {
+        // 2026-12-02: versión nueva — al pasar a cargar productos se cierra la cabecera flotante.
+        if (id == "nv-producto" && nvPanel == "cab") { nvPanel = null; StateHasChanged(); await Task.Delay(20); }
         try { await JS.InvokeVoidAsync("focusElementById", id); }
         catch { /* el elemento puede no estar todavia en el DOM en ese instante */ }
     }

@@ -45,7 +45,8 @@ public class CafeClientesController : ControllerBase
         c.EnviarSiempreEmail, c.EnviarSiempreWhatsapp,
         c.LocalidadEntrega,
         c.ComprobantePreferido,
-        c.CpEntrega, c.ProvinciaEntrega, c.PisoDeptoEntrega);
+        c.CpEntrega, c.ProvinciaEntrega, c.PisoDeptoEntrega,
+        MaquinasEnComprobante: c.MaquinasEnComprobante);
 
     [HttpGet]
     public async Task<IActionResult> GetAll()
@@ -435,6 +436,8 @@ public class CafeClientesController : ControllerBase
                 return BadRequest(new { error = "Comprobante preferido inválido" });
             c.ComprobantePreferido = cp == "" ? null : cp;
         }
+        // 2026-12-02: ☕ ¿su máquina sale en el comprobante? (true se guarda como null = lo de siempre).
+        if (req.MaquinasEnComprobante.HasValue) c.MaquinasEnComprobante = req.MaquinasEnComprobante.Value ? null : false;
         // 2026-08-14: vínculo con comprador de MercadoLibre. ClearMeliVinculo lo borra; si no,
         // un MeliBuyerId con valor lo setea/actualiza (junto con el nickname que venga).
         if (req.ClearMeliVinculo) { c.MeliBuyerId = null; c.MeliNickname = null; }

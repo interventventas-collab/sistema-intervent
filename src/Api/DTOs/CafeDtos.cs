@@ -34,7 +34,9 @@ public record CafeClienteDto(
     // Alquileres = reservas de alquiler. OtrosMovimientos = tiene cobranzas o maquinas en comodato.
     // Sirve para mostrar "7 compras · ultima hace 6 dias" y para mandar al fondo del buscador a los
     // ~8.700 clientes de la migracion que nunca tuvieron nada.
-    int Compras = 0, DateTime? UltimaCompra = null, int Alquileres = 0, bool OtrosMovimientos = false);
+    int Compras = 0, DateTime? UltimaCompra = null, int Alquileres = 0, bool OtrosMovimientos = false,
+    // 2026-12-02: ¿la máquina en comodato/financiada sale en el comprobante? null = sí (default) · false = no.
+    bool? MaquinasEnComprobante = null);
 
 // 2026-07-29: Direcciones de entrega múltiples por cliente.
 public record CafeDireccionDto(
@@ -153,6 +155,8 @@ public class UpdateCafeClienteRequest
     /// <summary>2026-10-16: comprobante de siempre. null = no tocar · "" = se elige cada vez ·
     /// "FACTURA" / "X" / "PRO".</summary>
     public string? ComprobantePreferido { get; set; }
+    /// <summary>2026-12-02: ¿su máquina sale en el comprobante? null = no tocar · true / false.</summary>
+    public bool? MaquinasEnComprobante { get; set; }
     /// <summary>2026-08-14: vincular (o revincular) este cliente con un comprador de MercadoLibre.
     /// Si viene MeliBuyerId, se guarda el vínculo. Si viene ClearMeliVinculo=true, se borra.</summary>
     public long? MeliBuyerId { get; set; }

@@ -44,6 +44,8 @@ public class CafeClienteDto
     public bool EnviarSiempreWhatsapp { get; set; }
     /// <summary>2026-10-16: comprobante que se le hace siempre: null (se elige cada vez) / FACTURA / X / PRO.</summary>
     public string? ComprobantePreferido { get; set; }
+    /// <summary>2026-12-02: ¿su máquina sale en el comprobante? null = sí · false = no.</summary>
+    public bool? MaquinasEnComprobante { get; set; }
     /// <summary>2026-08-14: BuyerId del comprador de MercadoLibre vinculado (null si no tiene vínculo).</summary>
     public long? MeliBuyerId { get; set; }
     /// <summary>Nickname del usuario de MercadoLibre vinculado.</summary>
@@ -156,6 +158,8 @@ public class UpdateCafeClienteRequest
     public bool? EnviarSiempreWhatsapp { get; set; }
     /// <summary>2026-10-16: comprobante de siempre. null = no tocar · "" = se elige cada vez · FACTURA / X / PRO.</summary>
     public string? ComprobantePreferido { get; set; }
+    /// <summary>2026-12-02: ¿su máquina sale en el comprobante? null = no tocar.</summary>
+    public bool? MaquinasEnComprobante { get; set; }
     /// <summary>2026-08-14: vincular (MeliBuyerId con valor) o desvincular (ClearMeliVinculo=true)
     /// el cliente de un comprador de MercadoLibre.</summary>
     public long? MeliBuyerId { get; set; }
