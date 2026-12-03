@@ -558,7 +558,7 @@ public class CafeCotizacionPdfService
                         fc.Item().PaddingTop(5).Column(lm =>
                         {
                             foreach (var linea in v.LeyendaMaquinas!.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-                                lm.Item().Text(linea.Trim()).FontColor(Colors.Grey.Darken2);
+                                lm.Item().Text(linea.Trim()).FontSize(7).FontColor(Colors.Grey.Darken1);   // 2026-12-02: más chico
                         });
                     }
 

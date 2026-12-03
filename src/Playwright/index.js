@@ -3298,6 +3298,9 @@ async function leerOtpShellDesdeGmail(gmailUser, gmailPass, sinceEpochMs) {
       if (pos < 0) continue;
       const after = T.slice(pos + kw.length, pos + kw.length + 60).replace(/[^A-Z0-9]/g, '');
       const cand = after.slice(0, 6);
+      // 02/12/2026: justo después de "(OTP)" el código puede venir SOLO con letras (FAQHTT)
+      // o solo con números; antes exigíamos mezcla y el robot descartaba el mail.
+      if ((kw === '(OTP)' || kw === 'OTP)') && cand.length === 6) return cand;
       if (esCodigo(cand)) return cand;
     }
     // Fallback: token contiguo de 6 (letra+dígito).

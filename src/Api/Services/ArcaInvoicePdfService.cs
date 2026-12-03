@@ -301,14 +301,8 @@ public class ArcaInvoicePdfService
                     }
                 });
 
-                if (!string.IsNullOrWhiteSpace(comp.LeyendaMaquinas))
-                {
-                    contentCol.Item().PaddingTop(6).Column(lm =>
-                    {
-                        foreach (var linea in comp.LeyendaMaquinas!.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-                            lm.Item().Text(linea.Trim()).FontSize(8).FontColor(Colors.Grey.Darken2);
-                    });
-                }
+                // 2026-12-02: la leyenda de máquinas (comodato/financiada) pasó al pie, entre los datos
+                // del banco y el QR de ARCA, en letra chica gris (pedido del dueño: "más sutil").
                 });
 
                 // ───── FOOTER ─────
@@ -364,30 +358,31 @@ public class ArcaInvoicePdfService
                          !string.IsNullOrWhiteSpace(emisor.BancoCbu) ||
                          !string.IsNullOrWhiteSpace(emisor.BancoAlias)))
                     {
-                        col.Item().PaddingTop(6).Border(0.8f).BorderColor(Colors.Grey.Darken1)
-                            .Background(Colors.Grey.Lighten4).Padding(5).Column(bc =>
+                        // 2026-12-02: más sutil (pedido del dueño): un renglón gris sin caja ni fondo.
+                        col.Item().PaddingTop(6).Text(t =>
                         {
-                            bc.Item().AlignCenter().Text("DATOS PARA TRANSFERENCIA")
-                                .FontSize(7).Bold().LetterSpacing(0.06f).FontColor(Colors.Grey.Darken3);
-                            bc.Item().PaddingTop(2).Row(br =>
+                            void Dato(string etiqueta, string? valor, bool primero = false)
                             {
-                                br.RelativeItem(1).AlignCenter().Column(c =>
-                                {
-                                    c.Item().AlignCenter().Text("Banco").FontSize(6).FontColor(Colors.Grey.Darken1);
-                                    c.Item().AlignCenter().Text(emisor.BancoNombre ?? "—").FontSize(10).Bold();
-                                });
-                                br.RelativeItem(2).BorderLeft(0.4f).BorderRight(0.4f).BorderColor(Colors.Grey.Lighten1)
-                                    .AlignCenter().Column(c =>
-                                {
-                                    c.Item().AlignCenter().Text("CBU").FontSize(6).FontColor(Colors.Grey.Darken1);
-                                    c.Item().AlignCenter().Text(emisor.BancoCbu ?? "—").FontSize(10).Bold().FontFamily("Courier");
-                                });
-                                br.RelativeItem(1).AlignCenter().Column(c =>
-                                {
-                                    c.Item().AlignCenter().Text("Alias").FontSize(6).FontColor(Colors.Grey.Darken1);
-                                    c.Item().AlignCenter().Text(emisor.BancoAlias ?? "—").FontSize(10).Bold();
-                                });
-                            });
+                                if (string.IsNullOrWhiteSpace(valor)) return;
+                                if (!primero) t.Span("   ·   ").FontSize(8).FontColor(Colors.Grey.Medium);
+                                t.Span(etiqueta + " ").FontSize(7).FontColor(Colors.Grey.Darken1);
+                                t.Span(valor.Trim()).FontSize(8).SemiBold().FontColor(Colors.Grey.Darken3);
+                            }
+                            t.Span("Para transferir:  ").FontSize(7).FontColor(Colors.Grey.Darken1);
+                            Dato("Banco", emisor.BancoNombre, primero: true);
+                            Dato("CBU", emisor.BancoCbu, primero: string.IsNullOrWhiteSpace(emisor.BancoNombre));
+                            Dato("Alias", emisor.BancoAlias,
+                                primero: string.IsNullOrWhiteSpace(emisor.BancoNombre) && string.IsNullOrWhiteSpace(emisor.BancoCbu));
+                        });
+                    }
+
+                    // 2026-12-02: máquinas del cliente (comodato/financiada), chiquito y gris, arriba del QR de ARCA.
+                    if (!string.IsNullOrWhiteSpace(comp.LeyendaMaquinas))
+                    {
+                        col.Item().PaddingTop(3).Column(lm =>
+                        {
+                            foreach (var linea in comp.LeyendaMaquinas!.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                                lm.Item().Text(linea.Trim()).FontSize(7).FontColor(Colors.Grey.Darken1);
                         });
                     }
 
