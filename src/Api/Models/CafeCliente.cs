@@ -155,6 +155,10 @@ public class CafeCliente
     [MaxLength(10)]
     public string? ComprobantePreferido { get; set; }
 
+    /// <summary>2026-12-02: ¿la máquina en comodato / financiada sale en el comprobante? null = sí (lo
+    /// de siempre) · false = no. Se guarda solo al tocar el ☕ de la venta: la próxima arranca igual.</summary>
+    public bool? MaquinasEnComprobante { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; }
 }

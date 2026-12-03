@@ -8362,6 +8362,12 @@ IF COL_LENGTH('Cafe_Clientes','ComprobantePreferido') IS NULL
     ALTER TABLE Cafe_Clientes ADD ComprobantePreferido NVARCHAR(10) NULL;
 GO
 
+-- 02/12/2026: la maquina en comodato / financiada del cliente sale o no en el comprobante
+-- (NULL = si, lo de siempre · 0 = no). Se guarda al tocar el boton del cafe en la venta.
+IF COL_LENGTH('Cafe_Clientes','MaquinasEnComprobante') IS NULL
+    ALTER TABLE Cafe_Clientes ADD MaquinasEnComprobante BIT NULL;
+GO
+
 -- ============================================================
 -- 17/10/2026: presupuestos de PRODUCTOS pasados por el chat (boton Cotizar productos).
 -- Pegados al TELEFONO como los de alquiler. Se guardan solos al tocar "Pasar al chat" y
