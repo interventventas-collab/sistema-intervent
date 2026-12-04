@@ -5,6 +5,8 @@
     function acomodar() {
         var l = document.querySelector('.nvx-lista');
         if (!l) return;
+        // el encabezado y el renglón de carga dejan el mismo lugar que la barrita de desplazamiento
+        if (l.parentElement) l.parentElement.style.setProperty('--nvx-barra', Math.max(0, l.offsetWidth - l.clientWidth - 2) + 'px');
         var vac = l.querySelectorAll('tr.nvx-vacia');
         if (!vac.length || !l.clientHeight) return;
         var usado = 0;
