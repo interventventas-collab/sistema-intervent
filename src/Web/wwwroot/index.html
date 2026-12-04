@@ -70,7 +70,7 @@
     <script src="js/lcv-visor.js?v=20261118"></script>
     <script src="js/imprimir-pdf.js?v=20261128"></script>
     <script src="js/wa-fijo-flot.js?v=20261119"></script>
-    <script src="js/monto.js?v=20261126a"></script>
+    <script src="js/monto.js?v=20261204a"></script>
     <script src="js/ofi-ubicaciones.js?v=20261023a"></script>
     <script src="js/plano-deposito.js?v=20261202a"></script>
     <script src="js/plano3d.js?v=20261130b"></script>
@@ -1153,7 +1153,7 @@
             if (e.ctrlKey || e.altKey || e.metaKey) return;
             if (!document.querySelector('#calc-floating .calc-grid')) return;
             var ae = document.activeElement;
-            if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) return;
+            if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.closest('.cal2'))) return;
             var k = e.key;
             var ok = (k >= '0' && k <= '9') || k === '+' || k === '-' || k === '*' || k === '/'
                 || k === '.' || k === ',' || k === 'Enter' || k === '=' || k === 'Backspace'

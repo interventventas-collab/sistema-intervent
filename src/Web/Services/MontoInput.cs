@@ -28,6 +28,17 @@ public static class MontoInput
     /// </summary>
     public static string FormatoCantidad(decimal v) => v.ToString("#,0.##");
 
+    /// <summary>04/12/2026: agrega los puntos de miles a un numero que se esta tipeando ("1234,5" -> "1.234,5").</summary>
+    public static string ConPuntos(string s)
+    {
+        var coma = s.IndexOf(',');
+        var ent = coma < 0 ? s : s[..coma];
+        var desde = ent.StartsWith('-') ? 1 : 0;
+        if (ent.Length == desde || !ent.Skip(desde).All(char.IsDigit)) return s;
+        for (var i = ent.Length - 3; i > desde; i -= 3) ent = ent.Insert(i, ".");
+        return coma < 0 ? ent : ent + s[coma..];
+    }
+
     /// <summary>
     /// Interpreta lo que tipeo el usuario. Acepta lo que se ve en pantalla ("392.040,00"),
     /// lo que sale de copiar y pegar ("$ 392.040,00"), un numero pelado ("392040"),

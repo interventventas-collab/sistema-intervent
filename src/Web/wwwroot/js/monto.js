@@ -1,10 +1,13 @@
 // 26/11/2026: casilleros de plata (formas de cobro y de pago) que se escriben "a la argentina"
 // mientras se tipea: los puntos de miles se ponen solos y el PUNTO que toca el usuario funciona
 // como COMA (centavos). Ej.: tipea 155.50 -> ve 155,50; tipea 200000 -> ve 200.000.
+// data-monto="0" = solo enteros (unidades de stock); data-monto="3" = hasta 3 decimales (kg). Vacio = 2.
 // Se activa poniendo data-monto en el <input type="text">. El texto que queda es el mismo que
 // entiende MontoInput.TryParse en C# ("1.500.000,50"), asi que el @bind no cambia.
 (function () {
     function esMonto(el) { return el && el.tagName === 'INPUT' && el.hasAttribute('data-monto'); }
+
+    function decimales(el) { var d = parseInt(el.getAttribute('data-monto'), 10); return isNaN(d) ? 2 : d; }
 
     // Cuantos caracteres "que importan" (digitos, coma, signo) hay antes de la posicion pos.
     function significativos(s, pos) {
@@ -13,12 +16,12 @@
         return n;
     }
 
-    function formatear(s) {
+    function formatear(s, maxDec) {
         var neg = /^\s*-/.test(s);
         s = s.replace(/[^\d,]/g, '');
         var i = s.indexOf(',');
         var ent = i < 0 ? s : s.slice(0, i);
-        var dec = i < 0 ? null : s.slice(i + 1).replace(/,/g, '').slice(0, 2);
+        var dec = i < 0 || maxDec === 0 ? null : s.slice(i + 1).replace(/,/g, '').slice(0, maxDec);
         ent = ent.replace(/^0+(?=\d)/, '');
         if (ent === '' && dec !== null) ent = '0';
         ent = ent.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
@@ -29,7 +32,7 @@
     function aplicar(el) {
         var v = el.value, pos = el.selectionStart == null ? v.length : el.selectionStart;
         var k = significativos(v, pos);
-        var nuevo = formatear(v);
+        var nuevo = formatear(v, decimales(el));
         if (nuevo === v) return;
         el.value = nuevo;
         var p = 0, c = 0;
@@ -60,6 +63,7 @@
         if (ini == null) return;
         if (e.inputType === 'insertText' && (e.data === '.' || e.data === ',')) {
             e.preventDefault();
+            if (decimales(el) === 0) return;        // solo enteros: los puntos se ponen solos
             var sinSel = el.value.slice(0, ini) + el.value.slice(fin);
             if (sinSel.indexOf(',') >= 0) return;   // ya hay coma: no hace nada
             el.setRangeText(',', ini, fin, 'end');

@@ -40,6 +40,34 @@ public static class NumeroEnLetras
         return sb.ToString();
     }
 
+    private static string Entero(long n) // 0 en adelante, en masculino y sin la unidad ("un", "dos mil")
+    {
+        if (n == 0) return "cero";
+        long millon = n / 1_000_000, resto = n % 1_000_000;
+        var s = millon == 0 ? "" : millon == 1 ? "un millón" : Miles(millon) + " millones";
+        return resto == 0 ? s : (s + " " + Miles(resto)).Trim();
+    }
+
+    /// <summary>04/12/2026: una cantidad escrita, sin "pesos": 2000 -> "dos mil", -21 -> "menos veintiuno".</summary>
+    public static string Cantidad(decimal v)
+    {
+        var s = Entero((long)Math.Abs(v));
+        if (s.EndsWith("veintiún")) s = s[..^8] + "veintiuno";
+        else if (s == "un" || s.EndsWith(" un")) s += "o";
+        return (v < 0 ? "menos " : "") + s;
+    }
+
+    /// <summary>04/12/2026: kilos escritos: 2,5 -> "dos kilos y quinientos gramos".</summary>
+    public static string Kilos(decimal v)
+    {
+        var g = (long)Math.Round(Math.Abs(v) * 1000m);
+        long kg = g / 1000, gr = g % 1000;
+        var partes = new List<string>();
+        if (kg > 0 || gr == 0) partes.Add(Entero(kg) + (kg == 1 ? " kilo" : kg >= 1_000_000 && kg % 1_000_000 == 0 ? " de kilos" : " kilos"));
+        if (gr > 0) partes.Add(Entero(gr) + (gr == 1 ? " gramo" : " gramos"));
+        return (v < 0 ? "menos " : "") + string.Join(" y ", partes);
+    }
+
     /// <summary>Devuelve el monto escrito, ej: "Doscientos veintiséis millones ... pesos".</summary>
     public static string PesosEnLetras(decimal monto)
     {

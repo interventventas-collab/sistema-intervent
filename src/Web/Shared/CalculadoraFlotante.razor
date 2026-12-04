@@ -38,7 +38,7 @@
         <div class="calc-body">
         @if (tab == "numeros")
         {
-            <div class="calc-display" title="@history">@display</div>
+            <div class="calc-display" title="@history">@MontoInput.ConPuntos(display)</div>
             <div class="calc-grid">
                 <button class="calc-btn calc-fn" @onclick="Clear">C</button>
                 <button class="calc-btn calc-fn" @onclick="ClearEntry">CE</button>
@@ -991,7 +991,7 @@
         }
         operador = op;
         esperandoNuevoNumero = true;
-        history = $"{FormatNumber(acumulado!.Value)} {OpSymbol(op)}";
+        history = $"{MontoInput.ConPuntos(FormatNumber(acumulado!.Value))} {OpSymbol(op)}";
         StateHasChanged();
     }
 
@@ -1014,7 +1014,7 @@
             "/" => b == 0 ? double.NaN : acumulado.Value / b,
             _ => b
         };
-        history = $"{FormatNumber(acumulado.Value)} {OpSymbol(operador)} {FormatNumber(b)} =";
+        history = $"{MontoInput.ConPuntos(FormatNumber(acumulado.Value))} {OpSymbol(operador)} {MontoInput.ConPuntos(FormatNumber(b))} =";
         if (double.IsNaN(r) || double.IsInfinity(r)) { display = "Error"; acumulado = null; }
         else { display = FormatNumber(r); acumulado = r; }
         esperandoNuevoNumero = true;
