@@ -1278,7 +1278,7 @@ public class DepositoTareasController : ControllerBase
 
     public record AlqEquipoCant(string Nombre, int Cantidad);
     public record AlqReservaDepo(int Id, string Numero, string Cliente, string? Direccion, DateTime Entrega, DateTime Retiro,
-        string Estado, List<AlqEquipoCant> Equipos);
+        string Estado, List<AlqEquipoCant> Equipos, bool EntregaSinFecha = false, bool RetiroSinFecha = false);
     public record AlqMovDepo(string Tipo, List<AlqEquipoCant> Equipos, List<int> Reservas);
     public record AlqDiaDepo(DateTime Fecha, List<AlqMovDepo> Movimientos);
     public record AlqDepoRes(List<AlqDiaDepo> Dias, List<AlqReservaDepo> Reservas, int HoyYManiana);
@@ -1297,7 +1297,7 @@ public class DepositoTareasController : ControllerBase
         var reservas = await q.OrderBy(r => r.FechaEntrega).ThenBy(r => r.Numero)
             .Select(r => new
             {
-                r.Id, r.Numero, r.FechaEntrega, r.FechaRetiro, r.Estado, r.DireccionEvento,
+                r.Id, r.Numero, r.FechaEntrega, r.FechaRetiro, r.Estado, r.DireccionEvento, r.EntregaSinFecha, r.RetiroSinFecha,
                 Cliente = r.ClienteNav != null ? r.ClienteNav.Nombre : ""
             }).ToListAsync();
         var ids = reservas.Select(r => r.Id).ToList();
@@ -1308,7 +1308,7 @@ public class DepositoTareasController : ControllerBase
 
         var lista = reservas.Select(r => new AlqReservaDepo(r.Id, r.Numero, r.Cliente, r.DireccionEvento, r.FechaEntrega.Date, r.FechaRetiro.Date, r.Estado,
             items.Where(i => i.ReservaId == r.Id).GroupBy(i => i.Nombre).Select(g => new AlqEquipoCant(g.Key, g.Sum(x => x.Cantidad)))
-                .OrderByDescending(x => x.Cantidad).ToList())).ToList();
+                .OrderByDescending(x => x.Cantidad).ToList(), r.EntregaSinFecha, r.RetiroSinFecha)).ToList();
 
         List<AlqEquipoCant> Sumar(IEnumerable<AlqReservaDepo> rs) => rs.SelectMany(r => r.Equipos)
             .GroupBy(e => e.Nombre).Select(g => new AlqEquipoCant(g.Key, g.Sum(x => x.Cantidad)))
@@ -1366,7 +1366,7 @@ public class DepositoTareasController : ControllerBase
         var emps = await _db.NomEmpleados.AsNoTracking().ToDictionaryAsync(e => e.Id, e => NombreCorto(e.Nombre));
         var rids = tareas.Select(t => t.AlqReservaId!.Value).Distinct().ToList();
         var extra = await _db.AlqReservas.AsNoTracking().Where(r => rids.Contains(r.Id))
-            .Select(r => new { r.Id, Tel = r.ClienteNav != null ? r.ClienteNav.Telefono : null, r.HoraInicio })
+            .Select(r => new { r.Id, Tel = r.ClienteNav != null ? r.ClienteNav.Telefono : null, r.HoraEntrega, r.HoraInicio })
             .ToDictionaryAsync(x => x.Id);
         var res = new List<AlqTableroItem>();
         foreach (var t in tareas)
@@ -1375,7 +1375,7 @@ public class DepositoTareasController : ControllerBase
             if (rv is null) continue;
             extra.TryGetValue(rv.Id, out var ex);
             res.Add(new AlqTableroItem(t.Id, t.Comentario, t.EmpleadoId is int e && emps.TryGetValue(e, out var n) ? n : null,
-                t.CreatedAt, t.TerminadaAt, t.TerminadaPor, ex?.Tel, ex?.HoraInicio, rv));
+                t.CreatedAt, t.TerminadaAt, t.TerminadaPor, ex?.Tel, string.IsNullOrWhiteSpace(ex?.HoraEntrega) ? (string.IsNullOrWhiteSpace(ex?.HoraInicio) ? null : "evento " + AlqTexto.Hora(ex.HoraInicio)) : ex.HoraEntrega, rv));
         }
         return Ok(res);
     }

@@ -41,6 +41,12 @@ public class AlqReserva
     public string? NotaEntrega { get; set; }
     [MaxLength(300)]
     public string? NotaRetiro { get; set; }
+    /// <summary>Comentario corto del evento. Los tres (entrega, evento, retiro) salen en el comprobante.</summary>
+    [MaxLength(300)]
+    public string? NotaEvento { get; set; }
+    /// <summary>true = no cargaron la entrega: FechaEntrega es un día estimado que no se muestra (ver AlqTexto).</summary>
+    public bool EntregaSinFecha { get; set; }
+    public bool RetiroSinFecha { get; set; }
 
     [MaxLength(300)]
     public string? DireccionEvento { get; set; }

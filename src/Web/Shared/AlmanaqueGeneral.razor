@@ -253,9 +253,9 @@
             foreach (var r in reservas.Where(r => r.Estado != "cancelado"))
             {
                 if (r.FechaEntrega.Date >= desde && r.FechaEntrega.Date <= hasta)
-                    lista.Add(new Ev(r.FechaEntrega.Date, "ent", r.ClienteNombre, $"entrega · {r.Numero}{(string.IsNullOrWhiteSpace(r.HoraEntrega) ? "" : " · " + r.HoraEntrega)}", r.DireccionEvento, "/alquileres/reservas"));
+                    lista.Add(new Ev(r.FechaEntrega.Date, "ent", r.ClienteNombre, $"entrega{(r.EntregaSinFecha ? " (día a coordinar)" : "")} · {r.Numero}{(string.IsNullOrWhiteSpace(r.HoraEntrega) ? "" : " · " + r.HoraEntrega)}", r.DireccionEvento, "/alquileres/reservas"));
                 if (r.FechaRetiro.Date >= desde && r.FechaRetiro.Date <= hasta)
-                    lista.Add(new Ev(r.FechaRetiro.Date, "ret", r.ClienteNombre, $"retiro · {r.Numero}{(string.IsNullOrWhiteSpace(r.HoraRetiro) ? "" : " · " + r.HoraRetiro)}", r.DireccionEvento, "/alquileres/reservas"));
+                    lista.Add(new Ev(r.FechaRetiro.Date, "ret", r.ClienteNombre, $"retiro{(r.RetiroSinFecha ? " (día a coordinar)" : "")} · {r.Numero}{(string.IsNullOrWhiteSpace(r.HoraRetiro) ? "" : " · " + r.HoraRetiro)}", r.DireccionEvento, "/alquileres/reservas"));
             }
             // 17/11/2026: pagos a proveedores programados (pendientes) de ese rango.
             try

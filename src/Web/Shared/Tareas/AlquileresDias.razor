@@ -65,7 +65,7 @@
                                         @if (r.Estado == "entregado" && m.Tipo == "SALE") { <span class="ad-g"> · ya salió</span> }
                                         @if (!string.IsNullOrWhiteSpace(r.Direccion)) { <div class="ad-g">📍 @r.Direccion</div> }
                                         <div>@string.Join(" · ", r.Equipos.Select(e => $"{e.Cantidad} {Corto(e.Nombre)}"))</div>
-                                        <div class="ad-g">sale @r.Entrega.ToString("dd/MM") · vuelve @r.Retiro.ToString("dd/MM")</div>
+                                        <div class="ad-g">sale @r.SaleTxt · vuelve @r.VuelveTxt</div>
                                     </div>
                                 }
                             }

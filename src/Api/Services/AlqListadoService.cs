@@ -27,11 +27,11 @@ public static class AlqListadoService
     private static bool Cancelada(AlqReserva r) => r.Estado == "cancelado";
     private static decimal Cobrado(AlqReserva r) => r.Sena + r.MontoCobrado;
     private static decimal Falta(AlqReserva r) => Cancelada(r) ? 0m : Math.Max(0m, r.MontoTotal - Cobrado(r));
-    private static DateTime Dia(AlqReserva r, bool porRetiro) => (porRetiro ? r.FechaRetiro : r.FechaEntrega).Date;
+    private static DateTime Dia(AlqReserva r, bool porRetiro) => (porRetiro ? r.FechaRetiro : r.FechaEvento ?? r.FechaEntrega).Date;
 
     private static string HoraEvento(AlqReserva r)
     {
-        var a = (r.HoraInicio ?? "").Trim(); var b = (r.HoraFin ?? "").Trim();
+        var a = AlqTexto.Hora(r.HoraInicio); var b = AlqTexto.Hora(r.HoraFin);
         return a.Length > 0 && b.Length > 0 ? $"{a} a {b}" : a.Length > 0 ? a : b.Length > 0 ? $"hasta {b}" : "";
     }
 
@@ -44,12 +44,13 @@ public static class AlqListadoService
 
     private static string Comentarios(AlqReserva r) => string.Join(" · ", new[]
     {
+        string.IsNullOrWhiteSpace(r.NotaEvento) ? null : "Evento: " + r.NotaEvento,
         string.IsNullOrWhiteSpace(r.NotaEntrega) ? null : "Entrega: " + r.NotaEntrega,
         string.IsNullOrWhiteSpace(r.NotaRetiro) ? null : "Retiro: " + r.NotaRetiro,
     }.Where(x => x is not null));
 
     private static List<AlqReserva> Ordenar(IEnumerable<AlqReserva> rs, bool porRetiro) =>
-        rs.OrderBy(r => Dia(r, porRetiro)).ThenBy(r => (porRetiro ? r.HoraRetiro : r.HoraEntrega) ?? "99").ThenBy(r => r.Id).ToList();
+        rs.OrderBy(r => Dia(r, porRetiro)).ThenBy(r => AlqTexto.Hora(porRetiro ? r.HoraRetiro : r.HoraInicio) is { Length: > 0 } h ? h : "99").ThenBy(r => r.Id).ToList();
 
     private static List<(string Key, string Titulo, float Ancho)> Elegidas(IEnumerable<string> cols)
     {
@@ -93,10 +94,10 @@ public static class AlqListadoService
                     Columna("Evento", r => Fecha(r.FechaEvento), "dd/mm/yyyy", 12);
                     Columna("Hora evento", r => HoraEvento(r), null, 15); break;
                 case "entrega":
-                    Columna("Entrega", r => Fecha(r.FechaEntrega), "dd/mm/yyyy", 12);
+                    Columna("Entrega", r => r.EntregaSinFecha ? "a coordinar" : Fecha(r.FechaEntrega), "dd/mm/yyyy", 12);
                     Columna("Hora entrega", r => r.HoraEntrega ?? "", null, 13); break;
                 case "retiro":
-                    Columna("Retiro", r => Fecha(r.FechaRetiro), "dd/mm/yyyy", 12);
+                    Columna("Retiro", r => r.RetiroSinFecha ? "a coordinar" : Fecha(r.FechaRetiro), "dd/mm/yyyy", 12);
                     Columna("Hora retiro", r => r.HoraRetiro ?? "", null, 13); break;
                 case "cliente": Columna(c.Titulo, r => r.ClienteNav?.Nombre ?? "", null, 32); break;
                 case "telefono": Columna(c.Titulo, r => r.ClienteNav?.Telefono ?? "", null, 18); break;
@@ -128,8 +129,8 @@ public static class AlqListadoService
         {
             "numero" => Numero(r),
             "evento" => Con(r.FechaEvento, HoraEvento(r)),
-            "entrega" => Con(r.FechaEntrega, r.HoraEntrega),
-            "retiro" => Con(r.FechaRetiro, r.HoraRetiro),
+            "entrega" => r.EntregaSinFecha ? "a coordinar" : Con(r.FechaEntrega, r.HoraEntrega),
+            "retiro" => r.RetiroSinFecha ? "a coordinar" : Con(r.FechaRetiro, r.HoraRetiro),
             "cliente" => r.ClienteNav?.Nombre ?? "",
             "telefono" => r.ClienteNav?.Telefono ?? "",
             "direccion" => r.DireccionEvento ?? "",
@@ -177,7 +178,7 @@ public static class AlqListadoService
                         {
                             dia = Dia(r, porRetiro);
                             table.Cell().ColumnSpan((uint)cols.Count).Background(Colors.Grey.Lighten3).Padding(4)
-                                .Text((porRetiro ? "Retiro " : "Entrega ") + dia.Value.ToString("dddd dd/MM/yyyy", Ar)).FontSize(10).Bold();
+                                .Text((porRetiro ? "Retiro " : "Evento ") + dia.Value.ToString("dddd dd/MM/yyyy", Ar)).FontSize(10).Bold();
                         }
                         foreach (var c in cols)
                         {

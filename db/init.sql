@@ -9746,3 +9746,11 @@ IF COL_LENGTH('Alq_Reservas','NotaEntrega') IS NULL ALTER TABLE Alq_Reservas ADD
 GO
 IF COL_LENGTH('Alq_Reservas','NotaRetiro') IS NULL ALTER TABLE Alq_Reservas ADD NotaRetiro NVARCHAR(300) NULL;
 GO
+
+-- 2026-12-04: alquileres, comentario corto del evento + entrega y retiro sin fecha cargada
+IF COL_LENGTH('Alq_Reservas','NotaEvento') IS NULL ALTER TABLE Alq_Reservas ADD NotaEvento NVARCHAR(300) NULL;
+GO
+IF COL_LENGTH('Alq_Reservas','EntregaSinFecha') IS NULL ALTER TABLE Alq_Reservas ADD EntregaSinFecha BIT NOT NULL CONSTRAINT DF_AlqReservas_EntregaSinFecha DEFAULT 0;
+GO
+IF COL_LENGTH('Alq_Reservas','RetiroSinFecha') IS NULL ALTER TABLE Alq_Reservas ADD RetiroSinFecha BIT NOT NULL CONSTRAINT DF_AlqReservas_RetiroSinFecha DEFAULT 0;
+GO

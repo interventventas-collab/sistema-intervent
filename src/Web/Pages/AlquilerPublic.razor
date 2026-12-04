@@ -94,9 +94,13 @@
                 @if (info.Retirado) { <span class="rp-badge ret">🔙 Retiró @info.RetiradoPorNombre</span> }
             </div>
             <div class="rp-fechas">
-                <div class="rp-fecha-box"><div class="lbl">Entrega</div><div class="val">@info.FechaEntrega.ToString("dd/MM") @info.HoraEntrega</div></div>
-                <div class="rp-fecha-box"><div class="lbl">Retiro</div><div class="val">@info.FechaRetiro.ToString("dd/MM") @info.HoraRetiro</div></div>
+                <div class="rp-fecha-box"><div class="lbl">Entrega</div><div class="val">@(info.EntregaSinFecha ? "a coordinar" : info.FechaEntrega.ToString("dd/MM")) @info.HoraEntrega</div></div>
+                <div class="rp-fecha-box"><div class="lbl">Retiro</div><div class="val">@(info.RetiroSinFecha ? "a coordinar" : info.FechaRetiro.ToString("dd/MM")) @info.HoraRetiro</div></div>
             </div>
+            @if (info.FechaEvento.HasValue)
+            {
+                <div class="rp-dir"><b>Evento:</b> @info.FechaEvento.Value.ToString("dd/MM") @info.HoraEvento @info.NotaEvento</div>
+            }
             @if (!string.IsNullOrWhiteSpace(info.NotaEntrega) && !info.Entregado)
             {
                 <div class="rp-dir"><b>Para la entrega:</b> @info.NotaEntrega</div>
@@ -417,5 +421,6 @@
         bool Entregado, string? EntregadoPorNombre, DateTime? EntregadoAt, string? ComentarioEntrega,
         bool Retirado, string? RetiradoPorNombre, DateTime? RetiradoAt, string? ComentarioRetiro,
         List<ItemReserva> Items,
-        string? HoraEntrega = null, string? HoraRetiro = null, string? NotaEntrega = null, string? NotaRetiro = null);
+        string? HoraEntrega = null, string? HoraRetiro = null, string? NotaEntrega = null, string? NotaRetiro = null,
+        string? NotaEvento = null, bool EntregaSinFecha = false, bool RetiroSinFecha = false, DateTime? FechaEvento = null, string? HoraEvento = null);
 }

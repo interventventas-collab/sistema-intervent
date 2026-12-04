@@ -83,8 +83,8 @@
                     }
                     <div class="mpc-est">@Equipos(r)</div>
                     <div class="oal-chico">
-                        sale @r.FechaEntrega.ToString("ddd dd/MM", Ar)@Quien(r.EntregadoPorRepartidorNombre ?? r.AsignadoARepartidorNombre, r.EntregadoAt is not null)
-                        · vuelve @r.FechaRetiro.ToString("ddd dd/MM", Ar)@Quien(r.RetiradoPorRepartidorNombre ?? r.AsignadoRetiroARepartidorNombre, r.RetiradoAt is not null)
+                        sale @AlqDias.Sale(r)@Quien(r.EntregadoPorRepartidorNombre ?? r.AsignadoARepartidorNombre, r.EntregadoAt is not null)
+                        · vuelve @AlqDias.Vuelve(r)@Quien(r.RetiradoPorRepartidorNombre ?? r.AsignadoRetiroARepartidorNombre, r.RetiradoAt is not null)
                     </div>
                     @if (!string.IsNullOrWhiteSpace(r.DireccionEvento))
                     {

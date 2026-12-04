@@ -89,11 +89,9 @@
     /* 04/12/2026: Nueva reserva — evento, entrega y retiro en partes */
     .alq-linea { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:0.6rem; }
     .alq-linea label { font-size:0.8rem; color:#6b7280; flex:0 0 170px; }
-    .alq-linea label.alq-hora { flex-basis:90px; }
+    .alq-linea label.alq-hora { flex-basis:125px; }
     .alq-linea label.alq-nota { flex:1 1 240px; }
     .alq-linea .form-input { width:100%; margin-top:0.2rem; }
-    .alq-parte { border-top:1px solid #d1d5db; padding:0.7rem 0; }
-    .alq-parte-t { font-weight:700; margin-bottom:0.4rem; } .alq-parte-t span { font-weight:400; font-size:0.82rem; color:#6b7280; margin-left:0.3rem; }
     .alq-volvio { font-size:0.78rem; padding:4px 9px; }
 </style>
 
@@ -392,12 +390,12 @@
                                         @if (hor.Length > 0) { <div class="alq-ev">@hor</div> }
                                         @if (atrasada)
                                         {
-                                            <div class="alq-chico">sale @r.FechaEntrega.ToString("dd/MM")</div>
-                                            <div class="alq-rojo" style="font-size:0.76rem;"><b>vuelve @r.FechaRetiro.ToString("dd/MM") · hace @((HoyAr - r.FechaRetiro.Date).Days) @((HoyAr - r.FechaRetiro.Date).Days == 1 ? "día" : "días")</b></div>
+                                            <div class="alq-chico">sale @AlqDias.Sale(r)</div>
+                                            <div class="alq-rojo" style="font-size:0.76rem;"><b>vuelve @AlqDias.Vuelve(r) · @(r.RetiroSinFecha ? "debió volver hace" : "hace") @((HoyAr - r.FechaRetiro.Date).Days) @((HoyAr - r.FechaRetiro.Date).Days == 1 ? "día" : "días")</b></div>
                                         }
                                         else
                                         {
-                                            <div class="alq-chico">sale @AlqDias.DiaCorto(r.FechaEntrega) @r.HoraEntrega · vuelve @AlqDias.DiaCorto(r.FechaRetiro) @r.HoraRetiro</div>
+                                            <div class="alq-chico">sale @AlqDias.Sale(r) @r.HoraEntrega · vuelve @AlqDias.Vuelve(r) @r.HoraRetiro</div>
                                         }
                                         @if (NoMarcadaEntregada(r))
                                         {
@@ -756,49 +754,17 @@
                         </div>
                     </div>
 
-                    @* 2026-12-04: evento arriba (lo único obligatorio es la fecha) y después dos partes, Entrega y Retiro,
-                       cada una con fecha, horario y comentario opcionales. Entrega y retiro se completan solas con el evento. *@
-                    <div class="alq-linea">
-                        <label>Fecha del evento *
-                            <input class="form-input" type="date" @bind="formFechaEvento" @bind:after="OnEventoChanged" min="2000-01-01" max="2100-12-31" />
-                        </label>
-                        <label class="alq-hora">Empieza
-                            <input class="form-input" type="text" placeholder="HH:mm" maxlength="5" @bind="formHoraInicio" />
-                        </label>
-                        <label class="alq-hora">Termina
-                            <input class="form-input" type="text" placeholder="HH:mm" maxlength="5" @bind="formHoraFin" />
-                        </label>
-                    </div>
-                    <div class="alq-parte">
-                        <div class="alq-parte-t">Entrega <span>@(formHoraEntrega == "" ? "sin horario" : formHoraEntrega + " hs")</span></div>
-                        <div class="alq-linea">
-                            <label>Fecha
-                                <input class="form-input" type="date" @bind="formFechaEntrega" @bind:after="OnEntregaRetiroChanged" min="2000-01-01" max="2100-12-31" />
-                            </label>
-                            <label class="alq-nota">Comentario
-                                <input class="form-input" maxlength="300" placeholder="Opcional. Lo ven el depósito y el repartidor." @bind="formNotaEntrega" />
-                            </label>
-                        </div>
-                        <HorasFila @bind-Value="formHoraEntrega" />
-                    </div>
-                    <div class="alq-parte">
-                        <div class="alq-parte-t">Retiro <span>@(formHoraRetiro == "" ? "sin horario" : formHoraRetiro + " hs")</span></div>
-                        <div class="alq-linea">
-                            <label>Fecha
-                                <input class="form-input" type="date" @bind="formFechaRetiro" @bind:after="OnEntregaRetiroChanged" min="2000-01-01" max="2100-12-31" />
-                            </label>
-                            <label class="alq-nota">Comentario
-                                <input class="form-input" maxlength="300" placeholder="Opcional. Lo ven el depósito y el repartidor." @bind="formNotaRetiro" />
-                            </label>
-                        </div>
-                        @if (verHorasRetiro)
-                        {
-                            <HorasFila @bind-Value="formHoraRetiro" />
-                        }
-                        else
-                        {
-                            <button type="button" class="btn btn-secondary" style="font-size:0.85rem;" @onclick="() => verHorasRetiro = true">+ Horario de retiro</button>
-                        }
+                    @* 2026-12-04: tres renglones iguales. Lo único obligatorio es la fecha del evento; entrega y retiro
+                       no se precargan: quedan "a coordinar" y en el papel salen en blanco para anotar a mano. *@
+                    <AlqMomento Titulo="Entrega" Aclaracion="No obligatorio" @bind-Abierto="verEntrega" OnQuitar="QuitarEntrega"
+                                @bind-Fecha="formFechaEntrega" @bind-Fecha:after="OnEntregaRetiroChanged" @bind-Hora="formHoraEntrega" @bind-Nota="formNotaEntrega" />
+                    <AlqMomento Titulo="Evento" Aclaracion="Fecha obligatoria" Obligatorio="true" ConFin="true"
+                                @bind-Fecha="formFechaEvento" @bind-Fecha:after="OnEventoChanged" @bind-Hora="formHoraInicio" @bind-HoraFin="formHoraFin" @bind-Nota="formNotaEvento" />
+                    <AlqMomento Titulo="Retiro" Aclaracion="No obligatorio" @bind-Abierto="verRetiro" OnQuitar="QuitarRetiro"
+                                @bind-Fecha="formFechaRetiro" @bind-Fecha:after="OnEntregaRetiroChanged" @bind-Hora="formHoraRetiro" @bind-Nota="formNotaRetiro" />
+                    <div class="am">
+                        <div class="am-t"><b>Comentarios internos</b> <span>No se imprimen</span></div>
+                        <textarea class="form-input" rows="2" @bind="formNotasInternas" placeholder="Solo para ustedes."></textarea>
                     </div>
 
                     <div class="form-group" style="margin-top: 0.5rem;">
@@ -1021,10 +987,6 @@
                                 <textarea class="form-input" rows="6" @bind="formNotas"
                                           style="font-size:1.05rem; line-height:1.45; min-height:130px;"
                                           placeholder="Lo que tiene que salir en el comprobante impreso (aclaraciones del pedido, detalles de entrega, etc.)."></textarea>
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label">🔒 Notas internas <span style="font-weight:400; color:#9ca3af;">· NO se imprimen, solo para ustedes</span></label>
-                                <textarea class="form-input" rows="2" @bind="formNotasInternas" placeholder="Apuntes privados del equipo (no aparecen en ningún impreso)."></textarea>
                             </div>
                         </div>
                     </div>
@@ -1334,6 +1296,8 @@
                         <div style="font-size: 1.5rem; font-weight: 800; color: #5b21b6;">
                             @printReserva.FechaEvento.Value.ToString("dddd dd 'de' MMMM 'de' yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))
                         </div>
+                        @if (AlqDias.Horario(printReserva) is { Length: > 0 } horEv) { <div style="font-size: 1.5rem; font-weight: 800; color: #5b21b6;">@horEv.Replace("desde ", "") hs</div> }
+                        @if (!string.IsNullOrWhiteSpace(printReserva.NotaEvento)) { <div style="color: #5b21b6;">@printReserva.NotaEvento</div> }
                     </div>
                 }
 
@@ -1368,12 +1332,14 @@
                     <div style="border: 1px solid #d1d5db; padding: 0.6rem;">
                         <div style="font-size: 0.7rem; color: #6b7280; font-weight: 700; text-transform: uppercase; margin-bottom: 0.3rem;">Evento</div>
                         <div style="font-size: 0.9rem;">
-                            <strong>Entrega:</strong> @printReserva.FechaEntrega.ToString("dd/MM/yyyy") <span style="color: #6b7280;">(@DiaSemana(printReserva.FechaEntrega))</span>
-                            @if (!string.IsNullOrEmpty(printReserva.HoraInicio)) { <span> · @printReserva.HoraInicio hs</span> }
+                            <strong>Entrega:&nbsp;</strong>@if (!printReserva.EntregaSinFecha) { <span>@printReserva.FechaEntrega.ToString("dd/MM/yyyy") <span style="color: #6b7280;">(@DiaSemana(printReserva.FechaEntrega))</span></span> }
+                            @if (!string.IsNullOrEmpty(printReserva.HoraEntrega)) { <span>&nbsp;@AlqDias.Hora(printReserva.HoraEntrega) hs</span> }
+                            @if (!string.IsNullOrWhiteSpace(printReserva.NotaEntrega)) { <div style="font-size: 0.82rem; color: #6b7280;">@printReserva.NotaEntrega</div> }
                         </div>
                         <div style="font-size: 0.9rem;">
-                            <strong>Retiro:</strong> @printReserva.FechaRetiro.ToString("dd/MM/yyyy") <span style="color: #6b7280;">(@DiaSemana(printReserva.FechaRetiro))</span>
-                            @if (!string.IsNullOrEmpty(printReserva.HoraFin)) { <span> · @printReserva.HoraFin hs</span> }
+                            <strong>Retiro:&nbsp;</strong>@if (!printReserva.RetiroSinFecha) { <span>@printReserva.FechaRetiro.ToString("dd/MM/yyyy") <span style="color: #6b7280;">(@DiaSemana(printReserva.FechaRetiro))</span></span> }
+                            @if (!string.IsNullOrEmpty(printReserva.HoraRetiro)) { <span>&nbsp;@AlqDias.Hora(printReserva.HoraRetiro) hs</span> }
+                            @if (!string.IsNullOrWhiteSpace(printReserva.NotaRetiro)) { <div style="font-size: 0.82rem; color: #6b7280;">@printReserva.NotaRetiro</div> }
                         </div>
                         @if (!string.IsNullOrEmpty(printReserva.DireccionEvento))
                         {
@@ -2284,10 +2250,20 @@
     private DateTime? formFechaEvento;
 
     // Fechas efectivas: si no cargaste entrega/retiro, se derivan del evento (día antes / día después).
-    private DateTime EntregaEff() => EsFechaPlausible(formFechaEntrega) ? formFechaEntrega!.Value.Date
-        : (EsFechaPlausible(formFechaEvento) ? formFechaEvento!.Value.Date.AddDays(-1) : DateTime.Today);
-    private DateTime RetiroEff() => EsFechaPlausible(formFechaRetiro) ? formFechaRetiro!.Value.Date
-        : (EsFechaPlausible(formFechaEvento) ? formFechaEvento!.Value.Date.AddDays(1) : EntregaEff().AddDays(1));
+    // Ese día estimado es solo para el stock, el mapa y la factura: no se muestra (EntregaSinFecha / RetiroSinFecha).
+    private DateTime EntregaEff()
+    {
+        if (EsFechaPlausible(formFechaEntrega)) return formFechaEntrega!.Value.Date;
+        var d = EsFechaPlausible(formFechaEvento) ? formFechaEvento!.Value.Date.AddDays(-1) : DateTime.Today;
+        return EsFechaPlausible(formFechaRetiro) && formFechaRetiro!.Value.Date < d ? formFechaRetiro.Value.Date : d;
+    }
+    private DateTime RetiroEff()
+    {
+        if (EsFechaPlausible(formFechaRetiro)) return formFechaRetiro!.Value.Date;
+        var ent = EntregaEff();
+        var d = EsFechaPlausible(formFechaEvento) ? formFechaEvento!.Value.Date.AddDays(1) : ent.AddDays(1);
+        return ent > d ? ent : d;
+    }
 
     // 2026-08-19 — FECHAS A MEDIO ESCRIBIR.
     // Un <input type="date"> dispara un evento change POR CADA DÍGITO del año: al tipear "2026"
@@ -2307,25 +2283,13 @@
         if (!EsFechaPlausible(formFechaEvento)) return;
         var ev = formFechaEvento!.Value.Date;
 
-        // Si ya había fechas cargadas y todavía no hay un evento de referencia (ej: reserva vieja sin
-        // fecha de evento, o cargaste entrega/retiro primero), no las pisamos.
-        if (eventoBase is null && EsFechaPlausible(formFechaEntrega) && EsFechaPlausible(formFechaRetiro))
+        // 2026-12-04: entrega y retiro NO se precargan. Si ya las cargaste, acompañan al evento los mismos días que se movió.
+        if (eventoBase.HasValue)
         {
-            eventoBase = ev;
-            await RefreshDisponibilidad();
-            return;
+            var dias = (ev - eventoBase.Value).Days;
+            if (EsFechaPlausible(formFechaEntrega)) formFechaEntrega = formFechaEntrega!.Value.AddDays(dias);
+            if (EsFechaPlausible(formFechaRetiro)) formFechaRetiro = formFechaRetiro!.Value.AddDays(dias);
         }
-
-        // Entrega/retiro acompañan al evento manteniendo la distancia en días que tenían (por defecto 1 y 1).
-        var offEntrega = eventoBase.HasValue && EsFechaPlausible(formFechaEntrega)
-            ? (formFechaEntrega!.Value.Date - eventoBase.Value).Days : -1;
-        var offRetiro = eventoBase.HasValue && EsFechaPlausible(formFechaRetiro)
-            ? (formFechaRetiro!.Value.Date - eventoBase.Value).Days : 1;
-        if (offEntrega > 0) offEntrega = -1;   // la entrega nunca puede ser después del evento
-        if (offRetiro < 0) offRetiro = 1;      // ni el retiro antes
-
-        formFechaEntrega = ev.AddDays(offEntrega);
-        formFechaRetiro = ev.AddDays(offRetiro);
         eventoBase = ev;
         await RefreshDisponibilidad();
     }
@@ -2340,8 +2304,18 @@
     private string formHoraInicio = "";
     private string formHoraFin = "";
     // 2026-12-04: entrega y retiro con su horario y comentario, todo opcional.
-    private string formHoraEntrega = "", formHoraRetiro = "", formNotaEntrega = "", formNotaRetiro = "";
-    private bool verHorasRetiro;
+    private string formHoraEntrega = "", formHoraRetiro = "", formNotaEntrega = "", formNotaRetiro = "", formNotaEvento = "";
+    private bool verEntrega, verRetiro;   // renglones abiertos
+    private Task QuitarEntrega()
+    {
+        formFechaEntrega = null; formHoraEntrega = ""; formNotaEntrega = ""; verEntrega = false;
+        return RefreshDisponibilidad();
+    }
+    private Task QuitarRetiro()
+    {
+        formFechaRetiro = null; formHoraRetiro = ""; formNotaRetiro = ""; verRetiro = false;
+        return RefreshDisponibilidad();
+    }
     // Al abrir Nueva reserva el cursor queda en el cliente.
     private ElementReference clienteInputRef;
     private bool enfocarCliente;
@@ -3012,16 +2986,16 @@
         ResetForm();
         isEditing = true; editingId = r.Id; editingNumero = r.Numero;
         formClienteId = r.ClienteId;
-        formFechaEntrega = r.FechaEntrega.Date;
-        formFechaRetiro = r.FechaRetiro.Date;
+        formFechaEntrega = r.EntregaSinFecha ? null : r.FechaEntrega.Date;
+        formFechaRetiro = r.RetiroSinFecha ? null : r.FechaRetiro.Date;
         formFechaEvento = r.FechaEvento?.Date;
         // Referencia para que entrega/retiro acompañen si después cambiás la fecha del evento.
         eventoBase = EsFechaPlausible(formFechaEvento) ? formFechaEvento!.Value.Date : null;
-        formHoraInicio = r.HoraInicio ?? "";
-        formHoraFin = r.HoraFin ?? "";
-        formHoraEntrega = r.HoraEntrega ?? ""; formHoraRetiro = r.HoraRetiro ?? "";
-        formNotaEntrega = r.NotaEntrega ?? ""; formNotaRetiro = r.NotaRetiro ?? "";
-        verHorasRetiro = formHoraRetiro != "";
+        formHoraInicio = AlqDias.Hora(r.HoraInicio); formHoraFin = AlqDias.Hora(r.HoraFin);
+        formHoraEntrega = AlqDias.Hora(r.HoraEntrega); formHoraRetiro = AlqDias.Hora(r.HoraRetiro);
+        formNotaEntrega = r.NotaEntrega ?? ""; formNotaRetiro = r.NotaRetiro ?? ""; formNotaEvento = r.NotaEvento ?? "";
+        verEntrega = formFechaEntrega.HasValue || formHoraEntrega != "" || formNotaEntrega != "";
+        verRetiro = formFechaRetiro.HasValue || formHoraRetiro != "" || formNotaRetiro != "";
         formDireccionEvento = r.DireccionEvento ?? "";
         // Link de Maps: el propio de la reserva; si no tiene, el del cliente
         formMapeoLink = !string.IsNullOrWhiteSpace(r.MapeoLink)
@@ -3086,7 +3060,7 @@
         formFechaRetiro = null;
         eventoBase = null;
         formHoraInicio = ""; formHoraFin = "";
-        formHoraEntrega = ""; formHoraRetiro = ""; formNotaEntrega = ""; formNotaRetiro = ""; verHorasRetiro = false;
+        formHoraEntrega = ""; formHoraRetiro = ""; formNotaEntrega = ""; formNotaRetiro = ""; formNotaEvento = ""; verEntrega = verRetiro = false;
         formDireccionEvento = "";
         formMapeoLink = ""; formGuardarMapeoEnCliente = false; formSumarAlMapaReserva = false;
         formDescuento = 0m; formSena = 0m; formSenaOriginal = 0m; pagosReserva = null;
@@ -3293,6 +3267,9 @@
                     HoraRetiro = formHoraRetiro,
                     NotaEntrega = formNotaEntrega,
                     NotaRetiro = formNotaRetiro,
+                    NotaEvento = formNotaEvento,
+                    EntregaSinFecha = !EsFechaPlausible(formFechaEntrega),
+                    RetiroSinFecha = !EsFechaPlausible(formFechaRetiro),
                     DireccionEvento = formDireccionEvento,
                     Descuento = formDescuento,
                     Sena = formSena,
@@ -3331,6 +3308,9 @@
                     HoraRetiro = formHoraRetiro,
                     NotaEntrega = formNotaEntrega,
                     NotaRetiro = formNotaRetiro,
+                    NotaEvento = formNotaEvento,
+                    EntregaSinFecha = !EsFechaPlausible(formFechaEntrega),
+                    RetiroSinFecha = !EsFechaPlausible(formFechaRetiro),
                     DireccionEvento = formDireccionEvento,
                     Descuento = formDescuento,
                     Sena = formSena,

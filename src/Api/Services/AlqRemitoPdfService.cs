@@ -37,7 +37,7 @@ public static class AlqRemitoPdfService
         var tel = r.ClienteNav?.Telefono;
         string Fecha(DateTime d) => $"{Dias[(int)d.DayOfWeek]} {d:dd/MM/yyyy}";
         // 2026-12-04: la entrega y el retiro tienen su propio horario (HoraInicio es la del evento).
-        static string Hora(string? h) => string.IsNullOrWhiteSpace(h) ? "" : $" · {h}";
+        static string OLinea(string s) => s.Length > 0 ? s : "____________________";   // sin cargar: para anotar a mano
 
         var bytes = Document.Create(c => c.Page(page =>
         {
@@ -56,11 +56,13 @@ public static class AlqRemitoPdfService
                     col.Item().Text(tx => { tx.Span("Teléfono: ").Bold(); tx.Span(tel); });
                 col.Item().PaddingTop(4).Text(tx =>
                 {
-                    tx.Span("Entrega: ").Bold(); tx.Span(Fecha(r.FechaEntrega) + Hora(r.HoraEntrega));
-                    tx.Span("      Retiro: ").Bold(); tx.Span(Fecha(r.FechaRetiro) + Hora(r.HoraRetiro));
+                    tx.Span("Entrega: ").Bold(); tx.Span(OLinea(AlqTexto.Entrega(r)));
+                    tx.Span("      Retiro: ").Bold(); tx.Span(OLinea(AlqTexto.Retiro(r)));
                 });
                 if (r.FechaEvento is DateTime fev)
-                    col.Item().Text(tx => { tx.Span("Evento: ").Bold(); tx.Span(Fecha(fev) + Hora(r.HoraInicio)); });
+                    col.Item().Text(tx => { tx.Span("Evento: ").Bold(); tx.Span($"{Fecha(fev)} {AlqTexto.Evento(r)}"); });
+                if (!string.IsNullOrWhiteSpace(r.NotaEvento))
+                    col.Item().Text(tx => { tx.Span("Del evento: ").Bold(); tx.Span(r.NotaEvento); });
                 if (!string.IsNullOrWhiteSpace(r.NotaEntrega))
                     col.Item().Text(tx => { tx.Span("Para la entrega: ").Bold(); tx.Span(r.NotaEntrega); });
                 if (!string.IsNullOrWhiteSpace(r.NotaRetiro))

@@ -1,4 +1,4 @@
-@* 2026-12-04: fila larga de horas para tocar (8 a 22). El "+" de cada punta suma una hora más por toque.
+@* 2026-12-04: fila larga de horas para tocar (8 a 20). El "+" de cada punta suma una hora más por toque.
    Tocar la hora marcada la borra: nunca es obligatoria. Guarda "HH:00"; vacío = sin horario. *@
 <style>
     .hf { display: flex; gap: 3px; flex-wrap: wrap; }
@@ -27,9 +27,9 @@
     [Parameter] public string Value { get; set; } = "";
     [Parameter] public EventCallback<string> ValueChanged { get; set; }
 
-    private int desde = 8, hasta = 22;
+    private int desde = 8, hasta = 20;
     private int? Elegida => int.TryParse((Value ?? "").Split(':')[0], out var h) && h is >= 0 and <= 23 ? h : null;
-    // Si la hora guardada cae afuera de 8 a 22, la fila se estira sola para mostrarla.
+    // Si la hora guardada cae afuera de 8 a 20, la fila se estira sola para mostrarla.
     private int Desde => Math.Min(desde, Elegida ?? desde);
     private int Hasta => Math.Max(hasta, Elegida ?? hasta);
 

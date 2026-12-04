@@ -148,7 +148,7 @@ else if (error && !Embebido)
             @if (tarea.Tipo == "ALQUILER" && tarea.Alquiler is { } al)
             {
                 <div class="tc-box">
-                    <div class="tc-m">@al.Cliente · sale @al.Entrega.ToString("dd/MM") · vuelve @al.Retiro.ToString("dd/MM")</div>
+                    <div class="tc-m">@al.Cliente · sale @al.SaleTxt · vuelve @al.VuelveTxt</div>
                     @if (!string.IsNullOrWhiteSpace(al.Direccion)) { <div class="tc-m">📍 @al.Direccion</div> }
                     <div class="tc-lab">Tocá cada cosa a medida que la preparás:</div>
                     @foreach (var e in al.Equipos)

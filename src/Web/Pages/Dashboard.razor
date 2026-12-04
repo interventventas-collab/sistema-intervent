@@ -2203,6 +2203,7 @@ else
     private (string bg, string txt, string label) AlqRetiroTag(AlqReservaDto r)
     {
         var hoy = DateTime.Today;
+        if (r.RetiroSinFecha) return r.FechaRetiro.Date < hoy ? ("#fee2e2", "#b91c1c", "Retiro a coordinar") : ("#f3f4f6", "#374151", "Retiro a coordinar");
         if (r.FechaRetiro.Date < hoy) return ("#fee2e2", "#b91c1c", $"Vencido {r.FechaRetiro:dd/MM}");
         if (r.FechaRetiro.Date == hoy) return ("#ffedd5", "#9a3412", "Retira hoy");
         return ("#f3f4f6", "#374151", $"Retira {r.FechaRetiro:dd/MM}");

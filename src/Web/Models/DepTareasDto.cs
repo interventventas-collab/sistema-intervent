@@ -29,7 +29,12 @@ public record DepTareasResumenDto(int Pendientes, List<DepTareasResumenItemDto> 
 // 2026-11-16: alquileres día por día para el depósito (GET /api/deposito-tareas/alquileres)
 public record AlqEquipoCantDto(string Nombre, int Cantidad);
 public record AlqReservaDepoDto(int Id, string Numero, string Cliente, string? Direccion, DateTime Entrega, DateTime Retiro,
-    string Estado, List<AlqEquipoCantDto> Equipos);
+    string Estado, List<AlqEquipoCantDto> Equipos, bool EntregaSinFecha = false, bool RetiroSinFecha = false)
+{
+    // 2026-12-04: sin fecha cargada, Entrega/Retiro son días estimados que no se muestran.
+    public string SaleTxt => EntregaSinFecha ? "a coordinar" : Entrega.ToString("dd/MM");
+    public string VuelveTxt => RetiroSinFecha ? "a coordinar" : Retiro.ToString("dd/MM");
+}
 public record AlqMovDepoDto(string Tipo, List<AlqEquipoCantDto> Equipos, List<int> Reservas);
 public record AlqDiaDepoDto(DateTime Fecha, List<AlqMovDepoDto> Movimientos);
 public record AlqDepoResDto(List<AlqDiaDepoDto> Dias, List<AlqReservaDepoDto> Reservas, int HoyYManiana);
