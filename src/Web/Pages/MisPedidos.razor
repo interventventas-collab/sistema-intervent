@@ -1181,6 +1181,10 @@
                     <div style="font-weight:700; font-size:1.02rem; color:#111827;">@a.ClienteNombre</div>
                     @if (!string.IsNullOrWhiteSpace(a.ClienteTelefono)) { <div style="font-size:0.78rem; margin-top:0.15rem;">📞 <a href="tel:@a.ClienteTelefono" style="color:#7c3aed; font-weight:600;">@a.ClienteTelefono</a></div> }
                     @if (!string.IsNullOrWhiteSpace(a.Direccion)) { <div style="margin-top:0.4rem; font-size:0.85rem; color:#374151;">📍 @a.Direccion</div> }
+                    @* 2026-12-04: horario y comentario que cargó la oficina, de la etapa que le toca. *@
+                    @{ var horaAlq = a.Entregado ? a.HoraRetiro : a.HoraEntrega; var notaAlq = a.Entregado ? a.NotaRetiro : a.NotaEntrega; }
+                    @if (!string.IsNullOrWhiteSpace(horaAlq)) { <div style="margin-top:0.3rem; font-size:0.9rem; font-weight:700; color:#111827;">@(a.Entregado ? "Retirar" : "Entregar") a las @horaAlq</div> }
+                    @if (!string.IsNullOrWhiteSpace(notaAlq)) { <div style="margin-top:0.2rem; font-size:0.85rem; color:#374151;">📝 @notaAlq</div> }
                     @RenderAlqChips(a)
                     <button type="button" class="mp-card-btn mp-card-btn-entregar" style="margin-top:0.6rem; width:100%; padding:0.7rem; font-size:0.95rem; background:#7c3aed;" @onclick="() => AbrirAlqModal(a)">@(a.Entregado ? "🔙 Retirar / cobrar" : "📦 Entregar / cobrar")</button>
                     <button type="button" class="mp-card-btn-link" @onclick="() => VerComprobanteAlq(a)">📄 Ver comprobante</button>
@@ -2459,7 +2463,8 @@
         decimal MontoTotal, decimal Saldo, bool Entregado, bool Retirado, DateTime CargadoAt,
         DateTime? EntregadoAt, DateTime? RetiradoAt, List<AlqEquipoDet>? Items, bool ParaRetiro = false,
         // 2026-07-02: link de Maps efectivo (reserva o cliente). Botón 🗺 Maps en la tarjeta.
-        string? MapeoLink = null);
+        string? MapeoLink = null,
+        string? HoraEntrega = null, string? HoraRetiro = null, string? NotaEntrega = null, string? NotaRetiro = null);
     public record AlqCobroItem(int ReservaId, decimal Importe, string Estado, DateTime FechaCobro);
     public record MisAlquileresResp(int RepartidorId, string Nombre, List<AlqReservaItem> Reservas, List<AlqCobroItem>? Cobros);
 

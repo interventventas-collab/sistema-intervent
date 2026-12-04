@@ -36,7 +36,8 @@ public static class AlqRemitoPdfService
         var cliente = r.ClienteNav?.Nombre ?? "";
         var tel = r.ClienteNav?.Telefono;
         string Fecha(DateTime d) => $"{Dias[(int)d.DayOfWeek]} {d:dd/MM/yyyy}";
-        var hora = string.IsNullOrWhiteSpace(r.HoraInicio) ? "" : $" · {r.HoraInicio}";
+        // 2026-12-04: la entrega y el retiro tienen su propio horario (HoraInicio es la del evento).
+        static string Hora(string? h) => string.IsNullOrWhiteSpace(h) ? "" : $" · {h}";
 
         var bytes = Document.Create(c => c.Page(page =>
         {
@@ -55,9 +56,15 @@ public static class AlqRemitoPdfService
                     col.Item().Text(tx => { tx.Span("Teléfono: ").Bold(); tx.Span(tel); });
                 col.Item().PaddingTop(4).Text(tx =>
                 {
-                    tx.Span("Entrega: ").Bold(); tx.Span(Fecha(r.FechaEntrega) + hora);
-                    tx.Span("      Retiro: ").Bold(); tx.Span(Fecha(r.FechaRetiro));
+                    tx.Span("Entrega: ").Bold(); tx.Span(Fecha(r.FechaEntrega) + Hora(r.HoraEntrega));
+                    tx.Span("      Retiro: ").Bold(); tx.Span(Fecha(r.FechaRetiro) + Hora(r.HoraRetiro));
                 });
+                if (r.FechaEvento is DateTime fev)
+                    col.Item().Text(tx => { tx.Span("Evento: ").Bold(); tx.Span(Fecha(fev) + Hora(r.HoraInicio)); });
+                if (!string.IsNullOrWhiteSpace(r.NotaEntrega))
+                    col.Item().Text(tx => { tx.Span("Para la entrega: ").Bold(); tx.Span(r.NotaEntrega); });
+                if (!string.IsNullOrWhiteSpace(r.NotaRetiro))
+                    col.Item().Text(tx => { tx.Span("Para el retiro: ").Bold(); tx.Span(r.NotaRetiro); });
 
                 col.Item().PaddingTop(12).Table(table =>
                 {

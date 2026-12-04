@@ -9736,3 +9736,13 @@ BEGIN
     CREATE INDEX IX_MeliDevoluciones_Estado ON Meli_Devoluciones (Estado);
 END
 GO
+
+-- 2026-12-04: alquileres, horario y comentario de la entrega y del retiro (opcionales)
+IF COL_LENGTH('Alq_Reservas','HoraEntrega') IS NULL ALTER TABLE Alq_Reservas ADD HoraEntrega NVARCHAR(8) NULL;
+GO
+IF COL_LENGTH('Alq_Reservas','HoraRetiro') IS NULL ALTER TABLE Alq_Reservas ADD HoraRetiro NVARCHAR(8) NULL;
+GO
+IF COL_LENGTH('Alq_Reservas','NotaEntrega') IS NULL ALTER TABLE Alq_Reservas ADD NotaEntrega NVARCHAR(300) NULL;
+GO
+IF COL_LENGTH('Alq_Reservas','NotaRetiro') IS NULL ALTER TABLE Alq_Reservas ADD NotaRetiro NVARCHAR(300) NULL;
+GO

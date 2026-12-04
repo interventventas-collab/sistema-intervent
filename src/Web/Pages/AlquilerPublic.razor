@@ -94,9 +94,17 @@
                 @if (info.Retirado) { <span class="rp-badge ret">🔙 Retiró @info.RetiradoPorNombre</span> }
             </div>
             <div class="rp-fechas">
-                <div class="rp-fecha-box"><div class="lbl">Entrega</div><div class="val">@info.FechaEntrega.ToString("dd/MM")</div></div>
-                <div class="rp-fecha-box"><div class="lbl">Retiro</div><div class="val">@info.FechaRetiro.ToString("dd/MM")</div></div>
+                <div class="rp-fecha-box"><div class="lbl">Entrega</div><div class="val">@info.FechaEntrega.ToString("dd/MM") @info.HoraEntrega</div></div>
+                <div class="rp-fecha-box"><div class="lbl">Retiro</div><div class="val">@info.FechaRetiro.ToString("dd/MM") @info.HoraRetiro</div></div>
             </div>
+            @if (!string.IsNullOrWhiteSpace(info.NotaEntrega) && !info.Entregado)
+            {
+                <div class="rp-dir"><b>Para la entrega:</b> @info.NotaEntrega</div>
+            }
+            @if (!string.IsNullOrWhiteSpace(info.NotaRetiro) && !info.Retirado)
+            {
+                <div class="rp-dir"><b>Para el retiro:</b> @info.NotaRetiro</div>
+            }
             <div class="rp-total-row">
                 <div class="rp-total-label">Saldo pendiente</div>
                 <div class="rp-total-monto">$@info.Saldo.ToString("N2")</div>
@@ -408,5 +416,6 @@
         decimal MontoTotal, decimal Sena, decimal MontoCobrado, decimal Saldo,
         bool Entregado, string? EntregadoPorNombre, DateTime? EntregadoAt, string? ComentarioEntrega,
         bool Retirado, string? RetiradoPorNombre, DateTime? RetiradoAt, string? ComentarioRetiro,
-        List<ItemReserva> Items);
+        List<ItemReserva> Items,
+        string? HoraEntrega = null, string? HoraRetiro = null, string? NotaEntrega = null, string? NotaRetiro = null);
 }
