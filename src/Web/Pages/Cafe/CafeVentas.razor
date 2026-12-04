@@ -358,29 +358,85 @@
     .nvx-aside .nvx-top { position: absolute; right: 0; bottom: calc(100% + 8px); width: 600px; max-height: 62vh; overflow-y: auto;
         border: 1.5px solid #2563eb; box-shadow: 0 14px 36px rgba(15,23,42,0.25); }
     .nv-main.nvx { position: relative; }
-    /* 2026-12-03: TOTAL + Emitir ARRIBA a la derecha (adentro de la tarjeta de productos, al lado de la
-       carga); la lista usa todo el ancho y llega casi hasta abajo; abajo queda una sola fila de botones. */
-    .nvx-aside { top: 24px; bottom: auto; right: 34px; }
-    .nvx-aside .nvx-top { top: calc(100% + 8px); bottom: auto; }
+    /* 2026-12-04: la CARGA es el primer renglón del excel (fijo); total y entrega abajo; pastillas a la derecha. */
+    .nvx-aside { right: 30px; bottom: 22px; }
+    .nvx-aside > .nv-card:first-child { min-height: 118px; box-sizing: border-box; padding: 8px 14px !important; }
+    .nvx-aside .nv-res-par .btn, .nvx-aside .nv-res-cancelar { white-space: nowrap; font-size: 0.76rem; padding-left: 4px; padding-right: 4px; }
     .nvx-pie { margin-right: 0 !important; }
-    .nvx-bar { min-height: 0 !important; padding: 8px 12px; }
-    .nv-main.nvx > .nvx-prod > *:not(.nvx-lista) { margin-right: 612px; }
-    .nv-main.nvx > .nvx-prod > .nv-tabs { min-height: 46px; }
-    .nv-main.nvx > .nvx-prod .form-group[style*="flex: 1 1 400px"] { flex-basis: 190px !important; }
-    .nv-main.nvx > .nvx-prod .form-group[style*="width: 130px"] { width: 105px !important; }
-    .nv-main.nvx > .nvx-prod .form-group[style*="width: 190px"] { width: 155px !important; }
-    .nv-main.nvx > .nvx-prod .form-group[style*="width: 170px"] { width: 150px !important; }
-    .nv-main.nvx > .nvx-prod .form-group[style*="width: 150px"] { width: 120px !important; }
-    @@media (min-width: 1450px) and (max-width: 1650px) {
-        .nv-main.nvx > .nvx-prod .form-group[style*="flex: 1 1 400px"] { flex-basis: 150px !important; }
-        .nv-main.nvx > .nvx-prod .form-group[style*="width: 70px"] { width: 55px !important; }
-        .nv-main.nvx > .nvx-prod .form-group[style*="width: 130px"] { width: 90px !important; }
-        .nv-main.nvx > .nvx-prod .form-group[style*="width: 190px"] { width: 140px !important; }
-        .nv-main.nvx > .nvx-prod .form-group[style*="width: 170px"] { width: 140px !important; }
-        .nv-main.nvx > .nvx-prod .form-group[style*="width: 150px"] { width: 105px !important; }
+    .nvx-bar { min-height: 136px !important; padding: 8px 624px 8px 12px !important; flex-direction: column; flex-wrap: nowrap !important; justify-content: center; align-items: flex-start; box-sizing: border-box; position: relative; }
+    .nv-main.nvx:has(> .nvx-prod-iva) .nvx-bar { min-height: 162px !important; }
+    .nv-main.nvx > .nvx-cabwrap { margin-bottom: -12px; }
+    .modal-body.nv-body.nvx-body { padding-top: 10px; }
+    .nv-main.nvx > .nvx-prod { position: relative; padding: 8px 118px 10px 14px; overflow: visible; min-height: 0; }
+    .nvx-prod > .nv-tabs { display: flex; flex-wrap: nowrap; gap: 0; align-items: center; height: 42px; margin: 0; background: #e5e7eb; border: 1px solid #9ca3af; border-bottom: none; border-radius: 4px 4px 0 0; box-sizing: border-box; padding-right: var(--nvx-barra, 0px); }
+    .nvx-h { flex: 0 0 auto; align-self: stretch; display: flex; align-items: center; justify-content: flex-end; box-sizing: border-box; padding: 0 9px; border-left: 1px solid #c7ccd4; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #374151; white-space: nowrap; }
+    .nvx-h1 { width: 44px; justify-content: center; border-left: none; } .nvx-h2 { width: 90px; } .nvx-h3 { width: 130px; justify-content: flex-start; border-right: 1px solid #c7ccd4; }
+    .nvx-h5 { width: 130px; } .nvx-h6 { width: 100px; } .nvx-h7 { width: 140px; } .nvx-h8 { width: 78px; }
+    .nvx-prod > .nv-tabs > .nv-tab { flex: 0 0 auto; margin-left: 6px; padding: 4px 11px; border: 1px solid #cbd5e1; border-radius: 999px; background: #fff; color: #4b5563; font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+    .nvx-prod > .nv-tabs > .nv-tab.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+    .nvx-prod > .nv-tabs .nv-atajos { padding: 0 8px; } .nvx-prod > .nv-tabs .nv-atajos-btn { padding: 0; color: #6b7280; }
+    .nvx-carga { flex-wrap: nowrap !important; gap: 0 !important; align-items: stretch !important; height: 66px; background: #eff6ff; border: 2px solid #2563eb; border-left-width: 1px; border-right-width: 1px; box-sizing: border-box; padding-right: var(--nvx-barra, 0px); }
+    .nvx-carga::before { content: "+"; order: 0; flex: 0 0 43px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; font-weight: 700; color: #2563eb; }
+    .nvx-carga > .form-group { display: flex; flex-direction: column; justify-content: center; box-sizing: border-box; padding: 0 7px; flex: 0 0 auto !important; border-left: 1px solid #bfdbfe; }
+    .nvx-carga > .form-group > .form-label { display: none; }
+    .nvx-carga .form-input, .nvx-carga .nv-precio-box { height: 44px; box-sizing: border-box; font-size: 0.95rem; width: 100%; }
+    .nvx-carga > .nvx-c-cant { order: 1; width: 90px !important; } .nvx-carga > .nvx-c-cant input { font-weight: 700; font-size: 1.05rem; }
+    .nvx-carga > .nvx-c-fmt { order: 2; width: 130px !important; }
+    .nvx-carga > .nvx-c-prod { order: 3; flex: 1 1 0 !important; } .nvx-carga #nv-producto { font-size: 1.05rem; border: 2px solid #2563eb; }
+    .nvx-carga > .nvx-c-prod > div[style*="position: absolute"] { min-width: 620px; max-height: 340px !important; }
+    .nvx-carga > .nvx-c-mol { order: 4; width: 150px !important; border-left: none; padding-left: 0; } .nvx-carga > .nvx-c-env { order: 5; width: 150px !important; border-left: none; padding-left: 0; }
+    .nvx-carga > .nvx-c-mol .form-input, .nvx-carga > .nvx-c-env .form-input { font-size: 0.8rem; padding-left: 6px; padding-right: 4px; }
+    .nvx-carga > .nvx-c-pre { order: 6; width: 130px !important; margin: 0 !important; }
+    .nvx-c-sub { order: 7; flex: 0 0 240px; box-sizing: border-box; display: flex; align-items: center; justify-content: flex-end; padding: 0 9px; border-left: 1px solid #bfdbfe; font-weight: 700; color: #374151; }
+    .nvx-carga > .btn { order: 8; flex: 0 0 70px; width: 70px; height: 44px !important; align-self: center; margin: 0 4px; padding: 0 !important; justify-content: center; font-size: 0.82rem; }
+    .nvx-prod > .form-row { background: #eff6ff; border: 1px solid #9ca3af; border-top: 2px solid #2563eb; border-bottom: 2px solid #2563eb; margin: 0; padding: 6px 12px; display: flex; flex-wrap: nowrap; gap: 10px; align-items: flex-end !important; }
+    .nvx-prod > .form-row:has(+ p) { border-bottom: none; }
+    .nvx-prod > .form-row .form-group > p { display: none; }
+    .nvx-prod > .form-row ~ .nvx-carga { display: none !important; }   /* en Servicio / Concepto libre no va además el renglón de producto */
+    .nvx-prod > .form-row .form-group { margin-bottom: 0; }
+    .nvx-prod > .form-row + p { background: #eff6ff; border: 1px solid #9ca3af; border-top: none; border-bottom: 2px solid #2563eb; margin: 0 !important; padding: 0 12px 5px; }
+    .nvx-prod > #top-list-container, .nvx-prod > #pactados-list-container { max-height: 42% !important; border-radius: 0 !important; }
+    .nv-main.nvx > .nvx-prod > .nvx-lista { margin-top: 0 !important; border-top: none; border-radius: 0 0 4px 4px; }
+    .nvx-lista table.data-table { table-layout: fixed; }
+    .nvx-lista table.data-table thead th { height: 0 !important; padding: 0 !important; border-top: none !important; border-bottom: none !important; font-size: 0 !important; line-height: 0 !important; }
+    .nvx-lista table.data-table thead th:nth-child(1) { width: 44px !important; } .nvx-lista table.data-table thead th:nth-child(2) { width: 90px !important; }
+    .nvx-lista table.data-table thead th:nth-child(3), .nvx-lista table.data-table thead th:nth-child(5) { width: 130px !important; }
+    .nvx-lista table.data-table thead th:nth-child(6) { width: 100px !important; } .nvx-lista table.data-table thead th:nth-child(7) { width: 140px !important; } .nvx-lista table.data-table thead th:nth-child(8) { width: 78px !important; }
+    @@media (max-width: 1600px) {
+        .nvx-prod > .nv-tabs .nv-atajos { display: none; }
+        .nvx-carga > .nvx-c-mol, .nvx-carga > .nvx-c-env { width: 118px !important; }
+        .nvx-h5, .nvx-carga > .nvx-c-pre { margin-left: auto !important; }
     }
-    .nv-main.nvx > .nvx-prod > .nvx-lista { margin-top: 1.5rem !important; }
-    .nv-main.nvx > .nvx-prod.nvx-prod-iva > .nvx-lista { margin-top: 2.9rem !important; }   /* con IVA el cuadro del total tiene 2 renglones más */
+    @@media (max-width: 1450px) {
+        .nvx-prod > .nv-tabs > .nv-tab { margin-left: 4px; padding: 4px 7px; font-size: 0.72rem; }
+        .nvx-carga > .nvx-c-mol, .nvx-carga > .nvx-c-env { width: 96px !important; }
+        .nvx-carga > .nvx-c-mol .form-input, .nvx-carga > .nvx-c-env .form-input { font-size: 0.7rem; }
+    }
+    /* pastillas */
+    .nvx-past { position: absolute; top: 8px; right: 12px; bottom: 10px; width: 94px; display: flex; flex-direction: column; gap: 7px; }
+    .nvx-nota { position: relative; flex: 0 1 86px; min-height: 44px; display: flex; }
+    .nvx-cuad { position: relative; width: 100%; box-sizing: border-box; display: block; overflow: hidden; text-align: left; border: 1.5px solid #cbd5e1; border-radius: 10px; background: #fff; padding: 6px 8px; cursor: pointer; font-family: inherit; color: #4b5563; }
+    .nvx-cuad > b { display: block; font-size: 0.75rem; line-height: 1.2; }
+    .nvx-nota > .nvx-cuad:not(.nvx-lleno) > span { display: block; font-size: 1.3rem; text-align: center; color: #9ca3af; line-height: 1.5; }
+    .nvx-nota > .nvx-cuad:not(.nvx-lleno) { border-style: dashed; }
+    .nvx-nota > .nvx-cuad.nvx-lleno > span { font-size: 0.64rem; text-align: left; color: #44403c; line-height: 1.25; margin-top: 3px; white-space: pre-line; overflow-wrap: anywhere; }
+    .nvx-nota > .nvx-cuad { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; }
+    .nvx-nota-cli > .nvx-lleno { background: #e0edff; border-color: #93b8ef; } .nvx-nota-dep > .nvx-lleno { background: #fef3c7; border-color: #f0c94a; }
+    .nvx-nota-pop { position: absolute; top: 0; right: 100%; width: 490px; padding-right: 10px; z-index: 70; visibility: hidden; opacity: 0; transition: visibility 0s 0.15s, opacity 0.12s 0.1s; }
+    .nvx-nota:hover > .nvx-nota-pop, .nvx-nota:focus-within > .nvx-nota-pop, .nvx-nota.nvx-ab > .nvx-nota-pop { visibility: visible; opacity: 1; }
+    .nvx-nota.nvx-ab > .nvx-nota-pop { transition: none; }
+    .nvx-nota:focus-within > .nvx-nota-pop { z-index: 72; } .nvx-nota:hover > .nvx-nota-pop { z-index: 71; }
+    .nvx-nota-caja { background: #fff; border: 1.5px solid #93b8ef; border-radius: 12px; box-shadow: 0 14px 36px rgba(15,23,42,0.25); padding: 10px 14px; }
+    .nvx-nota-dep .nvx-nota-caja { border-color: #f0c94a; background: #fffdf5; }
+    .nvx-nota-caja textarea { min-height: 130px !important; }
+    .nvx-tilde { flex: 0 1 54px; min-height: 38px; } .nvx-tilde.nvx-baja { flex-basis: 38px; min-height: 30px; padding-top: 4px; padding-bottom: 4px; display: flex; align-items: center; }
+    .nvx-tilde > b { padding-right: 20px; } .nvx-tilde.nvx-baja > b { padding-right: 0; font-size: 0.72rem; }
+    .nvx-tilde > i { position: absolute; right: 6px; bottom: 6px; width: 18px; height: 18px; box-sizing: border-box; border: 1.5px solid #cbd5e1; border-radius: 5px; background: #fff; color: #fff; font: 700 13px/15px sans-serif; text-align: center; }
+    .nvx-tilde.nvx-baja > i { right: 5px; bottom: auto; width: 16px; height: 16px; line-height: 13px; font-size: 11px; }
+    .nvx-tilde.nvx-va { background: #dcfce7; border-color: #16a34a; color: #14532d; } .nvx-tilde.nvx-va > i { background: #16a34a; border-color: #16a34a; }
+    .nvx-fija { cursor: help; }
+    .nvx-past-mas { border: none; background: none; color: #6b7280; font-size: 0.7rem; text-decoration: underline; cursor: pointer; font-family: inherit; padding: 0; }
+    .nvx-pie .nvx-panel.nvx-panel-env { left: auto; right: 118px; width: 760px; }
     .nvx-aside > .nv-card:first-child { border: 2px solid #10b981; box-shadow: 0 4px 14px rgba(16,185,129,0.12); }
     /* cliente en dos renglones */
     /* 2026-12-03: comprobante / IVA / pago / fecha AFUERA en la barra, cada uno con su ▼ tipo Excel */
@@ -393,11 +449,12 @@
     .nvx-cel:has(select)::after { content: "▼"; position: absolute; right: 4px; bottom: 5px; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; font-size: 8px; color: #374151; pointer-events: none; background: #f3f4f6; border: 1px solid #9ca3af; border-radius: 2px; box-sizing: border-box; }
     .nvx-cel select:focus, .nvx-cel input:focus { outline: 2px solid #16a34a; outline-offset: -1px; }
     .nvx-cel:first-child select { font-weight: 700; }
-    /* 2026-12-04: franja de Entrega debajo del título */
-    .nvx-ent { position: relative; z-index: 56; flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 50px; padding: 4px 22px; background: #fff; border-bottom: 1px solid #e5e7eb; font-size: 0.85rem; box-sizing: border-box; }
+    /* 2026-12-04: Entrega abajo, al lado del total */
+    .nvx-ent { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 0.85rem; max-width: 100%; }
+    .nvx-ent2 { gap: 6px 10px; min-height: 34px; } .nvx-dir { font-size: 0.85rem; color: #4b5563; } .nvx-dir b { font-size: 0.92rem; color: #111827; }
     .nvx-ent-t { white-space: nowrap; }
-    .nvx-ent-pop { position: absolute; top: calc(100% - 2px); left: 400px; width: 660px; max-width: calc(100% - 420px); background: #fff; border: 1.5px solid #2563eb; border-radius: 12px; box-shadow: 0 14px 36px rgba(15,23,42,0.25); padding: 8px 14px 10px; }
-    .nv-form:has(> .nvx-ent) > .modal-header { padding-top: 6px; padding-bottom: 6px; }
+    .nvx-ent-pop { position: absolute; bottom: calc(100% + 6px); left: 12px; width: 660px; max-width: calc(100% - 24px); background: #fff; border: 1.5px solid #2563eb; border-radius: 12px; box-shadow: 0 14px 36px rgba(15,23,42,0.25); padding: 8px 14px 10px; z-index: 60; }
+    .nv-form:has(> .nvx-body) > .modal-header { padding-top: 6px; padding-bottom: 6px; }
     .nvx-cel-mas { height: 30px; min-width: 30px; border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; cursor: pointer; color: #475569; font-size: 0.95rem; padding: 0 6px; }
     .nvx-cel-mas:hover { background: #f3f4f6; }
     .nvx-cel-mas.nvx-cel-aviso { background: #fef2f2; border-color: #f87171; color: #b91c1c; font-weight: 700; }
@@ -434,6 +491,18 @@
         .nvx-cli2 .nvx-cli-dir, .nvx-cli2 .nvx-cli-rs { display: none; }
         .nvx-cel select { width: 102px; text-overflow: ellipsis; }
         .nvx-cel input { width: 112px; }
+    }
+    /* factura: hay una celda más (empresa) → se achica lo de al lado para que no se encime la fecha */
+    @@media (max-width: 1850px) {
+        .nvx-linea-tit:has(.nvx-cel:nth-of-type(5)) .nvx-largo, .nvx-linea-tit:has(.nvx-cel:nth-of-type(5)) .nvx-cli-rs { display: none; }
+        .nvx-linea-tit:has(.nvx-cel:nth-of-type(5)) .nvx-cli-caja.nvx-cli2 { min-width: 260px; }
+        .nvx-linea-tit .nvx-cel:nth-of-type(5) input { width: 112px; }
+        .nvx-cels:has(.nvx-cel:nth-of-type(5)) select { width: 118px; text-overflow: ellipsis; }
+    }
+    @@media (max-width: 1450px) {
+        .nvx-linea-tit:has(.nvx-cel:nth-of-type(5)) .nvx-cli-caja.nvx-cli2 { min-width: 190px; }
+        .nvx-cels:has(.nvx-cel:nth-of-type(5)) { gap: 4px; }
+        .nvx-cels:has(.nvx-cel:nth-of-type(5)) select { width: 88px; padding-left: 4px; padding-right: 26px; }
     }
     .nvx-cli-rs { color: #6b7280; font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     .nvx-cli-tipo { color: #6b7280; font-size: 0.7rem; border: 1px solid #e5e7eb; border-radius: 5px; padding: 0 5px; flex: 0 0 auto; }
@@ -1838,52 +1907,6 @@
                     <button class="btn-close" @onclick="CloseForm" style="@(editingVentaId.HasValue ? "color: white;" : "")">&times;</button>
                 </div>
             </div>
-            @* 2026-12-04: versión nueva — la ENTREGA va fija debajo del título y el cliente. Ubicación y
-               transporte se abren flotando, sin correr nada. *@
-            @if (nvNueva)
-            {
-                <div class="nvx-ent">
-                    <b class="nvx-ent-t">🚚 Entrega</b>
-                    @NvFragEntrega
-                    @if (formPorTransporte)
-                    {
-                        <button type="button" tabindex="-1" class="nvx-pill @NvSel("tr")" @onclick='() => NvAbrir("tr")'>🚛 Datos del transporte @(nvPanel == "tr" ? "▴" : "▾")</button>
-                    }
-                    @if (formClienteId > 0)
-                    {
-                        <button type="button" tabindex="-1" class="nvx-pill @NvSel("ubi")" @onclick='() => NvAbrir("ubi")'><b>@(nvPanel == "ubi" ? "−" : "+")</b> 📍 Ubicación <span class="nvx-v">@NvTxtUbicacion()</span></button>
-                    }
-                    @if (nvPanel == "tr" && formPorTransporte)
-                    {
-                        <div class="nvx-ent-pop">@NvFragTransporte</div>
-                    }
-                    @if (nvPanel == "ubi" && formClienteId > 0)
-                    {
-                        <div class="nvx-ent-pop">
-                    @if (nvNueva && formClienteId > 0 && ventaDirecciones.Count > 0)
-                    {
-                        @* 2026-12-03: "Entregar en" (domicilio alternativo) también va adentro de Entrega. *@
-                        var ciEnt = clientes?.FirstOrDefault(c => c.Id == formClienteId);
-                        var domSiempreE = ciEnt is null ? "" : (!string.IsNullOrWhiteSpace(ciEnt.DomicilioEntrega) ? ciEnt.DomicilioEntrega : (ciEnt.Direccion ?? ""));
-                        var altE = 0;
-                        <div style="flex-basis: 100%; display: flex; align-items: center; gap: 0.5rem;">
-                            <span class="nv-lbl" style="color: #166534; font-weight: 600;">🚚 Entregar en</span>
-                            <select class="form-input" style="font-size: 0.8rem; padding: 0.3rem 0.5rem; max-width: 560px;" @onchange="OnVentaDireccionChanged">
-                                <option value="0" selected="@(formClienteDireccionId == 0)">@(string.IsNullOrWhiteSpace(domSiempreE) ? "Domicilio de siempre" : domSiempreE) (domicilio principal)</option>
-                                @foreach (var d in ventaDirecciones)
-                                {
-                                    altE++;
-                                    var etiqE = string.IsNullOrWhiteSpace(d.Etiqueta) ? d.Direccion : $"{d.Etiqueta} — {d.Direccion}";
-                                    <option value="@d.Id" selected="@(formClienteDireccionId == d.Id)">@etiqE (domicilio alternativo @altE)</option>
-                                }
-                            </select>
-                        </div>
-                    }
-                            <div style="flex-basis: 100%;">@NvFragMapa</div>
-                        </div>
-                    }
-                </div>
-            }
             @* 2026-09-15: dos columnas — nv-main (scrollea) y nv-aside (Resumen + Lo que más compra).
                El </div> "huérfano" de 2026-06-17 no era tal: el panel absoluto quedaba afuera del wrapper
                y se posicionaba contra la tarjeta del modal. Ahora es una grilla común (ver .nv-body). *@
@@ -2257,7 +2280,7 @@
                         @if (nvNueva)
                         {
                             @* 2026-12-03: versión nueva — los datos flotan encima de la lista; este botón los cierra y pasa a cargar productos. *@
-                            <div style="display: flex; justify-content: flex-end; margin-top: 0.4rem;">
+                            <div style="display: flex; justify-content: flex-end; margin-top: 0.4rem; position: sticky; bottom: -14px; z-index: 3; background: #fff; padding: 8px 0;">
                                 <button type="button" class="btn btn-primary" @onclick='() => FocusFieldAsync("nv-producto")'>Listo, cargar productos ↓</button>
                             </div>
                         }
@@ -2562,6 +2585,7 @@
                    texto subrayado y los atajos se abren con "⌨ atajos". *@
                 <div class="nv-card @(nvNueva ? "nvx-prod" : "") @(nvNueva && (formTipoComprobante is "FA" or "FB" or "FC" || (formTipoComprobante == "PRO" && formMostrarIvaProforma)) ? "nvx-prod-iva" : "")">
                     <div class="nv-tabs">
+                        @if (nvNueva) { <span class="nvx-h nvx-h1">#</span><span class="nvx-h nvx-h2">Cant.</span><span class="nvx-h nvx-h3">Formato</span> }
                         <button type="button" id="nv-tab-producto"
                                 class="nv-tab @(addMode == "PRODUCTO" ? "on" : "")"
                                 @onclick="@(() => addMode = "PRODUCTO")"
@@ -2626,6 +2650,7 @@
                                 </div>
                             }
                         </div>
+                        @if (nvNueva) { <span class="nvx-h nvx-h5">P. Unit.</span><span class="nvx-h nvx-h6">Desc %</span><span class="nvx-h nvx-h7">Subtotal</span><span class="nvx-h nvx-h8"></span> }
                     </div>
 
                     @if (addMode == "SERVICIO")
@@ -2856,13 +2881,13 @@
                        (Cant 70 / Producto 1fr / Formato 130 / Molienda 200 / Envase 180). Cuando NO es café desaparecen
                        las dos últimas y la grilla se ajusta sola. *@
                     @* 2026-09-15: Precio y "+ Agregar" pasaron a esta MISMA fila (antes eran una segunda fila 50/50). *@
-                    <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end;">
+                    <div class="@(nvNueva ? "nvx-carga" : "")" style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: flex-end;">
                         @* 2026-06-17 v2: Cant. movido al inicio de la fila — orden Cant | Producto | Formato | Molienda | Envase. *@
-                        <div class="form-group" style="margin:0; width: 70px;">
+                        <div class="form-group nvx-c-cant" style="margin:0; width: 70px;">
                             <label class="form-label" style="font-size: 0.75rem;">Cant.</label>
                             <input id="nv-cantidad" class="form-input" type="number" min="1" @bind="addCantidad" @onkeydown="OnKeyDownCantidad" style="text-align: right;" />
                         </div>
-                        <div class="form-group" style="margin:0; position: relative; min-width: 0; flex: 1 1 400px;">
+                        <div class="form-group nvx-c-prod" style="margin:0; position: relative; min-width: 0; flex: 1 1 400px;">
                             <label class="form-label" style="font-size: 0.75rem;">Producto</label>
                             @if (addProductoId > 0)
                             {
@@ -2894,7 +2919,7 @@
                             else
                             {
                                 <input id="nv-producto" class="form-input" @bind="productoSearch" @bind:event="oninput" @bind:after="() => productoHighlight = 0"
-                                       @onfocus='() => { productoSearchOpen = true; if (nvPanel is "tr" or "ubi") nvPanel = null; }'
+                                       @onfocus='() => { productoSearchOpen = true; if (nvPanel is "tr" or "ubi" or "env") nvPanel = null; }'
                                        @onkeydown="OnKeyDownProducto"
                                        autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
                                        placeholder="🔍 SKU, código de barras, nombre, marca... (Enter para seguir)" />
@@ -2991,7 +3016,7 @@
                                 }
                             }
                         </div>
-                        <div class="form-group" style="margin:0; width: 130px;">
+                        <div class="form-group nvx-c-fmt" style="margin:0; width: 130px;">
                             <label class="form-label" style="font-size: 0.75rem;">Formato</label>
                             <select id="nv-formato" class="form-input" value="@addFormato" @onchange="OnAddFormatoChanged" @onkeydown="OnKeyDownFormato"
                                     style="@FmtCss(addProductoId, addFormato)">
@@ -3018,7 +3043,7 @@
                         @* 2026-06-17 v2: Molienda + Envase pasaron a la MISMA fila (al lado de Formato). Solo café. *@
                         @if (AddProductoCategoria == "CAFE")
                         {
-                            <div class="form-group" style="margin:0; width: 190px;">
+                            <div class="form-group nvx-c-mol" style="margin:0; width: 190px;">
                                 <label class="form-label" style="font-size: 0.75rem;">Molienda</label>
                                 @if (MoliendaFijaDe(addProductoId) is string _mfI)
                                 {
@@ -3039,7 +3064,7 @@
                                 </select>
                                 }
                             </div>
-                            <div class="form-group" style="margin:0; width: 170px;">
+                            <div class="form-group nvx-c-env" style="margin:0; width: 170px;">
                                 <label class="form-label" style="font-size: 0.75rem;">Envase</label>
                                 @if (EnvaseFijoDe(addProductoId) is string _efI)
                                 {
@@ -3055,7 +3080,7 @@
                                 }
                             </div>
                         }
-                        <div class="form-group" style="margin:0; width: 150px; margin-left: auto;">
+                        <div class="form-group nvx-c-pre" style="margin:0; width: 150px; margin-left: auto;">
                             <label class="form-label" style="font-size: 0.75rem;">Precio</label>
                             <div class="nv-precio-box" title="@(AddPrecioPreview > 0 ? (AddTienePrecioPactado ? "precio pactado" : (formClienteTipo == "BAR" ? "BAR" : "Comercial")) + " · " + AddPrecioPreviewLabel : "Elegí un producto")">
                                 @if (AddPrecioPreview > 0)
@@ -3069,7 +3094,8 @@
                                 }
                             </div>
                         </div>
-                        <button class="btn btn-primary" type="button" @onclick="@(() => AddItem())" style="height: 38px; padding: 0 1.1rem; font-weight: 700; white-space: nowrap;">@(nvReemplazoIdx.HasValue ? "⇄ Cambiar" : "+ Agregar")</button>
+                        @if (nvNueva) { <span class="nvx-c-sub">@(AddPrecioPreview > 0 ? "$ " + FormatMoney(AddPrecioPreview * Math.Max(1, addCantidad)) : "—")</span> }
+                        <button class="btn btn-primary" type="button" @onclick="@(() => AddItem())" style="height: 38px; padding: 0 1.1rem; font-weight: 700; white-space: nowrap;">@(nvReemplazoIdx.HasValue ? "⇄ Cambiar" : nvNueva ? "Agregar" : "+ Agregar")</button>
                     </div>
                     @* Antes Cant. estaba en la fila 1 a la derecha. Ahora va al principio. *@
                     @if (AvisoBultoConviene is not null)
@@ -3559,6 +3585,7 @@
                             </table>
                         </div>
                     }
+                    @if (nvNueva) { @NvFragPastillas }
                 </div>
 
                 @* 2026-12-02: VERSIÓN NUEVA — todo lo de abajo (paneles + notas + entrega + envío + botones) va en
@@ -3576,136 +3603,13 @@
                 @* 2026-06-30: 2 columnas — Notas internas (que SI salen al comprobante) +
                    Comentario para armado (solo para quien arma el pedido). El Comentario armado
                    estaba antes en la 3ra columna del header. *@
-                <div class="nv-card @(nvNueva ? "nvx-1col nvx-panel" : "") @(nvNueva && nvPanel is not ("cli" or "dep") ? "nvx-oculto" : "")" style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem;">
-
-                    <div class="@NvOc("cli")">
-                        @* 2026-11-17: títulos que dicen PARA QUIÉN es cada caja (antes "Notas internas" / "Comentario para armado"). *@
-                        <div style="margin-bottom: 0.3rem;">
-                            <div style="font-size: 0.95rem; font-weight: 800; color: #b91c1c; letter-spacing: 0.02em;">🧾 LO VE EL CLIENTE</div>
-                            <div style="font-size: 0.78rem; color: #4b5563;">Sale impreso en la factura / remito</div>
-                        </div>
-                        <textarea id="nv-notas" class="form-input" rows="3" @bind="formObservaciones"
-                                  placeholder="Ej: Abona al recibir · Se entrega miércoles am"
-                                  style="resize: vertical; min-height: 80px;"></textarea>
-                        @* 2026-11-17: si en la nota del cliente hay un renglón que parece de armado, aviso + botón para pasarlo. *@
-                        @foreach (var rd in RenglonesParaDeposito())
-                        {
-                            var rdx = rd;
-                            <div style="margin-top: 0.35rem; font-size: 0.8rem; background: #fef3c7; border-radius: 6px; padding: 0.3rem 0.6rem; color: #78350f;">
-                                ⚠ "@rdx" parece para el depósito: el cliente lo va a ver.
-                                <a href="javascript:void(0)" @onclick="() => PasarRenglonADeposito(rdx)" @onclick:preventDefault
-                                   style="color: #1d4ed8; font-weight: 600; text-decoration: none; margin-left: 0.4rem; white-space: nowrap;">Pasarlo a Solo depósito →</a>
-                                <a href="javascript:void(0)" @onclick="() => renglonesDejarAsi.Add(rdx)" @onclick:preventDefault
-                                   style="color: #9ca3af; text-decoration: none; margin-left: 0.5rem; white-space: nowrap;">dejar así</a>
-                            </div>
-                        }
-                        @* 2026-11-17: NOTAS FRECUENTES de cada persona. Tocás una y se agrega a la nota (en otro renglón).
-                           Se guardan por operador/usuario en Menu_Config Id 4; sin lista propia = "Carga Gabriel hoy". *@
-                        <div style="margin-top: 0.35rem; font-size: 0.8rem; line-height: 1.8; color: #374151;">
-                            <span style="color: #9ca3af; font-size: 0.74rem; margin-right: 0.3rem;">Frecuentes:</span>
-                            @for (var i = 0; i < notasFrecuentes.Count; i++)
-                            {
-                                var nf = notasFrecuentes[i];
-                                if (i > 0) { <span style="color: #9ca3af; margin: 0 0.35rem;">·</span> }
-                                <a href="javascript:void(0)" @onclick="() => PonerNotaFrecuente(nf)" @onclick:preventDefault
-                                   title="Agregar a la nota" style="color: #1d4ed8; text-decoration: none;">@nf</a>
-                            }
-                            <span style="color: #6b7280; font-size: 0.74rem; margin-left: 0.6rem; white-space: nowrap;">
-                                <a href="javascript:void(0)" @onclick="GuardarNotaEscrita" @onclick:preventDefault
-                                   title="Guarda lo que está escrito en la nota como frecuente" style="color: #6b7280; text-decoration: none;">＋ guardar lo escrito</a>
-                                ·
-                                <a href="javascript:void(0)" @onclick="() => notasEditando = !notasEditando" @onclick:preventDefault
-                                   style="color: #6b7280; text-decoration: none;">✏ editar</a>
-                            </span>
-                        </div>
-                        @if (notasEditando)
-                        {
-                            <div style="margin-top: 0.3rem; background: #fff; border: 1px solid #d1d5db; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.12); padding: 0.6rem 0.75rem; max-width: 460px; font-size: 0.85rem;">
-                                @if (notasFrecuentes.Count == 0)
-                                {
-                                    <div style="color: #9ca3af; padding: 0.3rem 0;">No tenés notas frecuentes.</div>
-                                }
-                                @for (var i = 0; i < notasFrecuentes.Count; i++)
-                                {
-                                    var idx = i;
-                                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.25rem 0; border-bottom: 1px solid #f3f4f6;">
-                                        @if (notaEditIdx == idx)
-                                        {
-                                            <input class="form-input" style="flex: 1; padding: 0.2rem 0.4rem; font-size: 0.85rem;" @bind="notaEditTexto" @bind:event="oninput"
-                                                   @onkeydown="@(e => { if (e.Key == "Enter") _ = CambiarNotaFrecuente(idx); })" />
-                                            <span style="white-space: nowrap;">
-                                                <a href="javascript:void(0)" @onclick="() => CambiarNotaFrecuente(idx)" @onclick:preventDefault style="color: #1d4ed8; text-decoration: none; font-weight: 600;">OK</a>
-                                                <a href="javascript:void(0)" @onclick="() => notaEditIdx = -1" @onclick:preventDefault style="color: #9ca3af; text-decoration: none; margin-left: 0.4rem;">cancelar</a>
-                                            </span>
-                                        }
-                                        else
-                                        {
-                                            <span>@notasFrecuentes[idx]</span>
-                                            <span style="white-space: nowrap; color: #6b7280;">
-                                                <a href="javascript:void(0)" @onclick="() => MoverNotaFrecuente(idx, -1)" @onclick:preventDefault title="Subir" style="color: #6b7280; text-decoration: none; padding: 0 0.2rem;">↑</a>
-                                                <a href="javascript:void(0)" @onclick="() => MoverNotaFrecuente(idx, 1)" @onclick:preventDefault title="Bajar" style="color: #6b7280; text-decoration: none; padding: 0 0.2rem;">↓</a>
-                                                <a href="javascript:void(0)" @onclick="() => { notaEditIdx = idx; notaEditTexto = notasFrecuentes[idx]; }" @onclick:preventDefault title="Cambiar el texto" style="color: #6b7280; text-decoration: none; padding: 0 0.2rem;">✏</a>
-                                                <a href="javascript:void(0)" @onclick="() => BorrarNotaFrecuente(idx)" @onclick:preventDefault title="Borrar" style="color: #6b7280; text-decoration: none; padding: 0 0.2rem;">✕</a>
-                                            </span>
-                                        }
-                                    </div>
-                                }
-                                <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem; align-items: center;">
-                                    <input class="form-input" style="flex: 1; padding: 0.25rem 0.45rem; font-size: 0.85rem;" placeholder="Escribí una nota nueva…"
-                                           @bind="notaNuevaTexto" @bind:event="oninput"
-                                           @onkeydown="@(e => { if (e.Key == "Enter") _ = AgregarNotaFrecuente(notaNuevaTexto); })" />
-                                    <a href="javascript:void(0)" @onclick="() => AgregarNotaFrecuente(notaNuevaTexto)" @onclick:preventDefault style="color: #1d4ed8; text-decoration: none; font-weight: 600;">Agregar</a>
-                                    <a href="javascript:void(0)" @onclick="() => notasEditando = false" @onclick:preventDefault style="color: #9ca3af; text-decoration: none;">cerrar</a>
-                                </div>
-                            </div>
-                        }
+                @if (!nvNueva)
+                {
+                    <div class="nv-card" style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem;">
+                        @NvFragNotaCliente
+                        @NvFragNotaDeposito
                     </div>
-
-                    <div class="@NvOc("dep")">
-                        <div style="display: flex; align-items: flex-start; gap: 0.4rem; margin-bottom: 0.3rem; flex-wrap: wrap;">
-                            <div>
-                                <div style="font-size: 0.95rem; font-weight: 800; color: #92400e; letter-spacing: 0.02em;">📦 SOLO DEPÓSITO</div>
-                                <div style="font-size: 0.78rem; color: #4b5563;">No sale en la factura. Lo ve quien arma el pedido</div>
-                            </div>
-                            @* 2026-09-17: MARCADOR — elegís un color y seleccionás con el mouse lo que ya cargaste. Solo
-                               visual y solo para quien carga: no se guarda y el que arma no lo ve (ver js/nv-marcador.js). *@
-                            @* 2026-10-27: TAMAÑO DE LETRA — A− / A+ agrandan o achican el comentario y queda guardado en esta computadora (js/nv-marcador.js). *@
-                            <span style="margin-left:auto; display:inline-flex; align-items:center; border:1px solid #d97706; border-radius:4px; background:#fff; overflow:hidden; height:18px;" title="Tamaño de la letra. Queda guardado en esta computadora.">
-                                <button type="button" onmousedown="return nvMarcador.tamano('nv-com', -2)" title="Letra más chica" style="border:none; background:#fff; color:#92400e; font-size:0.62rem; cursor:pointer; padding:0 0.3rem; height:18px; line-height:1;">A−</button>
-                                <span data-nvm-tam="nv-com" style="font-size:0.62rem; color:#92400e; min-width:1.2rem; text-align:center; user-select:none;"></span>
-                                <button type="button" onmousedown="return nvMarcador.tamano('nv-com', 2)" title="Letra más grande" style="border:none; background:#fff; color:#92400e; font-size:0.82rem; cursor:pointer; padding:0 0.3rem; height:18px; line-height:1;">A+</button>
-                            </span>
-                            <span style="display:inline-flex; align-items:center; gap:0.2rem;" title="Pintar lo que ya cargaste: tocá un color y seleccioná con el mouse. Es solo para vos, no se guarda.">
-                                <button type="button" data-nvm-key="nv-com" data-nvm-color="#bbf7d0" onmousedown="return nvMarcador.tocar(this, event)" title="Pintar de verde: tocalo y seleccioná con el mouse lo que ya cargaste. Tocalo de nuevo para dejar de pintar." style="width:18px; height:18px; border-radius:4px; background:#bbf7d0; border:1px solid #86efac; cursor:pointer; padding:0;"></button>
-                                <button type="button" data-nvm-key="nv-com" data-nvm-color="#bfdbfe" onmousedown="return nvMarcador.tocar(this, event)" title="Pintar de celeste: tocalo y seleccioná con el mouse lo que ya cargaste. Tocalo de nuevo para dejar de pintar." style="width:18px; height:18px; border-radius:4px; background:#bfdbfe; border:1px solid #93c5fd; cursor:pointer; padding:0;"></button>
-                                <button type="button" data-nvm-key="nv-com" data-nvm-color="#fbcfe8" onmousedown="return nvMarcador.tocar(this, event)" title="Pintar de rosa: tocalo y seleccioná con el mouse lo que ya cargaste. Tocalo de nuevo para dejar de pintar." style="width:18px; height:18px; border-radius:4px; background:#fbcfe8; border:1px solid #f9a8d4; cursor:pointer; padding:0;"></button>
-                                <button type="button" data-nvm-key="nv-com" data-nvm-color="#fed7aa" onmousedown="return nvMarcador.tocar(this, event)" title="Pintar de naranja: tocalo y seleccioná con el mouse lo que ya cargaste. Tocalo de nuevo para dejar de pintar." style="width:18px; height:18px; border-radius:4px; background:#fed7aa; border:1px solid #fdba74; cursor:pointer; padding:0;"></button>
-                                <button type="button" data-nvm-key="nv-com" data-nvm-color="borrar" onmousedown="return nvMarcador.tocar(this, event)" title="Despintar: tocá acá y seleccioná lo que querés dejar sin color" style="height:18px; border-radius:4px; background:#fff; border:1px solid #d97706; color:#92400e; font-size:0.62rem; cursor:pointer; padding:0 0.3rem; line-height:1;">borrar</button>
-                            </span>
-                            @if (!comentarioArmadoFlotante)
-                            {
-                                <button type="button" @onclick="AbrirComentarioFlotante" title="Sacar a una ventanita que podés mover y agrandar"
-                                        style="margin-left:0.3rem; background:#fde68a; border:1px solid #f59e0b; color:#78350f; border-radius:6px; padding:0.1rem 0.4rem; font-size:0.68rem; cursor:pointer; white-space:nowrap;">↗ Ventana</button>
-                            }
-                        </div>
-                        @if (!comentarioArmadoFlotante)
-                        {
-                            <div style="position: relative;">
-                                <div class="nvm-back" data-nvm-bg="#fefce8"></div>
-                                <textarea id="nv-comentario-armado" class="form-input" data-nvm-key="nv-com" rows="3" @bind="formComentarioArmado"
-                                          placeholder="Ej: Doypack nuevos · Sobres cortesía · Viaja con otro pedido"
-                                          style="background: transparent; position: relative; z-index: 1; border: 2px dashed #facc15; resize: vertical; min-height: 80px;"></textarea>
-                            </div>
-                        }
-                        else
-                        {
-                            <div @onclick="CerrarComentarioFlotante"
-                                 style="background:#fffbeb; border:2px dashed #facc15; border-radius:6px; padding:0.6rem; min-height:80px; display:flex; align-items:center; justify-content:center; text-align:center; color:#92400e; font-size:0.78rem; cursor:pointer;">
-                                📌 Abierto en la ventanita flotante — <br />clic acá para traerlo de vuelta
-                            </div>
-                        }
-                    </div>
-                </div>
+                }
 
                 @* 2026-09-15: Entrega y "Al emitir" ya NO quedan fijas abajo: son dos tarjetas dentro de la
                    columna que scrollea. El orden del HTML es el mismo de antes (notas → días → envíos). *@
@@ -3718,7 +3622,7 @@
                             @NvFragTransporte
                         </div>
                     }
-                    <div class="nv-card @(preguntarResubir ? "" : NvOc("env")) @(nvNueva ? "nvx-panel" : "")" style="display: flex; flex-direction: column; gap: 0.4rem; min-width: 0;">
+                    <div class="nv-card @(preguntarResubir ? "" : NvOc("env")) @(nvNueva ? "nvx-panel nvx-panel-env" : "")" style="display: flex; flex-direction: column; gap: 0.4rem; min-width: 0;">
                         <div class="nv-card-t" style="margin-bottom: 0.1rem;">📤 @(editingVentaId.HasValue ? "Al guardar" : "Al emitir")</div>
                     @if (!editingVentaId.HasValue)
                     {
@@ -4030,17 +3934,23 @@
                 @if (nvNueva)
                 {
                     <div class="nvx-bar">
-                        <button type="button" tabindex="-1" class="nvx-pill @NvSel("cli") @(string.IsNullOrWhiteSpace(formObservaciones) ? "nvx-off" : "")" @onclick='() => NvAbrir("cli")'>🧾 <b>Nota cliente</b> <span class="nvx-v">@NvCorto(formObservaciones)</span></button>
-                        @* 2026-12-03: "Nota depósito" + botón "↗ Ventana" afuera (abre directo la ventanita movible). *@
-                        <span class="nvx-pill nvx-maq @NvSel("dep") @(string.IsNullOrWhiteSpace(formComentarioArmado) ? "nvx-off" : "")">
-                            <button type="button" tabindex="-1" @onclick='() => NvAbrir("dep")'>📦 <b>Nota depósito</b> <span class="nvx-v">@(comentarioArmadoFlotante ? "en ventana" : NvCorto(formComentarioArmado))</span></button>
-                            @if (!comentarioArmadoFlotante)
-                            {
-                                <button type="button" tabindex="-1" class="nvx-maq-ver" title="Sacar la nota del depósito a una ventanita que podés mover y agrandar"
-                                        @onclick='async () => { if (nvPanel == "dep") nvPanel = null; AbrirComentarioFlotante(); StateHasChanged(); await Task.Delay(40); await FocusFieldAsync("nv-com-flot"); }'>↗ Ventana</button>
-                            }
-                        </span>
-                        <button type="button" tabindex="-1" class="nvx-pill @NvSel("env")" @onclick='() => NvAbrir("env")'>📤 <b>@(editingVentaId.HasValue ? "Al guardar" : "Enviar")</b> <span class="nvx-v">@NvTxtEnvio()</span></button>
+                        <div class="nvx-ent">
+                            <b class="nvx-ent-t">🚚 Entrega</b>
+                            @NvFragEntrega
+                        </div>
+                        <div class="nvx-ent nvx-ent2">
+                        @if (formClienteId > 0)
+                        {
+                            var nvDirEnt = NvDireccionEntrega();
+                            <span class="nvx-dir">📍 @if (formRetira) { <b>Lo retira el cliente</b> }
+                                else if (nvDirEnt.Length > 0) { <text>Se entrega en: <b>@nvDirEnt</b></text> }
+                                else { <text>Sin dirección en la ficha</text> }</span>
+                            <button type="button" tabindex="-1" class="nvx-pill @NvSel("ubi")" title="Elegir otro domicilio o cargar la ubicación del mapa" @onclick='() => NvAbrir("ubi")'>@(ventaDirecciones.Count > 0 ? "Cambiar" : "Ubicación") <span class="nvx-v">@NvTxtUbicacion()</span></button>
+                        }
+                        @if (formPorTransporte)
+                        {
+                            <button type="button" tabindex="-1" class="nvx-pill @NvSel("tr")" @onclick='() => NvAbrir("tr")'>🚛 Datos del transporte @(nvPanel == "tr" ? "▾" : "▴")</button>
+                        }
                         @if (formClienteId > 0 && maquinasRenglones.Count > 0)
                         {
                             var nvMaqSi = maquinasRenglones.Count(m => m.Tildado);
@@ -4054,8 +3964,36 @@
                                 <button type="button" tabindex="-1" class="nvx-maq-ver" title="Ver el detalle" @onclick='() => NvAbrir("maq")'>▾</button>
                             </span>
                         }
-                        @* 2026-12-03: salen de acá "Especial" (→ Cliente ▾ y pestaña Pactados), "Mapa" (→ adentro de Entrega)
-                           y "Lo que más compra" (es lo mismo que la pestaña ⭐ Top). *@
+                        </div>
+                        @if (nvPanel == "tr" && formPorTransporte)
+                        {
+                            <div class="nvx-ent-pop">@NvFragTransporte</div>
+                        }
+                        @if (nvPanel == "ubi" && formClienteId > 0)
+                        {
+                            <div class="nvx-ent-pop">
+                    @if (nvNueva && formClienteId > 0 && ventaDirecciones.Count > 0)
+                    {
+                        @* 2026-12-03: "Entregar en" (domicilio alternativo) también va adentro de Entrega. *@
+                        var ciEnt = clientes?.FirstOrDefault(c => c.Id == formClienteId);
+                        var domSiempreE = ciEnt is null ? "" : (!string.IsNullOrWhiteSpace(ciEnt.DomicilioEntrega) ? ciEnt.DomicilioEntrega : (ciEnt.Direccion ?? ""));
+                        var altE = 0;
+                        <div style="flex-basis: 100%; display: flex; align-items: center; gap: 0.5rem;">
+                            <span class="nv-lbl" style="color: #166534; font-weight: 600;">🚚 Entregar en</span>
+                            <select class="form-input" style="font-size: 0.8rem; padding: 0.3rem 0.5rem; max-width: 560px;" @onchange="OnVentaDireccionChanged">
+                                <option value="0" selected="@(formClienteDireccionId == 0)">@(string.IsNullOrWhiteSpace(domSiempreE) ? "Domicilio de siempre" : domSiempreE) (domicilio principal)</option>
+                                @foreach (var d in ventaDirecciones)
+                                {
+                                    altE++;
+                                    var etiqE = string.IsNullOrWhiteSpace(d.Etiqueta) ? d.Direccion : $"{d.Etiqueta} — {d.Direccion}";
+                                    <option value="@d.Id" selected="@(formClienteDireccionId == d.Id)">@etiqE (domicilio alternativo @altE)</option>
+                                }
+                            </select>
+                        </div>
+                    }
+                                @NvFragMapa
+                            </div>
+                        }
                     </div>
                 }
                 </div> @* fin nvx-pie / nvx-contents *@
@@ -6105,16 +6043,6 @@
         catch { }
     }
 
-    /// <summary>Primer renglón, cortito, para mostrar en el botón. Vacío → "vacía".</summary>
-    private static string NvCorto(string? t)
-    {
-        if (string.IsNullOrWhiteSpace(t)) return "vacía";
-        var l = t.Trim().Split('\n')[0].Trim();
-        var n = t.Trim().Split('\n').Count(x => x.Trim().Length > 0);
-        if (l.Length > 34) l = l[..33] + "…";
-        return n > 1 ? $"{l} (+{n - 1})" : l;
-    }
-
     private string NvTxtUbicacion()
     {
         var p = new List<string>();
@@ -6122,15 +6050,6 @@
         if (formSumarAlMapa) p.Add("se suma al mapa");
         else if (!string.IsNullOrWhiteSpace(formMapeoLink)) p.Add("cargada ✓");
         return string.Join(" · ", p);
-    }
-
-    private string NvTxtEnvio()
-    {
-        var p = new List<string>();
-        if (envioEmail) p.Add("Mail ✓");
-        if (envioWhatsappApi) p.Add("WhatsApp ✓");
-        if (editingVentaId.HasValue ? envioDriveEdit : envioDrive) p.Add("Imprimir ✓");
-        return p.Count == 0 ? "no se manda" : string.Join(" · ", p);
     }
 
     private string NvTxtEspecial()
@@ -6525,6 +6444,192 @@
                     }
 
     </div>;
+    // 2026-12-04: versión nueva — columna de pastillas a la derecha de los productos. Las notas se abren con el
+    // cursor arriba (y no se cierran mientras se escribe); Mandar a armar, Mail y WhatsApp se prenden y apagan.
+    private RenderFragment NvFragPastillas => @<div class="nvx-past">
+        <div class="nvx-nota nvx-nota-cli @(nvPanel == "cli" ? "nvx-ab" : "")" @onfocusout='() => NvCerrarNota("cli")'>
+            <button type="button" tabindex="-1" class="nvx-cuad @(string.IsNullOrWhiteSpace(formObservaciones) ? "" : "nvx-lleno")" @onclick='() => NvEscribirNota("cli", "nv-notas")'>
+                <b>Nota cliente</b><span>@(string.IsNullOrWhiteSpace(formObservaciones) ? "+" : formObservaciones)</span></button>
+            <div class="nvx-nota-pop"><div class="nvx-nota-caja">@NvFragNotaCliente</div></div>
+        </div>
+        <div class="nvx-nota nvx-nota-dep @(nvPanel == "dep" ? "nvx-ab" : "")" @onfocusout='() => NvCerrarNota("dep")'>
+            @if (comentarioArmadoFlotante)
+            {
+                <button type="button" tabindex="-1" class="nvx-cuad nvx-lleno" title="Está abierta en la ventanita. Tocá para guardarla acá." @onclick="CerrarComentarioFlotante"><b>Nota depósito</b><span>📌 abierta</span></button>
+            }
+            else
+            {
+                <button type="button" tabindex="-1" class="nvx-cuad @(string.IsNullOrWhiteSpace(formComentarioArmado) ? "" : "nvx-lleno")" @onclick='() => NvEscribirNota("dep", "nv-comentario-armado")'>
+                    <b>Nota depósito</b><span>@(string.IsNullOrWhiteSpace(formComentarioArmado) ? "+" : formComentarioArmado)</span></button>
+                <div class="nvx-nota-pop"><div class="nvx-nota-caja">@NvFragNotaDeposito</div></div>
+            }
+        </div>
+        @if (formTipoComprobante != "PRO")
+        {
+            if (editingVentaId.HasValue && editingVentaTieneDrive)
+            {
+                <div class="nvx-cuad nvx-tilde nvx-va nvx-fija" title="Ya está en la carpeta de armado. Al guardar te pregunto si lo volvés a subir."><b>Ya está para armar</b><i>✓</i></div>
+            }
+            else
+            {
+                var nvVa = editingVentaId.HasValue ? envioDriveEdit : envioDrive;
+                <button type="button" tabindex="-1" class="nvx-cuad nvx-tilde @(nvVa ? "nvx-va" : "")" title="@(nvVa ? "Va a la carpeta de armado del depósito. Tocá para que NO vaya." : "No va a la carpeta de armado del depósito. Tocá para que vaya.")"
+                        @onclick="() => { if (editingVentaId.HasValue) envioDriveEdit = !envioDriveEdit; else envioDrive = !envioDrive; }"><b>Mandar a armar</b><i>@(nvVa ? "✓" : "")</i></button>
+            }
+        }
+        @if (!editingVentaId.HasValue)
+        {
+            <button type="button" tabindex="-1" class="nvx-cuad nvx-tilde nvx-baja @(envioEmail ? "nvx-va" : "")" title="@(envioEmail ? $"Se le manda por mail a {envioEmailTo}" : "Mandarle el comprobante por mail")"
+                    @onclick='() => { envioEmail = !envioEmail; if (envioEmail && string.IsNullOrWhiteSpace(envioEmailTo)) nvPanel = "env"; }'><b>Mail</b><i>@(envioEmail ? "✓" : "")</i></button>
+            <button type="button" tabindex="-1" class="nvx-cuad nvx-tilde nvx-baja @(envioWhatsappApi ? "nvx-va" : "")" title="@(envioWhatsappApi ? $"Se le manda por WhatsApp al {envioWhatsappPhone}" : "Mandarle el comprobante por WhatsApp")"
+                    @onclick='() => { envioWhatsappApi = !envioWhatsappApi; if (envioWhatsappApi && (string.IsNullOrWhiteSpace(envioWhatsappPhone) || ventanaWaAbierta == false)) nvPanel = "env"; }'><b>WhatsApp</b><i>@(envioWhatsappApi ? "✓" : "")</i></button>
+        }
+        <button type="button" tabindex="-1" class="nvx-past-mas" @onclick='() => NvAbrir("env")'>@(nvPanel == "env" ? "cerrar" : "más opciones")</button>
+    </div>;
+
+    private void NvCerrarNota(string k) { if (nvPanel == k) nvPanel = null; }
+    private async Task NvEscribirNota(string k, string id)
+    {
+        nvPanel = k; StateHasChanged(); await Task.Delay(30);
+        await FocusFieldAsync(id);
+    }
+
+    /// <summary>Dónde se entrega esta venta: el domicilio alternativo elegido o el de siempre del cliente.</summary>
+    private string NvDireccionEntrega()
+    {
+        var alt = formClienteDireccionId != 0 ? ventaDirecciones.FirstOrDefault(d => d.Id == formClienteDireccionId)?.Direccion : null;
+        return !string.IsNullOrWhiteSpace(alt) ? alt.Trim() : NvDireccionCliente(clientes?.FirstOrDefault(c => c.Id == formClienteId));
+    }
+
+    // 2026-12-04: las dos notas. En la versión de siempre van abajo; en la nueva, en los cuadraditos de la derecha.
+    private RenderFragment NvFragNotaCliente => @<div>
+                        @* 2026-11-17: títulos que dicen PARA QUIÉN es cada caja (antes "Notas internas" / "Comentario para armado"). *@
+                        <div style="margin-bottom: 0.3rem;">
+                            <div style="font-size: 0.95rem; font-weight: 800; color: #b91c1c; letter-spacing: 0.02em;">🧾 LO VE EL CLIENTE</div>
+                            <div style="font-size: 0.78rem; color: #4b5563;">Sale impreso en la factura / remito</div>
+                        </div>
+                        <textarea id="nv-notas" class="form-input" rows="3" @bind="formObservaciones"
+                                  placeholder="Ej: Abona al recibir · Se entrega miércoles am"
+                                  style="resize: vertical; min-height: 80px;"></textarea>
+                        @* 2026-11-17: si en la nota del cliente hay un renglón que parece de armado, aviso + botón para pasarlo. *@
+                        @foreach (var rd in RenglonesParaDeposito())
+                        {
+                            var rdx = rd;
+                            <div style="margin-top: 0.35rem; font-size: 0.8rem; background: #fef3c7; border-radius: 6px; padding: 0.3rem 0.6rem; color: #78350f;">
+                                ⚠ "@rdx" parece para el depósito: el cliente lo va a ver.
+                                <a href="javascript:void(0)" @onclick="() => PasarRenglonADeposito(rdx)" @onclick:preventDefault
+                                   style="color: #1d4ed8; font-weight: 600; text-decoration: none; margin-left: 0.4rem; white-space: nowrap;">Pasarlo a Solo depósito →</a>
+                                <a href="javascript:void(0)" @onclick="() => renglonesDejarAsi.Add(rdx)" @onclick:preventDefault
+                                   style="color: #9ca3af; text-decoration: none; margin-left: 0.5rem; white-space: nowrap;">dejar así</a>
+                            </div>
+                        }
+                        @* 2026-11-17: NOTAS FRECUENTES de cada persona. Tocás una y se agrega a la nota (en otro renglón).
+                           Se guardan por operador/usuario en Menu_Config Id 4; sin lista propia = "Carga Gabriel hoy". *@
+                        <div style="margin-top: 0.35rem; font-size: 0.8rem; line-height: 1.8; color: #374151;">
+                            <span style="color: #9ca3af; font-size: 0.74rem; margin-right: 0.3rem;">Frecuentes:</span>
+                            @for (var i = 0; i < notasFrecuentes.Count; i++)
+                            {
+                                var nf = notasFrecuentes[i];
+                                if (i > 0) { <span style="color: #9ca3af; margin: 0 0.35rem;">·</span> }
+                                <a href="javascript:void(0)" @onclick="() => PonerNotaFrecuente(nf)" @onclick:preventDefault
+                                   title="Agregar a la nota" style="color: #1d4ed8; text-decoration: none;">@nf</a>
+                            }
+                            <span style="color: #6b7280; font-size: 0.74rem; margin-left: 0.6rem; white-space: nowrap;">
+                                <a href="javascript:void(0)" @onclick="GuardarNotaEscrita" @onclick:preventDefault
+                                   title="Guarda lo que está escrito en la nota como frecuente" style="color: #6b7280; text-decoration: none;">＋ guardar lo escrito</a>
+                                ·
+                                <a href="javascript:void(0)" @onclick="() => notasEditando = !notasEditando" @onclick:preventDefault
+                                   style="color: #6b7280; text-decoration: none;">✏ editar</a>
+                            </span>
+                        </div>
+                        @if (notasEditando)
+                        {
+                            <div style="margin-top: 0.3rem; background: #fff; border: 1px solid #d1d5db; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.12); padding: 0.6rem 0.75rem; max-width: 460px; font-size: 0.85rem;">
+                                @if (notasFrecuentes.Count == 0)
+                                {
+                                    <div style="color: #9ca3af; padding: 0.3rem 0;">No tenés notas frecuentes.</div>
+                                }
+                                @for (var i = 0; i < notasFrecuentes.Count; i++)
+                                {
+                                    var idx = i;
+                                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.25rem 0; border-bottom: 1px solid #f3f4f6;">
+                                        @if (notaEditIdx == idx)
+                                        {
+                                            <input class="form-input" style="flex: 1; padding: 0.2rem 0.4rem; font-size: 0.85rem;" @bind="notaEditTexto" @bind:event="oninput"
+                                                   @onkeydown="@(e => { if (e.Key == "Enter") _ = CambiarNotaFrecuente(idx); })" />
+                                            <span style="white-space: nowrap;">
+                                                <a href="javascript:void(0)" @onclick="() => CambiarNotaFrecuente(idx)" @onclick:preventDefault style="color: #1d4ed8; text-decoration: none; font-weight: 600;">OK</a>
+                                                <a href="javascript:void(0)" @onclick="() => notaEditIdx = -1" @onclick:preventDefault style="color: #9ca3af; text-decoration: none; margin-left: 0.4rem;">cancelar</a>
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span>@notasFrecuentes[idx]</span>
+                                            <span style="white-space: nowrap; color: #6b7280;">
+                                                <a href="javascript:void(0)" @onclick="() => MoverNotaFrecuente(idx, -1)" @onclick:preventDefault title="Subir" style="color: #6b7280; text-decoration: none; padding: 0 0.2rem;">↑</a>
+                                                <a href="javascript:void(0)" @onclick="() => MoverNotaFrecuente(idx, 1)" @onclick:preventDefault title="Bajar" style="color: #6b7280; text-decoration: none; padding: 0 0.2rem;">↓</a>
+                                                <a href="javascript:void(0)" @onclick="() => { notaEditIdx = idx; notaEditTexto = notasFrecuentes[idx]; }" @onclick:preventDefault title="Cambiar el texto" style="color: #6b7280; text-decoration: none; padding: 0 0.2rem;">✏</a>
+                                                <a href="javascript:void(0)" @onclick="() => BorrarNotaFrecuente(idx)" @onclick:preventDefault title="Borrar" style="color: #6b7280; text-decoration: none; padding: 0 0.2rem;">✕</a>
+                                            </span>
+                                        }
+                                    </div>
+                                }
+                                <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem; align-items: center;">
+                                    <input class="form-input" style="flex: 1; padding: 0.25rem 0.45rem; font-size: 0.85rem;" placeholder="Escribí una nota nueva…"
+                                           @bind="notaNuevaTexto" @bind:event="oninput"
+                                           @onkeydown="@(e => { if (e.Key == "Enter") _ = AgregarNotaFrecuente(notaNuevaTexto); })" />
+                                    <a href="javascript:void(0)" @onclick="() => AgregarNotaFrecuente(notaNuevaTexto)" @onclick:preventDefault style="color: #1d4ed8; text-decoration: none; font-weight: 600;">Agregar</a>
+                                    <a href="javascript:void(0)" @onclick="() => notasEditando = false" @onclick:preventDefault style="color: #9ca3af; text-decoration: none;">cerrar</a>
+                                </div>
+                            </div>
+                        }
+                    </div>;
+
+    private RenderFragment NvFragNotaDeposito => @<div>
+                        <div style="display: flex; align-items: flex-start; gap: 0.4rem; margin-bottom: 0.3rem; flex-wrap: wrap;">
+                            <div>
+                                <div style="font-size: 0.95rem; font-weight: 800; color: #92400e; letter-spacing: 0.02em;">📦 SOLO DEPÓSITO</div>
+                                <div style="font-size: 0.78rem; color: #4b5563;">No sale en la factura. Lo ve quien arma el pedido</div>
+                            </div>
+                            @* 2026-09-17: MARCADOR — elegís un color y seleccionás con el mouse lo que ya cargaste. Solo
+                               visual y solo para quien carga: no se guarda y el que arma no lo ve (ver js/nv-marcador.js). *@
+                            @* 2026-10-27: TAMAÑO DE LETRA — A− / A+ agrandan o achican el comentario y queda guardado en esta computadora (js/nv-marcador.js). *@
+                            <span style="margin-left:auto; display:inline-flex; align-items:center; border:1px solid #d97706; border-radius:4px; background:#fff; overflow:hidden; height:18px;" title="Tamaño de la letra. Queda guardado en esta computadora.">
+                                <button type="button" onmousedown="return nvMarcador.tamano('nv-com', -2)" title="Letra más chica" style="border:none; background:#fff; color:#92400e; font-size:0.62rem; cursor:pointer; padding:0 0.3rem; height:18px; line-height:1;">A−</button>
+                                <span data-nvm-tam="nv-com" style="font-size:0.62rem; color:#92400e; min-width:1.2rem; text-align:center; user-select:none;"></span>
+                                <button type="button" onmousedown="return nvMarcador.tamano('nv-com', 2)" title="Letra más grande" style="border:none; background:#fff; color:#92400e; font-size:0.82rem; cursor:pointer; padding:0 0.3rem; height:18px; line-height:1;">A+</button>
+                            </span>
+                            <span style="display:inline-flex; align-items:center; gap:0.2rem;" title="Pintar lo que ya cargaste: tocá un color y seleccioná con el mouse. Es solo para vos, no se guarda.">
+                                <button type="button" data-nvm-key="nv-com" data-nvm-color="#bbf7d0" onmousedown="return nvMarcador.tocar(this, event)" title="Pintar de verde: tocalo y seleccioná con el mouse lo que ya cargaste. Tocalo de nuevo para dejar de pintar." style="width:18px; height:18px; border-radius:4px; background:#bbf7d0; border:1px solid #86efac; cursor:pointer; padding:0;"></button>
+                                <button type="button" data-nvm-key="nv-com" data-nvm-color="#bfdbfe" onmousedown="return nvMarcador.tocar(this, event)" title="Pintar de celeste: tocalo y seleccioná con el mouse lo que ya cargaste. Tocalo de nuevo para dejar de pintar." style="width:18px; height:18px; border-radius:4px; background:#bfdbfe; border:1px solid #93c5fd; cursor:pointer; padding:0;"></button>
+                                <button type="button" data-nvm-key="nv-com" data-nvm-color="#fbcfe8" onmousedown="return nvMarcador.tocar(this, event)" title="Pintar de rosa: tocalo y seleccioná con el mouse lo que ya cargaste. Tocalo de nuevo para dejar de pintar." style="width:18px; height:18px; border-radius:4px; background:#fbcfe8; border:1px solid #f9a8d4; cursor:pointer; padding:0;"></button>
+                                <button type="button" data-nvm-key="nv-com" data-nvm-color="#fed7aa" onmousedown="return nvMarcador.tocar(this, event)" title="Pintar de naranja: tocalo y seleccioná con el mouse lo que ya cargaste. Tocalo de nuevo para dejar de pintar." style="width:18px; height:18px; border-radius:4px; background:#fed7aa; border:1px solid #fdba74; cursor:pointer; padding:0;"></button>
+                                <button type="button" data-nvm-key="nv-com" data-nvm-color="borrar" onmousedown="return nvMarcador.tocar(this, event)" title="Despintar: tocá acá y seleccioná lo que querés dejar sin color" style="height:18px; border-radius:4px; background:#fff; border:1px solid #d97706; color:#92400e; font-size:0.62rem; cursor:pointer; padding:0 0.3rem; line-height:1;">borrar</button>
+                            </span>
+                            @if (!comentarioArmadoFlotante)
+                            {
+                                <button type="button" @onclick="AbrirComentarioFlotante" title="Sacar a una ventanita que podés mover y agrandar"
+                                        style="margin-left:0.3rem; background:#fde68a; border:1px solid #f59e0b; color:#78350f; border-radius:6px; padding:0.1rem 0.4rem; font-size:0.68rem; cursor:pointer; white-space:nowrap;">@(nvNueva ? "📌 Dejar abierta" : "↗ Ventana")</button>
+                            }
+                        </div>
+                        @if (!comentarioArmadoFlotante)
+                        {
+                            <div style="position: relative;">
+                                <div class="nvm-back" data-nvm-bg="#fefce8"></div>
+                                <textarea id="nv-comentario-armado" class="form-input" data-nvm-key="nv-com" rows="3" @bind="formComentarioArmado"
+                                          placeholder="Ej: Doypack nuevos · Sobres cortesía · Viaja con otro pedido"
+                                          style="background: transparent; position: relative; z-index: 1; border: 2px dashed #facc15; resize: vertical; min-height: 80px;"></textarea>
+                            </div>
+                        }
+                        else
+                        {
+                            <div @onclick="CerrarComentarioFlotante"
+                                 style="background:#fffbeb; border:2px dashed #facc15; border-radius:6px; padding:0.6rem; min-height:80px; display:flex; align-items:center; justify-content:center; text-align:center; color:#92400e; font-size:0.78rem; cursor:pointer;">
+                                📌 Abierto en la ventanita flotante — <br />clic acá para traerlo de vuelta
+                            </div>
+                        }
+                    </div>;
+
     private RenderFragment NvFragTransporte => @<div style="display: contents;">
                     @* Inputs de transporte (cuando aplica) *@
                     @if (formPorTransporte)
@@ -12011,7 +12116,7 @@
     private async Task FocusFieldAsync(string id)
     {
         // 2026-12-02: versión nueva — al pasar a cargar productos se cierra la cabecera flotante.
-        if (id == "nv-producto" && nvPanel is ("cab" or "tr" or "ubi")) { nvPanel = null; StateHasChanged(); await Task.Delay(20); }
+        if (id == "nv-producto" && nvPanel is ("cab" or "tr" or "ubi" or "env")) { nvPanel = null; StateHasChanged(); await Task.Delay(20); }
         try { await JS.InvokeVoidAsync("focusElementById", id); }
         catch { /* el elemento puede no estar todavia en el DOM en ese instante */ }
     }
