@@ -480,6 +480,15 @@
     .nvx-cel:has(select)::after { content: "▼"; position: absolute; right: 4px; bottom: 5px; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; font-size: 8px; color: #374151; pointer-events: none; background: #f3f4f6; border: 1px solid #9ca3af; border-radius: 2px; box-sizing: border-box; }
     .nvx-cel select:focus, .nvx-cel input:focus { outline: 2px solid #16a34a; outline-offset: -1px; }
     .nvx-cel:first-child select { font-weight: 700; }
+    .nvx-pago-t { white-space: nowrap; }
+    .nvx-pago-u { margin-left: 5px; color: #1d4ed8; font-size: 0.7rem; text-transform: none; letter-spacing: 0; cursor: pointer; }
+    .nvx-pago-u:hover { text-decoration: underline; }
+    .nvx-pago-fondo { position: fixed; inset: 0; z-index: 119; cursor: default; }
+    .nvx-pago-p { position: absolute; top: calc(100% + 6px); right: -60px; width: 340px; max-height: 60vh; overflow-y: auto; z-index: 120; display: block; background: #fff; border: 1.5px solid #2563eb; border-radius: 12px; box-shadow: 0 14px 36px rgba(15,23,42,0.25); font-size: 0.82rem; font-weight: 400; text-transform: none; letter-spacing: 0; color: #111827; white-space: normal; cursor: default; line-height: 1.3; }
+    .nvx-pago-g { display: block; padding: 8px 14px; color: #6b7280; font-size: 0.75rem; }
+    .nvx-pago-r { display: flex; gap: 10px; padding: 9px 14px; border-top: 1px solid #e5e7eb; cursor: pointer; } .nvx-pago-r:hover { background: #eff6ff; }
+    .nvx-pago-r + .nvx-pago-g { border-top: 1px solid #e5e7eb; }
+    .nvx-pago-r i { font-style: normal; color: #6b7280; } .nvx-pago-r b { flex: 1; } .nvx-pago-r.no { cursor: default; background: none; } .nvx-pago-r.no b { font-weight: 400; color: #6b7280; }
     /* 2026-12-04: Entrega abajo, al lado del total */
     .nvx-ent { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 0.85rem; max-width: 100%; }
     .nvx-ent2 { gap: 6px 10px; min-height: 34px; } .nvx-dir { font-size: 0.85rem; color: #4b5563; } .nvx-dir b { font-size: 0.92rem; color: #111827; }
@@ -520,6 +529,7 @@
         .nvx-cli2 .nvx-cli-rs { display: none; }
         .nvx-cel select { width: 102px; text-overflow: ellipsis; }
         .nvx-cel input { width: 112px; }
+        .nvx-pago-t > span:first-child { display: none; } .nvx-pago-u { margin-left: 0; }
     }
     /* factura: hay una celda más (empresa) → se achica lo de al lado para que no se encime la fecha */
     @@media (max-width: 1850px) {
@@ -527,6 +537,7 @@
         .nvx-linea-tit:has(.nvx-cel:nth-of-type(5)) .nvx-cli-caja.nvx-cli2 { min-width: 260px; }
         .nvx-linea-tit .nvx-cel:nth-of-type(5) input { width: 112px; }
         .nvx-cels:has(.nvx-cel:nth-of-type(5)) select { width: 118px; text-overflow: ellipsis; }
+        .nvx-cels:has(.nvx-cel:nth-of-type(5)) .nvx-pago-t > span:first-child { display: none; } .nvx-cels:has(.nvx-cel:nth-of-type(5)) .nvx-pago-u { margin-left: 0; }
     }
     @@media (max-width: 1450px) {
         .nvx-linea-tit:has(.nvx-cel:nth-of-type(5)) .nvx-cli-caja.nvx-cli2 { min-width: 190px; }
@@ -2961,7 +2972,7 @@
                             else
                             {
                                 <input id="nv-producto" class="form-input" @bind="productoSearch" @bind:event="oninput" @bind:after="() => productoHighlight = 0"
-                                       @onfocus='() => { productoSearchOpen = true; if (nvPanel is "tr" or "ubi" or "env" or "cli" or "dep" or "pac") nvPanel = null; }'
+                                       @onfocus='() => { productoSearchOpen = true; if (nvPanel is "tr" or "ubi" or "env" or "cli" or "dep" or "pac" or "pago") nvPanel = null; }'
                                        @onkeydown="OnKeyDownProducto" @onclick="NvAbrirTop" @onblur="() => nvTopVer = false"
                                        autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
                                        placeholder="@(nvNueva ? "🔍 SKU, nombre, marca…" : "🔍 SKU, código de barras, nombre, marca... (Enter para seguir)")" />
@@ -6059,6 +6070,78 @@
     }
     private string NvOc(string k) => nvNueva && nvPanel != k ? "nvx-oculto" : "";
     private string NvSel(string k) => nvPanel == k ? "nvx-sel" : "";
+    // ── 2026-12-04: "últ: Redirigido ▾" al lado de Pago — cómo pagó de verdad el cliente (cobranzas, no lo que decía la venta) ──
+    private sealed record NvPago(DateTime Fecha, string Medios, string Corto, string? Condicion, string Importe);
+    private List<NvPago> nvPagos = new();
+    private int nvPagosClienteId;
+    private List<NvPago> NvPagosCliente => formClienteId > 0 && nvPagosClienteId == formClienteId ? nvPagos : new();
+
+    private async Task LoadPagosClienteAsync()
+    {
+        var id = formClienteId;
+        if (!nvNueva || id <= 0) return;
+        try
+        {
+            var cobs = await Api.GetCafeCobranzasAsync(clienteId: id) ?? new();
+            if (id != formClienteId) return;   // mientras tanto cambió de cliente
+            nvPagos = cobs.Where(c => c.Estado == "VIGENTE" && !string.IsNullOrWhiteSpace(c.FormaPago))
+                          .OrderByDescending(c => c.Fecha).Take(8).Select(NvPagoDe).ToList();
+            nvPagosClienteId = id;
+            StateHasChanged();
+        }
+        catch { /* sin historial no se muestra nada; la venta sigue */ }
+    }
+
+    private static NvPago NvPagoDe(CobranzaListDto c)
+    {
+        // Con varios medios viene "Efectivo $100 · Redirigido $200": manda el de mayor importe.
+        var partes = c.FormaPago == "MIXTO" && !string.IsNullOrWhiteSpace(c.FormaPagoDetalle)
+            ? c.FormaPagoDetalle.Split(" · ").Select(x => x.Split(" $"))
+                .Select(x => (Medio: x[0], Monto: decimal.TryParse(new string((x.Length > 1 ? x[1] : "").Where(char.IsDigit).ToArray()), out var m) ? m : 0m))
+                .OrderByDescending(x => x.Monto).Select(x => NvMedio(x.Medio)).Distinct().ToList()
+            : new List<(string Nombre, string? Cond)> { NvMedio(c.FormaPago!) };
+        var ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+        return new NvPago(c.Fecha.ToArTime(), string.Join(" + ", partes.Select(p => p.Nombre)),
+            partes[0].Nombre == "Transferencia" ? "Transfer." : partes[0].Nombre, partes[0].Cond,
+            c.SoloDolares && c.TotalUsd is decimal u ? $"USD {u.ToString("N0", ar)}" : $"${c.Total.ToString("N0", ar)}");
+    }
+
+    private static (string Nombre, string? Cond) NvMedio(string m) => m.Trim().ToUpperInvariant() switch
+    {
+        "EFECTIVO" => ("Efectivo", "EFECTIVO"),
+        "DÓLARES" => ("Dólares", "EFECTIVO"),
+        "BANCO" or "TRANSFER." => ("Transferencia", "TRANSFERENCIA"),
+        "MERCADOPAGO" or "BILLETERA_VIRTUAL" => ("Mercado Pago", "MERCADOPAGO"),
+        "CHEQUE" => ("Cheque", "CHEQUE"),
+        "REDIRIGIDO" => ("Redirigido", "V_PRIVADO"),
+        _ => (m, null)
+    };
+
+    /// <summary>En factura no existe "Redirigido": ahí el pago se ve pero no se puede elegir.</summary>
+    private bool NvPagoElegible(NvPago p) => p.Condicion is not null && (p.Condicion != "V_PRIVADO" || formTipoComprobante is "X" or "PRO");
+    private void NvUsarPago(NvPago p) { if (!NvPagoElegible(p)) return; formCondicionPago = p.Condicion!; nvPanel = null; }
+
+    private RenderFragment NvFragPagos => @<span class="nvx-pago-w" @onclick:preventDefault="true" @onclick:stopPropagation="true">
+        @if (NvPagosCliente.Count > 0)
+        {
+            <span id="nv-pago-ult" class="nvx-pago-u" role="button" title="Cómo pagó las últimas veces" @onclick='() => NvAbrir("pago")'>últ: @NvPagosCliente[0].Corto ▾</span>
+            @if (nvPanel == "pago")
+            {
+                <span class="nvx-pago-fondo" @onclick="() => nvPanel = null"></span>
+                <span class="nvx-pago-p">
+                    <span class="nvx-pago-g">Cómo pagó las últimas veces</span>
+                    @foreach (var pg in NvPagosCliente)
+                    {
+                        <span class="nvx-pago-r @(NvPagoElegible(pg) ? "" : "no")" role="button" title="@(NvPagoElegible(pg) ? "Usar en esta venta" : "No se puede elegir en este comprobante")" @onclick="() => NvUsarPago(pg)">
+                            <i>@pg.Fecha.ToString("dd/MM/yy")</i><b>@pg.Medios</b><span>@pg.Importe</span>
+                        </span>
+                    }
+                    <span class="nvx-pago-g">Tocá uno para usarlo en esta venta</span>
+                </span>
+            }
+        }
+    </span>;
+
     private void NvCerrarPac() { if (nvPanel == "pac") nvPanel = null; }
     private void NvAbrir(string k) => nvPanel = nvPanel == k ? null : k;
 
@@ -6236,7 +6319,7 @@
                                     <option value="EX">Exento</option>
                                 </select>
                             </label>
-                            <label class="nvx-cel"><small>Pago</small>
+                            <label class="nvx-cel"><small class="@(NvPagosCliente.Count > 0 ? "nvx-pago-t" : "")"><span>Pago</span>@NvFragPagos</small>
                                 <select @bind="formCondicionPago">
                                     <option value="EFECTIVO">Efectivo</option>
                                     <option value="TRANSFERENCIA">Transferencia</option>
@@ -8549,6 +8632,7 @@
         preciosEspecialesClienteId = formClienteId;
         await LoadBonifVentaAsync();
         await LoadUltimoComprobanteAsync();
+        _ = LoadPagosClienteAsync();   // sin esperar: no frena la carga
         preciosEspeciales = new();
         preciosEspecialesLista = new();
         productosConPacto = new();
