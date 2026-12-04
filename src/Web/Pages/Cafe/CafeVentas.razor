@@ -368,12 +368,44 @@
     .nv-main.nvx > .nvx-prod > .nv-tabs { min-height: 46px; }
     .nv-main.nvx > .nvx-prod .form-group[style*="flex: 1 1 400px"] { flex-basis: 220px !important; }   /* que "+ Agregar" entre en la misma fila */
     .nv-main.nvx > .nvx-prod > .nvx-lista { margin-top: 1.5rem !important; }
+    .nv-main.nvx > .nvx-prod.nvx-prod-iva > .nvx-lista { margin-top: 2.9rem !important; }   /* con IVA el cuadro del total tiene 2 renglones más */
     .nvx-aside > .nv-card:first-child { border: 2px solid #10b981; box-shadow: 0 4px 14px rgba(16,185,129,0.12); }
     /* cliente en dos renglones */
+    /* 2026-12-03: comprobante / IVA / pago / fecha AFUERA en la barra, cada uno con su ▼ tipo Excel */
+    .nvx-cels { display: inline-flex; align-items: flex-end; gap: 8px; margin-left: auto; flex: 0 0 auto; }
+    .nvx-cel { display: inline-flex; flex-direction: column; gap: 1px; margin: 0; font-weight: 400; }
+    .nvx-cel small { font-size: 0.62rem; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; padding-left: 2px; line-height: 1.1; }
+    .nvx-cel select, .nvx-cel input { height: 30px; border: 1px solid #9ca3af; border-radius: 3px; background-color: #fff; font-size: 0.84rem; font-family: inherit; color: #111827; padding: 0 6px; cursor: pointer; }
+    .nvx-cel select { appearance: none; -webkit-appearance: none; padding-right: 30px; }
+    .nvx-cel { position: relative; }
+    .nvx-cel:has(select)::after { content: "▼"; position: absolute; right: 4px; bottom: 5px; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; font-size: 8px; color: #374151; pointer-events: none; background: #f3f4f6; border: 1px solid #9ca3af; border-radius: 2px; box-sizing: border-box; }
+    .nvx-cel select:focus, .nvx-cel input:focus { outline: 2px solid #16a34a; outline-offset: -1px; }
+    .nvx-cel:first-child select { font-weight: 700; }
+    .nvx-cel-mas { height: 30px; min-width: 30px; border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; cursor: pointer; color: #475569; font-size: 0.95rem; padding: 0 6px; }
+    .nvx-cel-mas:hover { background: #f3f4f6; }
+    .nvx-cel-mas.nvx-cel-aviso { background: #fef2f2; border-color: #f87171; color: #b91c1c; font-weight: 700; }
+    .nvx-cel-mas.nvx-sel { border-color: #2563eb; background: #eff6ff; }
+    .nvx-cli-pin { cursor: help; background: #fef3c7; border-radius: 5px; padding: 0 4px; font-size: 0.8rem; flex: 0 0 auto; }
+    /* el panel flotante ahora se abre por partes: solo comprobante (⋯), solo lo que debe, solo la bonificación */
+    .nv-main.nvx > .nvx-cabwrap { z-index: 55 !important; }
+    .nvx-cab-flot.nvx-m-comp { left: auto; right: 0; width: 560px; display: block; }
+    .nvx-cab-flot.nvx-m-comp > .nv-cab-cli { display: none !important; }
+    .nvx-cab-flot.nvx-m-comp .nv-cab-fila1 { display: block; }
+    .nvx-cab-flot.nvx-m-comp .nv-cab-fila1 > .form-group:not(:first-child),
+    .nvx-cab-flot.nvx-m-comp .nv-cab-fila1 > .form-group:first-child > label.form-label,
+    .nvx-cab-flot.nvx-m-comp .nv-cab-fila1 > .form-group:first-child > select,
+    .nvx-cab-flot.nvx-m-comp .nvx-p-emp { display: none !important; }
+    .nvx-cab-flot.nvx-m-comp::before { content: "Más opciones del comprobante"; display: block; font-size: 0.72rem; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+    .nvx-cab-flot.nvx-m-debe, .nvx-cab-flot.nvx-m-bonif { display: block; width: 760px; right: auto; }
+    /* se ve SOLO el bloque buscado (y las cajas que lo contienen); todo lo demás se esconde */
+    .nvx-cab-flot.nvx-m-debe :not(:has(.nvx-p-debe)):not(.nvx-p-debe):not(.nvx-p-debe *),
+    .nvx-cab-flot.nvx-m-bonif :not(:has(.nvx-p-bonif)):not(.nvx-p-bonif):not(.nvx-p-bonif *) { display: none !important; }
+    .nvx-cab-flot.nvx-m-debe :has(.nvx-p-debe), .nvx-cab-flot.nvx-m-bonif :has(.nvx-p-bonif) { display: block !important; margin: 0 !important; padding: 0 !important; border: none !important; background: none !important; }
+    .nvx-cab-flot.nvx-m-debe .nvx-p-debe, .nvx-cab-flot.nvx-m-bonif .nvx-p-bonif { margin-top: 0 !important; }
     .nvx-linea.nvx-linea-tit { min-height: 54px; }   /* misma altura con y sin cliente: no se mueve nada */
-    .nvx-cli-caja.nvx-cli2 { flex-direction: column; align-items: stretch; gap: 2px; padding: 4px 6px 4px 12px; min-width: 420px; max-width: 760px; }
+    .nvx-cli-caja.nvx-cli2 { flex-direction: column; align-items: stretch; gap: 2px; padding: 4px 6px 4px 12px; min-width: 360px; max-width: 760px; }
     .nvx-cli-l1, .nvx-cli-l2 { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
-    .nvx-cli2 .nvx-cli-nom { max-width: 340px; }
+    .nvx-cli2 .nvx-cli-nom { max-width: 340px; flex-shrink: 0; }   /* el nombre no se corta: se achica primero la razón social */
     .nvx-cli-rs { color: #6b7280; font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     .nvx-cli-tipo { color: #6b7280; font-size: 0.7rem; border: 1px solid #e5e7eb; border-radius: 5px; padding: 0 5px; flex: 0 0 auto; }
     .nvx-cli-l1 .nvx-lapiz { margin-left: auto; flex: 0 0 auto; }
@@ -1861,7 +1893,7 @@
                    encima, sin correr nada. Sin cliente, venta rápida o editando: cabecera de siempre. *@
                 <div class="@(nvNueva ? "nvx-cabwrap" : "nvx-contents")">
                 @* 2026-12-03: la línea del cliente subió a la barra de título (NvFragLinea). *@
-                <div class="nv-card @(modoVentaRapida ? "" : "nv-cab") @(NvCompacta ? (nvPanel == "cab" ? "nvx-cab-flot" : "nvx-oculto") : "")" style="@(modoVentaRapida ? "display: flex; flex-direction: column; gap: 1rem; align-items: stretch;" : "")">
+                <div class="nv-card @(modoVentaRapida ? "" : "nv-cab") @(NvCompacta ? (nvPanel is "cab" or "comp" or "debe" or "bonif" ? $"nvx-cab-flot nvx-m-{nvPanel}" : "nvx-oculto") : "")" style="@(modoVentaRapida ? "display: flex; flex-direction: column; gap: 1rem; align-items: stretch;" : "")">
 
                 @* 2026-07-01: Al editar, arranca colapsado — barra resumen (cliente + tipo + fecha)
                    con boton "Editar cabecera" que expande los campos completos. Foco: los productos. *@
@@ -2026,7 +2058,7 @@
                        Solo aparece si hay más de un certificado cargado. *@
                     @if (arcaAccounts.Count > 1 && formTipoComprobante is "FA" or "FB" or "FC")
                     {
-                        <div style="display: grid; grid-template-columns: 1fr; gap: 0.6rem; margin-top: 0.4rem;">
+                        <div class="nvx-p-emp" style="display: grid; grid-template-columns: 1fr; gap: 0.6rem; margin-top: 0.4rem;">
                             <div class="form-group" style="margin: 0;">
                                 <label class="form-label" style="font-size: 0.66rem; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">🏢 ¿Con qué empresa facturás?</label>
                                 @* 2026-07-07: doble-check al cambiar la empresa emisora (pedido de Osmar). Usamos
@@ -2276,7 +2308,7 @@
                     var bvKg = BonifKgEstaVenta;
                     var bvCajasFaltan = BonifRegalosFaltanEstaVenta;
                     var bvKgFavor = BonifKgAFavorRestante;
-                    <div style="margin-top: 0.4rem; font-size: 0.78rem; color: #374151; line-height: 1.6;">
+                    <div class="nvx-p-bonif" style="margin-top: 0.4rem; font-size: 0.78rem; color: #374151; line-height: 1.6;">
                         <span style="font-weight: 700;">🎁 Plan de bonificación</span>
                         <span style="color: #6b7280;"> · este mes lleva @BonifKgTxt(bonifVenta.KgMesActual + bvKg) kg de @bvp.ProductoKgSku</span>
                         @* 2026-09-29: pedido de Osmar "cuando cargo la venta no veo lo que va del mes acumulado":
@@ -2371,7 +2403,7 @@
                        Saldo solo si tiene deudas. *@
                     @if (formClienteId > 0)
                     {
-                        <div style="margin-top: 0.4rem; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center;">
+                        <div class="nvx-p-debe" style="margin-top: 0.4rem; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center;">
                             @if (saldoAnteriorNoCargado)
                             {
                                 <span style="display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.25rem 0.6rem; background: #fee2e2; border: 1px solid #dc2626; border-radius: 999px; color: #7f1d1d; font-size: 0.78rem;">
@@ -2453,7 +2485,7 @@
                 @* 2026-06-17: bloque compactado — sin caja, header chico. *@
                 @* 2026-09-15: tarjeta de productos. Sin título ni barra de atajos a la vista: las pestañas son
                    texto subrayado y los atajos se abren con "⌨ atajos". *@
-                <div class="nv-card @(nvNueva ? "nvx-prod" : "")">
+                <div class="nv-card @(nvNueva ? "nvx-prod" : "") @(nvNueva && (formTipoComprobante is "FA" or "FB" or "FC" || (formTipoComprobante == "PRO" && formMostrarIvaProforma)) ? "nvx-prod-iva" : "")">
                     <div class="nv-tabs">
                         <button type="button" id="nv-tab-producto"
                                 class="nv-tab @(addMode == "PRODUCTO" ? "on" : "")"
@@ -3735,6 +3767,25 @@
                                 No tenés transportes cargados. Podés escribir a mano o cargarlos en <a href="/cafe/configuracion" target="_blank" style="color: #2563eb;">Configuración del sistema</a>.
                             </div>
                         }
+                    }
+                    @if (nvNueva && formClienteId > 0 && ventaDirecciones.Count > 0)
+                    {
+                        @* 2026-12-03: "Entregar en" (domicilio alternativo) también va adentro de Entrega. *@
+                        var ciEnt = clientes?.FirstOrDefault(c => c.Id == formClienteId);
+                        var domSiempreE = ciEnt is null ? "" : (!string.IsNullOrWhiteSpace(ciEnt.DomicilioEntrega) ? ciEnt.DomicilioEntrega : (ciEnt.Direccion ?? ""));
+                        var altE = 0;
+                        <div style="flex-basis: 100%; display: flex; align-items: center; gap: 0.5rem;">
+                            <span class="nv-lbl" style="color: #166534; font-weight: 600;">🚚 Entregar en</span>
+                            <select class="form-input" style="font-size: 0.8rem; padding: 0.3rem 0.5rem; max-width: 560px;" @onchange="OnVentaDireccionChanged">
+                                <option value="0" selected="@(formClienteDireccionId == 0)">@(string.IsNullOrWhiteSpace(domSiempreE) ? "Domicilio de siempre" : domSiempreE) (domicilio principal)</option>
+                                @foreach (var d in ventaDirecciones)
+                                {
+                                    altE++;
+                                    var etiqE = string.IsNullOrWhiteSpace(d.Etiqueta) ? d.Direccion : $"{d.Etiqueta} — {d.Direccion}";
+                                    <option value="@d.Id" selected="@(formClienteDireccionId == d.Id)">@etiqE (domicilio alternativo @altE)</option>
+                                }
+                            </select>
+                        </div>
                     }
                     @if (nvNueva && formClienteId > 0)
                     {
@@ -6230,6 +6281,11 @@
                                     <span class="nvx-cli-rs" title="Razón social">· @nvRs</span>
                                 }
                                 <span class="nvx-cli-tipo">@CategoriaClienteTxt</span>
+                                @if (!string.IsNullOrWhiteSpace(nvCli?.Notas))
+                                {
+                                    @* 2026-12-03: notas internas del cliente = 📌 chiquito; pasando el mouse se leen. *@
+                                    <span class="nvx-cli-pin" title="📌 Notas del cliente (solo vos las ves):&#10;@nvCli!.Notas">📌</span>
+                                }
                                 @* ✏️ = cambiar de cliente (los productos quedan cargados). *@
                                 <button type="button" tabindex="-1" class="nvx-lapiz" title="Cambiar de cliente (los productos quedan cargados)"
                                         @onclick="async () => { nvCliMenu = false; nvPanel = null; await ClearCliente(); }">✏️</button>
@@ -6241,18 +6297,14 @@
                                     @if (unpaidPrevSales.Count > 0)
                                     {
                                         <button type="button" tabindex="-1" class="nvx-cli-debe" title="Ver y elegir qué se suma al saldo anterior"
-                                                @onclick='() => { nvPanel = "cab"; saldoAnteriorExpandido = true; }'>⚠ Debe $@FormatMoney(UnpaidPrevTotal) · @unpaidPrevSales.Count cbte@(unpaidPrevSales.Count == 1 ? "" : "s")</button>
+                                                @onclick='() => { nvPanel = nvPanel == "debe" ? null : "debe"; saldoAnteriorExpandido = true; }'>⚠ Debe $@FormatMoney(UnpaidPrevTotal) · @unpaidPrevSales.Count cbte@(unpaidPrevSales.Count == 1 ? "" : "s")</button>
                                     }
                                 </span>
                             }
                         </span>
-                        @if (!string.IsNullOrWhiteSpace(nvCli?.Notas))
-                        {
-                            <span class="nvx-pill" title="@nvCli!.Notas" style="cursor: help;">📌 <span class="nvx-v">Notas del cliente</span></span>
-                        }
                         @if (bonifVenta?.Vigente == true)
                         {
-                            <button type="button" tabindex="-1" class="nvx-pill" @onclick='() => NvAbrir("cab")'>🎁 <span class="nvx-v">Plan de bonificación</span></button>
+                            <button type="button" tabindex="-1" class="nvx-pill @NvSel("bonif")" @onclick='() => NvAbrir("bonif")' title="Plan de bonificación del cliente">🎁 <span class="nvx-v">Bonificación</span></button>
                         }
                         <span class="nvx-menu">
                             <button type="button" tabindex="-1" class="nvx-pill @(nvCliMenu ? "nvx-sel" : "")" @onclick="() => nvCliMenu = !nvCliMenu">👤 <b>Cliente</b> ▾</button>
@@ -6268,10 +6320,90 @@
                             }
                         </span>
                     }
+                    @if (modoVentaRapida)
+                    {
                         <button type="button" tabindex="-1" class="nvx-pill nvx-comp @NvSel("cab")" @onclick='() => NvAbrir("cab")' title="Tipo de comprobante, empresa, condición de IVA, pago y fecha">
                             <b>@NvTipoCorto()</b> <span class="nvx-v">@NvCabResumen()</span> @(nvPanel == "cab" ? "▴" : "▾")
                         </button>
+                    }
+                    else
+                    {
+                        @* 2026-12-03: comprobante, IVA, pago y fecha AFUERA, cada uno con su ▼ (como Excel). Son los
+                           MISMOS datos que la cabecera de siempre; "⋯" abre lo poco que queda (siempre así, IVA en
+                           presupuesto, concepto AFIP) y el ⚠ aparece cuando algo no cierra. *@
+                        <span class="nvx-cels">
+                            <label class="nvx-cel"><small>Comprobante</small>
+                                <select @bind="formTipoComprobante" @bind:after="OnTipoComprobanteChanged">
+                                    <option value="X">Cotización X</option>
+                                    <option value="PRO">Presupuesto</option>
+                                    @if (EmisorEsResponsableInscripto(formArcaAccountId))
+                                    {
+                                        <option value="FA">Factura A</option>
+                                        <option value="FB">Factura B</option>
+                                    }
+                                    else
+                                    {
+                                        <option value="FC">Factura C</option>
+                                    }
+                                </select>
+                            </label>
+                            @if (arcaAccounts.Count > 1 && formTipoComprobante is "FA" or "FB" or "FC")
+                            {
+                                <label class="nvx-cel"><small>🏢 Empresa</small>
+                                    <select value="@formArcaAccountId" @onchange="OnArcaAccountSelectChanged" style="max-width: 160px;">
+                                        @foreach (var acc in arcaAccounts)
+                                        {
+                                            <option value="@acc.Id">@ArcaAccountLabel(acc)</option>
+                                        }
+                                    </select>
+                                </label>
+                            }
+                            <label class="nvx-cel"><small>IVA</small>
+                                <select @bind="formCondicionIva" @bind:after="AjustarLetraPorCondicion">
+                                    <option value="CF">Consumidor final</option>
+                                    <option value="RI">Resp. Inscripto</option>
+                                    <option value="MO">Monotributo</option>
+                                    <option value="EX">Exento</option>
+                                </select>
+                            </label>
+                            <label class="nvx-cel"><small>Pago</small>
+                                <select @bind="formCondicionPago">
+                                    <option value="EFECTIVO">Efectivo</option>
+                                    <option value="TRANSFERENCIA">Transferencia</option>
+                                    <option value="MERCADOPAGO">Mercado Pago</option>
+                                    <option value="DEBITO">Débito</option>
+                                    <option value="CREDITO">Crédito</option>
+                                    <option value="CTA_CORRIENTE">Cuenta corriente</option>
+                                    <option value="CHEQUE">Cheque</option>
+                                    @if (formTipoComprobante is "X" or "PRO")
+                                    {
+                                        <option value="V_PRIVADO">Redirigido</option>
+                                    }
+                                </select>
+                            </label>
+                            <label class="nvx-cel"><small>Fecha</small>
+                                <input type="date" @bind="formFecha" />
+                            </label>
+                            <button type="button" tabindex="-1" class="nvx-cel-mas @(NvCompHayAviso ? "nvx-cel-aviso" : "") @(nvPanel == "comp" ? "nvx-sel" : "")"
+                                    title="@(NvCompHayAviso ? "Hay algo para revisar en el comprobante" : "Más opciones del comprobante")" @onclick='() => NvAbrir("comp")'>@(NvCompHayAviso ? "⚠" : "⋯")</button>
+                        </span>
+                    }
     </div>;
+
+    /// <summary>2026-12-03: algo del comprobante no cierra (factura A/B equivocada o distinto al de siempre del cliente).</summary>
+    private bool NvCompHayAviso
+    {
+        get
+        {
+            if (formTipoComprobante is "FA" or "FB" && formTipoComprobante != (LlevaFacturaA(formCondicionIva) ? "FA" : "FB")) return true;
+            if (formClienteId > 0 && !modoVentaRapida && !editingVentaId.HasValue && !avisoPreferidoDescartado)
+            {
+                var pref = PreferidoDelCliente();
+                if (pref is not null && pref != CategoriaComprobante(formTipoComprobante)) return true;
+            }
+            return false;
+        }
+    }
 
     // 2026-12-03: resultados del buscador de cliente (se usan abajo en la de siempre y arriba en la nueva).
     private RenderFragment FragCliResultados => @<div style="display: contents;">
