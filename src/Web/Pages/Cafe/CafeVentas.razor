@@ -358,6 +358,29 @@
     .nvx-aside .nvx-top { position: absolute; right: 0; bottom: calc(100% + 8px); width: 600px; max-height: 62vh; overflow-y: auto;
         border: 1.5px solid #2563eb; box-shadow: 0 14px 36px rgba(15,23,42,0.25); }
     .nv-main.nvx { position: relative; }
+    /* 2026-12-03: TOTAL + Emitir ARRIBA a la derecha (adentro de la tarjeta de productos, al lado de la
+       carga); la lista usa todo el ancho y llega casi hasta abajo; abajo queda una sola fila de botones. */
+    .nvx-aside { top: 24px; bottom: auto; right: 34px; }
+    .nvx-aside .nvx-top { top: calc(100% + 8px); bottom: auto; }
+    .nvx-pie { margin-right: 0 !important; }
+    .nvx-bar { min-height: 0 !important; padding: 8px 12px; }
+    .nv-main.nvx > .nvx-prod > *:not(.nvx-lista) { margin-right: 612px; }
+    .nv-main.nvx > .nvx-prod > .nv-tabs { min-height: 46px; }
+    .nv-main.nvx > .nvx-prod .form-group[style*="flex: 1 1 400px"] { flex-basis: 220px !important; }   /* que "+ Agregar" entre en la misma fila */
+    .nv-main.nvx > .nvx-prod > .nvx-lista { margin-top: 1.5rem !important; }
+    .nvx-aside > .nv-card:first-child { border: 2px solid #10b981; box-shadow: 0 4px 14px rgba(16,185,129,0.12); }
+    /* cliente en dos renglones */
+    .nvx-linea.nvx-linea-tit { min-height: 54px; }   /* misma altura con y sin cliente: no se mueve nada */
+    .nvx-cli-caja.nvx-cli2 { flex-direction: column; align-items: stretch; gap: 2px; padding: 4px 6px 4px 12px; min-width: 420px; max-width: 760px; }
+    .nvx-cli-l1, .nvx-cli-l2 { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
+    .nvx-cli2 .nvx-cli-nom { max-width: 340px; }
+    .nvx-cli-rs { color: #6b7280; font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .nvx-cli-tipo { color: #6b7280; font-size: 0.7rem; border: 1px solid #e5e7eb; border-radius: 5px; padding: 0 5px; flex: 0 0 auto; }
+    .nvx-cli-l1 .nvx-lapiz { margin-left: auto; flex: 0 0 auto; }
+    .nvx-cli-l2 { font-size: 0.78rem; }
+    .nvx-cli-dir { color: #6b7280; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .nvx-cli-debe { flex: 0 0 auto; background: #fffbeb; border: 1px solid #f59e0b; color: #92400e; font-weight: 600; border-radius: 999px; padding: 0 9px; font-size: 0.75rem; cursor: pointer; font-family: inherit; line-height: 1.5; }
+    .nvx-cli-debe:hover { background: #fef3c7; }
     .nvx-linea { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; }
     /* 2026-12-03: la línea del cliente va en la barra de título */
     .nvx-linea.nvx-linea-tit { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; padding: 0 0 0 14px; margin-left: 12px; margin-right: 12px; border-left: 1px solid #d1d5db; gap: 8px; }
@@ -1684,6 +1707,8 @@
                                 <div class="nvx-drop nvx-tmenu">
                                     <button type="button" class="nvx-tmenu-sel" @onclick="() => nvTitMenu = false">🧾 Nueva Venta<small>lo que estás cargando ahora</small></button>
                                     <button type="button" @onclick="async () => { nvTitMenu = false; await PasarAAlquiler(); }">🎪 Nuevo Alquiler<small>pasa a cargar un alquiler@(formClienteId > 0 ? " con este mismo cliente" : "")</small></button>
+                                    @* 2026-12-03: WhatsApp casi no se usa → sale de la barra y queda acá. *@
+                                    <button type="button" @onclick="async () => { nvTitMenu = false; await AbrirSelectorPedidoWhatsApp(); }">💬 Traer pedido de WhatsApp@(pedidoWhatsAppCount > 0 ? $" ({pedidoWhatsAppCount})" : "")<small>ver un pedido recibido por WhatsApp en una ventanita mientras cargás</small></button>
                                 </div>
                             }
                         </span>
@@ -1733,7 +1758,7 @@
                         <button type="button" tabindex="-1" @onclick="() => NvCambiarVersion(true)" title="Probar la pantalla nueva, más ordenada. Podés volver cuando quieras sin perder lo cargado."
                                 style="background:#fff; border:1px solid #a7f3d0; color:#047857; border-radius:999px; padding:0.2rem 0.7rem; font-size:0.78rem; font-weight:600; cursor:pointer;">✨ Probar versión nueva</button>
                     }
-                    @if (!editingVentaId.HasValue)
+                    @if (!editingVentaId.HasValue && !nvNueva)
                     {
                         <button class="btn btn-secondary btn-sm" @onclick="AbrirSelectorPedidoWhatsApp"
                                 style="background:#25D366; border-color:#25D366; color:white; font-weight:600;"
@@ -3711,6 +3736,11 @@
                             </div>
                         }
                     }
+                    @if (nvNueva && formClienteId > 0)
+                    {
+                        @* 2026-12-03: la ubicación en el mapa va adentro de Entrega (es dónde se entrega). *@
+                        <div style="flex-basis: 100%; border-top: 1px solid #f1f5f9; padding-top: 0.3rem;">@NvFragMapa</div>
+                    }
                         </div>
                     }
                     <div class="nv-card @(preguntarResubir ? "" : NvOc("env")) @(nvNueva ? "nvx-panel" : "")" style="display: flex; flex-direction: column; gap: 0.4rem; min-width: 0;">
@@ -4053,18 +4083,8 @@
                                 <button type="button" tabindex="-1" class="nvx-maq-ver" title="Ver el detalle" @onclick='() => NvAbrir("maq")'>▾</button>
                             </span>
                         }
-                        @if (formClienteId > 0)
-                        {
-                            <button type="button" tabindex="-1" class="nvx-pill @NvSel("esp") @(descMarcaResumen.Count == 0 && preciosEspecialesLista.Count == 0 ? "nvx-off" : "")" @onclick='() => NvAbrir("esp")'>🏷 <b>Especial</b> <span class="nvx-v">@NvTxtEspecial()</span></button>
-                        }
-                        @if (formClienteId > 0 && !modoVentaRapida)
-                        {
-                            <button type="button" tabindex="-1" class="nvx-pill @NvSel("map") @(!formSumarAlMapa && string.IsNullOrWhiteSpace(formMapeoLink) ? "nvx-off" : "")" @onclick='() => NvAbrir("map")'>📍 <b>Mapa</b> <span class="nvx-v">@(formSumarAlMapa ? "se suma al emitir ✓" : (string.IsNullOrWhiteSpace(formMapeoLink) ? "sin sumar" : "con ubicación"))</span></button>
-                        }
-                        @if (MostrarPanelTopProductos)
-                        {
-                            <button type="button" tabindex="-1" class="nvx-pill @NvSel("top")" @onclick='() => NvAbrir("top")'>⭐ <b>Lo que más compra</b> <span class="nvx-v">@topProductsForClient.Count</span></button>
-                        }
+                        @* 2026-12-03: salen de acá "Especial" (→ Cliente ▾ y pestaña Pactados), "Mapa" (→ adentro de Entrega)
+                           y "Lo que más compra" (es lo mismo que la pestaña ⭐ Top). *@
                     </div>
                 }
                 </div> @* fin nvx-pie / nvx-contents *@
@@ -6062,6 +6082,15 @@
     /// <summary>Versión nueva con cliente elegido: la cabecera va resumida en una línea.</summary>
     private bool NvCompacta => nvNueva;   // 2026-12-03: pantalla fija — la barra de arriba va siempre, con o sin cliente
 
+    /// <summary>2026-12-03: dirección del cliente para la cajita de arriba (la de entrega si tiene, si no la común).</summary>
+    private static string NvDireccionCliente(CafeClienteDto? c)
+    {
+        if (c is null) return "";
+        var calle = !string.IsNullOrWhiteSpace(c.DomicilioEntrega) ? c.DomicilioEntrega : c.Direccion;
+        var loc = !string.IsNullOrWhiteSpace(c.DomicilioEntrega) && !string.IsNullOrWhiteSpace(c.LocalidadEntrega) ? c.LocalidadEntrega : c.Localidad;
+        return string.Join(", ", new[] { calle, loc }.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x!.Trim()));
+    }
+
     private string NvTipoCorto() => formTipoComprobante switch
     {
         "FA" => "Factura A", "FB" => "Factura B", "FC" => "Factura C",
@@ -6123,7 +6152,11 @@
         r = r.ToLowerInvariant();
         if (r.StartsWith("sin día")) r = "sin día";
         r = char.ToUpper(r[0]) + r[1..];
-        return string.IsNullOrWhiteSpace(formEntregaPor) ? r : $"{r} · {formEntregaPor}";
+        if (!string.IsNullOrWhiteSpace(formEntregaPor)) r = $"{r} · {formEntregaPor}";
+        // 2026-12-03: el mapa vive adentro de Entrega.
+        if (formClienteId > 0 && !modoVentaRapida && (formSumarAlMapa || !string.IsNullOrWhiteSpace(formMapeoLink)))
+            r += formSumarAlMapa ? " · 📍 se suma al mapa" : " · 📍 con ubicación";
+        return r;
     }
 
     private string NvTxtEnvio()
@@ -6185,19 +6218,34 @@
                     }
                     else
                     {
-                        <span class="nvx-cli-caja">
-                            <span class="nvx-cli-num">#@(nvCli?.CodigoInterno?.ToString() ?? nvCli?.Codigo ?? "—")</span>
-                            <b class="nvx-cli-nom">@(nvCli?.Nombre ?? "?")</b>
-                            <span class="nvx-mut">@CategoriaClienteTxt</span>
-                            @* 2026-12-03: ✏️ = cambiar de cliente (los productos quedan cargados). *@
-                            <button type="button" tabindex="-1" class="nvx-lapiz" title="Cambiar de cliente (los productos quedan cargados)"
-                                    @onclick="async () => { nvCliMenu = false; nvPanel = null; await ClearCliente(); }">✏️</button>
+                        @* 2026-12-03: cliente en DOS renglones — arriba nombre de fantasía + razón social + tipo + ✏️;
+                           abajo la dirección y lo que debe. *@
+                        var nvDir = NvDireccionCliente(nvCli);
+                        <span class="nvx-cli-caja nvx-cli2">
+                            <span class="nvx-cli-l1">
+                                <span class="nvx-cli-num">#@(nvCli?.CodigoInterno?.ToString() ?? nvCli?.Codigo ?? "—")</span>
+                                <b class="nvx-cli-nom" title="@(nvCli?.Nombre)">@(nvCli?.Nombre ?? "?")</b>
+                                @if (ClienteSearch.RazonSocialAparte(nvCli?.Nombre, nvCli?.RazonSocial) is string nvRs)
+                                {
+                                    <span class="nvx-cli-rs" title="Razón social">· @nvRs</span>
+                                }
+                                <span class="nvx-cli-tipo">@CategoriaClienteTxt</span>
+                                @* ✏️ = cambiar de cliente (los productos quedan cargados). *@
+                                <button type="button" tabindex="-1" class="nvx-lapiz" title="Cambiar de cliente (los productos quedan cargados)"
+                                        @onclick="async () => { nvCliMenu = false; nvPanel = null; await ClearCliente(); }">✏️</button>
+                            </span>
+                            @if (!string.IsNullOrWhiteSpace(nvDir) || unpaidPrevSales.Count > 0)
+                            {
+                                <span class="nvx-cli-l2">
+                                    @if (!string.IsNullOrWhiteSpace(nvDir)) { <span class="nvx-cli-dir" title="@nvDir">📍 @nvDir</span> }
+                                    @if (unpaidPrevSales.Count > 0)
+                                    {
+                                        <button type="button" tabindex="-1" class="nvx-cli-debe" title="Ver y elegir qué se suma al saldo anterior"
+                                                @onclick='() => { nvPanel = "cab"; saldoAnteriorExpandido = true; }'>⚠ Debe $@FormatMoney(UnpaidPrevTotal) · @unpaidPrevSales.Count cbte@(unpaidPrevSales.Count == 1 ? "" : "s")</button>
+                                    }
+                                </span>
+                            }
                         </span>
-                        @if (unpaidPrevSales.Count > 0)
-                        {
-                            <button type="button" tabindex="-1" class="nvx-pill nvx-debe" title="Ver y elegir qué se suma al saldo anterior"
-                                    @onclick='() => { nvPanel = "cab"; saldoAnteriorExpandido = true; }'>⚠ Debe $@FormatMoney(UnpaidPrevTotal) <span class="nvx-v">· @unpaidPrevSales.Count cbte@(unpaidPrevSales.Count == 1 ? "" : "s")</span></button>
-                        }
                         @if (!string.IsNullOrWhiteSpace(nvCli?.Notas))
                         {
                             <span class="nvx-pill" title="@nvCli!.Notas" style="cursor: help;">📌 <span class="nvx-v">Notas del cliente</span></span>
@@ -6213,6 +6261,7 @@
                                 <div class="nvx-drop">
                                     <button type="button" @onclick="() => { nvCliMenu = false; AbrirFichaCliente(formClienteId); }">👁️ Ver comprobantes @if (!string.IsNullOrEmpty(UltimoComprobanteTxt)) { <span class="nvx-mut">· @UltimoComprobanteTxt</span> }</button>
                                     <button type="button" @onclick="() => { nvCliMenu = false; mostrarListasPrecios = !mostrarListasPrecios; }">💲 Listas de precios <span class="nvx-mut">· @CategoriaClienteTxt</span></button>
+                                    <button type="button" @onclick='() => { nvCliMenu = false; nvPanel = "esp"; }'>🏷 Descuentos y pactados <span class="nvx-mut">· @NvTxtEspecial()</span></button>
                                     <button type="button" @onclick="async () => { nvCliMenu = false; await AbrirEditarClienteVentana(nvCli); }">✏️ Editar cliente</button>
                                     <button type="button" @onclick="async () => { nvCliMenu = false; nvPanel = null; await ClearCliente(); }">× Cambiar cliente</button>
                                 </div>
