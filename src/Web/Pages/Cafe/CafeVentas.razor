@@ -335,11 +335,6 @@
        sube y baja, abajo los botones. Cada botón abre su panel flotando encima, sin correr nada. */
     .modal-overlay.nvx-full { left: 0 !important; z-index: 2000; }
     .nvx-contents { display: contents; }
-    .nvx-pill.nvx-maq { padding: 0; gap: 0; overflow: hidden; }
-    .nvx-pill.nvx-maq > button { background: none; border: none; font: inherit; color: inherit; cursor: pointer; padding: 6px 10px 6px 12px; display: inline-flex; align-items: center; gap: 6px; }
-    .nvx-pill.nvx-maq > .nvx-maq-ver { padding: 6px 10px; border-left: 1px solid #e5e7eb; color: #6b7280; }
-    .nvx-pill.nvx-maq.nvx-on { border-color: #86efac; background: #f0fdf4; }
-    .nvx-pill.nvx-maq.nvx-on .nvx-v { color: #166534; }
     /* Totales + Emitir abajo a la derecha, a la altura de la fila de botones (la columna derecha se va). */
     .modal-body.nv-body.nvx-body { grid-template-columns: minmax(0, 1fr); position: relative; }
     .nvx-aside { position: absolute; right: 18px; bottom: 14px; width: 600px; z-index: 50; }
@@ -470,25 +465,23 @@
     .nvx-cab-flot.nvx-m-comp .nv-cab-fila1 > .form-group:first-child > select,
     .nvx-cab-flot.nvx-m-comp .nvx-p-emp { display: none !important; }
     .nvx-cab-flot.nvx-m-comp::before { content: "Más opciones del comprobante"; display: block; font-size: 0.72rem; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
-    .nvx-cab-flot.nvx-m-debe, .nvx-cab-flot.nvx-m-bonif { display: block; width: 760px; right: auto; }
+    .nvx-cab-flot.nvx-m-bonif { display: block; width: 760px; right: auto; }
     /* se ve SOLO el bloque buscado (y las cajas que lo contienen); todo lo demás se esconde */
-    .nvx-cab-flot.nvx-m-debe :not(:has(.nvx-p-debe)):not(.nvx-p-debe):not(.nvx-p-debe *),
     .nvx-cab-flot.nvx-m-bonif :not(:has(.nvx-p-bonif)):not(.nvx-p-bonif):not(.nvx-p-bonif *) { display: none !important; }
-    .nvx-cab-flot.nvx-m-debe :has(.nvx-p-debe), .nvx-cab-flot.nvx-m-bonif :has(.nvx-p-bonif) { display: block !important; margin: 0 !important; padding: 0 !important; border: none !important; background: none !important; }
-    .nvx-cab-flot.nvx-m-debe .nvx-p-debe, .nvx-cab-flot.nvx-m-bonif .nvx-p-bonif { margin-top: 0 !important; }
+    .nvx-cab-flot.nvx-m-bonif :has(.nvx-p-bonif) { display: block !important; margin: 0 !important; padding: 0 !important; border: none !important; background: none !important; }
+    .nvx-cab-flot.nvx-m-bonif .nvx-p-bonif { margin-top: 0 !important; }
     .nvx-linea.nvx-linea-tit { min-height: 54px; }   /* misma altura con y sin cliente: no se mueve nada */
     .nvx-cli-caja.nvx-cli2 { flex-direction: column; align-items: stretch; gap: 2px; padding: 4px 6px 4px 12px; min-width: 360px; max-width: 760px; }
     .nvx-cli-l1, .nvx-cli-l2 { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
-    .nvx-cli2 .nvx-cli-nom { max-width: 340px; flex-shrink: 0; }   /* el nombre no se corta: se achica primero la razón social */
+    .nvx-cli2 .nvx-cli-nom { max-width: 340px; flex: 0 1 auto; min-width: 60px; } .nvx-cli2 .nvx-cli-rs { flex: 0 999 auto; }   /* el nombre no se corta: se achica primero la razón social */
     @@media (max-width: 1650px) {   /* notebook: se achica la cajita del cliente para que no se encime la fecha */
         .nvx-cli-caja.nvx-cli2 { min-width: 150px; }
         .nvx-cli2 .nvx-cli-nom { flex-shrink: 1; min-width: 60px; }
-        .nvx-cli2 .nvx-cli-tipo { display: none; }
     }
     @@media (max-width: 1600px) {   /* notebook: botones de arriba resumidos en su dibujito */
         .nv-form .nvx-largo { display: none; }
         .nvx-cli-caja.nvx-cli2 { min-width: 260px; }
-        .nvx-cli2 .nvx-cli-dir, .nvx-cli2 .nvx-cli-rs { display: none; }
+        .nvx-cli2 .nvx-cli-rs { display: none; }
         .nvx-cel select { width: 102px; text-overflow: ellipsis; }
         .nvx-cel input { width: 112px; }
     }
@@ -505,12 +498,47 @@
         .nvx-cels:has(.nvx-cel:nth-of-type(5)) select { width: 88px; padding-left: 4px; padding-right: 26px; }
     }
     .nvx-cli-rs { color: #6b7280; font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-    .nvx-cli-tipo { color: #6b7280; font-size: 0.7rem; border: 1px solid #e5e7eb; border-radius: 5px; padding: 0 5px; flex: 0 0 auto; }
-    .nvx-cli-l1 .nvx-lapiz { margin-left: auto; flex: 0 0 auto; }
     .nvx-cli-l2 { font-size: 0.78rem; }
+    /* 2026-12-04: tarjeta del cliente más grande, con la última compra */
+    .nvx-linea-tit > .nvx-cli-caja.nvx-cli2 { flex: 1 1 auto; max-width: 640px; height: 56px; box-sizing: border-box; justify-content: space-between; padding: 4px 10px 4px 12px; }
+    .nvx-cli-tipo { color: #374151; background: #fff; font: inherit; font-size: 0.72rem; border: 1px solid #d1d5db; border-radius: 6px; padding: 0 7px; line-height: 1.5; flex: 0 0 auto; cursor: pointer; }
+    .nvx-cli-tipo:hover, .nvx-cli-esp:hover { border-color: #2563eb; }
+    .nvx-cli-acc { margin-left: auto; flex: 0 0 auto; color: #9ca3af; font-size: 0.78rem; }
+    .nvx-cli-acc button, .nvx-ult-todo { border: none; background: none; padding: 0; font: inherit; color: #1d4ed8; cursor: pointer; }
+    .nvx-cli-acc button:hover, .nvx-ult-todo:hover { text-decoration: underline; }
+    .nvx-cli-esp { font: inherit; font-size: 0.75rem; color: #374151; background: #fff; border: 1px solid #d1d5db; border-radius: 999px; padding: 0 8px; cursor: pointer; flex: 0 1 auto; min-width: 34px; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nvx-ult { position: relative; flex: 0 0 auto; }
+    .nvx-ult-b { font: inherit; font-size: 0.82rem; font-weight: 600; color: #111827; background: #fff; border: 1px solid #93c5fd; border-radius: 999px; padding: 0 10px; line-height: 1.5; cursor: pointer; }
+    .nvx-ult:hover > .nvx-ult-b { background: #dbeafe; border-color: #2563eb; }
+    .nvx-ult-pop { position: absolute; top: 100%; left: -12px; padding-top: 8px; z-index: 90; visibility: hidden; opacity: 0; transition: visibility 0s 0.15s, opacity 0.12s 0.1s; }
+    .nvx-ult:hover > .nvx-ult-pop { visibility: visible; opacity: 1; }
+    .nvx-ult-caja { display: block; width: 800px; box-sizing: border-box; background: #fff; border: 1.5px solid #2563eb; border-radius: 12px; box-shadow: 0 14px 36px rgba(15,23,42,0.25); padding: 8px 14px; font-size: 0.84rem; color: #1f2937; }
+    .nvx-ult-r { display: grid; grid-template-columns: 62px 92px minmax(0, 1fr) 92px 100px; gap: 10px; padding: 7px 0; border-bottom: 1px solid #eef2f7; align-items: center; }
+    .nvx-ult-r small { color: #6b7280; font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; } .nvx-der { text-align: right; }
+    .nvx-pago-t { color: #15803d; font-size: 0.78rem; } .nvx-debe-t { color: #b45309; font-size: 0.78rem; font-weight: 600; }
+    .nvx-ult-todo { display: block; margin-top: 8px; }
+    /* Mostrar deuda / Mostrar comodato, entre la entrega y el total */
+    .nvx-mos { position: absolute; right: 618px; top: 8px; bottom: 8px; width: 158px; display: flex; flex-direction: column; justify-content: center; gap: 7px; }
+    .nvx-bar:has(.nvx-mos) { padding-right: 790px !important; }
+    .nvx-mo { position: relative; flex: 1 1 0; min-height: 0; max-height: 64px; display: flex; }
+    .nvx-mos .nvx-cuad { flex: 1 1 auto; min-height: 0; padding: 6px 10px; }
+    .nvx-mos .nvx-cuad > b { white-space: nowrap; padding-right: 18px; }
+    .nvx-mos .nvx-cuad > span { display: block; font-size: 0.85rem; font-weight: 700; margin-top: 2px; }
+    .nvx-mos .nvx-cuad > small { display: block; font-size: 0.7rem; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nvx-mos .nvx-cuad > i { bottom: auto; top: 6px; }
+    .nvx-mos .nvx-mo-mal { background: #fee2e2; border-color: #dc2626; color: #7f1d1d; } .nvx-mo-mal > b { padding-right: 0 !important; font-size: 0.68rem !important; } .nvx-mo-mal > span { text-decoration: underline; }
+    .nvx-mo-pop { position: absolute; bottom: 0; right: 100%; width: 470px; padding-right: 8px; z-index: 70; visibility: hidden; opacity: 0; transition: visibility 0s 0.15s, opacity 0.12s 0.1s; }
+    .nvx-mo:hover > .nvx-mo-pop { visibility: visible; opacity: 1; }
+    .nvx-mo-caja { background: #fff; border: 1.5px solid #16a34a; border-radius: 12px; box-shadow: 0 14px 36px rgba(15,23,42,0.25); padding: 10px 14px; font-size: 0.8rem; max-height: 50vh; overflow-y: auto; }
+    .nvx-mo-t { color: #6b7280; margin-bottom: 8px; }
+    /* total: Cobrar al guardar al lado de Ya entregado · Previsualizar arriba de Agregar */
+    .nvx-aside .nv-entregado-chk, .nvx-aside .nvx-cobrar { display: inline-flex !important; margin: 0 18px 0 0; font-size: 0.82rem !important; }
+    .nvx-aside > .nv-card:first-child > .nv-res-acts { grid-template-columns: 1fr 1fr; }
+    .nvx-aside .nv-res-emitir + .nv-res-cancelar, .nvx-aside .nv-res-par:not(:has(*)) + .nv-res-cancelar { grid-column: 1 / -1; }
+    .nvx-h.nvx-h8 { padding: 3px; }
+    .nvx-prev { width: 100%; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #fff; border: 1px solid #93c5fd; border-radius: 6px; padding: 0; color: #1d4ed8; font-family: inherit; font-size: 10px; line-height: 1.1; cursor: pointer; }
+    .nvx-prev > i { font-style: normal; font-size: 15px; line-height: 1; } .nvx-prev:hover:not(:disabled) { background: #dbeafe; } .nvx-prev:disabled { color: #9ca3af; border-color: #cbd5e1; cursor: default; }
     .nvx-cli-dir { color: #6b7280; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-    .nvx-cli-debe { flex: 0 0 auto; background: #fffbeb; border: 1px solid #f59e0b; color: #92400e; font-weight: 600; border-radius: 999px; padding: 0 9px; font-size: 0.75rem; cursor: pointer; font-family: inherit; line-height: 1.5; }
-    .nvx-cli-debe:hover { background: #fef3c7; }
     .nvx-linea { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 14px; }
     /* 2026-12-03: la línea del cliente va en la barra de título */
     .nvx-linea.nvx-linea-tit { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; padding: 0 0 0 14px; margin-left: 12px; margin-right: 12px; border-left: 1px solid #d1d5db; gap: 8px; }
@@ -1991,7 +2019,7 @@
                    encima, sin correr nada. Sin cliente, venta rápida o editando: cabecera de siempre. *@
                 <div class="@(nvNueva ? "nvx-cabwrap" : "nvx-contents")">
                 @* 2026-12-03: la línea del cliente subió a la barra de título (NvFragLinea). *@
-                <div class="nv-card @(modoVentaRapida ? "" : "nv-cab") @(NvCompacta ? (nvPanel is "cab" or "comp" or "debe" or "bonif" ? $"nvx-cab-flot nvx-m-{nvPanel}" : "nvx-oculto") : "")" style="@(modoVentaRapida ? "display: flex; flex-direction: column; gap: 1rem; align-items: stretch;" : "")">
+                <div class="nv-card @(modoVentaRapida ? "" : "nv-cab") @(NvCompacta ? (nvPanel is "cab" or "comp" or "bonif" ? $"nvx-cab-flot nvx-m-{nvPanel}" : "nvx-oculto") : "")" style="@(modoVentaRapida ? "display: flex; flex-direction: column; gap: 1rem; align-items: stretch;" : "")">
 
                 @* 2026-07-01: Al editar, arranca colapsado — barra resumen (cliente + tipo + fecha)
                    con boton "Editar cabecera" que expande los campos completos. Foco: los productos. *@
@@ -2524,41 +2552,7 @@
                             @if (saldoAnteriorExpandido)
                             {
                                 <div style="margin-top: 0.35rem; padding: 0.4rem 0.6rem; background: #fffbeb; border: 1px solid #fcd34d; border-radius: 6px; color: #78350f; font-size: 0.78rem;">
-                                    @* 2026-10-06: Osmar — destildar comprobantes de la suma del "Saldo anterior" y ver
-                                       cuál es factura y cuál cotización, para elegir qué le reclama en este comprobante. *@
-                                    @if (unpaidPrevSales.Count > 1)
-                                    {
-                                        <div style="margin-bottom: 0.3rem; display: flex; gap: 0.3rem; align-items: center; flex-wrap: wrap;">
-                                            <span style="opacity: 0.8;">Sumar:</span>
-                                            <button type="button" tabindex="-1" class="btn btn-secondary" style="font-size: 0.72rem; padding: 0.05rem 0.45rem;" @onclick="() => SaldoElegir(null)">Todos</button>
-                                            @if (unpaidPrevSales.Any(v => SaldoEsFactura(v.TipoComprobante)))
-                                            {
-                                                <button type="button" tabindex="-1" class="btn btn-secondary" style="font-size: 0.72rem; padding: 0.05rem 0.45rem;" @onclick="() => SaldoElegir(true)">Solo facturas</button>
-                                            }
-                                            @if (unpaidPrevSales.Any(v => !SaldoEsFactura(v.TipoComprobante)))
-                                            {
-                                                <button type="button" tabindex="-1" class="btn btn-secondary" style="font-size: 0.72rem; padding: 0.05rem 0.45rem;" @onclick="() => SaldoElegir(false)">Solo cotizaciones</button>
-                                            }
-                                        </div>
-                                    }
-                                    @foreach (var s in unpaidPrevSales)
-                                    {
-                                        var sld = saldosPorVenta.TryGetValue(s.Id, out var sl) ? sl : s.Total;
-                                        var pag = s.Total - sld;
-                                        var tooltipText = s.Fecha.ToString("dd/MM/yyyy") + " · Total $" + FormatMoney(s.Total) + (pag > 0.01m ? " · Pagado $" + FormatMoney(pag) : "");
-                                        var incluido = !saldoExcluidos.Contains(s.Id);
-                                        var sid = s.Id;
-                                        <label style="display: inline-flex; align-items: center; gap: 0.3rem; margin-right: 0.4rem; margin-bottom: 0.2rem; padding: 0.1rem 0.4rem; background: white; border: 1px solid @(incluido ? "#d97706" : "#e5e7eb"); border-radius: 4px; cursor: pointer; @(incluido ? "" : "color:#9ca3af; text-decoration: line-through;")"
-                                               title="@tooltipText">
-                                            <input type="checkbox" checked="@incluido" @onchange="() => SaldoToggle(sid)" style="margin: 0;" />
-                                            <span style="font-weight: 600;">@SaldoTipoTxt(s.TipoComprobante)</span>
-                                            <span style="font-family: monospace;">@s.Numero (debe $@FormatMoney(sld))</span>
-                                        </label>
-                                    }
-                                    @if (saldoExcluidos.Count > 0)
-                                    {
-                                        <div style="margin-top: 0.2rem;">Suma de los tildados: <b>$@FormatMoney(UnpaidPrevTotalElegido)</b> <span style="opacity: 0.75;">(de $@FormatMoney(UnpaidPrevTotal) en total)</span></div>
-                                    }
+                                    @NvFragSaldoDetalle
                                     <label style="display: flex; align-items: center; gap: 0.35rem; margin-top: 0.35rem; cursor: pointer;">
                                         <input type="checkbox" @bind="includePrevBalanceInNotes" style="margin: 0;" />
                                         Incluir "Saldo anterior" en las observaciones del comprobante
@@ -2650,7 +2644,7 @@
                                 </div>
                             }
                         </div>
-                        @if (nvNueva) { <span class="nvx-h nvx-h5">P. Unit.</span><span class="nvx-h nvx-h6">Desc %</span><span class="nvx-h nvx-h7">Subtotal</span><span class="nvx-h nvx-h8"></span> }
+                        @if (nvNueva) { <span class="nvx-h nvx-h5">P. Unit.</span><span class="nvx-h nvx-h6">Desc %</span><span class="nvx-h nvx-h7">Subtotal</span><span class="nvx-h nvx-h8"><button type="button" tabindex="-1" class="nvx-prev" title="Ver cómo va quedando el comprobante (no guarda nada)" disabled="@(saving || previewLoading || formItems.Count == 0)" @onclick="PreviewPdf"><i>@(previewLoading ? "⏳" : "👁")</i>Previsualizar</button></span> }
                     </div>
 
                     @if (addMode == "SERVICIO")
@@ -3596,7 +3590,6 @@
                 {
                     @if (nvPanel == "esp" && formClienteId > 0) { <div class="nv-card nvx-panel">@NvFragEspecial</div> }
                     @if (nvPanel == "map" && formClienteId > 0) { <div class="nv-card nvx-panel">@NvFragMapa</div> }
-                    @if (nvPanel == "maq") { <div class="nv-card nvx-panel">@NvFragMaquinas</div> }
                 }
 
 
@@ -3951,20 +3944,8 @@
                         {
                             <button type="button" tabindex="-1" class="nvx-pill @NvSel("tr")" @onclick='() => NvAbrir("tr")'>🚛 Datos del transporte @(nvPanel == "tr" ? "▾" : "▴")</button>
                         }
-                        @if (formClienteId > 0 && maquinasRenglones.Count > 0)
-                        {
-                            var nvMaqSi = maquinasRenglones.Count(m => m.Tildado);
-                            @* 2026-12-02: ☕ tocar = sale / no sale (queda guardado en el cliente). Pasando el mouse
-                               se ve el detalle; con ▾ se abre para elegir máquina por máquina. *@
-                            <span class="nvx-pill nvx-maq @(nvMaqSi == 0 ? "nvx-off" : "nvx-on") @NvSel("maq")">
-                                <button type="button" tabindex="-1" @onclick="() => MaquinasSaleTodasAsync(nvMaqSi == 0)"
-                                        title="@(string.Join("\n", maquinasRenglones.Select(m => m.Texto)) + "\n\nTocá para que " + (nvMaqSi == 0 ? "salga" : "NO salga") + " en el comprobante. Queda guardado para la próxima venta de este cliente.")">
-                                    @(nvMaqSi == 0 ? "☐" : "☑") ☕ <b>Máquina@(maquinasRenglones.Count > 1 ? "s" : "")</b> <span class="nvx-v">@(nvMaqSi == 0 ? "no sale" : (maquinasRenglones.Count > 1 ? $"salen {nvMaqSi}" : "sale en el comprobante"))</span>
-                                </button>
-                                <button type="button" tabindex="-1" class="nvx-maq-ver" title="Ver el detalle" @onclick='() => NvAbrir("maq")'>▾</button>
-                            </span>
-                        }
                         </div>
+                        @NvFragMostrar
                         @if (nvPanel == "tr" && formPorTransporte)
                         {
                             <div class="nvx-ent-pop">@NvFragTransporte</div>
@@ -4059,6 +4040,7 @@
                                 <input type="checkbox" tabindex="-1" checked="@formYaEntregado" @onchange="e => ToggleYaEntregado((bool)e.Value!)" />
                                 <span>Ya entregado</span>
                             </label>
+                            @if (nvNueva && !editingVentaId.HasValue && !modoVentaRapida) { @NvFragCobrar }
                             @if (formYaEntregado)
                             {
                                 <div class="nv-lbl" style="margin: 0.35rem 0 0.3rem;">¿Quién lo entregó? <span style="color:#9ca3af;">(opcional)</span></div>
@@ -4084,10 +4066,13 @@
                                     💾 Guardar y otra
                                 </button>
                             }
+                            @if (!nvNueva)   // en la nueva es el ojito "Previsualizar", arriba de Agregar
+                            {
                             <button class="btn btn-secondary" tabindex="-1" @onclick="PreviewPdf" disabled="@(saving || previewLoading || formItems.Count == 0 || cotizacion?.TodoOk != true)"
                                     title="Ver cómo quedaría el PDF sin guardar la venta">
                                 @(previewLoading ? "⏳..." : "👁 PDF")
                             </button>
+                            }
                         </div>
                         <button class="btn btn-secondary nv-res-cancelar" tabindex="-1" @onclick="CloseForm" disabled="@saving">Cancelar</button>
                     </div>
@@ -5987,7 +5972,6 @@
     private bool nvNueva;            // versión nueva activa en ESTA computadora (localStorage "nv-version")
     private string? nvPanel;         // botón abierto: ent | cli | dep | env | maq | esp | map
     private bool nvBorrVer;          // versión nueva: lista de borradores del equipo desplegada
-    private bool nvCliMenu;          // versión nueva: menú "Cliente ▾" abierto
     /// <summary>Versión nueva con cliente elegido: la cabecera va resumida en una línea.</summary>
     private bool NvCompacta => nvNueva;   // 2026-12-03: pantalla fija — la barra de arriba va siempre, con o sin cliente
 
@@ -6102,8 +6086,8 @@
                     }
                     else
                     {
-                        @* 2026-12-03: cliente en DOS renglones — arriba nombre de fantasía + razón social + tipo + ✏️;
-                           abajo la dirección y lo que debe. *@
+                        @* 2026-12-04: tarjeta del cliente — arriba nombre, lista de precios y Editar / Cambiar; abajo la última
+                           compra (con el cursor se ven las ventas) y la dirección. La deuda va abajo, al lado del total. *@
                         var nvDir = NvDireccionCliente(nvCli);
                         <span class="nvx-cli-caja nvx-cli2">
                             <span class="nvx-cli-l1">
@@ -6113,45 +6097,33 @@
                                 {
                                     <span class="nvx-cli-rs" title="Razón social">· @nvRs</span>
                                 }
-                                <span class="nvx-cli-tipo">@CategoriaClienteTxt</span>
+                                <button type="button" tabindex="-1" class="nvx-cli-tipo" title="Ver las listas de precios" @onclick="() => mostrarListasPrecios = !mostrarListasPrecios"><span class="nvx-largo">@CategoriaClienteTxt · </span>lista $ ▾</button>
                                 @if (!string.IsNullOrWhiteSpace(nvCli?.Notas))
                                 {
                                     @* 2026-12-03: notas internas del cliente = 📌 chiquito; pasando el mouse se leen. *@
                                     <span class="nvx-cli-pin" title="📌 Notas del cliente (solo vos las ves):&#10;@nvCli!.Notas">📌</span>
                                 }
-                                @* ✏️ = cambiar de cliente (los productos quedan cargados). *@
-                                <button type="button" tabindex="-1" class="nvx-lapiz" title="Cambiar de cliente (los productos quedan cargados)"
-                                        @onclick="async () => { nvCliMenu = false; nvPanel = null; await ClearCliente(); }">✏️</button>
-                            </span>
-                            @if (!string.IsNullOrWhiteSpace(nvDir) || unpaidPrevSales.Count > 0)
-                            {
-                                <span class="nvx-cli-l2">
-                                    @if (!string.IsNullOrWhiteSpace(nvDir)) { <span class="nvx-cli-dir" title="@nvDir">📍 @nvDir</span> }
-                                    @if (unpaidPrevSales.Count > 0)
-                                    {
-                                        <button type="button" tabindex="-1" class="nvx-cli-debe" title="Ver y elegir qué se suma al saldo anterior"
-                                                @onclick='() => { nvPanel = nvPanel == "debe" ? null : "debe"; saldoAnteriorExpandido = true; }'>⚠ Debe $@FormatMoney(UnpaidPrevTotal) · @unpaidPrevSales.Count cbte@(unpaidPrevSales.Count == 1 ? "" : "s")</button>
-                                    }
+                                <span class="nvx-cli-acc">
+                                    <button type="button" tabindex="-1" title="Editar la ficha del cliente" @onclick="() => AbrirEditarClienteVentana(nvCli)">Editar</button> ·
+                                    <button type="button" tabindex="-1" title="Cambiar de cliente (los productos quedan cargados)" @onclick="async () => { nvPanel = null; await ClearCliente(); }">Cambiar</button>
                                 </span>
-                            }
+                            </span>
+                            <span class="nvx-cli-l2">
+                                <span class="nvx-ult" @onmouseenter="NvCargarComprasAsync">
+                                    <button type="button" tabindex="-1" class="nvx-ult-b" @onclick="() => AbrirFichaCliente(formClienteId)">@NvUltimaCompraTxt 👁</button>
+                                    <span class="nvx-ult-pop"><span class="nvx-ult-caja">@NvFragCompras</span></span>
+                                </span>
+                                @if (NvTxtEspecial() is var nvEsp && nvEsp != "nada")
+                                {
+                                    <button type="button" tabindex="-1" class="nvx-cli-esp @NvSel("esp")" title="Descuentos y pactados: @nvEsp" @onclick='() => NvAbrir("esp")'>🏷 <span>@nvEsp</span></button>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(nvDir)) { <span class="nvx-cli-dir" title="@nvDir">📍 @nvDir</span> }
+                            </span>
                         </span>
                         @if (bonifVenta?.Vigente == true)
                         {
-                            <button type="button" tabindex="-1" class="nvx-pill @NvSel("bonif")" @onclick='() => NvAbrir("bonif")' title="Plan de bonificación del cliente">🎁 <span class="nvx-v nvx-largo">Bonificación</span></button>
+                            <button type="button" tabindex="-1" class="nvx-pill @NvSel("bonif")" @onclick='() => NvAbrir("bonif")' title="Plan de bonificación del cliente">🎁</button>
                         }
-                        <span class="nvx-menu">
-                            <button type="button" tabindex="-1" class="nvx-pill @(nvCliMenu ? "nvx-sel" : "")" @onclick="() => nvCliMenu = !nvCliMenu">👤 <b>Cliente</b> ▾</button>
-                            @if (nvCliMenu)
-                            {
-                                <div class="nvx-drop">
-                                    <button type="button" @onclick="() => { nvCliMenu = false; AbrirFichaCliente(formClienteId); }">👁️ Ver comprobantes @if (!string.IsNullOrEmpty(UltimoComprobanteTxt)) { <span class="nvx-mut">· @UltimoComprobanteTxt</span> }</button>
-                                    <button type="button" @onclick="() => { nvCliMenu = false; mostrarListasPrecios = !mostrarListasPrecios; }">💲 Listas de precios <span class="nvx-mut">· @CategoriaClienteTxt</span></button>
-                                    <button type="button" @onclick='() => { nvCliMenu = false; nvPanel = "esp"; }'>🏷 Descuentos y pactados <span class="nvx-mut">· @NvTxtEspecial()</span></button>
-                                    <button type="button" @onclick="async () => { nvCliMenu = false; await AbrirEditarClienteVentana(nvCli); }">✏️ Editar cliente</button>
-                                    <button type="button" @onclick="async () => { nvCliMenu = false; nvPanel = null; await ClearCliente(); }">× Cambiar cliente</button>
-                                </div>
-                            }
-                        </span>
                     }
                     @if (modoVentaRapida)
                     {
@@ -6433,17 +6405,158 @@
                             else { <strong style="color:#991b1b;">⏳ Sin cobranzas · saldo $@FormatMoney(saldoEditH2)</strong> }
                         </span>
                     }
-                    else if (!editingVentaId.HasValue && !modoVentaRapida)
+                    else if (!editingVentaId.HasValue && !modoVentaRapida && !nvNueva)   // en la nueva va en el cuadro del total
                     {
-                        <label style="display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; font-size: 0.8rem; font-weight: 600; color: #166534;">
+                        @NvFragCobrar
+                    }
+
+    </div>;
+    private RenderFragment NvFragCobrar => @<label class="nvx-cobrar" style="display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; font-size: 0.8rem; font-weight: 600; color: #166534;">
                             <input id="nv-cobrar" type="checkbox" tabindex="-1" @bind="formIsPaid"
                                    @onkeydown="@((KeyboardEventArgs e) => OnKeyDownEntrega(e, "nv-cobrar"))"
                                    style="margin: 0;" />
                             💰 Cobrar al guardar
-                        </label>
-                    }
+                        </label>;
 
+    // 2026-10-06 / 12-04: qué comprobantes suma el "Saldo anterior" (compartido por las dos versiones).
+    private RenderFragment NvFragSaldoDetalle => @<div style="display: contents;">
+                                    @* 2026-10-06: Osmar — destildar comprobantes de la suma del "Saldo anterior" y ver
+                                       cuál es factura y cuál cotización, para elegir qué le reclama en este comprobante. *@
+                                    @if (unpaidPrevSales.Count > 1)
+                                    {
+                                        <div style="margin-bottom: 0.3rem; display: flex; gap: 0.3rem; align-items: center; flex-wrap: wrap;">
+                                            <span style="opacity: 0.8;">Sumar:</span>
+                                            <button type="button" tabindex="-1" class="btn btn-secondary" style="font-size: 0.72rem; padding: 0.05rem 0.45rem;" @onclick="() => SaldoElegir(null)">Todos</button>
+                                            @if (unpaidPrevSales.Any(v => SaldoEsFactura(v.TipoComprobante)))
+                                            {
+                                                <button type="button" tabindex="-1" class="btn btn-secondary" style="font-size: 0.72rem; padding: 0.05rem 0.45rem;" @onclick="() => SaldoElegir(true)">Solo facturas</button>
+                                            }
+                                            @if (unpaidPrevSales.Any(v => !SaldoEsFactura(v.TipoComprobante)))
+                                            {
+                                                <button type="button" tabindex="-1" class="btn btn-secondary" style="font-size: 0.72rem; padding: 0.05rem 0.45rem;" @onclick="() => SaldoElegir(false)">Solo cotizaciones</button>
+                                            }
+                                        </div>
+                                    }
+                                    @foreach (var s in unpaidPrevSales)
+                                    {
+                                        var sld = saldosPorVenta.TryGetValue(s.Id, out var sl) ? sl : s.Total;
+                                        var pag = s.Total - sld;
+                                        var tooltipText = s.Fecha.ToString("dd/MM/yyyy") + " · Total $" + FormatMoney(s.Total) + (pag > 0.01m ? " · Pagado $" + FormatMoney(pag) : "");
+                                        var incluido = !saldoExcluidos.Contains(s.Id);
+                                        var sid = s.Id;
+                                        <label style="display: inline-flex; align-items: center; gap: 0.3rem; margin-right: 0.4rem; margin-bottom: 0.2rem; padding: 0.1rem 0.4rem; background: white; border: 1px solid @(incluido ? "#d97706" : "#e5e7eb"); border-radius: 4px; cursor: pointer; @(incluido ? "" : "color:#9ca3af; text-decoration: line-through;")"
+                                               title="@tooltipText">
+                                            <input type="checkbox" checked="@incluido" @onchange="() => SaldoToggle(sid)" style="margin: 0;" />
+                                            <span style="font-weight: 600;">@SaldoTipoTxt(s.TipoComprobante)</span>
+                                            <span style="font-family: monospace;">@s.Numero (debe $@FormatMoney(sld))</span>
+                                        </label>
+                                    }
+                                    @if (saldoExcluidos.Count > 0)
+                                    {
+                                        <div style="margin-top: 0.2rem;">Suma de los tildados: <b>$@FormatMoney(UnpaidPrevTotalElegido)</b> <span style="opacity: 0.75;">(de $@FormatMoney(UnpaidPrevTotal) en total)</span></div>
+                                    }
     </div>;
+
+    // 2026-12-04: versión nueva — "Mostrar deuda" y "Mostrar comodato", entre la entrega y el total. Verde = sale en
+    // el comprobante; tocar lo cambia; con el cursor arriba se elige el detalle.
+    private RenderFragment NvFragMostrar => @<div style="display: contents;">
+        @if (formClienteId > 0 && !modoVentaRapida && (saldoAnteriorNoCargado || unpaidPrevSales.Count > 0 || maquinasRenglones.Count > 0))
+        {
+            <div class="nvx-mos">
+                @if (saldoAnteriorNoCargado)
+                {
+                    <div class="nvx-mo"><button type="button" tabindex="-1" class="nvx-cuad nvx-mo-mal" disabled="@reintentandoSaldo" @onclick="ReintentarSaldoAnteriorAsync"><b>⚠ No pude ver si debe</b><span>@(reintentandoSaldo ? "Buscando…" : "Reintentar")</span></button></div>
+                }
+                else if (unpaidPrevSales.Count > 0)
+                {
+                    var nvDeuda = NotaYaTieneSaldoAnterior || (includePrevBalanceInNotes && UnpaidPrevTotalElegido > 0);
+                    <div class="nvx-mo">
+                        <button type="button" tabindex="-1" class="nvx-cuad nvx-tilde @(nvDeuda ? "nvx-va" : "")" @onclick="() => NvMostrarDeuda(!nvDeuda)"><b>Mostrar deuda</b><span>$@FormatMoney(nvDeuda && !NotaYaTieneSaldoAnterior ? UnpaidPrevTotalElegido : UnpaidPrevTotal)</span><i>@(nvDeuda ? "✓" : "")</i></button>
+                        <div class="nvx-mo-pop"><div class="nvx-mo-caja">
+                            <div class="nvx-mo-t">@(nvDeuda ? "Sale en el comprobante como \"Saldo anterior\"." : "No sale en el comprobante.") Debe $@FormatMoney(UnpaidPrevTotal) en @unpaidPrevSales.Count comprobante@(unpaidPrevSales.Count == 1 ? "" : "s").</div>
+                            @NvFragSaldoDetalle
+                        </div></div>
+                    </div>
+                }
+                @if (maquinasRenglones.Count > 0)
+                {
+                    var nvMaqSi = maquinasRenglones.Any(m => m.Tildado);
+                    <div class="nvx-mo">
+                        <button type="button" tabindex="-1" class="nvx-cuad nvx-tilde @(nvMaqSi ? "nvx-va" : "")" @onclick="() => MaquinasSaleTodasAsync(!nvMaqSi)"><b>@(maquinasRenglones.All(m => m.Texto.Contains("financiada", StringComparison.OrdinalIgnoreCase)) ? "Mostrar máquina" : "Mostrar comodato")</b><small>@NvMaquinasTxt</small><i>@(nvMaqSi ? "✓" : "")</i></button>
+                        <div class="nvx-mo-pop"><div class="nvx-mo-caja">@NvFragMaquinas<div class="nvx-mo-t" style="margin: 6px 0 0;">Queda guardado para la próxima venta de este cliente.</div></div></div>
+                    </div>
+                }
+            </div>
+        }
+    </div>;
+
+    private string NvMaquinasTxt => maquinasRenglones.Count > 1 ? $"{maquinasRenglones.Count(m => m.Tildado)} de {maquinasRenglones.Count} máquinas"
+        : MaquinaCorta(maquinasRenglones[0].Texto).Split(": ", 2)[^1];
+
+    private void NvMostrarDeuda(bool si)
+    {
+        includePrevBalanceInNotes = si;
+        if (si) { if (UnpaidPrevTotalElegido <= 0) saldoExcluidos.Clear(); }
+        // Al editar, el renglón puede venir escrito en la nota: destildar también lo saca de ahí.
+        else if (NotaYaTieneSaldoAnterior) formObservaciones = string.Join("\n", (formObservaciones ?? "").Split('\n').Where(l => !EsRenglonSaldoAnterior(l)));
+    }
+
+    // 2026-12-04: versión nueva — últimas compras del cliente, se piden recién al pasar el cursor por el ojito.
+    private ApiClient.FichaChatDto? nvCompras;
+    private readonly Dictionary<int, string> nvComprasQue = new();   // venta → qué llevó
+    private int nvComprasDe;         // cliente (y cuándo) de lo que está cargado
+    private DateTime nvComprasUtc;
+    private bool nvComprasFallo;
+
+    private string NvUltimaCompraTxt => !ultimoComprobanteCargado ? "Compras"
+        : ultimoComprobante!.VentaId <= 0 ? "Sin compras"
+        : "Última compra: " + ultimoComprobante.EmitidoAr.ToString(ultimoComprobante.EmitidoAr.Year == DateTime.UtcNow.AddHours(-3).Year ? "dd/MM" : "dd/MM/yy");
+
+    private async Task NvCargarComprasAsync()
+    {
+        var id = formClienteId;
+        if (id <= 0 || (nvComprasDe == id && !nvComprasFallo && DateTime.UtcNow - nvComprasUtc < TimeSpan.FromMinutes(2))) return;
+        nvComprasDe = id; nvComprasUtc = DateTime.UtcNow; nvComprasFallo = false; nvCompras = null; nvComprasQue.Clear();
+        StateHasChanged();
+        var f = await Api.GetFichaChatAsync(id);
+        if (nvComprasDe != id) return;   // cambió de cliente mientras tanto
+        nvCompras = f; nvComprasFallo = f is null;
+        StateHasChanged();
+        if (f is null) return;
+        await Task.WhenAll(f.Ventas.Take(6).Select(async v =>
+        {
+            string txt;
+            try
+            {
+                var d = await Api.GetCafeVentaAsync(v.Id);
+                txt = d is null ? "" : string.Join(" · ", d.Items.GroupBy(i => i.ComboOrigenNombre ?? i.ProductoNombre)
+                    .Select(g => g.First().ComboOrigenNombre is null ? $"{g.Sum(i => i.Cantidad)} {g.Key}" : g.Key));
+            }
+            catch { txt = ""; }
+            if (nvComprasDe == id) nvComprasQue[v.Id] = txt;
+        }));
+        StateHasChanged();
+    }
+
+    private RenderFragment NvFragCompras => @<span style="display: contents;">
+        @if (nvComprasFallo) { <span class="nvx-mut">No pude traer las compras. Pasá el cursor de nuevo.</span> }
+        else if (nvCompras is null || nvComprasDe != formClienteId) { <span class="nvx-mut">Buscando…</span> }
+        else if (nvCompras.Ventas.Count == 0) { <span class="nvx-mut">Todavía no compró nada.</span> }
+        else
+        {
+            @foreach (var v in nvCompras.Ventas.Take(6))
+            {
+                var que = nvComprasQue.GetValueOrDefault(v.Id, "…");
+                <span class="nvx-ult-r">
+                    <b>@v.Fecha.ToString("dd/MM/yy")</b><span>@SaldoTipoTxt(v.Tipo)</span><small title="@que">@que</small>
+                    <b class="nvx-der">$@FormatMoney(v.Total)</b>
+                    <span class="@(v.Saldo > 0.01m ? "nvx-debe-t" : "nvx-pago-t")">@(v.Tipo?.StartsWith("NC") == true ? "" : v.Saldo <= 0.01m ? "pagada" : v.Pagado > 0.01m ? $"debe ${FormatMoney(v.Saldo)}" : "debe")</span>
+                </span>
+            }
+        }
+        <button type="button" tabindex="-1" class="nvx-ult-todo" @onclick="() => AbrirFichaCliente(formClienteId)">Ver todos los comprobantes</button>
+    </span>;
+
     // 2026-12-04: versión nueva — columna de pastillas a la derecha de los productos. Las notas se abren con el
     // cursor arriba (y no se cierran mientras se escribe); Mandar a armar, Mail y WhatsApp se prenden y apagan.
     private RenderFragment NvFragPastillas => @<div class="nvx-past">
@@ -13239,12 +13352,30 @@
         }
     }
 
+    private bool NotaYaTieneSaldoAnterior => (formObservaciones ?? "").Split('\n').Any(EsRenglonSaldoAnterior);
+    // 2026-09-25: solo cuenta como "ya puesto" el renglón automático ("Saldo anterior: $...").
+    // Antes bastaba que la nota dijera "saldo anterior" (ej. "Abona saldo anterior. Viernes.")
+    // para que no se agregara el monto (pasó en CAFE-2026-2109).
+    private static bool EsRenglonSaldoAnterior(string l) => l.TrimStart().StartsWith("Saldo anterior:", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>La nota del cliente con el renglón "Saldo anterior: $X" adelante, si está tildado y el cliente debe.</summary>
+    private string NotasConSaldoAnterior()
+    {
+        var notas = formObservaciones ?? "";
+        if (!includePrevBalanceInNotes || unpaidPrevSales.Count == 0 || UnpaidPrevTotalElegido <= 0 || NotaYaTieneSaldoAnterior) return notas;
+        // 2026-08-24 (pedido del usuario): va SOLO el total. Antes listaba cada comprobante
+        // impago entre paréntesis y ocupaba media observación.
+        var linea = $"Saldo anterior: ${FormatMoney(UnpaidPrevTotalElegido)}";
+        return string.IsNullOrWhiteSpace(notas) ? linea : linea + "\n" + notas;
+    }
+
     /// <summary>Genera un PDF de PREVIEW con los datos del modal sin guardar la venta.
     /// Lo abre en una pestaña nueva para que el operador vea cómo va a quedar.</summary>
     private async Task PreviewPdf()
     {
         if (formItems.Count == 0) { ToastService.Error("Agregá al menos un producto antes de previsualizar"); return; }
-        if (cotizacion?.TodoOk != true) { ToastService.Error("Resolvé los items con stock insuficiente o inválidos primero"); return; }
+        // En la versión nueva se puede mirar aunque falte stock (emitir sigue frenando igual).
+        if (!nvNueva && cotizacion?.TodoOk != true) { ToastService.Error("Resolvé los items con stock insuficiente o inválidos primero"); return; }
         previewLoading = true;
         try
         {
@@ -13266,7 +13397,7 @@
                 ClienteDomicilioEntregaOverride = modoVentaRapida ? vrDomicilioEntrega : null,
                 Items = formItems,
                 Descuento = formDescuento,
-                Observaciones = formObservaciones,
+                Observaciones = nvNueva ? NotasConSaldoAnterior() : formObservaciones,
                 WeekDays = weekCsv,
                 EnRadar = formEnRadar,
                 Retira = formRetira,
@@ -13556,7 +13687,7 @@
             await ReintentarSaldoAnteriorAsync();
             if (saldoAnteriorNoCargado)
             {
-                formError = "No pude ver lo que debe el cliente (el sistema puede estar actualizándose). Esperá unos segundos y apretá Reintentar en el aviso rojo de arriba, al lado del cliente.";
+                formError = "No pude ver lo que debe el cliente (el sistema puede estar actualizándose). Esperá unos segundos y apretá Reintentar en el aviso rojo " + (nvNueva ? "de abajo, al lado del total." : "de arriba, al lado del cliente.");
                 return;
             }
         }
@@ -13568,22 +13699,7 @@
                 : null;
 
             // Inyectar saldo anterior en las observaciones si esta tildado y el cliente tiene impagos.
-            var notesToSave = formObservaciones ?? "";
-            if (includePrevBalanceInNotes
-                && unpaidPrevSales.Count > 0
-                && UnpaidPrevTotalElegido > 0
-                // 2026-09-25: solo cuenta como "ya puesto" el renglón automático ("Saldo anterior: $...").
-                // Antes bastaba que la nota dijera "saldo anterior" (ej. "Abona saldo anterior. Viernes.")
-                // para que no se agregara el monto (pasó en CAFE-2026-2109).
-                && !notesToSave.Split('\n').Any(l => l.TrimStart().StartsWith("Saldo anterior:", StringComparison.OrdinalIgnoreCase)))
-            {
-                // 2026-08-24 (pedido del usuario): va SOLO el total. Antes listaba cada comprobante
-                // impago entre paréntesis y ocupaba media observación.
-                var prevLine = $"Saldo anterior: ${FormatMoney(UnpaidPrevTotalElegido)}";
-                notesToSave = string.IsNullOrWhiteSpace(notesToSave)
-                    ? prevLine
-                    : prevLine + "\n" + notesToSave;
-            }
+            var notesToSave = NotasConSaldoAnterior();
 
             CafeVentaDto? v;
             if (editingVentaId.HasValue)
