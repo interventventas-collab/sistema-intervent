@@ -399,6 +399,7 @@
     .nvx-lista table.data-table thead th:nth-child(6) { width: 100px !important; } .nvx-lista table.data-table thead th:nth-child(7) { width: 140px !important; } .nvx-lista table.data-table thead th:nth-child(8) { width: 78px !important; }
     @@media (max-width: 1600px) {
         .nvx-prod > .nv-tabs .nv-atajos { display: none; }
+        .nvx-prod > .nv-tabs > .nv-tab { margin-left: 4px; padding: 4px 7px; font-size: 0.72rem; }
         .nvx-carga > .nvx-c-mol, .nvx-carga > .nvx-c-env { width: 118px !important; }
         .nvx-h5, .nvx-carga > .nvx-c-pre { margin-left: auto !important; }
     }
@@ -432,6 +433,14 @@
     .nvx-nota-t { font-size: 0.72rem; } .nvx-nota-t > b { font-size: 0.82rem; margin-right: 3px; }
     .nvx-frec-b { border: none; background: none; padding: 0; font: inherit; font-size: 0.74rem; color: #1d4ed8; cursor: pointer; text-align: left; }
     .nvx-tils { display: contents; }
+    .nvx-carga > .nvx-c-prod:has(> .nvx-top-b) > #nv-producto { padding-right: 84px; }
+    .nvx-top-b { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); background: #fef3c7; border: 1px solid #f0c94a; color: #854d0e; border-radius: 7px; padding: 5px 9px; font: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .nvx-top-b:hover, .nvx-top-b.nvx-sel { background: #fde68a; }
+    /* precios pactados: se abre debajo de su pastilla */
+    .nvx-pac { position: absolute; top: 118px; left: 286px; width: 700px; max-width: calc(100% - 306px); max-height: calc(100% - 126px); overflow-y: auto; z-index: 110; background: #fff; border: 1.5px solid #2563eb; border-radius: 12px; box-shadow: 0 14px 36px rgba(15,23,42,0.25); }
+    .nvx-pac > div { border: none !important; margin: 0 !important; background: none !important; }
+    .nvx-prod > .nv-tabs:has(> #nv-tab-pac.on) > .nv-tab.on:not(#nv-tab-pac) { background: #fff; border-color: #cbd5e1; color: #4b5563; }
+    .nvx-prod > .nv-tabs > .nv-tab:disabled { opacity: 0.5; cursor: default; }
     /* lo que más compra, adentro del buscador */
     .nvx-topb { position: absolute; top: calc(100% - 6px); left: 7px; width: 700px; max-width: 60vw; z-index: 100; background: #fff; border: 1.5px solid #2563eb; border-radius: 10px; box-shadow: 0 14px 36px rgba(15,23,42,0.25); overflow: hidden; color: #111827; font-size: 0.88rem; }
     .nvx-topb-t { padding: 6px 14px; font-size: 0.75rem; color: #6b7280; } .nvx-topb-l { max-height: 250px; overflow-y: auto; border-top: 1px solid #eef2f7; border-bottom: 1px solid #eef2f7; }
@@ -2609,11 +2618,19 @@
                         @if (nvNueva) { <span class="nvx-h nvx-h1">#</span><span class="nvx-h nvx-h2">Cant.</span><span class="nvx-h nvx-h3">Formato</span> }
                         <button type="button" id="nv-tab-producto"
                                 class="nv-tab @(addMode == "PRODUCTO" ? "on" : "")"
-                                @onclick="@(() => addMode = "PRODUCTO")"
+                                @onclick="@(() => { addMode = "PRODUCTO"; NvCerrarPac(); })"
                                 title="Ctrl+1">
                             📦 Producto
                             <kbd style="font-size:0.62rem; padding:1px 5px; border-radius:3px; font-family:monospace; opacity:0.75; background:@(addMode == "PRODUCTO" ? "rgba(255,255,255,0.18)" : "#eef2ff"); color:@(addMode == "PRODUCTO" ? "white" : "#4338ca"); border:1px solid @(addMode == "PRODUCTO" ? "rgba(255,255,255,0.35)" : "#c7d2fe");">Ctrl+1</kbd>
                         </button>
+                        @if (nvNueva)
+                        {
+                            @* 2026-12-04: orden del dueño — Producto, Concepto libre, Precios pactados, Combo, Servicio. *@
+                            @NvFragTabLibre
+                            <button type="button" id="nv-tab-pac" class="nv-tab @(nvPanel == "pac" ? "on" : "")" disabled="@(formClienteId <= 0)"
+                                    title="@(formClienteId > 0 ? "Ver, agregar o pactar precios con este cliente" : "Elegí primero el cliente")"
+                                    @onclick='() => NvAbrir("pac")'>💲 Precios pactados@(preciosEspecialesLista.Count > 0 ? $" ({preciosEspecialesLista.Count})" : "")</button>
+                        }
                         @* 2026-06-30: pestaña "⭐ Top" — solo visible si el cliente tiene historial. *@
                         @if (MostrarPanelTopProductos && !nvNueva)   // en la nueva está adentro del buscador
                         {
@@ -2629,7 +2646,7 @@
                            Osmar: "cuando tienen precios especiales, que me aparezca ... con todos los precios
                            especiales". Funciona igual que Top: tocás un renglón y se abre "Agregar" con el
                            formato pactado (ej. bulto) ya elegido. *@
-                        @if (preciosEspecialesLista.Count > 0)
+                        @if (preciosEspecialesLista.Count > 0 && !nvNueva)
                         {
                             <button type="button" id="nv-tab-pactados"
                                     class="nv-tab @(addMode == "PACTADOS" ? "on" : "")"
@@ -2640,25 +2657,19 @@
                         }
                         <button type="button" id="nv-tab-combo"
                                 class="nv-tab @(addMode == "COMBO" ? "on" : "")"
-                                @onclick="@(() => addMode = "COMBO")"
+                                @onclick="@(() => { addMode = "COMBO"; NvCerrarPac(); })"
                                 title="Ctrl+3">
                             🎁 Combo
                             <kbd style="font-size:0.62rem; padding:1px 5px; border-radius:3px; font-family:monospace; opacity:0.75; background:@(addMode == "COMBO" ? "rgba(255,255,255,0.18)" : "#eef2ff"); color:@(addMode == "COMBO" ? "white" : "#4338ca"); border:1px solid @(addMode == "COMBO" ? "rgba(255,255,255,0.35)" : "#c7d2fe");">Ctrl+3</kbd>
                         </button>
                         <button type="button" id="nv-tab-servicio"
                                 class="nv-tab @(addMode == "SERVICIO" ? "on" : "")"
-                                @onclick="@(async () => { addMode = "SERVICIO"; await CargarServiciosSiHaceFalta(); })"
+                                @onclick="@(async () => { addMode = "SERVICIO"; NvCerrarPac(); await CargarServiciosSiHaceFalta(); })"
                                 title="Ctrl+4 · Servicio del catálogo (envío, mano de obra, instalación, etc). No descuenta stock.">
                             🛠 Servicio
                             <kbd style="font-size:0.62rem; padding:1px 5px; border-radius:3px; font-family:monospace; opacity:0.75; background:@(addMode == "SERVICIO" ? "rgba(255,255,255,0.18)" : "#f3e8ff"); color:@(addMode == "SERVICIO" ? "white" : "#6d28d9"); border:1px solid @(addMode == "SERVICIO" ? "rgba(255,255,255,0.35)" : "#ddd6fe");">Ctrl+4</kbd>
                         </button>
-                        <button type="button" id="nv-tab-libre"
-                                class="nv-tab @(addMode == "LIBRE" ? "on" : "")"
-                                @onclick="@(() => addMode = "LIBRE")"
-                                title="Ctrl+5 · Item con descripción y precio cargados a mano, sin producto del catálogo">
-                            ✏️ Concepto libre
-                            <kbd style="font-size:0.62rem; padding:1px 5px; border-radius:3px; font-family:monospace; opacity:0.75; background:@(addMode == "LIBRE" ? "rgba(255,255,255,0.18)" : "#eef2ff"); color:@(addMode == "LIBRE" ? "white" : "#4338ca"); border:1px solid @(addMode == "LIBRE" ? "rgba(255,255,255,0.35)" : "#c7d2fe");">Ctrl+5</kbd>
-                        </button>
+                        @if (!nvNueva) { @NvFragTabLibre }
                         <div class="nv-atajos">
                             <button type="button" tabindex="-1" class="nv-atajos-btn" @onclick="() => mostrarAtajos = !mostrarAtajos">⌨ atajos</button>
                             @if (mostrarAtajos)
@@ -2674,6 +2685,16 @@
                         @if (nvNueva) { <span class="nvx-h nvx-h5">P. Unit.</span><span class="nvx-h nvx-h6">Desc %</span><span class="nvx-h nvx-h7">Subtotal</span><span class="nvx-h nvx-h8"><button type="button" tabindex="-1" class="nvx-prev" title="Ver cómo va quedando el comprobante (no guarda nada)" disabled="@(saving || previewLoading || formItems.Count == 0)" @onclick="PreviewPdf"><i>@(previewLoading ? "⏳" : "👁")</i>Previsualizar</button></span> }
                     </div>
 
+                    @if (nvNueva && nvPanel == "pac" && formClienteId > 0)
+                    {
+                        <div class="nvx-pac" @onkeydown='e => { if (e.Key == "Escape") nvPanel = null; }'>
+                            <EspecialesClienteVenta ClienteId="formClienteId" ClienteNombre="@(clientes?.FirstOrDefault(x => x.Id == formClienteId)?.Nombre ?? "el cliente")"
+                                                    Pactados="preciosEspecialesLista" Productos="productos" PactadosPrimero="true"
+                                                    OnCambio="RecargarEspecialesAsync"
+                                                    OnAgregar="NvAgregarPactado"
+                                                    OnCerrar="() => nvPanel = null" />
+                        </div>
+                    }
                     @if (addMode == "SERVICIO")
                     {
                         <div class="form-row" style="align-items: end;">
@@ -2940,10 +2961,14 @@
                             else
                             {
                                 <input id="nv-producto" class="form-input" @bind="productoSearch" @bind:event="oninput" @bind:after="() => productoHighlight = 0"
-                                       @onfocus='() => { productoSearchOpen = true; if (nvPanel is "tr" or "ubi" or "env" or "cli" or "dep") nvPanel = null; }'
+                                       @onfocus='() => { productoSearchOpen = true; if (nvPanel is "tr" or "ubi" or "env" or "cli" or "dep" or "pac") nvPanel = null; }'
                                        @onkeydown="OnKeyDownProducto" @onclick="NvAbrirTop" @onblur="() => nvTopVer = false"
                                        autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
-                                       placeholder="🔍 SKU, código de barras, nombre, marca... (Enter para seguir)" />
+                                       placeholder="@(nvNueva ? "🔍 SKU, nombre, marca…" : "🔍 SKU, código de barras, nombre, marca... (Enter para seguir)")" />
+                                @if (nvNueva && MostrarPanelTopProductos && string.IsNullOrWhiteSpace(productoSearch))
+                                {
+                                    <button type="button" id="nv-tab-top" tabindex="-1" class="nvx-top-b @(nvTopVer ? "nvx-sel" : "")" title="Lo que más compra este cliente" onmousedown="event.preventDefault()" @onclick="NvBotonTop">⭐ Top ▾</button>
+                                }
                                 @* 2026-06-30 v2: el Top ahora vive en su propia pestaña ⭐ Top al lado de Producto,
                                    no en el dropdown del buscador. *@
                                 @if (nvNueva && nvTopVer && MostrarPanelTopProductos && string.IsNullOrWhiteSpace(productoSearch)) { @NvFragTop }
@@ -3616,7 +3641,6 @@
                 <div class="@(nvNueva ? "nvx-pie" : "nvx-contents")">
                 @if (nvNueva)
                 {
-                    @if (nvPanel == "esp" && formClienteId > 0) { <div class="nv-card nvx-panel">@NvFragEspecial</div> }
                     @if (nvPanel == "map" && formClienteId > 0) { <div class="nv-card nvx-panel">@NvFragMapa</div> }
                 }
 
@@ -6035,6 +6059,7 @@
     }
     private string NvOc(string k) => nvNueva && nvPanel != k ? "nvx-oculto" : "";
     private string NvSel(string k) => nvPanel == k ? "nvx-sel" : "";
+    private void NvCerrarPac() { if (nvPanel == "pac") nvPanel = null; }
     private void NvAbrir(string k) => nvPanel = nvPanel == k ? null : k;
 
     private async Task NvCambiarVersion(bool nueva)
@@ -6065,13 +6090,23 @@
         return string.Join(" · ", p);
     }
 
-    private string NvTxtEspecial()
+    private string NvTxtDescMarca()
+        => string.Join(" · ", descMarcaResumen.Select(d => $"{d.MarcaNombre} {d.DescuentoPct.ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))}%"));
+
+    /// <summary>Pactado elegido: se cierra la lista y sigue en Producto (no queda nada abierto).</summary>
+    private async Task NvAgregarPactado(CafePrecioEspecialDto p)
     {
-        var ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
-        var p = descMarcaResumen.Select(d => $"{d.MarcaNombre} {d.DescuentoPct.ToString("0.#", ar)}%").ToList();
-        if (preciosEspecialesLista.Count > 0) p.Add($"{preciosEspecialesLista.Count} pactado{(preciosEspecialesLista.Count == 1 ? "" : "s")}");
-        return p.Count == 0 ? "nada" : string.Join(" · ", p);
+        nvPanel = null; addMode = "PRODUCTO";
+        await AgregarPactadoDesdeEspeciales(p);
     }
+
+    private RenderFragment NvFragTabLibre => @<button type="button" id="nv-tab-libre"
+                                class="nv-tab @(addMode == "LIBRE" ? "on" : "")"
+                                @onclick="@(() => { addMode = "LIBRE"; NvCerrarPac(); })"
+                                title="Ctrl+5 · Item con descripción y precio cargados a mano, sin producto del catálogo">
+                            ✏️ Concepto libre
+                            <kbd style="font-size:0.62rem; padding:1px 5px; border-radius:3px; font-family:monospace; opacity:0.75; background:@(addMode == "LIBRE" ? "rgba(255,255,255,0.18)" : "#eef2ff"); color:@(addMode == "LIBRE" ? "white" : "#4338ca"); border:1px solid @(addMode == "LIBRE" ? "rgba(255,255,255,0.35)" : "#c7d2fe");">Ctrl+5</kbd>
+                        </button>;
 
     // Estas tres partes de la cabecera se dibujan arriba en la versión de siempre y, en la nueva,
     // abajo cuando se toca su botón (Especial / Mapa / Máquina). Es el MISMO código en los dos lados.
@@ -6142,9 +6177,10 @@
                                     <button type="button" tabindex="-1" class="nvx-ult-b" @onclick="() => AbrirFichaCliente(formClienteId)">@NvUltimaCompraTxt 👁</button>
                                     <span class="nvx-ult-pop"><span class="nvx-ult-caja">@NvFragCompras</span></span>
                                 </span>
-                                @if (NvTxtEspecial() is var nvEsp && nvEsp != "nada")
+                                @if (descMarcaResumen.Count > 0)
                                 {
-                                    <button type="button" tabindex="-1" class="nvx-cli-esp @NvSel("esp")" title="Descuentos y pactados: @nvEsp" @onclick='() => NvAbrir("esp")'>🏷 <span>@nvEsp</span></button>
+                                    var nvEsp = NvTxtDescMarca();
+                                    <button type="button" tabindex="-1" class="nvx-cli-esp @NvSel("pac")" title="Descuentos por marca: @nvEsp" @onclick='() => NvAbrir("pac")'>🏷 <span>@nvEsp</span></button>
                                 }
                                 @if (!string.IsNullOrWhiteSpace(nvDir)) { <span class="nvx-cli-dir" title="@nvDir">📍 @nvDir</span> }
                             </span>
@@ -12589,6 +12625,13 @@
     private bool nvTopVer;
     private int nvTopHl = -1;        // -1 = ninguno marcado: Enter sigue siendo "terminé de cargar"
     private void NvAbrirTop() { if (nvNueva && !nvTopVer) { nvTopVer = true; nvTopHl = -1; } }
+
+    private async Task NvBotonTop()
+    {
+        if (nvTopVer) { nvTopVer = false; return; }
+        await FocusFieldAsync("nv-producto");
+        NvAbrirTop();
+    }
 
     private async Task NvElegirTop(CafeTopProductoClienteDto t)
     {
