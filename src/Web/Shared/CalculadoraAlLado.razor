@@ -3,7 +3,7 @@
    Con el teclado: Enter hace la cuenta, y otro Enter usa el resultado. Esc cierra. *@
 @using System.Globalization
 
-<div class="cal2" tabindex="0" @ref="caja" @onkeydown="OnKey" @onmousedown:preventDefault="true" @onclick="Enfocar" aria-label="Calculadora">
+<div class="cal2" tabindex="0" @ref="caja" @onkeydown="OnKey" onmousedown="event.preventDefault()" @onclick="Enfocar" aria-label="Calculadora">
     <div class="cal2-top"><span>Calculadora</span><button type="button" tabindex="-1" @onclick="OnCerrar" @onclick:stopPropagation="true" title="Cerrar" aria-label="Cerrar">✕</button></div>
     <div class="cal2-cuenta">@cuenta</div>
     <div class="cal2-num">@MontoInput.ConPuntos(actual)</div>
