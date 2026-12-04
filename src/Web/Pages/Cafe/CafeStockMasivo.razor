@@ -131,12 +131,24 @@
             {
                 <div class="stk-carga">
                 <div class="stk-carga-izq">
-                <div style="position:relative; margin-bottom:0.8rem;">
+                <div style="display:flex; gap:0.6rem; align-items:flex-end; flex-wrap:wrap; margin-bottom:0.8rem;">
+                @* 04/12/2026: filtro por marca. Con una marca elegida, el buscador muestra sus productos sin tener que escribir. *@
+                <div style="flex:0 0 210px;">
+                    <label class="form-label" for="carga-marca" style="font-size:0.78rem; font-weight:600;">Marca</label>
+                    <select id="carga-marca" class="form-input" style="width:100%;" @bind="cargaMarca" @bind:after="CambioMarca">
+                        <option value="">Todas</option>
+                        @foreach (var m in marcasCarga)
+                        {
+                            <option value="@m.Nombre">@m.Nombre (@Nro(m.Cantidad))</option>
+                        }
+                    </select>
+                </div>
+                <div style="position:relative; flex:1 1 320px; min-width:0;">
                     <label class="form-label" style="font-size:0.78rem; font-weight:600;">
                         🔍 Producto (código o nombre)
                         <span style="font-weight:400; color:#6b7280; font-size:0.72rem;">
                             · @(rows?.Count ?? 0) productos en este depósito
-                            @if (!string.IsNullOrWhiteSpace(cargaSearch))
+                            @if (!string.IsNullOrWhiteSpace(cargaSearch) && !HaySeleccion)
                             {
                                 <span> · @(ProductosMatchingCarga(cargaSearch).Count() + CompuestosMatchingCarga(cargaSearch).Count()) coincidencias</span>
                             }
@@ -144,14 +156,15 @@
                     </label>
                     @* autocomplete=off: el navegador tapaba los resultados con lo último que se escribió ahí *@
                     <input id="carga-buscador" class="form-input" autocomplete="off" placeholder="Ej: C949NEG o cesto negro... (Enter selecciona si hay 1 solo resultado)" @bind="cargaSearch" @bind:event="oninput"
-                           @onfocus="() => cargaSearchOpen = true"
+                           @onfocus="() => cargaSearchOpen = true" @onblur="() => cargaSearchOpen = false"
                            @onkeydown="OnKeyDownBuscadorCarga" style="width:100%;" />
-                        @if (cargaSearchOpen && !string.IsNullOrWhiteSpace(cargaSearch))
+                        @if (cargaSearchOpen && (cargaMarca != "" || !string.IsNullOrWhiteSpace(cargaSearch)))
                         {
                             var comps = CompuestosMatchingCarga(cargaSearch).Take(20).ToList();
                             var todos = ProductosMatchingCarga(cargaSearch).ToList();
-                            var matches = todos.Take(50).ToList();
-                            <div style="position:absolute; top:100%; left:0; right:0; background:white; border:1px solid #d1d5db; border-radius:6px; max-height:80vh; overflow-y:auto; z-index:1000; box-shadow:0 8px 24px rgba(0,0,0,0.18); margin-top:0.2rem;">
+                            var matches = todos.Take(cargaMarca != "" ? 200 : 50).ToList();
+                            @* mousedown:preventDefault = al tocar la lista el casillero no pierde el foco (si lo pierde, se cierra) *@
+                            <div onmousedown="event.preventDefault()" style="position:absolute; top:100%; left:0; right:0; background:white; border:1px solid #d1d5db; border-radius:6px; max-height:80vh; overflow-y:auto; z-index:1000; box-shadow:0 8px 24px rgba(0,0,0,0.18); margin-top:0.2rem;">
                                 @if (matches.Count == 0 && comps.Count == 0)
                                 {
                                     <div style="padding:0.6rem; color:#6b7280; font-size:0.85rem;">Sin resultados.</div>
@@ -206,6 +219,7 @@
                                 }
                             </div>
                         }
+                </div>
                 </div>
 
                 @if (cargaCompSel is not null)
@@ -1195,13 +1209,39 @@ else if (modoCarga == "planilla")
         </div>
     };
 
+    // ─── 04/12/2026: filtro por marca ───
+    private record MarcaOpcion(string Nombre, int Cantidad);
+    private class CatalogoResp { public List<Web.Models.Mobile.CatalogItem> Items { get; set; } = new(); }
+    private string cargaMarca = "";   // vacío = todas
+    private List<MarcaOpcion> marcasCarga = new();
+    private Dictionary<int, string> marcaPorProducto = new();
+
+    private bool EsDeLaMarca(int productoId) => cargaMarca == ""
+        || (marcaPorProducto.TryGetValue(productoId, out var m) && m.Equals(cargaMarca, StringComparison.OrdinalIgnoreCase));
+
+    private async Task CargarMarcas()
+    {
+        try
+        {
+            var cat = await Http.GetFromJsonAsync<CatalogoResp>("api/catalogo-buscador/all?onlyProductos=true");
+            marcaPorProducto = (cat?.Items ?? new()).Where(i => !string.IsNullOrWhiteSpace(i.Marca))
+                .GroupBy(i => i.Id).ToDictionary(g => g.Key, g => g.First().Marca!.Trim());
+            marcasCarga = marcaPorProducto.Values.GroupBy(m => m, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new MarcaOpcion(g.GroupBy(x => x).OrderByDescending(x => x.Count()).First().Key, g.Count())).OrderBy(m => m.Nombre, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+        catch { /* sin marcas se sigue pudiendo cargar stock como siempre */ }
+    }
+
+    /// <summary>Al cambiar la marca se suelta el producto elegido y el buscador queda listo, con los de esa marca a la vista.</summary>
+    private async Task CambioMarca() => await LimpiarSeleccionCarga();
+
     private IEnumerable<StockProductoDto> ProductosMatchingCarga(string q)
     {
         if (rows is null) return Enumerable.Empty<StockProductoDto>();
         var t = q.Trim();
-        if (string.IsNullOrEmpty(t)) return rows.Where(r => r.IsActive).Take(10);
+        if (string.IsNullOrEmpty(t)) return cargaMarca != "" ? rows.Where(r => r.IsActive && EsDeLaMarca(r.ProductoId)) : rows.Where(r => r.IsActive).Take(10);
         // 2026-09-28: los productos inactivos (ya no se usan) no se ofrecen para cargar stock.
-        return rows.Where(r => r.IsActive && (
+        return rows.Where(r => r.IsActive && EsDeLaMarca(r.ProductoId) && (
             (r.Codigo?.Contains(t, StringComparison.OrdinalIgnoreCase) ?? false)
             || r.Nombre.Contains(t, StringComparison.OrdinalIgnoreCase)));
     }
@@ -1217,9 +1257,9 @@ else if (modoCarga == "planilla")
     {
         var t = q.Trim();
         if (string.IsNullOrEmpty(t)) return Enumerable.Empty<CafeComboDto>();
-        return compuestos.Where(c =>
+        return compuestos.Where(c => (cargaMarca == "" || c.Items.Any(i => EsDeLaMarca(i.ProductoId))) && (
             (c.Sku?.Contains(t, StringComparison.OrdinalIgnoreCase) ?? false)
-            || c.Nombre.Contains(t, StringComparison.OrdinalIgnoreCase));
+            || c.Nombre.Contains(t, StringComparison.OrdinalIgnoreCase)));
     }
 
     private static decimal FormatoKg(string? formato)
@@ -1559,6 +1599,7 @@ else if (modoCarga == "planilla")
         try { compuestos = (await Api.GetCafeCombosAsync(true) ?? new()).Where(c => c.EsCompuesto && c.Items.Count > 0 && !Composicion.EsPack(c)).ToList(); }
         catch { compuestos = new(); }
         await CargarConVenc();
+        await CargarMarcas();
         await CargarHistorial();
     }
 
