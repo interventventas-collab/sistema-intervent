@@ -1,0 +1,112 @@
+@* 04/12/2026: calculadora chica que se abre AL LADO del casillero que se está cargando (Cargar stock).
+   Muestra puntos de miles mientras se tipea y en el resultado. "Usar este número" lo pasa al casillero.
+   Con el teclado: Enter hace la cuenta, y otro Enter usa el resultado. Esc cierra. *@
+@using System.Globalization
+
+<div class="cal2" tabindex="0" @ref="caja" @onkeydown="OnKey" @onmousedown:preventDefault="true" @onclick="Enfocar" aria-label="Calculadora">
+    <div class="cal2-top"><span>Calculadora</span><button type="button" tabindex="-1" @onclick="OnCerrar" @onclick:stopPropagation="true" title="Cerrar" aria-label="Cerrar">✕</button></div>
+    <div class="cal2-cuenta">@cuenta</div>
+    <div class="cal2-num">@MontoInput.ConPuntos(actual)</div>
+    <div class="cal2-grid">
+        @foreach (var t in Teclas)
+        {
+            var k = t;
+            <button type="button" tabindex="-1" class="@("+-*/".Contains(k) ? "op" : "")" @onclick="() => Tecla(k)">@Simbolo(k)</button>
+        }
+    </div>
+    <button type="button" tabindex="-1" class="btn btn-primary cal2-usar" @onclick="Usar" @onclick:stopPropagation="true">Usar este número</button>
+</div>
+
+<style>
+    .cal2 { width:270px; background:#f3f4f6; border-radius:10px; padding:0.7rem 0.8rem; outline:none; user-select:none; }
+    .cal2:focus { box-shadow:0 0 0 2px #10b98155; }
+    .cal2-top { display:flex; justify-content:space-between; font-size:0.82rem; color:#6b7280; }
+    .cal2-top button { background:none; border:none; color:#6b7280; cursor:pointer; padding:0 0.3rem; }
+    .cal2-cuenta { text-align:right; font-size:0.85rem; color:#6b7280; min-height:1.3em; overflow-wrap:anywhere; }
+    .cal2-num { text-align:right; font-size:2rem; font-weight:700; line-height:1.25; margin-bottom:0.4rem; overflow-wrap:anywhere; color:#111827; }
+    .cal2-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:5px; }
+    .cal2-grid button { height:38px; font-size:1.1rem; font-weight:600; background:white; border:1px solid #e5e7eb; border-radius:7px; cursor:pointer; color:#111827; }
+    .cal2-grid button:nth-last-child(-n+2) { grid-column:span 2; }
+    .cal2-grid button:hover { background:#e5e7eb; }
+    .cal2-grid button.op { color:#047857; }
+    .cal2-usar { width:100%; margin-top:0.5rem; justify-content:center; }
+</style>
+
+@code {
+    [Parameter] public EventCallback<decimal> OnUsar { get; set; }
+    [Parameter] public EventCallback OnCerrar { get; set; }
+
+    private static readonly string[] Teclas = { "7", "8", "9", "/", "4", "5", "6", "*", "1", "2", "3", "-", "0", ",", "⌫", "+", "C", "=" };
+    private ElementReference caja;
+    private string actual = "0";     // lo que se ve, sin puntos y con coma decimal
+    private string cuenta = "";
+    private decimal acumulado;
+    private string? op;
+    private bool nuevo = true;       // el próximo dígito empieza un número nuevo
+
+    private static string Simbolo(string k) => k switch { "/" => "÷", "*" => "×", "-" => "−", _ => k };
+    private decimal Valor => decimal.TryParse(actual.Replace(',', '.'), NumberStyles.Number, CultureInfo.InvariantCulture, out var v) ? v : 0m;
+    private static string Texto(decimal v) => v.ToString("0.######", CultureInfo.InvariantCulture).Replace('.', ',');
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await Enfocar();
+    }
+
+    private async Task Enfocar() { try { await caja.FocusAsync(); } catch { } }
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") await OnCerrar.InvokeAsync();
+        else if (e.Key == "Enter") { if (op is not null) Igual(); else await Usar(); }
+        else if (e.Key == "Backspace") Tecla("⌫");
+        else if (e.Key == "Delete") Tecla("C");
+        else if (e.Key == ".") Tecla(",");
+        else if (Teclas.Contains(e.Key) && e.Key != "C") Tecla(e.Key);
+    }
+
+    private void Tecla(string k)
+    {
+        if (k == "C") { actual = "0"; cuenta = ""; op = null; nuevo = true; }
+        else if (k == "=") Igual();
+        else if (k == "⌫") { actual = nuevo || actual.Length <= 1 ? "0" : actual[..^1]; if (actual is "-" or "") actual = "0"; }
+        else if (k == ",") { if (nuevo) { actual = "0,"; nuevo = false; } else if (!actual.Contains(',')) actual += ","; }
+        else if ("+-*/".Contains(k))
+        {
+            if (op is not null && !nuevo && !Calcular()) return;
+            acumulado = Valor; op = k; nuevo = true;
+            cuenta = $"{MontoInput.ConPuntos(Texto(acumulado))} {Simbolo(k)}";
+        }
+        else if (nuevo) { actual = k; nuevo = false; }
+        else if (actual.Length < 12) actual = actual == "0" ? k : actual + k;
+    }
+
+    private void Igual()
+    {
+        if (op is null) return;
+        var txt = $"{MontoInput.ConPuntos(Texto(acumulado))} {Simbolo(op)} {MontoInput.ConPuntos(actual)} =";
+        if (Calcular()) cuenta = txt;
+    }
+
+    private bool Calcular()
+    {
+        var b = Valor;
+        try
+        {
+            actual = Texto(op switch { "+" => acumulado + b, "-" => acumulado - b, "*" => acumulado * b, _ => acumulado / b });
+            op = null; nuevo = true;
+            return true;
+        }
+        catch (Exception ex) when (ex is DivideByZeroException or OverflowException)
+        {
+            actual = "0"; op = null; nuevo = true; cuenta = "Esa cuenta no se puede hacer";
+            return false;
+        }
+    }
+
+    private async Task Usar()
+    {
+        if (op is not null && !nuevo) Igual();   // "40 × 50" sin apretar = también sirve
+        await OnUsar.InvokeAsync(Valor);
+    }
+}
