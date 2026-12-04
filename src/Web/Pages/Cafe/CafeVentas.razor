@@ -477,12 +477,11 @@
     @@media (max-width: 1650px) {   /* notebook: se achica la cajita del cliente para que no se encime la fecha */
         .nvx-cli-caja.nvx-cli2 { min-width: 150px; }
         .nvx-cli2 .nvx-cli-nom { flex-shrink: 1; min-width: 60px; }
-        .nvx-cli2 .nvx-cli-tipo { display: none; }
     }
     @@media (max-width: 1600px) {   /* notebook: botones de arriba resumidos en su dibujito */
         .nv-form .nvx-largo { display: none; }
         .nvx-cli-caja.nvx-cli2 { min-width: 260px; }
-        .nvx-cli2 .nvx-cli-dir, .nvx-cli2 .nvx-cli-rs { display: none; }
+        .nvx-cli2 .nvx-cli-rs { display: none; }
         .nvx-cel select { width: 102px; text-overflow: ellipsis; }
         .nvx-cel input { width: 112px; }
     }
@@ -6098,7 +6097,7 @@
                                 {
                                     <span class="nvx-cli-rs" title="Razón social">· @nvRs</span>
                                 }
-                                <button type="button" tabindex="-1" class="nvx-cli-tipo" title="Ver las listas de precios" @onclick="() => mostrarListasPrecios = !mostrarListasPrecios">@CategoriaClienteTxt · lista $ ▾</button>
+                                <button type="button" tabindex="-1" class="nvx-cli-tipo" title="Ver las listas de precios" @onclick="() => mostrarListasPrecios = !mostrarListasPrecios"><span class="nvx-largo">@CategoriaClienteTxt · </span>lista $ ▾</button>
                                 @if (!string.IsNullOrWhiteSpace(nvCli?.Notas))
                                 {
                                     @* 2026-12-03: notas internas del cliente = 📌 chiquito; pasando el mouse se leen. *@
