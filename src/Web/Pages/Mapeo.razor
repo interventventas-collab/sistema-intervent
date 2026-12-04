@@ -1467,10 +1467,16 @@
                             <div class="isla-sep">Para otros días · no cuentan en el numerito</div>
                             @foreach (var x in otros)
                             {
-                                <div class="isla-it otro">
+                                <div class="isla-it @(x.Tipo == "alquiler" && !x.EnMapa ? "" : "otro")">
                                     <span class="isla-ic @x.Tipo">@TipoCorto(x.Tipo)</span>
                                     <span class="isla-t">@x.Titulo<span>@x.Sub</span></span>
                                     <span class="isla-fe">@x.EntregaTexto</span>
+                                    @* 2026-12-04: un alquiler de otro día se puede ADELANTAR a este mapa. *@
+                                    @if (x.EnMapa) { <span class="isla-ok">✓ en el mapa</span> }
+                                    else if (x.Tipo == "alquiler")
+                                    {
+                                        <button type="button" class="isla-tr" disabled="@islaTrayendo" title="Entregarlo antes: lo pone en el mapa de este día" @onclick="() => TraerNovedad(x)">+ Adelantar</button>
+                                    }
                                 </div>
                             }
                         }

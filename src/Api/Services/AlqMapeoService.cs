@@ -131,6 +131,29 @@ public class AlqMapeoService
             return new Result { Ok = true, YaEstaba = true, Mensaje = $"Ya estaba en el mapa del {dia:dd/MM} (actualicé la ubicación).", Nombre = nombre, Localidad = localidad, StopId = existente.Id };
         }
 
+        // 2026-12-04: ADELANTAR la entrega. Si ya estaba en el mapa de un día posterior (hasta el día de
+        // entrega), esa parada se MUEVE a este día: si no, quedaba repetida. La del retiro no se toca.
+        if (fecha is not null && r.EntregadoPorRepartidorId is null)
+        {
+            var futura = await _db.MapeoStops.Where(s => s.Origin == "alquiler" && s.OriginRefId == refId
+                    && s.InternalStatus == "pending" && s.FechaReparto > dia && s.FechaReparto <= diaEntrega)
+                .OrderBy(s => s.FechaReparto).FirstOrDefaultAsync();
+            if (futura is not null)
+            {
+                futura.FechaReparto = dia;
+                futura.Latitude = lat!.Value;
+                futura.Longitude = lng!.Value;
+                // Sale de la ruta que tenía el otro día: acá se le asigna repartidor de nuevo.
+                futura.AssignedDriverId = null;
+                futura.AssignedVehicleSlot = null;
+                futura.OrderInRoute = null;
+                futura.UpdatedAt = DateTime.UtcNow;
+                await _db.SaveChangesAsync();
+                return new Result { Ok = true, YaEstaba = false, Mensaje = $"Adelantado al mapa del {dia:dd/MM}.",
+                    Nombre = nombre, Localidad = localidad, StopId = futura.Id };
+            }
+        }
+
         var stop = new MapeoStop
         {
             Origin = "alquiler",
