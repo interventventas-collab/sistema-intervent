@@ -3635,7 +3635,7 @@
                 @* 2026-09-15: Entrega y "Al emitir" ya NO quedan fijas abajo: son dos tarjetas dentro de la
                    columna que scrollea. El orden del HTML es el mismo de antes (notas → días → envíos). *@
                 <div class="nv-fin">
-                    @if (!modoVentaRapida)
+                    @if (!modoVentaRapida || nvNueva)
                     {
                         <div class="nv-card @NvOc("ent") @(nvNueva ? "nvx-panel" : "")" style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
                             <div class="nv-card-t" style="flex-basis: 100%; margin-bottom: 0.1rem;">🚚 Entrega</div>
@@ -3724,7 +3724,7 @@
                             else { <strong style="color:#991b1b;">⏳ Sin cobranzas · saldo $@FormatMoney(saldoEditH2)</strong> }
                         </span>
                     }
-                    else if (!editingVentaId.HasValue)
+                    else if (!editingVentaId.HasValue && !modoVentaRapida)
                     {
                         <label style="display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; font-size: 0.8rem; font-weight: 600; color: #166534;">
                             <input id="nv-cobrar" type="checkbox" tabindex="-1" @bind="formIsPaid"
@@ -4106,10 +4106,7 @@
                 @if (nvNueva)
                 {
                     <div class="nvx-bar">
-                        @if (!modoVentaRapida)
-                        {
-                            <button type="button" tabindex="-1" class="nvx-pill @NvSel("ent")" @onclick='() => NvAbrir("ent")'>🚚 <b>Entrega</b> <span class="nvx-v">@NvTxtEntrega()</span></button>
-                        }
+                        <button type="button" tabindex="-1" class="nvx-pill @NvSel("ent")" @onclick='() => NvAbrir("ent")'>🚚 <b>Entrega</b> <span class="nvx-v">@NvTxtEntrega()</span></button>
                         <button type="button" tabindex="-1" class="nvx-pill @NvSel("cli") @(string.IsNullOrWhiteSpace(formObservaciones) ? "nvx-off" : "")" @onclick='() => NvAbrir("cli")'>🧾 <b>Nota cliente</b> <span class="nvx-v">@NvCorto(formObservaciones)</span></button>
                         @* 2026-12-03: "Nota depósito" + botón "↗ Ventana" afuera (abre directo la ventanita movible). *@
                         <span class="nvx-pill nvx-maq @NvSel("dep") @(string.IsNullOrWhiteSpace(formComentarioArmado) ? "nvx-off" : "")">
