@@ -552,6 +552,17 @@ public partial class ApiClient
     public async Task<List<AlqComprobanteListadoDto>?> GetAlqComprobantesListadoAsync()
         => await GetAsync<List<AlqComprobanteListadoDto>>("/api/alquileres/reservas/comprobantes-listado");
 
+    /// <summary>2026-12-04: la lista de Reservas en Excel o PDF.</summary>
+    public async Task<(byte[]? bytes, string? error)> DescargarAlqListaAsync(List<int> ids, List<string> columnas, string formato, bool porRetiro, string titulo)
+    {
+        await SetAuthHeaderAsync();
+        var resp = await _http.PostAsJsonAsync("/api/alquileres/reservas/descargar-lista", new { ids, columnas, formato, porRetiro, titulo });
+        if (resp.StatusCode == HttpStatusCode.Unauthorized) { await HandleUnauthorizedAsync(); return (null, "Sesión expirada"); }
+        if (resp.IsSuccessStatusCode) return (await resp.Content.ReadAsByteArrayAsync(), null);
+        try { var err = await resp.Content.ReadFromJsonAsync<ErrorResp>(); return (null, err?.Error ?? $"Error {(int)resp.StatusCode}"); }
+        catch { return (null, $"Error {(int)resp.StatusCode}"); }
+    }
+
     /// <summary>2026-11-03: PDF de cualquier factura o NC de un alquiler (también las viejas y anuladas).</summary>
     public async Task<(byte[]? bytes, string? error)> GetAlqComprobantePdfAsync(int reservaId, int ptoVta, int tipo, int nro)
     {

@@ -123,6 +123,10 @@ public class AlqReservaDto
     public DateTime? FechaEvento { get; set; }
     public string? HoraInicio { get; set; }
     public string? HoraFin { get; set; }
+    public string? HoraEntrega { get; set; }
+    public string? HoraRetiro { get; set; }
+    public string? NotaEntrega { get; set; }
+    public string? NotaRetiro { get; set; }
     public string? DireccionEvento { get; set; }
     public string? MapeoLink { get; set; }
     public decimal MontoTotal { get; set; }
@@ -208,6 +212,10 @@ public class CreateAlqReservaRequest
     public DateTime? FechaEvento { get; set; }
     public string? HoraInicio { get; set; }
     public string? HoraFin { get; set; }
+    public string? HoraEntrega { get; set; }
+    public string? HoraRetiro { get; set; }
+    public string? NotaEntrega { get; set; }
+    public string? NotaRetiro { get; set; }
     public string? DireccionEvento { get; set; }
     public decimal Descuento { get; set; }
     public decimal Sena { get; set; }
@@ -262,6 +270,10 @@ public class UpdateAlqReservaRequest
     public bool FechaEventoSet { get; set; }
     public string? HoraInicio { get; set; }
     public string? HoraFin { get; set; }
+    public string? HoraEntrega { get; set; }
+    public string? HoraRetiro { get; set; }
+    public string? NotaEntrega { get; set; }
+    public string? NotaRetiro { get; set; }
     public string? DireccionEvento { get; set; }
     public decimal? Descuento { get; set; }
     public decimal? Sena { get; set; }

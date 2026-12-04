@@ -192,6 +192,23 @@ public class AlqReservasController : ControllerBase
         });
     }
 
+    public record DescargarListaRequest(List<int> Ids, List<string> Columnas, string Formato, bool PorRetiro, string? Titulo);
+
+    /// <summary>2026-12-04: baja en Excel o PDF la lista que se está viendo en Reservas, con las columnas elegidas.</summary>
+    [HttpPost("descargar-lista")]
+    public async Task<IActionResult> DescargarLista([FromBody] DescargarListaRequest req)
+    {
+        if (req.Ids is not { Count: > 0 }) return BadRequest(new { error = "No hay alquileres para descargar" });
+        if (req.Columnas is not { Count: > 0 }) return BadRequest(new { error = "Elegí al menos una columna" });
+        var reservas = await _db.AlqReservas.AsNoTracking().Include(x => x.ClienteNav)
+            .Include(x => x.Items).ThenInclude(i => i.EquipoNav)
+            .Where(x => req.Ids.Contains(x.Id)).ToListAsync();
+        return req.Formato == "pdf"
+            ? File(AlqListadoService.Pdf(reservas, req.Columnas, req.PorRetiro, req.Titulo ?? ""), "application/pdf")
+            : File(AlqListadoService.Excel(reservas, req.Columnas, req.PorRetiro),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    }
+
     /// <summary>PDF descargable del comprobante de la reserva (como el de ventas). Pedido 2026-06-29.</summary>
     [HttpGet("{id:int}/pdf")]
     public async Task<IActionResult> Pdf(int id, [FromQuery] bool inline = false)
@@ -703,6 +720,10 @@ public class AlqReservasController : ControllerBase
             FechaRetiro = req.FechaRetiro.Date,
             HoraInicio = NormHora(req.HoraInicio),
             HoraFin = NormHora(req.HoraFin),
+            HoraEntrega = NormHora(req.HoraEntrega),
+            HoraRetiro = NormHora(req.HoraRetiro),
+            NotaEntrega = NormNota(req.NotaEntrega),
+            NotaRetiro = NormNota(req.NotaRetiro),
             DireccionEvento = string.IsNullOrWhiteSpace(req.DireccionEvento) ? null : req.DireccionEvento.Trim(),
             MapeoLink = string.IsNullOrWhiteSpace(req.MapeoLink) ? null : req.MapeoLink.Trim(),
             Descuento = Math.Max(0m, req.Descuento),
@@ -806,6 +827,10 @@ public class AlqReservasController : ControllerBase
             return BadRequest(new { error = "La fecha de retiro no puede ser anterior a la de entrega" });
         if (req.HoraInicio is not null) reserva.HoraInicio = NormHora(req.HoraInicio);
         if (req.HoraFin is not null) reserva.HoraFin = NormHora(req.HoraFin);
+        if (req.HoraEntrega is not null) reserva.HoraEntrega = NormHora(req.HoraEntrega);
+        if (req.HoraRetiro is not null) reserva.HoraRetiro = NormHora(req.HoraRetiro);
+        if (req.NotaEntrega is not null) reserva.NotaEntrega = NormNota(req.NotaEntrega);
+        if (req.NotaRetiro is not null) reserva.NotaRetiro = NormNota(req.NotaRetiro);
         if (req.DireccionEvento is not null) reserva.DireccionEvento = string.IsNullOrWhiteSpace(req.DireccionEvento) ? null : req.DireccionEvento.Trim();
         if (req.MapeoLink is not null) reserva.MapeoLink = string.IsNullOrWhiteSpace(req.MapeoLink) ? null : req.MapeoLink.Trim();
         if (req.GuardarMapeoEnCliente && !string.IsNullOrWhiteSpace(req.MapeoLink))
@@ -1072,6 +1097,13 @@ public class AlqReservasController : ControllerBase
         return v.Length > 8 ? v.Substring(0, 8) : v;
     }
 
+    private static string? NormNota(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return null;
+        var v = s.Trim();
+        return v.Length > 300 ? v[..300] : v;
+    }
+
     private static AlqReservaDto Map(AlqReserva r, int? asignadoId = null, string? asignadoNombre = null,
         int? asignadoRetiroId = null, string? asignadoRetiroNombre = null) => new(
         r.Id, r.Numero,
@@ -1105,7 +1137,8 @@ public class AlqReservasController : ControllerBase
         r.NcEstado, r.NcCae, r.NcPtoVta, r.NcCbteNro, r.NcCbteTipoNum,
         r.NcImpTotal, r.NcFecha, r.NcMotivo, r.NcError,
         r.Dias,
-        r.ClienteNav?.RazonSocial);
+        r.ClienteNav?.RazonSocial,
+        r.HoraEntrega, r.HoraRetiro, r.NotaEntrega, r.NotaRetiro);
 
     /// <summary>Texto del renglón resumen de una factura resumida. Si la reserva tiene ResumenDescripcion
     /// cargado a mano se usa ese; sino se arma juntando los equipos: "180 SILLAS + 38 MESA...".</summary>

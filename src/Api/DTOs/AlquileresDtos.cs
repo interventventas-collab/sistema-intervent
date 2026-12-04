@@ -201,7 +201,10 @@ public record AlqReservaDto(
     // 2026-09-10: dias cobrados. 1 = un solo dia (todo lo anterior a esta fecha).
     int Dias = 1,
     // 2026-11-24: razón social del cliente (Oficina la muestra y busca por ella)
-    string? ClienteRazonSocial = null);
+    string? ClienteRazonSocial = null,
+    // 2026-12-04: horario y comentario de la entrega y del retiro
+    string? HoraEntrega = null, string? HoraRetiro = null,
+    string? NotaEntrega = null, string? NotaRetiro = null);
 
 public class CreateAlqReservaItemRequest
 {
@@ -226,6 +229,10 @@ public class CreateAlqReservaRequest
     public DateTime? FechaEvento { get; set; }
     public string? HoraInicio { get; set; }
     public string? HoraFin { get; set; }
+    public string? HoraEntrega { get; set; }
+    public string? HoraRetiro { get; set; }
+    public string? NotaEntrega { get; set; }
+    public string? NotaRetiro { get; set; }
     public string? DireccionEvento { get; set; }
     public decimal Descuento { get; set; }
     public decimal Sena { get; set; }
@@ -272,6 +279,10 @@ public class UpdateAlqReservaRequest
     public bool FechaEventoSet { get; set; }   // true si el form mandó explícitamente FechaEvento (permite limpiarla)
     public string? HoraInicio { get; set; }
     public string? HoraFin { get; set; }
+    public string? HoraEntrega { get; set; }
+    public string? HoraRetiro { get; set; }
+    public string? NotaEntrega { get; set; }
+    public string? NotaRetiro { get; set; }
     public string? DireccionEvento { get; set; }
     public decimal? Descuento { get; set; }
     public decimal? Sena { get; set; }

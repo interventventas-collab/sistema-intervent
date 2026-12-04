@@ -1,0 +1,37 @@
+@* 2026-12-04: fila larga de horas para tocar (8 a 22). El "+" de cada punta suma una hora más por toque.
+   Tocar la hora marcada la borra: nunca es obligatoria. Guarda "HH:00"; vacío = sin horario. *@
+<style>
+    .hf { display: flex; gap: 3px; flex-wrap: wrap; }
+    .hf button { flex: 1 1 34px; height: 36px; padding: 0; font-size: 0.85rem; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; color: #374151; cursor: pointer; }
+    .hf button:hover { background: #f3f4f6; }
+    .hf button.on { background: #1d4ed8; border-color: #1d4ed8; color: #fff; font-weight: 700; }
+    .hf button.mas { border-style: dashed; color: #1d4ed8; }
+</style>
+<div class="hf">
+    @if (Desde > 0)
+    {
+        <button type="button" class="mas" title="Agregar una hora más temprano" @onclick="() => desde = Desde - 1">+</button>
+    }
+    @for (var i = Desde; i <= Hasta; i++)
+    {
+        var h = i;
+        <button type="button" class="@(Elegida == h ? "on" : "")" title="@($"{h:00}:00")" @onclick="() => Tocar(h)">@h</button>
+    }
+    @if (Hasta < 23)
+    {
+        <button type="button" class="mas" title="Agregar una hora más tarde" @onclick="() => hasta = Hasta + 1">+</button>
+    }
+</div>
+
+@code {
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+
+    private int desde = 8, hasta = 22;
+    private int? Elegida => int.TryParse((Value ?? "").Split(':')[0], out var h) && h is >= 0 and <= 23 ? h : null;
+    // Si la hora guardada cae afuera de 8 a 22, la fila se estira sola para mostrarla.
+    private int Desde => Math.Min(desde, Elegida ?? desde);
+    private int Hasta => Math.Max(hasta, Elegida ?? hasta);
+
+    private Task Tocar(int h) => ValueChanged.InvokeAsync(Elegida == h ? "" : $"{h:00}:00");
+}

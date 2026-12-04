@@ -86,6 +86,14 @@
     .alq-gt { font-size:0.85rem; color:#6b7280; } .alq-gt b { color:#111827; font-weight:600; }
     .alq-gf { font-size:0.85rem; color:#dc2626; font-weight:700; }
     .alq-tabla > tbody > tr.alq-grupo.rojo .alq-gd { color:#dc2626; }
+    /* 04/12/2026: Nueva reserva — evento, entrega y retiro en partes */
+    .alq-linea { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:0.6rem; }
+    .alq-linea label { font-size:0.8rem; color:#6b7280; flex:0 0 170px; }
+    .alq-linea label.alq-hora { flex-basis:90px; }
+    .alq-linea label.alq-nota { flex:1 1 240px; }
+    .alq-linea .form-input { width:100%; margin-top:0.2rem; }
+    .alq-parte { border-top:1px solid #d1d5db; padding:0.7rem 0; }
+    .alq-parte-t { font-weight:700; margin-bottom:0.4rem; } .alq-parte-t span { font-weight:400; font-size:0.82rem; color:#6b7280; margin-left:0.3rem; }
     .alq-volvio { font-size:0.78rem; padding:4px 9px; }
 </style>
 
@@ -96,6 +104,7 @@
             <span style="font-weight: 500; font-size: 0.85rem; color: #6b7280;">(@ReservasMostradas().Count)</span>
         </h3>
         <div style="flex: 1;"></div>
+        <button class="btn btn-secondary" title="Bajar en Excel o PDF los alquileres que estás viendo" @onclick="AbrirDescarga">⬇ Descargar</button>
         <button class="btn btn-secondary" @onclick="ShowCondicionesEditor" title="Editar las condiciones que aparecen al pie del PDF">📝 Condiciones</button>
         <button class="btn btn-primary" style="white-space: nowrap;" @onclick="ShowCreate">+ Nueva Reserva</button>
     </div>
@@ -388,7 +397,7 @@
                                         }
                                         else
                                         {
-                                            <div class="alq-chico">sale @AlqDias.DiaCorto(r.FechaEntrega) · vuelve @AlqDias.DiaCorto(r.FechaRetiro)</div>
+                                            <div class="alq-chico">sale @AlqDias.DiaCorto(r.FechaEntrega) @r.HoraEntrega · vuelve @AlqDias.DiaCorto(r.FechaRetiro) @r.HoraRetiro</div>
                                         }
                                         @if (NoMarcadaEntregada(r))
                                         {
@@ -625,6 +634,36 @@
     }
 }
 
+@* 2026-12-04: descargar lo que se está viendo, con las columnas que cada usuario deja tildadas. *@
+@if (showDescarga)
+{
+    <div class="modal-overlay" @onclick="CerrarDescarga">
+        <div class="modal-card" @onclick:stopPropagation="true" style="max-width: 460px;">
+            <div class="modal-header">
+                <h3>Descargar alquileres</h3>
+                <button class="btn-close" @onclick="CerrarDescarga">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p style="margin:0 0 0.8rem;">@ReservasMostradas().Count @(ReservasMostradas().Count == 1 ? "reserva" : "reservas") · @TituloDescarga()</p>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.5rem;">
+                    @foreach (var (k, lbl) in ColumnasDescarga)
+                    {
+                        var key = k;
+                        <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer;">
+                            <input type="checkbox" checked="@(!colsOcultas.Contains(key))" @onchange="() => { if (!colsOcultas.Remove(key)) colsOcultas.Add(key); }" /> @lbl
+                        </label>
+                    }
+                </div>
+                <p style="margin:0.8rem 0 0; font-size:0.8rem; color:#6b7280;">Lo que dejes tildado queda guardado para la próxima.</p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" disabled="@NoSePuedeDescargar" @onclick='() => DescargarLista("pdf")'>PDF</button>
+                <button class="btn btn-primary" disabled="@NoSePuedeDescargar" @onclick='() => DescargarLista("excel")'>@(descargandoLista ? "Generando..." : "Excel")</button>
+            </div>
+        </div>
+    </div>
+}
+
 @if (showForm)
 {
     <div class="modal-overlay" @onclick="CloseForm">
@@ -681,7 +720,7 @@
                             else
                             {
                                 <div style="display:flex; gap:0.4rem;">
-                                    <input class="form-input" style="flex:1;" placeholder="Buscá por nombre, código o CUIT..."
+                                    <input class="form-input" style="flex:1;" placeholder="Buscá por nombre, código o CUIT..." @ref="clienteInputRef"
                                            @bind="clienteSearch" @bind:event="oninput" @bind:after="RecargarSiNoHayClientes" />
                                     <button class="btn btn-secondary" type="button" @onclick="() => AbrirNuevoClienteVentana(clienteSearch)"
                                             title="Abre la ficha completa de Clientes en otra ventana. Al guardarlo queda elegido en la reserva.">+ Nuevo</button>
@@ -717,34 +756,49 @@
                         </div>
                     </div>
 
-                    @* Fechas en línea (grilla 3 columnas fijas): entrega · EVENTO (destacada, única obligatoria) · retiro *@
-                    <div class="alq-fechas-grid">
-                        <div style="display:flex; flex-direction:column;">
-                            <label class="form-label" style="font-size:0.8rem; color:#6b7280;">Fecha de entrega <span style="font-weight:400; color:#9ca3af;">· opcional</span></label>
-                            <input class="form-input" type="date" @bind="formFechaEntrega" @bind:after="OnEntregaRetiroChanged" min="2000-01-01" max="2100-12-31" style="margin-top:auto;" />
-                        </div>
-                        <div style="display:flex; flex-direction:column; background:#f5f3ff; border:2px solid #c4b5fd; border-radius:10px; padding:0.4rem 0.6rem;">
-                            <label class="form-label" style="color:#6d28d9; font-weight:700; margin-bottom:0.3rem;">📅 Fecha del evento *</label>
-                            <input class="form-input" type="date" @bind="formFechaEvento" @bind:after="OnEventoChanged"
-                                   min="2000-01-01" max="2100-12-31"
-                                   style="font-size:1.05rem; font-weight:700; color:#5b21b6;" />
-                            <div style="font-size:0.68rem; color:#7c3aed; margin-top:0.3rem;">La importante · única obligatoria. Entrega y retiro se completan solas.</div>
-                        </div>
-                        <div style="display:flex; flex-direction:column;">
-                            <label class="form-label" style="font-size:0.8rem; color:#6b7280;">Fecha de retiro <span style="font-weight:400; color:#9ca3af;">· opcional</span></label>
-                            <input class="form-input" type="date" @bind="formFechaRetiro" @bind:after="OnEntregaRetiroChanged" min="2000-01-01" max="2100-12-31" style="margin-top:auto;" />
-                        </div>
+                    @* 2026-12-04: evento arriba (lo único obligatorio es la fecha) y después dos partes, Entrega y Retiro,
+                       cada una con fecha, horario y comentario opcionales. Entrega y retiro se completan solas con el evento. *@
+                    <div class="alq-linea">
+                        <label>Fecha del evento *
+                            <input class="form-input" type="date" @bind="formFechaEvento" @bind:after="OnEventoChanged" min="2000-01-01" max="2100-12-31" />
+                        </label>
+                        <label class="alq-hora">Empieza
+                            <input class="form-input" type="text" placeholder="HH:mm" maxlength="5" @bind="formHoraInicio" />
+                        </label>
+                        <label class="alq-hora">Termina
+                            <input class="form-input" type="text" placeholder="HH:mm" maxlength="5" @bind="formHoraFin" />
+                        </label>
                     </div>
-
-                    <div class="form-row">
-                        <div class="form-group" style="flex: 1;">
-                            <label class="form-label">Horario evento</label>
-                            <div style="display: flex; gap: 0.3rem; align-items: center; max-width: 260px;">
-                                <input class="form-input" type="text" placeholder="HH:mm" maxlength="5" @bind="formHoraInicio" style="flex: 1;" />
-                                <span style="color: #6b7280;">a</span>
-                                <input class="form-input" type="text" placeholder="HH:mm" maxlength="5" @bind="formHoraFin" style="flex: 1;" />
-                            </div>
+                    <div class="alq-parte">
+                        <div class="alq-parte-t">Entrega <span>@(formHoraEntrega == "" ? "sin horario" : formHoraEntrega + " hs")</span></div>
+                        <div class="alq-linea">
+                            <label>Fecha
+                                <input class="form-input" type="date" @bind="formFechaEntrega" @bind:after="OnEntregaRetiroChanged" min="2000-01-01" max="2100-12-31" />
+                            </label>
+                            <label class="alq-nota">Comentario
+                                <input class="form-input" maxlength="300" placeholder="Opcional. Lo ven el depósito y el repartidor." @bind="formNotaEntrega" />
+                            </label>
                         </div>
+                        <HorasFila @bind-Value="formHoraEntrega" />
+                    </div>
+                    <div class="alq-parte">
+                        <div class="alq-parte-t">Retiro <span>@(formHoraRetiro == "" ? "sin horario" : formHoraRetiro + " hs")</span></div>
+                        <div class="alq-linea">
+                            <label>Fecha
+                                <input class="form-input" type="date" @bind="formFechaRetiro" @bind:after="OnEntregaRetiroChanged" min="2000-01-01" max="2100-12-31" />
+                            </label>
+                            <label class="alq-nota">Comentario
+                                <input class="form-input" maxlength="300" placeholder="Opcional. Lo ven el depósito y el repartidor." @bind="formNotaRetiro" />
+                            </label>
+                        </div>
+                        @if (verHorasRetiro)
+                        {
+                            <HorasFila @bind-Value="formHoraRetiro" />
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-secondary" style="font-size:0.85rem;" @onclick="() => verHorasRetiro = true">+ Horario de retiro</button>
+                        }
                     </div>
 
                     <div class="form-group" style="margin-top: 0.5rem;">
@@ -1202,16 +1256,6 @@
 @if (printReserva is not null)
 {
     <style>
-        .alq-fechas-grid {
-            display: grid;
-            grid-template-columns: 1fr 1.3fr 1fr;
-            gap: 14px;
-            align-items: stretch;
-            margin-bottom: 0.75rem;
-        }
-        @@media (max-width: 720px) {
-            .alq-fechas-grid { grid-template-columns: 1fr; }
-        }
         @@media print {
             @@page { size: A4; margin: 12mm; }
             html, body { background: white !important; margin: 0 !important; padding: 0 !important; }
@@ -2295,6 +2339,12 @@
     }
     private string formHoraInicio = "";
     private string formHoraFin = "";
+    // 2026-12-04: entrega y retiro con su horario y comentario, todo opcional.
+    private string formHoraEntrega = "", formHoraRetiro = "", formNotaEntrega = "", formNotaRetiro = "";
+    private bool verHorasRetiro;
+    // Al abrir Nueva reserva el cursor queda en el cliente.
+    private ElementReference clienteInputRef;
+    private bool enfocarCliente;
     private string formDireccionEvento = "";
     private string formMapeoLink = "";
     private bool formGuardarMapeoEnCliente;
@@ -2347,6 +2397,11 @@
     /// Misma funcion JS que usa Ventas del Cafe.</summary>
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (enfocarCliente && showForm)
+        {
+            enfocarCliente = false;
+            if (formClienteId == 0) { try { await clienteInputRef.FocusAsync(); } catch { } }
+        }
         if (accionesMenuOpenFor.HasValue)
         {
             try
@@ -2949,6 +3004,7 @@
         isEditing = false; editingId = null; editingNumero = "";
         await RefreshDisponibilidad();
         showForm = true;
+        enfocarCliente = true;
     }
 
     private async Task ShowEdit(AlqReservaDto r)
@@ -2963,6 +3019,9 @@
         eventoBase = EsFechaPlausible(formFechaEvento) ? formFechaEvento!.Value.Date : null;
         formHoraInicio = r.HoraInicio ?? "";
         formHoraFin = r.HoraFin ?? "";
+        formHoraEntrega = r.HoraEntrega ?? ""; formHoraRetiro = r.HoraRetiro ?? "";
+        formNotaEntrega = r.NotaEntrega ?? ""; formNotaRetiro = r.NotaRetiro ?? "";
+        verHorasRetiro = formHoraRetiro != "";
         formDireccionEvento = r.DireccionEvento ?? "";
         // Link de Maps: el propio de la reserva; si no tiene, el del cliente
         formMapeoLink = !string.IsNullOrWhiteSpace(r.MapeoLink)
@@ -3027,6 +3086,7 @@
         formFechaRetiro = null;
         eventoBase = null;
         formHoraInicio = ""; formHoraFin = "";
+        formHoraEntrega = ""; formHoraRetiro = ""; formNotaEntrega = ""; formNotaRetiro = ""; verHorasRetiro = false;
         formDireccionEvento = "";
         formMapeoLink = ""; formGuardarMapeoEnCliente = false; formSumarAlMapaReserva = false;
         formDescuento = 0m; formSena = 0m; formSenaOriginal = 0m; pagosReserva = null;
@@ -3229,6 +3289,10 @@
                     FechaEventoSet = true,
                     HoraInicio = formHoraInicio,
                     HoraFin = formHoraFin,
+                    HoraEntrega = formHoraEntrega,
+                    HoraRetiro = formHoraRetiro,
+                    NotaEntrega = formNotaEntrega,
+                    NotaRetiro = formNotaRetiro,
                     DireccionEvento = formDireccionEvento,
                     Descuento = formDescuento,
                     Sena = formSena,
@@ -3263,6 +3327,10 @@
                     FechaEvento = formFechaEvento,
                     HoraInicio = formHoraInicio,
                     HoraFin = formHoraFin,
+                    HoraEntrega = formHoraEntrega,
+                    HoraRetiro = formHoraRetiro,
+                    NotaEntrega = formNotaEntrega,
+                    NotaRetiro = formNotaRetiro,
                     DireccionEvento = formDireccionEvento,
                     Descuento = formDescuento,
                     Sena = formSena,
@@ -3365,6 +3433,65 @@
     private async Task OnDeleteKey(KeyboardEventArgs e)
     {
         if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(deletePassword) && !deleting) await Delete();
+    }
+
+    // ═══════ Descargar la lista (2026-12-04) ═══════
+    private static readonly (string key, string label)[] ColumnasDescarga =
+    {
+        ("numero", "Número"), ("evento", "Evento"), ("entrega", "Entrega"), ("retiro", "Retiro"),
+        ("cliente", "Cliente"), ("telefono", "Teléfono"), ("direccion", "Dirección"), ("lleva", "Qué lleva"),
+        ("comentarios", "Comentarios"), ("total", "Total"), ("cobrado", "Cobrado"), ("falta", "Falta cobrar"),
+    };
+    private const string PrefColumnas = "alq-descarga-ocultas";
+    private bool showDescarga, descargandoLista;
+    private HashSet<string> colsOcultas = new();
+    private string colsGuardadas = "";
+    private bool NoSePuedeDescargar => descargandoLista || colsOcultas.Count >= ColumnasDescarga.Length || ReservasMostradas().Count == 0;
+
+    private async Task AbrirDescarga()
+    {
+        try { colsGuardadas = await Api.GetUserPrefAsync(PrefColumnas) ?? ""; } catch { }
+        colsOcultas = colsGuardadas.Split(',').Where(k => ColumnasDescarga.Any(c => c.key == k)).ToHashSet();
+        showDescarga = true;
+    }
+
+    private async Task GuardarColumnas()
+    {
+        var v = string.Join(",", colsOcultas);
+        if (v == colsGuardadas) return;
+        try { await Api.SetUserPrefAsync(PrefColumnas, v); colsGuardadas = v; }
+        catch { ToastService.Error("No se pudieron guardar las columnas elegidas"); }
+    }
+
+    private async Task CerrarDescarga() { showDescarga = false; await GuardarColumnas(); }
+
+    private string TituloDescarga()
+    {
+        if (BuscandoAlgo) return $"búsqueda “{busqueda.Trim()}”";
+        var v = vista == "retiro" ? "pendientes de retiro" : vista == "entregar" ? "para entregar" : "todas";
+        if (rangoDesde.HasValue && rangoHasta.HasValue) return $"{v}, del {rangoDesde:dd/MM/yyyy} al {rangoHasta:dd/MM/yyyy}";
+        if (rangoDesde.HasValue) return $"{v}, desde el {rangoDesde:dd/MM/yyyy}";
+        if (rangoHasta.HasValue) return $"{v}, hasta el {rangoHasta:dd/MM/yyyy}";
+        return $"{v}, todas las fechas";
+    }
+
+    private async Task DescargarLista(string formato)
+    {
+        descargandoLista = true;
+        try
+        {
+            await GuardarColumnas();
+            var cols = ColumnasDescarga.Select(c => c.key).Where(k => !colsOcultas.Contains(k)).ToList();
+            var (bytes, error) = await Api.DescargarAlqListaAsync(ReservasMostradas().Select(r => r.Id).ToList(), cols, formato,
+                vista == "retiro" && !BuscandoAlgo, TituloDescarga());
+            if (bytes is null) { ToastService.Error("No se pudo descargar: " + error); return; }
+            var pdf = formato == "pdf";
+            await JS.InvokeVoidAsync("downloadFile", $"Alquileres {HoyAr:yyyy-MM-dd}.{(pdf ? "pdf" : "xlsx")}",
+                pdf ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", Convert.ToBase64String(bytes));
+            showDescarga = false;
+        }
+        catch (Exception ex) { ToastService.Error("Error al descargar: " + ex.Message); }
+        finally { descargandoLista = false; }
     }
 
     private bool descargandoPdf;

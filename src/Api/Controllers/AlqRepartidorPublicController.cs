@@ -33,7 +33,9 @@ public class AlqRepartidorPublicController : ControllerBase
         decimal MontoTotal, decimal Sena, decimal MontoCobrado, decimal Saldo,
         bool Entregado, string? EntregadoPorNombre, DateTime? EntregadoAt, string? ComentarioEntrega,
         bool Retirado, string? RetiradoPorNombre, DateTime? RetiradoAt, string? ComentarioRetiro,
-        List<ItemDto> Items);
+        List<ItemDto> Items,
+        // 2026-12-04: lo que cargó la oficina para la entrega y el retiro
+        string? HoraEntrega = null, string? HoraRetiro = null, string? NotaEntrega = null, string? NotaRetiro = null);
 
     /// <summary>Datos de la reserva (publico, lo protege el token). Sin PIN.</summary>
     [HttpGet("reserva/{token}")]
@@ -57,7 +59,8 @@ public class AlqRepartidorPublicController : ControllerBase
         Math.Max(0m, r.MontoTotal - r.Sena - r.MontoCobrado),
         r.EntregadoPorRepartidorId.HasValue, r.EntregadoPorRepartidor?.Nombre, r.EntregadoAt, r.ComentarioEntrega,
         r.RetiradoPorRepartidorId.HasValue, r.RetiradoPorRepartidor?.Nombre, r.RetiradoAt, r.ComentarioRetiro,
-        r.Items.Select(i => new ItemDto(i.Cantidad, i.EquipoId.HasValue ? (i.EquipoNav?.Sku ?? "—") : "", i.EquipoId.HasValue ? (i.EquipoNav?.Nombre ?? "—") : (i.Descripcion ?? "—"))).ToList());
+        r.Items.Select(i => new ItemDto(i.Cantidad, i.EquipoId.HasValue ? (i.EquipoNav?.Sku ?? "—") : "", i.EquipoId.HasValue ? (i.EquipoNav?.Nombre ?? "—") : (i.Descripcion ?? "—"))).ToList(),
+        r.HoraEntrega, r.HoraRetiro, r.NotaEntrega, r.NotaRetiro);
 
     public record AccionRequest(
         int RepartidorId, string Pin,
@@ -179,7 +182,9 @@ public class AlqRepartidorPublicController : ControllerBase
         // true si está entregado pero falta retirar Y ya toca (fecha de retiro llegó o se re-escaneó)
         bool ParaRetiro = false,
         // Link de Maps efectivo: el de la reserva o, si no tiene, el del cliente. 2026-07-02
-        string? MapeoLink = null);
+        string? MapeoLink = null,
+        // 2026-12-04: lo que cargó la oficina para la entrega y el retiro
+        string? HoraEntrega = null, string? HoraRetiro = null, string? NotaEntrega = null, string? NotaRetiro = null);
 
     /// <summary>Lista de reservas de alquiler asignadas al repartidor (enlace fijo por su token publico).
     /// Asignacion estilo ventas: dueño = repartidor del ultimo escaneo 'cargado'. Sin PIN para mirar.</summary>
@@ -262,7 +267,8 @@ public class AlqRepartidorPublicController : ControllerBase
                 entregadoAtMio, retiradoAtMio,
                 x.Items.Select(i => new ItemDto(i.Cantidad, i.EquipoId.HasValue ? (i.EquipoNav?.Sku ?? "—") : "", i.EquipoId.HasValue ? (i.EquipoNav?.Nombre ?? "—") : (i.Descripcion ?? "—"))).ToList(),
                 paraRetiro,
-                string.IsNullOrWhiteSpace(x.MapeoLink) ? x.ClienteNav?.MapeoLink : x.MapeoLink));
+                string.IsNullOrWhiteSpace(x.MapeoLink) ? x.ClienteNav?.MapeoLink : x.MapeoLink,
+                x.HoraEntrega, x.HoraRetiro, x.NotaEntrega, x.NotaRetiro));
         }
         list = list
             .OrderBy(x => x.Entregado && x.Retirado)        // pendientes arriba

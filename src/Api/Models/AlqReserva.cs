@@ -31,6 +31,17 @@ public class AlqReserva
     [MaxLength(8)]
     public string? HoraFin { get; set; }
 
+    // 2026-12-04: horario y comentario de la ENTREGA y del RETIRO (opcionales). HoraInicio/HoraFin son del evento.
+    // Ojo: ComentarioEntrega/ComentarioRetiro son otra cosa (lo que escribe el repartidor al terminar).
+    [MaxLength(8)]
+    public string? HoraEntrega { get; set; }
+    [MaxLength(8)]
+    public string? HoraRetiro { get; set; }
+    [MaxLength(300)]
+    public string? NotaEntrega { get; set; }
+    [MaxLength(300)]
+    public string? NotaRetiro { get; set; }
+
     [MaxLength(300)]
     public string? DireccionEvento { get; set; }
 
