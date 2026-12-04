@@ -366,7 +366,19 @@
     .nvx-bar { min-height: 0 !important; padding: 8px 12px; }
     .nv-main.nvx > .nvx-prod > *:not(.nvx-lista) { margin-right: 612px; }
     .nv-main.nvx > .nvx-prod > .nv-tabs { min-height: 46px; }
-    .nv-main.nvx > .nvx-prod .form-group[style*="flex: 1 1 400px"] { flex-basis: 220px !important; }   /* que "+ Agregar" entre en la misma fila */
+    .nv-main.nvx > .nvx-prod .form-group[style*="flex: 1 1 400px"] { flex-basis: 190px !important; }
+    .nv-main.nvx > .nvx-prod .form-group[style*="width: 130px"] { width: 105px !important; }
+    .nv-main.nvx > .nvx-prod .form-group[style*="width: 190px"] { width: 155px !important; }
+    .nv-main.nvx > .nvx-prod .form-group[style*="width: 170px"] { width: 150px !important; }
+    .nv-main.nvx > .nvx-prod .form-group[style*="width: 150px"] { width: 120px !important; }
+    @@media (min-width: 1450px) and (max-width: 1650px) {
+        .nv-main.nvx > .nvx-prod .form-group[style*="flex: 1 1 400px"] { flex-basis: 150px !important; }
+        .nv-main.nvx > .nvx-prod .form-group[style*="width: 70px"] { width: 55px !important; }
+        .nv-main.nvx > .nvx-prod .form-group[style*="width: 130px"] { width: 90px !important; }
+        .nv-main.nvx > .nvx-prod .form-group[style*="width: 190px"] { width: 140px !important; }
+        .nv-main.nvx > .nvx-prod .form-group[style*="width: 170px"] { width: 140px !important; }
+        .nv-main.nvx > .nvx-prod .form-group[style*="width: 150px"] { width: 105px !important; }
+    }
     .nv-main.nvx > .nvx-prod > .nvx-lista { margin-top: 1.5rem !important; }
     .nv-main.nvx > .nvx-prod.nvx-prod-iva > .nvx-lista { margin-top: 2.9rem !important; }   /* con IVA el cuadro del total tiene 2 renglones más */
     .nvx-aside > .nv-card:first-child { border: 2px solid #10b981; box-shadow: 0 4px 14px rgba(16,185,129,0.12); }
@@ -406,6 +418,11 @@
     .nvx-cli-caja.nvx-cli2 { flex-direction: column; align-items: stretch; gap: 2px; padding: 4px 6px 4px 12px; min-width: 360px; max-width: 760px; }
     .nvx-cli-l1, .nvx-cli-l2 { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
     .nvx-cli2 .nvx-cli-nom { max-width: 340px; flex-shrink: 0; }   /* el nombre no se corta: se achica primero la razón social */
+    @@media (max-width: 1650px) {   /* notebook: se achica la cajita del cliente para que no se encime la fecha */
+        .nvx-cli-caja.nvx-cli2 { min-width: 150px; }
+        .nvx-cli2 .nvx-cli-nom { flex-shrink: 1; min-width: 60px; }
+        .nvx-cli2 .nvx-cli-tipo { display: none; }
+    }
     .nvx-cli-rs { color: #6b7280; font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     .nvx-cli-tipo { color: #6b7280; font-size: 0.7rem; border: 1px solid #e5e7eb; border-radius: 5px; padding: 0 5px; flex: 0 0 auto; }
     .nvx-cli-l1 .nvx-lapiz { margin-left: auto; flex: 0 0 auto; }
@@ -6167,7 +6184,6 @@
     private async Task NvCambiarVersion(bool nueva)
     {
         nvNueva = nueva;
-        nvMedido = false;   // 2026-12-03: volver a medir cuántos renglones entran
         nvPanel = null;
         if (nueva) formModalMode = "MAXIMIZADO";   // la nueva va a pantalla completa
         try { await JS.InvokeVoidAsync("localStorage.setItem", "nv-version", nueva ? "nueva" : "vieja"); } catch { }
@@ -8894,18 +8910,8 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender) await NvLeerVersionAsync();   // 2026-12-02: versión nueva de Nueva venta (por computadora)
-        // 2026-12-03: se vuelve a medir cuando cambia lo que rodea a la lista (cliente elegido, lista vacía, tamaño de ventana, borradores).
-        var nvKey = $"{NvCompacta}|{formItems.Count == 0}|{formModalMode}|{borradorBannerVisible}|{teamBorradores.Count > 0}";
-        if (nvKey != nvMedidoKey) { nvMedido = false; nvMedidoKey = nvKey; }
-        if (nvNueva && showForm && !nvMedido)
-        {
-            try
-            {
-                var filas = await JS.InvokeAsync<int>("eval", "(function(){var l=document.querySelector('.nvx-lista');if(!l)return 0;var h=(l.querySelector('thead')||{offsetHeight:34}).offsetHeight;return Math.floor((l.clientHeight-h)/41);})()");
-                if (filas > 0) { nvMedido = true; if (filas != nvFilasVis) { nvFilasVis = Math.Clamp(filas, 3, 40); StateHasChanged(); } }
-            }
-            catch { nvMedido = true; }
-        }
+        // 2026-12-03: los renglones vacíos se acomodan al alto de la lista (js/nv-renglones.js).
+        if (nvNueva && showForm) { try { await JS.InvokeVoidAsync("nvRenglones"); } catch { } }
         if (nvScrollA is int nvSa)
         {
             nvScrollA = null;
@@ -11906,10 +11912,7 @@
             </div>
         }
     </div>;
-    private int nvFilasVis = 12;      // cuántos renglones entran en la pantalla (se mide al abrir)
-    private bool nvMedido;
-    private string nvMedidoKey = "";
-    private int NvVacias(int ocupadas) => Math.Max(1, nvFilasVis - ocupadas);
+    private static int NvVacias(int ocupadas) => Math.Max(1, 60 - ocupadas);   // de más: los que no entran los esconde nv-renglones.js
     private RenderFragment NvFilasVacias(int ocupadas) => __b =>
     {
         int seq = 0;
