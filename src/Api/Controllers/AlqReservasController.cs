@@ -120,7 +120,7 @@ public class AlqReservasController : ControllerBase
                     anulaA.TryGetValue(x.Clave, out var fa) ? Num(fa) : null,
                     anuladaPor.TryGetValue(x.Clave, out var nc) ? Num(nc) : null,
                     x.Motivo, r?.ClienteId, x.TipoNum, esVigente,
-                    r?.FechaEntrega, r?.FechaRetiro, r?.MontoTotal ?? 0, r?.Notas,
+                    r is { EntregaSinFecha: true } ? null : r?.FechaEntrega, r is { RetiroSinFecha: true } ? null : r?.FechaRetiro, r?.MontoTotal ?? 0, r?.Notas,
                     r?.Items.Select(i => new AlqComprobanteListadoItemDto(
                         i.EquipoId.HasValue ? (i.EquipoNav?.Nombre ?? "—") : (i.Descripcion ?? "—"),
                         i.Cantidad, i.PrecioUnitario)).ToList());
@@ -724,6 +724,9 @@ public class AlqReservasController : ControllerBase
             HoraRetiro = NormHora(req.HoraRetiro),
             NotaEntrega = NormNota(req.NotaEntrega),
             NotaRetiro = NormNota(req.NotaRetiro),
+            NotaEvento = NormNota(req.NotaEvento),
+            EntregaSinFecha = req.EntregaSinFecha,
+            RetiroSinFecha = req.RetiroSinFecha,
             DireccionEvento = string.IsNullOrWhiteSpace(req.DireccionEvento) ? null : req.DireccionEvento.Trim(),
             MapeoLink = string.IsNullOrWhiteSpace(req.MapeoLink) ? null : req.MapeoLink.Trim(),
             Descuento = Math.Max(0m, req.Descuento),
@@ -831,6 +834,9 @@ public class AlqReservasController : ControllerBase
         if (req.HoraRetiro is not null) reserva.HoraRetiro = NormHora(req.HoraRetiro);
         if (req.NotaEntrega is not null) reserva.NotaEntrega = NormNota(req.NotaEntrega);
         if (req.NotaRetiro is not null) reserva.NotaRetiro = NormNota(req.NotaRetiro);
+        if (req.NotaEvento is not null) reserva.NotaEvento = NormNota(req.NotaEvento);
+        if (req.EntregaSinFecha.HasValue) reserva.EntregaSinFecha = req.EntregaSinFecha.Value;
+        if (req.RetiroSinFecha.HasValue) reserva.RetiroSinFecha = req.RetiroSinFecha.Value;
         if (req.DireccionEvento is not null) reserva.DireccionEvento = string.IsNullOrWhiteSpace(req.DireccionEvento) ? null : req.DireccionEvento.Trim();
         if (req.MapeoLink is not null) reserva.MapeoLink = string.IsNullOrWhiteSpace(req.MapeoLink) ? null : req.MapeoLink.Trim();
         if (req.GuardarMapeoEnCliente && !string.IsNullOrWhiteSpace(req.MapeoLink))
@@ -1138,7 +1144,7 @@ public class AlqReservasController : ControllerBase
         r.NcImpTotal, r.NcFecha, r.NcMotivo, r.NcError,
         r.Dias,
         r.ClienteNav?.RazonSocial,
-        r.HoraEntrega, r.HoraRetiro, r.NotaEntrega, r.NotaRetiro);
+        r.HoraEntrega, r.HoraRetiro, r.NotaEntrega, r.NotaRetiro, r.NotaEvento, r.EntregaSinFecha, r.RetiroSinFecha);
 
     /// <summary>Texto del renglón resumen de una factura resumida. Si la reserva tiene ResumenDescripcion
     /// cargado a mano se usa ese; sino se arma juntando los equipos: "180 SILLAS + 38 MESA...".</summary>

@@ -35,7 +35,8 @@ public class AlqRepartidorPublicController : ControllerBase
         bool Retirado, string? RetiradoPorNombre, DateTime? RetiradoAt, string? ComentarioRetiro,
         List<ItemDto> Items,
         // 2026-12-04: lo que cargó la oficina para la entrega y el retiro
-        string? HoraEntrega = null, string? HoraRetiro = null, string? NotaEntrega = null, string? NotaRetiro = null);
+        string? HoraEntrega = null, string? HoraRetiro = null, string? NotaEntrega = null, string? NotaRetiro = null,
+        string? NotaEvento = null, bool EntregaSinFecha = false, bool RetiroSinFecha = false, DateTime? FechaEvento = null, string? HoraEvento = null);
 
     /// <summary>Datos de la reserva (publico, lo protege el token). Sin PIN.</summary>
     [HttpGet("reserva/{token}")]
@@ -60,7 +61,8 @@ public class AlqRepartidorPublicController : ControllerBase
         r.EntregadoPorRepartidorId.HasValue, r.EntregadoPorRepartidor?.Nombre, r.EntregadoAt, r.ComentarioEntrega,
         r.RetiradoPorRepartidorId.HasValue, r.RetiradoPorRepartidor?.Nombre, r.RetiradoAt, r.ComentarioRetiro,
         r.Items.Select(i => new ItemDto(i.Cantidad, i.EquipoId.HasValue ? (i.EquipoNav?.Sku ?? "—") : "", i.EquipoId.HasValue ? (i.EquipoNav?.Nombre ?? "—") : (i.Descripcion ?? "—"))).ToList(),
-        r.HoraEntrega, r.HoraRetiro, r.NotaEntrega, r.NotaRetiro);
+        r.HoraEntrega, r.HoraRetiro, r.NotaEntrega, r.NotaRetiro,
+        r.NotaEvento, r.EntregaSinFecha, r.RetiroSinFecha, r.FechaEvento, Api.Services.AlqTexto.Evento(r));
 
     public record AccionRequest(
         int RepartidorId, string Pin,
@@ -184,7 +186,8 @@ public class AlqRepartidorPublicController : ControllerBase
         // Link de Maps efectivo: el de la reserva o, si no tiene, el del cliente. 2026-07-02
         string? MapeoLink = null,
         // 2026-12-04: lo que cargó la oficina para la entrega y el retiro
-        string? HoraEntrega = null, string? HoraRetiro = null, string? NotaEntrega = null, string? NotaRetiro = null);
+        string? HoraEntrega = null, string? HoraRetiro = null, string? NotaEntrega = null, string? NotaRetiro = null,
+        string? NotaEvento = null, bool EntregaSinFecha = false, bool RetiroSinFecha = false, DateTime? FechaEvento = null, string? HoraEvento = null);
 
     /// <summary>Lista de reservas de alquiler asignadas al repartidor (enlace fijo por su token publico).
     /// Asignacion estilo ventas: dueño = repartidor del ultimo escaneo 'cargado'. Sin PIN para mirar.</summary>
@@ -268,7 +271,8 @@ public class AlqRepartidorPublicController : ControllerBase
                 x.Items.Select(i => new ItemDto(i.Cantidad, i.EquipoId.HasValue ? (i.EquipoNav?.Sku ?? "—") : "", i.EquipoId.HasValue ? (i.EquipoNav?.Nombre ?? "—") : (i.Descripcion ?? "—"))).ToList(),
                 paraRetiro,
                 string.IsNullOrWhiteSpace(x.MapeoLink) ? x.ClienteNav?.MapeoLink : x.MapeoLink,
-                x.HoraEntrega, x.HoraRetiro, x.NotaEntrega, x.NotaRetiro));
+                x.HoraEntrega, x.HoraRetiro, x.NotaEntrega, x.NotaRetiro,
+                x.NotaEvento, x.EntregaSinFecha, x.RetiroSinFecha, x.FechaEvento, Api.Services.AlqTexto.Evento(x)));
         }
         list = list
             .OrderBy(x => x.Entregado && x.Retirado)        // pendientes arriba

@@ -88,6 +88,11 @@ public class AlqReservaPdfService
                         {
                             c.Item().AlignCenter().Text("FECHA DEL EVENTO").FontSize(8).Bold().FontColor("#6d28d9");
                             c.Item().AlignCenter().Text(FechaLarga(r.FechaEvento.Value)).FontSize(16).Bold().FontColor("#5b21b6");
+                            // 2026-12-04: la hora del evento manda junto con la fecha; abajo el comentario corto.
+                            if (AlqTexto.Evento(r).Length > 0)
+                                c.Item().AlignCenter().Text(AlqTexto.Evento(r)).FontSize(16).Bold().FontColor("#5b21b6");
+                            if (!string.IsNullOrWhiteSpace(r.NotaEvento))
+                                c.Item().AlignCenter().Text(r.NotaEvento).FontSize(10).FontColor("#5b21b6");
                         });
                     }
 
@@ -108,10 +113,13 @@ public class AlqReservaPdfService
                         row.RelativeItem().Border(1).BorderColor("#d1d5db").Padding(8).Column(c =>
                         {
                             c.Item().Text("EVENTO").FontSize(8).Bold().FontColor("#6b7280");
-                            c.Item().Text(t => { t.Span("Entrega: ").Bold(); t.Span(r.FechaEntrega.ToString("dd/MM/yyyy", Es) + " (" + DiaSemana(r.FechaEntrega) + ")"); });
-                            c.Item().Text(t => { t.Span("Retiro: ").Bold(); t.Span(r.FechaRetiro.ToString("dd/MM/yyyy", Es) + " (" + DiaSemana(r.FechaRetiro) + ")"); });
-                            if (!string.IsNullOrWhiteSpace(r.HoraInicio) || !string.IsNullOrWhiteSpace(r.HoraFin))
-                                c.Item().Text("Horario: " + (r.HoraInicio ?? "") + (string.IsNullOrWhiteSpace(r.HoraFin) ? "" : " a " + r.HoraFin)).FontSize(9);
+                            c.Item().Text(t => { t.Span("Entrega: ").Bold(); t.Span(AlqTexto.Entrega(r)); });
+                            if (!string.IsNullOrWhiteSpace(r.NotaEntrega)) c.Item().Text(r.NotaEntrega).FontSize(9).FontColor("#6b7280");
+                            c.Item().Text(t => { t.Span("Retiro: ").Bold(); t.Span(AlqTexto.Retiro(r)); });
+                            if (!string.IsNullOrWhiteSpace(r.NotaRetiro)) c.Item().Text(r.NotaRetiro).FontSize(9).FontColor("#6b7280");
+                            // Sin fecha de evento no hay cartel violeta: la hora va acá.
+                            if (!r.FechaEvento.HasValue && AlqTexto.Evento(r).Length > 0)
+                                c.Item().Text("Horario: " + AlqTexto.Evento(r)).FontSize(9);
                             var direccion = !string.IsNullOrWhiteSpace(r.DireccionImpresa) ? r.DireccionImpresa : r.DireccionEvento;
                             if (!string.IsNullOrWhiteSpace(direccion))
                                 c.Item().Text(t => { t.Span("Dirección: ").Bold(); t.Span(direccion!); });

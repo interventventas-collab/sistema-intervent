@@ -943,8 +943,10 @@ public class MapeoStopsController : ControllerBase
                 r.Items.Select(i => $"{i.Cantidad}× {Primero(i.EquipoNav?.Nombre, i.Descripcion) ?? "equipo"}").Take(25).ToList(),
                 r.MontoTotal,
                 Primero(r.NotasInternas, r.Notas),
-                r.FechaRetiro,
-                string.IsNullOrWhiteSpace(r.HoraInicio) ? null : (r.HoraInicio + (string.IsNullOrWhiteSpace(r.HoraFin) ? "" : " a " + r.HoraFin)),
+                r.RetiroSinFecha ? null : r.FechaRetiro,
+                // 2026-12-04: el horario es el de la ENTREGA; el del evento va aclarado.
+                string.Join(" · ", new[] { r.EntregaSinFecha ? "día a coordinar" : null, Primero(r.HoraEntrega),
+                    r.FechaEvento is DateTime fev ? $"evento {fev:dd/MM} {Api.Services.AlqTexto.Evento(r)}".Trim() : null }.Where(x => x is not null)) is { Length: > 0 } hor ? hor : null,
                 r.CreatedAt));
         }
         return Ok(new { dia = dia.ToString("yyyy-MM-dd"), items = lista });
@@ -1027,7 +1029,7 @@ public class MapeoStopsController : ControllerBase
         foreach (var a in alqs)
             res.Add(new NovedadDto("alquiler", a.Id.ToString(), a.ClienteNav?.Nombre ?? "Alquiler",
                 Junto(a.Numero, a.DireccionEvento ?? a.ClienteNav?.DomicilioEntrega ?? a.ClienteNav?.Direccion ?? "sin dirección"),
-                a.CreatedAt, a.FechaEntrega.Date, "entrega " + Dia(a.FechaEntrega), a.FechaEntrega.Date <= dia,
+                a.CreatedAt, a.FechaEntrega.Date, a.EntregaSinFecha ? "a coordinar, evento " + Dia(a.FechaEvento ?? a.FechaEntrega) : "entrega " + Dia(a.FechaEntrega), a.FechaEntrega.Date <= dia,
                 refsAlq.Contains(a.Id.ToString())));
 
         return Ok(new { dia = dia.ToString("yyyy-MM-dd"), items = res.OrderByDescending(x => x.EntroAt).Take(150).ToList() });
@@ -1090,7 +1092,7 @@ public class MapeoStopsController : ControllerBase
         foreach (var a in alqs)
             res.Add(new NovedadDto("alquiler", a.Id.ToString(), a.ClienteNav?.Nombre ?? "Alquiler",
                 Junto(a.Numero, a.DireccionEvento ?? a.ClienteNav?.DomicilioEntrega ?? a.ClienteNav?.Direccion ?? "sin dirección"),
-                a.CreatedAt, a.FechaEntrega.Date, "entrega " + Dia(a.FechaEntrega), a.FechaEntrega.Date <= dia, En("alquiler", a.Id.ToString())));
+                a.CreatedAt, a.FechaEntrega.Date, a.EntregaSinFecha ? "a coordinar, evento " + Dia(a.FechaEvento ?? a.FechaEntrega) : "entrega " + Dia(a.FechaEntrega), a.FechaEntrega.Date <= dia, En("alquiler", a.Id.ToString())));
 
         return new { dia = dia.ToString("yyyy-MM-dd"), items = res };
     }

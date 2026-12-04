@@ -204,7 +204,8 @@ public record AlqReservaDto(
     string? ClienteRazonSocial = null,
     // 2026-12-04: horario y comentario de la entrega y del retiro
     string? HoraEntrega = null, string? HoraRetiro = null,
-    string? NotaEntrega = null, string? NotaRetiro = null);
+    string? NotaEntrega = null, string? NotaRetiro = null, string? NotaEvento = null,
+    bool EntregaSinFecha = false, bool RetiroSinFecha = false);
 
 public class CreateAlqReservaItemRequest
 {
@@ -233,6 +234,9 @@ public class CreateAlqReservaRequest
     public string? HoraRetiro { get; set; }
     public string? NotaEntrega { get; set; }
     public string? NotaRetiro { get; set; }
+    public string? NotaEvento { get; set; }
+    public bool EntregaSinFecha { get; set; }
+    public bool RetiroSinFecha { get; set; }
     public string? DireccionEvento { get; set; }
     public decimal Descuento { get; set; }
     public decimal Sena { get; set; }
@@ -283,6 +287,9 @@ public class UpdateAlqReservaRequest
     public string? HoraRetiro { get; set; }
     public string? NotaEntrega { get; set; }
     public string? NotaRetiro { get; set; }
+    public string? NotaEvento { get; set; }
+    public bool? EntregaSinFecha { get; set; }
+    public bool? RetiroSinFecha { get; set; }
     public string? DireccionEvento { get; set; }
     public decimal? Descuento { get; set; }
     public decimal? Sena { get; set; }

@@ -1,0 +1,61 @@
+@* 2026-12-04: un renglón de Nueva Reserva (Entrega, Evento o Retiro). Los tres tienen lo mismo: fecha, hora (reloj o barra)
+   y comentario corto. El evento está siempre abierto; entrega y retiro arrancan cerrados con un "+". *@
+<style>
+    .am { border-top: 1px solid #d1d5db; padding: 0.65rem 0; }
+    .am-t { display: flex; align-items: center; gap: 0.5rem; min-height: 32px; }
+    .am-t b { font-size: 1rem; } .am-t span { font-size: 0.82rem; color: #6b7280; }
+    .am-mas { margin-left: auto; width: 40px; height: 32px; font-size: 1.2rem; line-height: 1; border: 1px solid #1d4ed8; border-radius: 6px; background: #fff; color: #1d4ed8; cursor: pointer; }
+    .am-quitar { margin-left: auto; border: 0; background: none; color: #6b7280; text-decoration: underline; cursor: pointer; font-size: 0.82rem; }
+</style>
+<div class="am">
+    <div class="am-t">
+        <b>@Titulo</b> <span>@Aclaracion</span>
+        @if (!Abierto)
+        {
+            <button type="button" class="am-mas" title="@($"Cargar {Titulo.ToLower()}")" @onclick="() => AbiertoChanged.InvokeAsync(true)">+</button>
+        }
+        else if (OnQuitar.HasDelegate)
+        {
+            <button type="button" class="am-quitar" @onclick="OnQuitar">Quitar</button>
+        }
+    </div>
+    @if (Abierto)
+    {
+        <div class="alq-linea" style="margin-top:0.4rem;">
+            <label>Fecha@(Obligatorio ? " *" : "")
+                <input class="form-input" type="date" @bind:get="Fecha" @bind:set="v => FechaChanged.InvokeAsync(v)" min="2000-01-01" max="2100-12-31" />
+            </label>
+            <label class="alq-hora">@(ConFin ? "Empieza" : "Hora")
+                <input class="form-input" type="time" value="@Hora" @onchange="e => HoraChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)" />
+            </label>
+            @if (ConFin)
+            {
+                <label class="alq-hora">Termina
+                    <input class="form-input" type="time" value="@HoraFin" @onchange="e => HoraFinChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)" />
+                </label>
+            }
+            <label class="alq-nota">Comentario corto
+                <input class="form-input" maxlength="60" placeholder="Opcional. Sale en el comprobante." value="@Nota" @onchange="e => NotaChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)" />
+            </label>
+        </div>
+        <HorasFila Value="@Hora" ValueChanged="HoraChanged" />
+    }
+</div>
+
+@code {
+    [Parameter] public string Titulo { get; set; } = "";
+    [Parameter] public string Aclaracion { get; set; } = "";
+    [Parameter] public bool Obligatorio { get; set; }
+    [Parameter] public bool ConFin { get; set; }
+    [Parameter] public bool Abierto { get; set; } = true;
+    [Parameter] public EventCallback<bool> AbiertoChanged { get; set; }
+    [Parameter] public EventCallback OnQuitar { get; set; }
+    [Parameter] public DateTime? Fecha { get; set; }
+    [Parameter] public EventCallback<DateTime?> FechaChanged { get; set; }
+    [Parameter] public string Hora { get; set; } = "";
+    [Parameter] public EventCallback<string> HoraChanged { get; set; }
+    [Parameter] public string HoraFin { get; set; } = "";
+    [Parameter] public EventCallback<string> HoraFinChanged { get; set; }
+    [Parameter] public string Nota { get; set; } = "";
+    [Parameter] public EventCallback<string> NotaChanged { get; set; }
+}

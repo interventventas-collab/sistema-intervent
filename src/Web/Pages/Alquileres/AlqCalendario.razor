@@ -455,7 +455,7 @@
         if (reservas is null) return new();
         return reservas
             .Where(r => DiaDe(r) == dia.Date)
-            .OrderBy(r => modo == "ev" ? (r.HoraInicio ?? "99") : "")
+            .OrderBy(r => modo == "ev" ? (AlqDias.Hora(r.HoraInicio) is { Length: > 0 } h ? h : "99") : "")
             .ThenBy(r => r.Id)
             .ToList();
     }
@@ -468,7 +468,7 @@
     {
         var ev = r.FechaEvento.HasValue ? $"evento {AlqDias.DiaCorto(r.FechaEvento.Value)}" : "evento sin fecha";
         var hor = AlqDias.Horario(r);
-        return $"{ev}{(hor.Length > 0 ? " " + hor : "")} · sale {AlqDias.DiaCorto(r.FechaEntrega)} · vuelve {AlqDias.DiaCorto(r.FechaRetiro)}";
+        return $"{ev}{(hor.Length > 0 ? " " + hor : "")} · sale {AlqDias.Sale(r)} · vuelve {AlqDias.Vuelve(r)}";
     }
 
     private async Task PrevMes()

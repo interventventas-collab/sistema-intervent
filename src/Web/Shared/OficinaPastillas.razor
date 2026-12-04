@@ -594,8 +594,8 @@
                         var vencido = alqVista == "calle" && r.FechaRetiro.Date < HoyAr;
                         <tr>
                             <td><b>@r.ClienteNombre</b><div class="sub">@r.Numero · @r.Estado</div></td>
-                            <td style="white-space:nowrap;">@r.FechaEntrega.ToString("ddd dd/MM", new System.Globalization.CultureInfo("es-AR"))</td>
-                            <td style="white-space:nowrap; @(vencido ? "color:#b91c1c; font-weight:700;" : "")">@r.FechaRetiro.ToString("ddd dd/MM", new System.Globalization.CultureInfo("es-AR"))@(vencido ? " · vencido" : "")</td>
+                            <td style="white-space:nowrap;">@(r.EntregaSinFecha ? "a coordinar" : r.FechaEntrega.ToString("ddd dd/MM", new System.Globalization.CultureInfo("es-AR")))</td>
+                            <td style="white-space:nowrap; @(vencido ? "color:#b91c1c; font-weight:700;" : "")">@(r.RetiroSinFecha ? "a coordinar" : r.FechaRetiro.ToString("ddd dd/MM", new System.Globalization.CultureInfo("es-AR")))@(vencido ? " · vencido" : "")</td>
                             <td><div class="sub" style="max-width:240px;">@r.DireccionEvento</div></td>
                             <td style="text-align:right; white-space:nowrap;">$@Plata(r.MontoTotal)</td>
                         </tr>

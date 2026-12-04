@@ -138,7 +138,7 @@
             @if (tarea.Tipo == "ALQUILER" && tarea.Alquiler is { } al)
             {
                 <div class="tp-alq">
-                    <div><b>@al.Numero</b> · @al.Cliente · sale <b>@al.Entrega.ToString("dd/MM")</b> · vuelve @al.Retiro.ToString("dd/MM")</div>
+                    <div><b>@al.Numero</b> · @al.Cliente · sale <b>@al.SaleTxt</b> · vuelve @al.VuelveTxt</div>
                     @if (!string.IsNullOrWhiteSpace(al.Direccion)) { <div class="tp-gris">📍 @al.Direccion</div> }
                     <div class="tp-lbl">Tocá cada cosa a medida que la preparan</div>
                     @foreach (var e in al.Equipos)

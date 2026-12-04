@@ -885,7 +885,7 @@
                                 </div>
                                 <div class="vprep-cliente">👤 @rv.Cliente</div>
                                 <div class="vprep-dir">📍 @(rv.Direccion ?? "sin dirección")@(string.IsNullOrWhiteSpace(a.Telefono) ? "" : $" · 📞 {a.Telefono}")</div>
-                                <div class="vprep-dir"><b style="color:#111827;">Sale @DiaCorto(rv.Entrega)@(string.IsNullOrWhiteSpace(a.Hora) ? "" : $" · {a.Hora}")</b> · vuelve @DiaCorto(rv.Retiro)</div>
+                                <div class="vprep-dir"><b style="color:#111827;">Sale @(rv.EntregaSinFecha ? "a coordinar" : DiaCorto(rv.Entrega))@(string.IsNullOrWhiteSpace(a.Hora) ? "" : $" · {a.Hora}")</b> · vuelve @(rv.RetiroSinFecha ? "a coordinar" : DiaCorto(rv.Retiro))</div>
                                 <div class="aprep-items">
                                     @if (rv.Equipos.Count == 0) { <i>(sin equipos cargados)</i> }
                                     @foreach (var e in rv.Equipos) { <div><b>@e.Cantidad</b> @Web.Shared.Tareas.AlquileresDias.Corto(e.Nombre)</div> }

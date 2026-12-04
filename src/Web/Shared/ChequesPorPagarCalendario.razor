@@ -220,7 +220,7 @@
                             <div class="day-item" style="cursor:pointer;" @onclick='() => Navigation.NavigateTo($"/alquileres/reservas?openId={r.Id}")'>
                                 <div class="day-item-info">
                                     <div class="day-item-title">📦 Entrega · @r.ClienteNombre</div>
-                                    <div class="day-item-desc">@r.Numero · retiro @r.FechaRetiro.ToString("dd/MM")</div>
+                                    <div class="day-item-desc">@r.Numero · retiro @(r.RetiroSinFecha ? "a coordinar" : r.FechaRetiro.ToString("dd/MM"))</div>
                                 </div>
                                 <div class="day-item-importe">$@r.MontoTotal.ToString("N0")</div>
                             </div>

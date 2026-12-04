@@ -17,13 +17,31 @@ public static class AlqDias
     /// <summary>"21:00 a 04:00", "desde 21:00", "hasta 04:00" o "" si no hay horario.</summary>
     public static string Horario(AlqReservaDto r)
     {
-        var h1 = (r.HoraInicio ?? "").Trim();
-        var h2 = (r.HoraFin ?? "").Trim();
+        var h1 = Hora(r.HoraInicio);
+        var h2 = Hora(r.HoraFin);
         if (h1.Length > 0 && h2.Length > 0) return $"{h1} a {h2}";
         if (h1.Length > 0) return $"desde {h1}";
         if (h2.Length > 0) return $"hasta {h2}";
         return "";
     }
+
+    /// <summary>"9am", "15.30", "20 hs", "1500" → "09:00", "15:30"… Si no se entiende, queda como está.
+    /// Misma cuenta que AlqTexto.Hora en la API.</summary>
+    public static string Hora(string? s)
+    {
+        var v = (s ?? "").Trim();
+        var m = System.Text.RegularExpressions.Regex.Match(v, @"^(\d{1,2})(?:[:.]?(\d{2}))?\s*(am|pm|hs|h)?\.?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (!m.Success) return v;
+        var h = int.Parse(m.Groups[1].Value);
+        var min = m.Groups[2].Success ? int.Parse(m.Groups[2].Value) : 0;
+        if (m.Groups[3].Value.Equals("pm", StringComparison.OrdinalIgnoreCase) && h < 12) h += 12;
+        return h > 23 || min > 59 ? v : $"{h:00}:{min:00}";
+    }
+
+    /// <summary>Entrega y retiro para mostrar: "sáb 19/12", o "a coordinar" si no los cargaron
+    /// (la fecha que viene es una estimada, solo para el stock y el mapa).</summary>
+    public static string Sale(AlqReservaDto r) => r.EntregaSinFecha ? "a coordinar" : DiaCorto(r.FechaEntrega);
+    public static string Vuelve(AlqReservaDto r) => r.RetiroSinFecha ? "a coordinar" : DiaCorto(r.FechaRetiro);
 
     /// <summary>"sáb 19/12"</summary>
     public static string DiaCorto(DateTime d) => d.ToString("ddd dd/MM", Ar);

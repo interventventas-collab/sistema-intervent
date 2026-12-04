@@ -1182,6 +1182,7 @@
                     @if (!string.IsNullOrWhiteSpace(a.ClienteTelefono)) { <div style="font-size:0.78rem; margin-top:0.15rem;">📞 <a href="tel:@a.ClienteTelefono" style="color:#7c3aed; font-weight:600;">@a.ClienteTelefono</a></div> }
                     @if (!string.IsNullOrWhiteSpace(a.Direccion)) { <div style="margin-top:0.4rem; font-size:0.85rem; color:#374151;">📍 @a.Direccion</div> }
                     @* 2026-12-04: horario y comentario que cargó la oficina, de la etapa que le toca. *@
+                    @if (a.FechaEvento.HasValue) { <div style="margin-top:0.3rem; font-size:0.85rem; color:#374151;">Evento @a.FechaEvento.Value.ToString("dd/MM") @a.HoraEvento @a.NotaEvento</div> }
                     @{ var horaAlq = a.Entregado ? a.HoraRetiro : a.HoraEntrega; var notaAlq = a.Entregado ? a.NotaRetiro : a.NotaEntrega; }
                     @if (!string.IsNullOrWhiteSpace(horaAlq)) { <div style="margin-top:0.3rem; font-size:0.9rem; font-weight:700; color:#111827;">@(a.Entregado ? "Retirar" : "Entregar") a las @horaAlq</div> }
                     @if (!string.IsNullOrWhiteSpace(notaAlq)) { <div style="margin-top:0.2rem; font-size:0.85rem; color:#374151;">📝 @notaAlq</div> }
@@ -1929,11 +1930,11 @@
             <div style="display:flex; gap:0.5rem; margin:0.5rem 0 0.6rem;">
                 <div style="flex:1; background:#f9fafb; border-radius:6px; padding:0.4rem; text-align:center;">
                     <div style="font-size:0.62rem; color:#6b7280; text-transform:uppercase; font-weight:700;">Entrega</div>
-                    <div style="font-weight:800;">@alqDetalle.FechaEntrega.ToString("dd/MM")</div>
+                    <div style="font-weight:800;">@(alqDetalle.EntregaSinFecha ? "a coordinar" : alqDetalle.FechaEntrega.ToString("dd/MM"))</div>
                 </div>
                 <div style="flex:1; background:#f9fafb; border-radius:6px; padding:0.4rem; text-align:center;">
                     <div style="font-size:0.62rem; color:#6b7280; text-transform:uppercase; font-weight:700;">Retiro</div>
-                    <div style="font-weight:800;">@alqDetalle.FechaRetiro.ToString("dd/MM")</div>
+                    <div style="font-weight:800;">@(alqDetalle.RetiroSinFecha ? "a coordinar" : alqDetalle.FechaRetiro.ToString("dd/MM"))</div>
                 </div>
             </div>
             <div style="font-size:0.78rem; font-weight:700; color:#6b7280; text-transform:uppercase; margin-bottom:0.3rem;">📦 Equipos</div>
@@ -2464,7 +2465,8 @@
         DateTime? EntregadoAt, DateTime? RetiradoAt, List<AlqEquipoDet>? Items, bool ParaRetiro = false,
         // 2026-07-02: link de Maps efectivo (reserva o cliente). Botón 🗺 Maps en la tarjeta.
         string? MapeoLink = null,
-        string? HoraEntrega = null, string? HoraRetiro = null, string? NotaEntrega = null, string? NotaRetiro = null);
+        string? HoraEntrega = null, string? HoraRetiro = null, string? NotaEntrega = null, string? NotaRetiro = null,
+        string? NotaEvento = null, bool EntregaSinFecha = false, bool RetiroSinFecha = false, DateTime? FechaEvento = null, string? HoraEvento = null);
     public record AlqCobroItem(int ReservaId, decimal Importe, string Estado, DateTime FechaCobro);
     public record MisAlquileresResp(int RepartidorId, string Nombre, List<AlqReservaItem> Reservas, List<AlqCobroItem>? Cobros);
 
