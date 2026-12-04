@@ -290,6 +290,21 @@
     .nvx-borr-ret { background: #16a34a; color: #fff; border: 1px solid #16a34a; border-radius: 7px; padding: 4px 12px; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
     .nvx-borr-del { background: #fff; border: 1px solid #cbd5e1; border-radius: 7px; padding: 4px 9px; cursor: pointer; }
     .nvx-borr-del:hover { background: #fee2e2; border-color: #fca5a5; }
+    /* 2026-12-03: pantalla fija — buscador de cliente en la barra de arriba (paso 1) */
+    .nvx-busca { position: relative; display: inline-flex; align-items: center; gap: 6px; flex: 0 1 600px; min-width: 320px; height: 34px;
+                 border: 2px solid #3b82f6; background: #fff; border-radius: 10px; padding: 0 5px 0 10px; box-shadow: 0 0 0 3px #dbeafe; }
+    .nvx-busca input { flex: 1; min-width: 0; border: none !important; outline: none !important; box-shadow: none !important; background: transparent !important; font-size: 0.9rem; height: 100%; padding: 0; }
+    .nvx-busca-b { flex: 0 0 auto; border: 1px solid #cbd5e1; background: #fff; color: #374151; border-radius: 7px; padding: 3px 9px; font-size: 0.78rem; cursor: pointer; white-space: nowrap; }
+    .nvx-busca-b:hover { background: #f3f4f6; }
+    .nvx-busca-ok { background: #16a34a; border-color: #15803d; color: #fff; }
+    .nvx-busca-ok:hover { background: #15803d; }
+    .nvx-busca > div > div[style*="position: absolute"] { min-width: 640px; }
+    .nvx-busca-drop { position: absolute; top: calc(100% + 6px); left: 0; width: 640px; background: #fff; border: 1.5px solid #3b82f6; border-radius: 12px;
+                      box-shadow: 0 14px 36px rgba(15,23,42,.25); z-index: 100; padding: 8px 10px; }
+    .nvx-busca-drop .nvx-borr-h { display: flex; align-items: center; gap: 6px; }
+    .nvx-busca-drop .nvx-borr-lista { max-height: 50vh; }
+    .nvx-busca-x { margin-left: auto; border: none; background: none; color: #6b7280; cursor: pointer; font-size: 0.9rem; }
+    .nvx-busca-pie { padding: 6px 4px 2px; color: #6b7280; font-size: 0.75rem; border-top: 1px solid #f1f5f9; margin-top: 4px; }
     .nvx-borr-inline { margin-top: 10px; border: 1.5px dashed #f59e0b; background: #fffdf5; border-radius: 10px; padding: 8px 12px; }
     .nvx-borr-inline .nvx-borr-lista { max-height: 205px; }
     /* 2026-12-03: versión nueva — lista tipo EXCEL: filas y columnas marcadas, número de fila, filas intercaladas. */
@@ -2294,6 +2309,9 @@
                             }
                             else
                             {
+                                @* 2026-12-03: versión nueva — el buscador de cliente vive en la barra de arriba (NvFragLinea). *@
+                                @if (!nvNueva)
+                                {
                                 <div style="display:flex; gap:0.3rem; align-items:stretch;">
                                     <input id="nv-cliente" class="form-input" style="flex:1; min-width:0;" @bind="clienteSearch" @bind:event="oninput" @bind:after="async () => { clienteHighlight = 0; await RecargarSiNoHayClientes(); }"
                                            @ref="clienteInputRef"
@@ -2305,82 +2323,7 @@
                                             style="flex:0 0 auto; white-space:nowrap; background:#16a34a; border-color:#15803d; font-size:0.8rem; padding:0.35rem 0.7rem;"
                                             @onclick="() => AbrirModalNuevoCliente(clienteSearch)">➕ Nuevo</button>
                                 </div>
-                                @if (clienteSearchOpen && !string.IsNullOrWhiteSpace(clienteSearch))
-                                {
-                                    var matchesTodos = ClientesMatching(clienteSearch);
-                                    var matches = ClienteSearch.Recortar(matchesTodos);
-                                    <div style="position: absolute; top: 100%; left: 0; right: 0; background: white; border: 1px solid #d1d5db; border-radius: 6px; max-height: 420px; overflow-y: auto; z-index: 100; box-shadow: 0 4px 14px rgba(0,0,0,0.12); margin-top: 0.2rem;">
-                                        @if (matches.Count == 0)
-                                        {
-                                            @* 2026-06-18: si no hay resultados, ofrecer crear el cliente con lo tipeado como nombre. *@
-                                            <div style="padding: 0.7rem 0.9rem; background: #fef3c7; border-left: 3px solid #f59e0b; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
-                                                <div style="font-size: 0.85rem; color: #78350f;">😕 Sin resultados para "<strong>@clienteSearch</strong>"</div>
-                                                <button class="btn btn-primary" type="button" style="background: #16a34a; border-color: #15803d; font-size: 0.82rem; padding: 0.35rem 0.7rem; display: inline-flex; align-items: center; gap: 0.3rem;"
-                                                        @onclick="() => AbrirModalNuevoCliente(clienteSearch)">
-                                                    ➕ Crear cliente nuevo
-                                                </button>
-                                            </div>
-                                        }
-                                        else
-                                        {
-                                            @for (int idx = 0; idx < matches.Count; idx++)
-                                            {
-                                                var ci = matches[idx];
-                                                var ciId = ci.Id;
-                                                var isHl = idx == clienteHighlight;
-                                                var dirCi = !string.IsNullOrWhiteSpace(ci.DomicilioEntrega) ? ci.DomicilioEntrega : ci.Direccion;
-                                                var locCi = string.Join(" · ", new[] { ci.Localidad, ci.Ciudad, ci.Cp }.Where(x => !string.IsNullOrWhiteSpace(x)));
-                                                // 2026-12-01: compradores arriba (más reciente primero), los de la migración al fondo y en gris.
-                                                var apagCi = ci.GrupoActividad == 2;
-                                                @if (idx == 0 && ci.GrupoActividad == 0)
-                                                {
-                                                    <div style="padding: 0.3rem 0.75rem; background: #f9fafb; color: #6b7280; font-size: 0.7rem; letter-spacing: 0.04em; border-bottom: 1px solid #eee;">COMPRARON · más reciente primero</div>
-                                                }
-                                                @if (ClienteSearch.EsPrimeroSinActividad(matches, idx))
-                                                {
-                                                    <div style="padding: 0.3rem 0.75rem; background: #f9fafb; color: #6b7280; font-size: 0.7rem; letter-spacing: 0.04em; border-bottom: 1px solid #eee;">SIN COMPRAS (de la migración) · @(matchesTodos.Count - idx)</div>
-                                                }
-                                                <div class="cli-pick-row" @onclick="() => SelectCliente(ciId)"
-                                                     style="@($"padding: 0.55rem 0.75rem; cursor: pointer; border-bottom: 1px solid #f3f4f6; line-height: 1.25; background: {(isHl ? "#dbeafe" : "transparent")};{(apagCi ? " opacity: 0.6;" : "")}")">
-                                                    <div style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
-                                                        @* 2026-06-30: mostrar CodigoInterno (asignado por usuario) prioritario *@
-                                                        <span style="font-family: monospace; color: #1d4ed8; font-weight: 700; font-size: 0.9rem;">#@(ci.CodigoInterno?.ToString() ?? ci.Codigo ?? "—")</span>
-                                                        <strong style="font-size: 0.95rem;">@ci.Nombre</strong><ClienteRS Cliente="ci" />
-                                                        <span style="color: #6b7280; font-size: 0.75rem;">· @ci.Tipo</span>
-                                                        @if (!string.IsNullOrEmpty(ci.Cuit))
-                                                        {
-                                                            <span style="color: #6b7280; font-size: 0.75rem;">· @ci.Cuit</span>
-                                                        }
-                                                        @if (!string.IsNullOrEmpty(ci.Telefono))
-                                                        {
-                                                            <span style="color: #6b7280; font-size: 0.75rem;">· 📞 @ci.Telefono</span>
-                                                        }
-                                                    </div>
-                                                    <div style="color: #9ca3af; font-size: 0.78rem; margin-top: 0.1rem;">
-                                                        @if (!string.IsNullOrWhiteSpace(dirCi)) { <span>📍 @dirCi</span> }
-                                                        @if (!string.IsNullOrWhiteSpace(dirCi) && !string.IsNullOrWhiteSpace(locCi)) { <span> · </span> }
-                                                        @if (!string.IsNullOrWhiteSpace(locCi)) { <span>@locCi</span> }
-                                                        @if (!string.IsNullOrWhiteSpace(dirCi) || !string.IsNullOrWhiteSpace(locCi)) { <span> · </span> }
-                                                        <span style="@(ci.Compras > 0 ? "color:#4b5563;" : "")">@ci.ResumenCompras</span>
-                                                    </div>
-                                                </div>
-                                            }
-                                            @if (matchesTodos.Count > matches.Count)
-                                            {
-                                                <div style="padding: 0.45rem 0.7rem; background: #fffbeb; color: #92400e; font-size: 0.78rem; border-top: 1px solid #fde68a;">
-                                                    @ClienteSearch.LeyendaTope(matchesTodos.Count, matches.Count)
-                                                </div>
-                                            }
-                                        }
-                                    </div>
-                                }
-                                @if (nvNueva && teamBorradores.Count > 0 && !editingVentaId.HasValue)
-                                {
-                                    @* 2026-12-03: versión nueva — al arrancar, los borradores del equipo se ven acá mismo. *@
-                                    <div class="nvx-borr-inline">
-                                        <div class="nvx-borr-h">💾 O retomá un borrador del equipo <span class="nvx-mut">(@teamBorradores.Count)</span></div>
-                                        @NvFragBorrItems
-                                    </div>
+                                @FragCliResultados
                                 }
                             }
                         </div>
@@ -6117,7 +6060,7 @@
     private bool nvBorrVer;          // versión nueva: lista de borradores del equipo desplegada
     private bool nvCliMenu;          // versión nueva: menú "Cliente ▾" abierto
     /// <summary>Versión nueva con cliente elegido: la cabecera va resumida en una línea.</summary>
-    private bool NvCompacta => nvNueva && (modoVentaRapida || formClienteId > 0);
+    private bool NvCompacta => nvNueva;   // 2026-12-03: pantalla fija — la barra de arriba va siempre, con o sin cliente
 
     private string NvTipoCorto() => formTipoComprobante switch
     {
@@ -6214,6 +6157,32 @@
                         </button>
                         <button type="button" tabindex="-1" class="nvx-pill" @onclick="DesactivarVentaRapida" title="Volver a buscar un cliente de la lista">× Elegir cliente de la lista</button>
                     }
+                    else if (formClienteId == 0)
+                    {
+                        @* 2026-12-03: pantalla fija — sin cliente, el buscador va ACÁ, donde después queda el cliente. *@
+                        <span class="nvx-busca">
+                            <input id="nv-cliente" @bind="clienteSearch" @bind:event="oninput" @bind:after="async () => { clienteHighlight = 0; await RecargarSiNoHayClientes(); }"
+                                   @ref="clienteInputRef"
+                                   @onfocus="() => clienteSearchOpen = true"
+                                   @onkeydown="OnKeyDownCliente"
+                                   autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+                                   placeholder="🔍 Buscar cliente: código, nombre, CUIT, tel, dirección…" />
+                            <button type="button" class="nvx-busca-b nvx-busca-ok" title="Cargar un cliente nuevo sin salir de la venta"
+                                    @onclick="() => AbrirModalNuevoCliente(clienteSearch)">➕ Nuevo</button>
+                            <button type="button" class="nvx-busca-b" title="Cargar los datos del cliente a mano (sin elegir del catálogo). Solo emite Remito interno (X)."
+                                    @onclick="ActivarVentaRapida">⚡ Venta rápida</button>
+                            @FragCliResultados
+                            @if (clienteSearchOpen && string.IsNullOrWhiteSpace(clienteSearch) && teamBorradores.Count > 0 && !editingVentaId.HasValue)
+                            {
+                                <div class="nvx-busca-drop">
+                                    <div class="nvx-borr-h">💾 Borradores del equipo — retomar <span class="nvx-mut">(@teamBorradores.Count)</span>
+                                        <button type="button" tabindex="-1" class="nvx-busca-x" title="Cerrar" @onclick="() => clienteSearchOpen = false">✕</button></div>
+                                    @NvFragBorrItems
+                                    <div class="nvx-busca-pie">o escribí arriba para buscar un cliente…</div>
+                                </div>
+                            }
+                        </span>
+                    }
                     else
                     {
                         <span class="nvx-cli-caja">
@@ -6253,6 +6222,79 @@
                         <button type="button" tabindex="-1" class="nvx-pill nvx-comp @NvSel("cab")" @onclick='() => NvAbrir("cab")' title="Tipo de comprobante, empresa, condición de IVA, pago y fecha">
                             <b>@NvTipoCorto()</b> <span class="nvx-v">@NvCabResumen()</span> @(nvPanel == "cab" ? "▴" : "▾")
                         </button>
+    </div>;
+
+    // 2026-12-03: resultados del buscador de cliente (se usan abajo en la de siempre y arriba en la nueva).
+    private RenderFragment FragCliResultados => @<div style="display: contents;">
+                                @if (clienteSearchOpen && !string.IsNullOrWhiteSpace(clienteSearch))
+                                {
+                                    var matchesTodos = ClientesMatching(clienteSearch);
+                                    var matches = ClienteSearch.Recortar(matchesTodos);
+                                    <div style="position: absolute; top: 100%; left: 0; right: 0; background: white; border: 1px solid #d1d5db; border-radius: 6px; max-height: 420px; overflow-y: auto; z-index: 100; box-shadow: 0 4px 14px rgba(0,0,0,0.12); margin-top: 0.2rem;">
+                                        @if (matches.Count == 0)
+                                        {
+                                            @* 2026-06-18: si no hay resultados, ofrecer crear el cliente con lo tipeado como nombre. *@
+                                            <div style="padding: 0.7rem 0.9rem; background: #fef3c7; border-left: 3px solid #f59e0b; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
+                                                <div style="font-size: 0.85rem; color: #78350f;">😕 Sin resultados para "<strong>@clienteSearch</strong>"</div>
+                                                <button class="btn btn-primary" type="button" style="background: #16a34a; border-color: #15803d; font-size: 0.82rem; padding: 0.35rem 0.7rem; display: inline-flex; align-items: center; gap: 0.3rem;"
+                                                        @onclick="() => AbrirModalNuevoCliente(clienteSearch)">
+                                                    ➕ Crear cliente nuevo
+                                                </button>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            @for (int idx = 0; idx < matches.Count; idx++)
+                                            {
+                                                var ci = matches[idx];
+                                                var ciId = ci.Id;
+                                                var isHl = idx == clienteHighlight;
+                                                var dirCi = !string.IsNullOrWhiteSpace(ci.DomicilioEntrega) ? ci.DomicilioEntrega : ci.Direccion;
+                                                var locCi = string.Join(" · ", new[] { ci.Localidad, ci.Ciudad, ci.Cp }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                                                // 2026-12-01: compradores arriba (más reciente primero), los de la migración al fondo y en gris.
+                                                var apagCi = ci.GrupoActividad == 2;
+                                                @if (idx == 0 && ci.GrupoActividad == 0)
+                                                {
+                                                    <div style="padding: 0.3rem 0.75rem; background: #f9fafb; color: #6b7280; font-size: 0.7rem; letter-spacing: 0.04em; border-bottom: 1px solid #eee;">COMPRARON · más reciente primero</div>
+                                                }
+                                                @if (ClienteSearch.EsPrimeroSinActividad(matches, idx))
+                                                {
+                                                    <div style="padding: 0.3rem 0.75rem; background: #f9fafb; color: #6b7280; font-size: 0.7rem; letter-spacing: 0.04em; border-bottom: 1px solid #eee;">SIN COMPRAS (de la migración) · @(matchesTodos.Count - idx)</div>
+                                                }
+                                                <div class="cli-pick-row" @onclick="() => SelectCliente(ciId)"
+                                                     style="@($"padding: 0.55rem 0.75rem; cursor: pointer; border-bottom: 1px solid #f3f4f6; line-height: 1.25; background: {(isHl ? "#dbeafe" : "transparent")};{(apagCi ? " opacity: 0.6;" : "")}")">
+                                                    <div style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
+                                                        @* 2026-06-30: mostrar CodigoInterno (asignado por usuario) prioritario *@
+                                                        <span style="font-family: monospace; color: #1d4ed8; font-weight: 700; font-size: 0.9rem;">#@(ci.CodigoInterno?.ToString() ?? ci.Codigo ?? "—")</span>
+                                                        <strong style="font-size: 0.95rem;">@ci.Nombre</strong><ClienteRS Cliente="ci" />
+                                                        <span style="color: #6b7280; font-size: 0.75rem;">· @ci.Tipo</span>
+                                                        @if (!string.IsNullOrEmpty(ci.Cuit))
+                                                        {
+                                                            <span style="color: #6b7280; font-size: 0.75rem;">· @ci.Cuit</span>
+                                                        }
+                                                        @if (!string.IsNullOrEmpty(ci.Telefono))
+                                                        {
+                                                            <span style="color: #6b7280; font-size: 0.75rem;">· 📞 @ci.Telefono</span>
+                                                        }
+                                                    </div>
+                                                    <div style="color: #9ca3af; font-size: 0.78rem; margin-top: 0.1rem;">
+                                                        @if (!string.IsNullOrWhiteSpace(dirCi)) { <span>📍 @dirCi</span> }
+                                                        @if (!string.IsNullOrWhiteSpace(dirCi) && !string.IsNullOrWhiteSpace(locCi)) { <span> · </span> }
+                                                        @if (!string.IsNullOrWhiteSpace(locCi)) { <span>@locCi</span> }
+                                                        @if (!string.IsNullOrWhiteSpace(dirCi) || !string.IsNullOrWhiteSpace(locCi)) { <span> · </span> }
+                                                        <span style="@(ci.Compras > 0 ? "color:#4b5563;" : "")">@ci.ResumenCompras</span>
+                                                    </div>
+                                                </div>
+                                            }
+                                            @if (matchesTodos.Count > matches.Count)
+                                            {
+                                                <div style="padding: 0.45rem 0.7rem; background: #fffbeb; color: #92400e; font-size: 0.78rem; border-top: 1px solid #fde68a;">
+                                                    @ClienteSearch.LeyendaTope(matchesTodos.Count, matches.Count)
+                                                </div>
+                                            }
+                                        }
+                                    </div>
+                                }
     </div>;
 
     private RenderFragment NvFragEspecial => @<div style="display: contents;">
@@ -11771,7 +11813,10 @@
             clienteHighlight = Math.Max(clienteHighlight - 1, 0);
             return;
         }
+        // 2026-12-03: Esc cierra la lista (borradores / clientes) del buscador de arriba.
+        if (e.Key == "Escape") { clienteSearchOpen = false; return; }
         if (e.Key != "Enter") return;
+        if (string.IsNullOrWhiteSpace(clienteSearch)) clienteSearchOpen = false;
 
         if (!string.IsNullOrWhiteSpace(clienteSearch))
         {
