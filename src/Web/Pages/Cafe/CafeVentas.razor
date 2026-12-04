@@ -393,6 +393,11 @@
     .nvx-cel:has(select)::after { content: "▼"; position: absolute; right: 4px; bottom: 5px; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; font-size: 8px; color: #374151; pointer-events: none; background: #f3f4f6; border: 1px solid #9ca3af; border-radius: 2px; box-sizing: border-box; }
     .nvx-cel select:focus, .nvx-cel input:focus { outline: 2px solid #16a34a; outline-offset: -1px; }
     .nvx-cel:first-child select { font-weight: 700; }
+    /* 2026-12-04: franja de Entrega debajo del título */
+    .nvx-ent { position: relative; z-index: 56; flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 50px; padding: 4px 22px; background: #fff; border-bottom: 1px solid #e5e7eb; font-size: 0.85rem; box-sizing: border-box; }
+    .nvx-ent-t { white-space: nowrap; }
+    .nvx-ent-pop { position: absolute; top: calc(100% - 2px); left: 400px; width: 660px; max-width: calc(100% - 420px); background: #fff; border: 1.5px solid #2563eb; border-radius: 12px; box-shadow: 0 14px 36px rgba(15,23,42,0.25); padding: 8px 14px 10px; }
+    .nv-form:has(> .nvx-ent) > .modal-header { padding-top: 6px; padding-bottom: 6px; }
     .nvx-cel-mas { height: 30px; min-width: 30px; border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; cursor: pointer; color: #475569; font-size: 0.95rem; padding: 0 6px; }
     .nvx-cel-mas:hover { background: #f3f4f6; }
     .nvx-cel-mas.nvx-cel-aviso { background: #fef2f2; border-color: #f87171; color: #b91c1c; font-weight: 700; }
@@ -422,6 +427,13 @@
         .nvx-cli-caja.nvx-cli2 { min-width: 150px; }
         .nvx-cli2 .nvx-cli-nom { flex-shrink: 1; min-width: 60px; }
         .nvx-cli2 .nvx-cli-tipo { display: none; }
+    }
+    @@media (max-width: 1480px) {   /* notebook chica: botones de arriba resumidos en su dibujito */
+        .nv-form .nvx-largo { display: none; }
+        .nvx-cli-caja.nvx-cli2 { min-width: 260px; }
+        .nvx-cli2 .nvx-cli-dir, .nvx-cli2 .nvx-cli-rs { display: none; }
+        .nvx-cel select { width: 102px; text-overflow: ellipsis; }
+        .nvx-cel input { width: 112px; }
     }
     .nvx-cli-rs { color: #6b7280; font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     .nvx-cli-tipo { color: #6b7280; font-size: 0.7rem; border: 1px solid #e5e7eb; border-radius: 5px; padding: 0 5px; flex: 0 0 auto; }
@@ -1793,7 +1805,7 @@
                     {
                         @* 2026-12-03: "volver a la de siempre" va adentro del botón, para que la barra entre en una línea. *@
                         <span class="nvx-menu">
-                            <button type="button" tabindex="-1" @onclick="() => nvVerMenu = !nvVerMenu" style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; border-radius:999px; padding:0.15rem 0.6rem; font-size:0.78rem; font-weight:600; cursor:pointer; white-space:nowrap;">✨ Versión nueva ▾</button>
+                            <button type="button" tabindex="-1" @onclick="() => nvVerMenu = !nvVerMenu" style="background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; border-radius:999px; padding:0.15rem 0.6rem; font-size:0.78rem; font-weight:600; cursor:pointer; white-space:nowrap;">✨ <span class="nvx-largo">Versión nueva</span> ▾</button>
                             @if (nvVerMenu)
                             {
                                 <div class="nvx-drop" style="left:auto; right:0;">
@@ -1826,6 +1838,52 @@
                     <button class="btn-close" @onclick="CloseForm" style="@(editingVentaId.HasValue ? "color: white;" : "")">&times;</button>
                 </div>
             </div>
+            @* 2026-12-04: versión nueva — la ENTREGA va fija debajo del título y el cliente. Ubicación y
+               transporte se abren flotando, sin correr nada. *@
+            @if (nvNueva)
+            {
+                <div class="nvx-ent">
+                    <b class="nvx-ent-t">🚚 Entrega</b>
+                    @NvFragEntrega
+                    @if (formPorTransporte)
+                    {
+                        <button type="button" tabindex="-1" class="nvx-pill @NvSel("tr")" @onclick='() => NvAbrir("tr")'>🚛 Datos del transporte @(nvPanel == "tr" ? "▴" : "▾")</button>
+                    }
+                    @if (formClienteId > 0)
+                    {
+                        <button type="button" tabindex="-1" class="nvx-pill @NvSel("ubi")" @onclick='() => NvAbrir("ubi")'><b>@(nvPanel == "ubi" ? "−" : "+")</b> 📍 Ubicación <span class="nvx-v">@NvTxtUbicacion()</span></button>
+                    }
+                    @if (nvPanel == "tr" && formPorTransporte)
+                    {
+                        <div class="nvx-ent-pop">@NvFragTransporte</div>
+                    }
+                    @if (nvPanel == "ubi" && formClienteId > 0)
+                    {
+                        <div class="nvx-ent-pop">
+                    @if (nvNueva && formClienteId > 0 && ventaDirecciones.Count > 0)
+                    {
+                        @* 2026-12-03: "Entregar en" (domicilio alternativo) también va adentro de Entrega. *@
+                        var ciEnt = clientes?.FirstOrDefault(c => c.Id == formClienteId);
+                        var domSiempreE = ciEnt is null ? "" : (!string.IsNullOrWhiteSpace(ciEnt.DomicilioEntrega) ? ciEnt.DomicilioEntrega : (ciEnt.Direccion ?? ""));
+                        var altE = 0;
+                        <div style="flex-basis: 100%; display: flex; align-items: center; gap: 0.5rem;">
+                            <span class="nv-lbl" style="color: #166534; font-weight: 600;">🚚 Entregar en</span>
+                            <select class="form-input" style="font-size: 0.8rem; padding: 0.3rem 0.5rem; max-width: 560px;" @onchange="OnVentaDireccionChanged">
+                                <option value="0" selected="@(formClienteDireccionId == 0)">@(string.IsNullOrWhiteSpace(domSiempreE) ? "Domicilio de siempre" : domSiempreE) (domicilio principal)</option>
+                                @foreach (var d in ventaDirecciones)
+                                {
+                                    altE++;
+                                    var etiqE = string.IsNullOrWhiteSpace(d.Etiqueta) ? d.Direccion : $"{d.Etiqueta} — {d.Direccion}";
+                                    <option value="@d.Id" selected="@(formClienteDireccionId == d.Id)">@etiqE (domicilio alternativo @altE)</option>
+                                }
+                            </select>
+                        </div>
+                    }
+                            <div style="flex-basis: 100%;">@NvFragMapa</div>
+                        </div>
+                    }
+                </div>
+            }
             @* 2026-09-15: dos columnas — nv-main (scrollea) y nv-aside (Resumen + Lo que más compra).
                El </div> "huérfano" de 2026-06-17 no era tal: el panel absoluto quedaba afuera del wrapper
                y se posicionaba contra la tarjeta del modal. Ahora es una grilla común (ver .nv-body). *@
@@ -2836,7 +2894,7 @@
                             else
                             {
                                 <input id="nv-producto" class="form-input" @bind="productoSearch" @bind:event="oninput" @bind:after="() => productoHighlight = 0"
-                                       @onfocus="() => productoSearchOpen = true"
+                                       @onfocus='() => { productoSearchOpen = true; if (nvPanel is "tr" or "ubi") nvPanel = null; }'
                                        @onkeydown="OnKeyDownProducto"
                                        autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
                                        placeholder="🔍 SKU, código de barras, nombre, marca... (Enter para seguir)" />
@@ -3652,163 +3710,12 @@
                 @* 2026-09-15: Entrega y "Al emitir" ya NO quedan fijas abajo: son dos tarjetas dentro de la
                    columna que scrollea. El orden del HTML es el mismo de antes (notas → días → envíos). *@
                 <div class="nv-fin">
-                    @if (!modoVentaRapida || nvNueva)
+                    @if (!modoVentaRapida && !nvNueva)
                     {
-                        <div class="nv-card @NvOc("ent") @(nvNueva ? "nvx-panel" : "")" style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+                        <div class="nv-card" style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
                             <div class="nv-card-t" style="flex-basis: 100%; margin-bottom: 0.1rem;">🚚 Entrega</div>
-
-                    @* Dias de visita *@
-                    @* 28/10/2026: el día de HOY siempre marcado (borde naranja + "↑ HOY (28/10/26)" abajo), esté
-                       tildado o no, para no confundirse de día al elegir la entrega. El cartelito va
-                       flotando abajo del botón así los botones no se corren. *@
-                    @{ var hoyNv = DateTimeExt.AhoraAr(); var hoyCodNv = AllWeekDays[((int)hoyNv.DayOfWeek + 6) % 7]; }
-                    <div style="display: inline-flex; align-items: center; gap: 0.25rem; flex-wrap: wrap; padding-bottom: 0.85rem;">
-                        <span style="font-size: 0.68rem; color: #92400e; margin-right: 0.2rem;">Días:</span>
-                        @foreach (var d in AllWeekDays)
-                        {
-                            var onF = formWeekDays.Contains(d);
-                            var esHoy = d == hoyCodNv;
-                            // 01/12/2026: "el día de entrega se ve muy poco" → el elegido va LLENO en azul fuerte,
-                            // letra blanca y más grande; los otros quedan blancos. El borde naranja de HOY se mantiene.
-                            var bgF = onF ? "#1d4ed8" : "white";
-                            var fgF = onF ? "#ffffff" : "#374151";
-                            var bdF = esHoy ? "2px solid #ea580c" : (onF ? "2px solid #1e3a8a" : "1px solid #d1d5db");
-                            var dCaptured = d;
-                            <span style="position: relative; display: inline-flex;">
-                                <button type="button" id="@($"nv-dia-{d}")"
-                                        tabindex="@(d == "LUN" ? 0 : -1)"
-                                        @onclick="() => ToggleFormDay(dCaptured)"
-                                        @onkeydown="@((KeyboardEventArgs e) => OnKeyDownDia(e, dCaptured))"
-                                        title="@(esHoy ? $"Hoy ({hoyNv:dd/MM/yy})" : null)"
-                                        style="padding: @(onF ? "0.3rem 0.6rem" : (esHoy ? "0.2rem 0.4rem" : "0.25rem 0.45rem")); border: @bdF; background: @bgF; color: @fgF; border-radius: 5px; font-weight: @(onF ? 800 : 700); font-size: @(onF ? "0.9rem" : "0.7rem"); cursor: pointer; min-width: 34px;@(onF ? " box-shadow: 0 2px 6px rgba(29,78,216,0.35);" : "")">@(onF ? "✓ " : "")@d</button>
-                                @if (esHoy)
-                                {
-                                    <span style="position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 1px; white-space: nowrap; font-size: 0.6rem; font-weight: 800; color: #ea580c; pointer-events: none;">↑ HOY (@hoyNv.ToString("dd/MM/yy"))</span>
-                                }
-                            </span>
-                        }
-                    </div>
-
-                    @* Radar / Retira / Transporte *@
-                    @{
-                        var radarBgF = formEnRadar ? "#1d4ed8" : "white";
-                        var radarFgF = formEnRadar ? "white" : "#374151";
-                        var retiraBgF = formRetira ? "#16a34a" : "white";
-                        var retiraFgF = formRetira ? "white" : "#374151";
-                        var trBgF = formPorTransporte ? "#ea580c" : "white";
-                        var trFgF = formPorTransporte ? "white" : "#374151";
-                    }
-                    @* 2026-07-01: TODOS con tabindex=-1: solo se llega por flechas desde LUN.
-                       Tab desde LUN o desde estos elementos salta directo a Enviar al emitir (Mail). *@
-                    <div style="display: inline-flex; gap: 0.3rem; flex-wrap: wrap;">
-                        <button type="button" id="nv-radar" tabindex="-1" @onclick="ToggleEnRadar"
-                                @onkeydown="@((KeyboardEventArgs e) => OnKeyDownEntrega(e, "nv-radar"))"
-                                title="El cliente ve 'a coordinar'"
-                                style="padding: 0.25rem 0.55rem; border: 1px solid #1e3a8a; background: @radarBgF; color: @radarFgF; border-radius: 5px; font-weight: 700; font-size: 0.7rem; cursor: pointer;">@(formEnRadar ? "✓ " : "")🛰 RADAR</button>
-                        <button type="button" id="nv-retira" tabindex="-1" @onclick="ToggleRetira"
-                                @onkeydown="@((KeyboardEventArgs e) => OnKeyDownEntrega(e, "nv-retira"))"
-                                title="Retira en local"
-                                style="padding: 0.25rem 0.55rem; border: 1px solid #15803d; background: @retiraBgF; color: @retiraFgF; border-radius: 5px; font-weight: 700; font-size: 0.7rem; cursor: pointer;">@(formRetira ? "✓ " : "")🚗 RETIRA</button>
-                        <button type="button" id="nv-transporte" tabindex="-1" @onclick="ToggleTransporte"
-                                @onkeydown="@((KeyboardEventArgs e) => OnKeyDownEntrega(e, "nv-transporte"))"
-                                title="Por empresa de transporte"
-                                style="padding: 0.25rem 0.55rem; border: 1px solid #c2410c; background: @trBgF; color: @trFgF; border-radius: 5px; font-weight: 700; font-size: 0.7rem; cursor: pointer;">@(formPorTransporte ? "✓ " : "")🚛 TRANSPORTE</button>
-                    </div>
-
-                    @* Repartidor *@
-                    <div style="display: inline-flex; align-items: center; gap: 0.35rem;">
-                        <span style="font-size: 0.68rem; color: #92400e; white-space: nowrap;">Repartidor:</span>
-                        <select id="nv-repartidor" tabindex="-1" class="form-input" @bind="formEntregaPor"
-                                @onkeydown="@((KeyboardEventArgs e) => OnKeyDownEntrega(e, "nv-repartidor"))"
-                                style="font-size: 0.78rem; padding: 0.25rem 0.45rem; min-width: 160px;">
-                            <option value="">— sin asignar —</option>
-                            @foreach (var nom in EntregaResponsables)
-                            {
-                                <option value="@nom">@nom</option>
-                            }
-                            <option value="Logística tercerizada">📦 Logística tercerizada</option>
-                        </select>
-                    </div>
-
-                    @* Cobrar al guardar (solo NUEVA) — o saldo summary (EDIT) *@
-                    @if (editingVentaId.HasValue && saldosPorVenta.TryGetValue(editingVentaId.Value, out var saldoEditH2))
-                    {
-                        var totalEditH2 = ventas?.FirstOrDefault(v => v.Id == editingVentaId.Value)?.Total ?? 0m;
-                        var pagadoEditH2 = totalEditH2 - saldoEditH2;
-                        <span style="font-size: 0.78rem; padding: 0.3rem 0.6rem; border-radius:6px; background: @(saldoEditH2 <= 0.01m ? "#dcfce7" : pagadoEditH2 > 0.01m ? "#fef3c7" : "#fee2e2");">
-                            @if (saldoEditH2 <= 0.01m) { <strong style="color:#166534;">✅ PAGADA</strong> }
-                            else if (pagadoEditH2 > 0.01m) { <strong style="color:#92400e;">⚠ Pagó $@FormatMoney(pagadoEditH2), debe $@FormatMoney(saldoEditH2)</strong> }
-                            else { <strong style="color:#991b1b;">⏳ Sin cobranzas · saldo $@FormatMoney(saldoEditH2)</strong> }
-                        </span>
-                    }
-                    else if (!editingVentaId.HasValue && !modoVentaRapida)
-                    {
-                        <label style="display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; font-size: 0.8rem; font-weight: 600; color: #166534;">
-                            <input id="nv-cobrar" type="checkbox" tabindex="-1" @bind="formIsPaid"
-                                   @onkeydown="@((KeyboardEventArgs e) => OnKeyDownEntrega(e, "nv-cobrar"))"
-                                   style="margin: 0;" />
-                            💰 Cobrar al guardar
-                        </label>
-                    }
-
-                    @* Inputs de transporte (cuando aplica) *@
-                    @if (formPorTransporte)
-                    {
-                        <div style="display: inline-flex; gap: 0.4rem; flex-basis: 100%; flex-wrap: wrap; align-items: center; margin-top: 0.2rem;">
-                            <select class="form-input" @bind="formTransporteId" style="font-size: 0.78rem; padding: 0.3rem 0.5rem; min-width: 200px;">
-                                <option value="0">— Elegí transporte —</option>
-                                @foreach (var tr in ventaTransportes)
-                                {
-                                    <option value="@tr.Id">@tr.Nombre@(string.IsNullOrWhiteSpace(tr.Localidad) ? "" : $" · {tr.Localidad}")</option>
-                                }
-                            </select>
-                            <a href="/cafe/configuracion" target="_blank" title="Agregar o editar transportes" style="font-size: 0.72rem; color: #2563eb; text-decoration: none; white-space: nowrap;">⚙ administrar</a>
-
-                            <span style="font-size: 0.7rem; color: #92400e;">Bultos:</span>
-                            <input type="number" min="1" class="form-input" @bind="formCantidadBultos" style="font-size: 0.78rem; padding: 0.3rem 0.4rem; width: 64px;" />
-
-                            <label style="font-size: 0.75rem; display: inline-flex; align-items: center; gap: 0.25rem; cursor: pointer;">
-                                <input type="checkbox" @bind="formEsFragil" style="margin: 0;" /> Frágil
-                            </label>
-                        </div>
-                        @if (formTransporteId == 0)
-                        {
-                            <div style="display: inline-flex; gap: 0.35rem; flex-basis: 100%; margin-top: 0.25rem;">
-                                <input class="form-input" @bind="formTransporteEmpresa" placeholder="…o escribí la empresa a mano (Andreani, Cruz del Sur…)" style="font-size: 0.78rem; padding: 0.3rem 0.5rem; flex: 1; max-width: 320px;" />
-                                <input class="form-input" @bind="formTransporteDestino" placeholder="Destino (ciudad/sucursal)" style="font-size: 0.78rem; padding: 0.3rem 0.5rem; flex: 1; max-width: 320px;" />
-                            </div>
-                        }
-                        @if (!ventaTransportes.Any())
-                        {
-                            <div style="flex-basis: 100%; font-size: 0.7rem; color: #9ca3af; margin-top: 0.15rem;">
-                                No tenés transportes cargados. Podés escribir a mano o cargarlos en <a href="/cafe/configuracion" target="_blank" style="color: #2563eb;">Configuración del sistema</a>.
-                            </div>
-                        }
-                    }
-                    @if (nvNueva && formClienteId > 0 && ventaDirecciones.Count > 0)
-                    {
-                        @* 2026-12-03: "Entregar en" (domicilio alternativo) también va adentro de Entrega. *@
-                        var ciEnt = clientes?.FirstOrDefault(c => c.Id == formClienteId);
-                        var domSiempreE = ciEnt is null ? "" : (!string.IsNullOrWhiteSpace(ciEnt.DomicilioEntrega) ? ciEnt.DomicilioEntrega : (ciEnt.Direccion ?? ""));
-                        var altE = 0;
-                        <div style="flex-basis: 100%; display: flex; align-items: center; gap: 0.5rem;">
-                            <span class="nv-lbl" style="color: #166534; font-weight: 600;">🚚 Entregar en</span>
-                            <select class="form-input" style="font-size: 0.8rem; padding: 0.3rem 0.5rem; max-width: 560px;" @onchange="OnVentaDireccionChanged">
-                                <option value="0" selected="@(formClienteDireccionId == 0)">@(string.IsNullOrWhiteSpace(domSiempreE) ? "Domicilio de siempre" : domSiempreE) (domicilio principal)</option>
-                                @foreach (var d in ventaDirecciones)
-                                {
-                                    altE++;
-                                    var etiqE = string.IsNullOrWhiteSpace(d.Etiqueta) ? d.Direccion : $"{d.Etiqueta} — {d.Direccion}";
-                                    <option value="@d.Id" selected="@(formClienteDireccionId == d.Id)">@etiqE (domicilio alternativo @altE)</option>
-                                }
-                            </select>
-                        </div>
-                    }
-                    @if (nvNueva && formClienteId > 0)
-                    {
-                        @* 2026-12-03: la ubicación en el mapa va adentro de Entrega (es dónde se entrega). *@
-                        <div style="flex-basis: 100%; border-top: 1px solid #f1f5f9; padding-top: 0.3rem;">@NvFragMapa</div>
-                    }
+                            @NvFragEntrega
+                            @NvFragTransporte
                         </div>
                     }
                     <div class="nv-card @(preguntarResubir ? "" : NvOc("env")) @(nvNueva ? "nvx-panel" : "")" style="display: flex; flex-direction: column; gap: 0.4rem; min-width: 0;">
@@ -4123,7 +4030,6 @@
                 @if (nvNueva)
                 {
                     <div class="nvx-bar">
-                        <button type="button" tabindex="-1" class="nvx-pill @NvSel("ent")" @onclick='() => NvAbrir("ent")'>🚚 <b>Entrega</b> <span class="nvx-v">@NvTxtEntrega()</span></button>
                         <button type="button" tabindex="-1" class="nvx-pill @NvSel("cli") @(string.IsNullOrWhiteSpace(formObservaciones) ? "nvx-off" : "")" @onclick='() => NvAbrir("cli")'>🧾 <b>Nota cliente</b> <span class="nvx-v">@NvCorto(formObservaciones)</span></button>
                         @* 2026-12-03: "Nota depósito" + botón "↗ Ventana" afuera (abre directo la ventanita movible). *@
                         <span class="nvx-pill nvx-maq @NvSel("dep") @(string.IsNullOrWhiteSpace(formComentarioArmado) ? "nvx-off" : "")">
@@ -6209,18 +6115,13 @@
         return n > 1 ? $"{l} (+{n - 1})" : l;
     }
 
-    private string NvTxtEntrega()
+    private string NvTxtUbicacion()
     {
-        var r = ResumenEntregaCierre();
-        if (string.IsNullOrWhiteSpace(r)) r = "sin día";
-        r = r.ToLowerInvariant();
-        if (r.StartsWith("sin día")) r = "sin día";
-        r = char.ToUpper(r[0]) + r[1..];
-        if (!string.IsNullOrWhiteSpace(formEntregaPor)) r = $"{r} · {formEntregaPor}";
-        // 2026-12-03: el mapa vive adentro de Entrega.
-        if (formClienteId > 0 && !modoVentaRapida && (formSumarAlMapa || !string.IsNullOrWhiteSpace(formMapeoLink)))
-            r += formSumarAlMapa ? " · 📍 se suma al mapa" : " · 📍 con ubicación";
-        return r;
+        var p = new List<string>();
+        if (formClienteDireccionId != 0) p.Add("otro domicilio");
+        if (formSumarAlMapa) p.Add("se suma al mapa");
+        else if (!string.IsNullOrWhiteSpace(formMapeoLink)) p.Add("cargada ✓");
+        return string.Join(" · ", p);
     }
 
     private string NvTxtEnvio()
@@ -6317,7 +6218,7 @@
                         </span>
                         @if (bonifVenta?.Vigente == true)
                         {
-                            <button type="button" tabindex="-1" class="nvx-pill @NvSel("bonif")" @onclick='() => NvAbrir("bonif")' title="Plan de bonificación del cliente">🎁 <span class="nvx-v">Bonificación</span></button>
+                            <button type="button" tabindex="-1" class="nvx-pill @NvSel("bonif")" @onclick='() => NvAbrir("bonif")' title="Plan de bonificación del cliente">🎁 <span class="nvx-v nvx-largo">Bonificación</span></button>
                         }
                         <span class="nvx-menu">
                             <button type="button" tabindex="-1" class="nvx-pill @(nvCliMenu ? "nvx-sel" : "")" @onclick="() => nvCliMenu = !nvCliMenu">👤 <b>Cliente</b> ▾</button>
@@ -6524,6 +6425,141 @@
                                                 OnCerrar="() => especialesAbierto = false" />
                     }
                 }
+    </div>;
+
+    // 2026-12-04: días, Radar/Retira/Transporte, repartidor y cobrar. Mismo código en las dos versiones.
+    private RenderFragment NvFragEntrega => @<div style="display: contents;">
+
+                    @* Dias de visita *@
+                    @* 28/10/2026: el día de HOY siempre marcado (borde naranja + "↑ HOY (28/10/26)" abajo), esté
+                       tildado o no, para no confundirse de día al elegir la entrega. El cartelito va
+                       flotando abajo del botón así los botones no se corren. *@
+                    @{ var hoyNv = DateTimeExt.AhoraAr(); var hoyCodNv = AllWeekDays[((int)hoyNv.DayOfWeek + 6) % 7]; }
+                    <div style="display: inline-flex; align-items: center; gap: 0.25rem; flex-wrap: wrap; padding-bottom: 0.85rem;">
+                        <span style="font-size: 0.68rem; color: #92400e; margin-right: 0.2rem;">Días:</span>
+                        @foreach (var d in AllWeekDays)
+                        {
+                            var onF = formWeekDays.Contains(d);
+                            var esHoy = d == hoyCodNv;
+                            // 01/12/2026: "el día de entrega se ve muy poco" → el elegido va LLENO en azul fuerte,
+                            // letra blanca y más grande; los otros quedan blancos. El borde naranja de HOY se mantiene.
+                            var bgF = onF ? "#1d4ed8" : "white";
+                            var fgF = onF ? "#ffffff" : "#374151";
+                            var bdF = esHoy ? "2px solid #ea580c" : (onF ? "2px solid #1e3a8a" : "1px solid #d1d5db");
+                            var dCaptured = d;
+                            <span style="position: relative; display: inline-flex;">
+                                <button type="button" id="@($"nv-dia-{d}")"
+                                        tabindex="@(d == "LUN" ? 0 : -1)"
+                                        @onclick="() => ToggleFormDay(dCaptured)"
+                                        @onkeydown="@((KeyboardEventArgs e) => OnKeyDownDia(e, dCaptured))"
+                                        title="@(esHoy ? $"Hoy ({hoyNv:dd/MM/yy})" : null)"
+                                        style="padding: @(onF ? "0.3rem 0.6rem" : (esHoy ? "0.2rem 0.4rem" : "0.25rem 0.45rem")); border: @bdF; background: @bgF; color: @fgF; border-radius: 5px; font-weight: @(onF ? 800 : 700); font-size: @(onF ? "0.9rem" : "0.7rem"); cursor: pointer; min-width: 34px;@(onF ? " box-shadow: 0 2px 6px rgba(29,78,216,0.35);" : "")">@(onF ? "✓ " : "")@d</button>
+                                @if (esHoy)
+                                {
+                                    <span style="position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 1px; white-space: nowrap; font-size: 0.6rem; font-weight: 800; color: #ea580c; pointer-events: none;">↑ HOY (@hoyNv.ToString("dd/MM/yy"))</span>
+                                }
+                            </span>
+                        }
+                    </div>
+
+                    @* Radar / Retira / Transporte *@
+                    @{
+                        var radarBgF = formEnRadar ? "#1d4ed8" : "white";
+                        var radarFgF = formEnRadar ? "white" : "#374151";
+                        var retiraBgF = formRetira ? "#16a34a" : "white";
+                        var retiraFgF = formRetira ? "white" : "#374151";
+                        var trBgF = formPorTransporte ? "#ea580c" : "white";
+                        var trFgF = formPorTransporte ? "white" : "#374151";
+                    }
+                    @* 2026-07-01: TODOS con tabindex=-1: solo se llega por flechas desde LUN.
+                       Tab desde LUN o desde estos elementos salta directo a Enviar al emitir (Mail). *@
+                    <div style="display: inline-flex; gap: 0.3rem; flex-wrap: wrap;">
+                        <button type="button" id="nv-radar" tabindex="-1" @onclick="ToggleEnRadar"
+                                @onkeydown="@((KeyboardEventArgs e) => OnKeyDownEntrega(e, "nv-radar"))"
+                                title="El cliente ve 'a coordinar'"
+                                style="padding: 0.25rem 0.55rem; border: 1px solid #1e3a8a; background: @radarBgF; color: @radarFgF; border-radius: 5px; font-weight: 700; font-size: 0.7rem; cursor: pointer;">@(formEnRadar ? "✓ " : "")🛰 RADAR</button>
+                        <button type="button" id="nv-retira" tabindex="-1" @onclick="ToggleRetira"
+                                @onkeydown="@((KeyboardEventArgs e) => OnKeyDownEntrega(e, "nv-retira"))"
+                                title="Retira en local"
+                                style="padding: 0.25rem 0.55rem; border: 1px solid #15803d; background: @retiraBgF; color: @retiraFgF; border-radius: 5px; font-weight: 700; font-size: 0.7rem; cursor: pointer;">@(formRetira ? "✓ " : "")🚗 RETIRA</button>
+                        <button type="button" id="nv-transporte" tabindex="-1" @onclick="ToggleTransporte"
+                                @onkeydown="@((KeyboardEventArgs e) => OnKeyDownEntrega(e, "nv-transporte"))"
+                                title="Por empresa de transporte"
+                                style="padding: 0.25rem 0.55rem; border: 1px solid #c2410c; background: @trBgF; color: @trFgF; border-radius: 5px; font-weight: 700; font-size: 0.7rem; cursor: pointer;">@(formPorTransporte ? "✓ " : "")🚛 TRANSPORTE</button>
+                    </div>
+
+                    @* Repartidor *@
+                    <div style="display: inline-flex; align-items: center; gap: 0.35rem;">
+                        <span style="font-size: 0.68rem; color: #92400e; white-space: nowrap;">Repartidor:</span>
+                        <select id="nv-repartidor" tabindex="-1" class="form-input" @bind="formEntregaPor"
+                                @onkeydown="@((KeyboardEventArgs e) => OnKeyDownEntrega(e, "nv-repartidor"))"
+                                style="font-size: 0.78rem; padding: 0.25rem 0.45rem; min-width: 160px;">
+                            <option value="">— sin asignar —</option>
+                            @foreach (var nom in EntregaResponsables)
+                            {
+                                <option value="@nom">@nom</option>
+                            }
+                            <option value="Logística tercerizada">📦 Logística tercerizada</option>
+                        </select>
+                    </div>
+
+                    @* Cobrar al guardar (solo NUEVA) — o saldo summary (EDIT) *@
+                    @if (editingVentaId.HasValue && saldosPorVenta.TryGetValue(editingVentaId.Value, out var saldoEditH2))
+                    {
+                        var totalEditH2 = ventas?.FirstOrDefault(v => v.Id == editingVentaId.Value)?.Total ?? 0m;
+                        var pagadoEditH2 = totalEditH2 - saldoEditH2;
+                        <span style="font-size: 0.78rem; padding: 0.3rem 0.6rem; border-radius:6px; background: @(saldoEditH2 <= 0.01m ? "#dcfce7" : pagadoEditH2 > 0.01m ? "#fef3c7" : "#fee2e2");">
+                            @if (saldoEditH2 <= 0.01m) { <strong style="color:#166534;">✅ PAGADA</strong> }
+                            else if (pagadoEditH2 > 0.01m) { <strong style="color:#92400e;">⚠ Pagó $@FormatMoney(pagadoEditH2), debe $@FormatMoney(saldoEditH2)</strong> }
+                            else { <strong style="color:#991b1b;">⏳ Sin cobranzas · saldo $@FormatMoney(saldoEditH2)</strong> }
+                        </span>
+                    }
+                    else if (!editingVentaId.HasValue && !modoVentaRapida)
+                    {
+                        <label style="display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; font-size: 0.8rem; font-weight: 600; color: #166534;">
+                            <input id="nv-cobrar" type="checkbox" tabindex="-1" @bind="formIsPaid"
+                                   @onkeydown="@((KeyboardEventArgs e) => OnKeyDownEntrega(e, "nv-cobrar"))"
+                                   style="margin: 0;" />
+                            💰 Cobrar al guardar
+                        </label>
+                    }
+
+    </div>;
+    private RenderFragment NvFragTransporte => @<div style="display: contents;">
+                    @* Inputs de transporte (cuando aplica) *@
+                    @if (formPorTransporte)
+                    {
+                        <div style="display: inline-flex; gap: 0.4rem; flex-basis: 100%; flex-wrap: wrap; align-items: center; margin-top: 0.2rem;">
+                            <select class="form-input" @bind="formTransporteId" style="font-size: 0.78rem; padding: 0.3rem 0.5rem; min-width: 200px;">
+                                <option value="0">— Elegí transporte —</option>
+                                @foreach (var tr in ventaTransportes)
+                                {
+                                    <option value="@tr.Id">@tr.Nombre@(string.IsNullOrWhiteSpace(tr.Localidad) ? "" : $" · {tr.Localidad}")</option>
+                                }
+                            </select>
+                            <a href="/cafe/configuracion" target="_blank" title="Agregar o editar transportes" style="font-size: 0.72rem; color: #2563eb; text-decoration: none; white-space: nowrap;">⚙ administrar</a>
+
+                            <span style="font-size: 0.7rem; color: #92400e;">Bultos:</span>
+                            <input type="number" min="1" class="form-input" @bind="formCantidadBultos" style="font-size: 0.78rem; padding: 0.3rem 0.4rem; width: 64px;" />
+
+                            <label style="font-size: 0.75rem; display: inline-flex; align-items: center; gap: 0.25rem; cursor: pointer;">
+                                <input type="checkbox" @bind="formEsFragil" style="margin: 0;" /> Frágil
+                            </label>
+                        </div>
+                        @if (formTransporteId == 0)
+                        {
+                            <div style="display: inline-flex; gap: 0.35rem; flex-basis: 100%; margin-top: 0.25rem;">
+                                <input class="form-input" @bind="formTransporteEmpresa" placeholder="…o escribí la empresa a mano (Andreani, Cruz del Sur…)" style="font-size: 0.78rem; padding: 0.3rem 0.5rem; flex: 1; max-width: 320px;" />
+                                <input class="form-input" @bind="formTransporteDestino" placeholder="Destino (ciudad/sucursal)" style="font-size: 0.78rem; padding: 0.3rem 0.5rem; flex: 1; max-width: 320px;" />
+                            </div>
+                        }
+                        @if (!ventaTransportes.Any())
+                        {
+                            <div style="flex-basis: 100%; font-size: 0.7rem; color: #9ca3af; margin-top: 0.15rem;">
+                                No tenés transportes cargados. Podés escribir a mano o cargarlos en <a href="/cafe/configuracion" target="_blank" style="color: #2563eb;">Configuración del sistema</a>.
+                            </div>
+                        }
+                    }
     </div>;
 
     private RenderFragment NvFragMapa => @<div style="display: contents;">
@@ -10332,6 +10368,7 @@
         else
         {
             formPorTransporte = true;
+            if (nvNueva) nvPanel = "tr";   // 2026-12-04: se abren los datos del transporte debajo de la franja
             formEnRadar = false;
             formRetira = false;
             // Traer la lista de transportes para el selector (fresca por si agregaron uno)
@@ -11974,7 +12011,7 @@
     private async Task FocusFieldAsync(string id)
     {
         // 2026-12-02: versión nueva — al pasar a cargar productos se cierra la cabecera flotante.
-        if (id == "nv-producto" && nvPanel == "cab") { nvPanel = null; StateHasChanged(); await Task.Delay(20); }
+        if (id == "nv-producto" && nvPanel is ("cab" or "tr" or "ubi")) { nvPanel = null; StateHasChanged(); await Task.Delay(20); }
         try { await JS.InvokeVoidAsync("focusElementById", id); }
         catch { /* el elemento puede no estar todavia en el DOM en ese instante */ }
     }
