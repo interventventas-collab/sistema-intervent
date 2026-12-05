@@ -34,16 +34,16 @@ public class TelefonoController : ControllerBase
     public static readonly List<InternoDto> Guia = new()
     {
         new("Oficina (todos)", "200", "Oficina"),
-        new("Teléfono fijo", "101", "Oficina"),
-        new("Osmar", "201", "Oficina"),
-        new("Germán", "202", "Oficina"),
-        new("Gabriel", "203", "Oficina"),
+        new("Teléfono IP", "101", "Oficina"),
+        new("Osmar app", "201", "Oficina"),
+        new("Germán app", "202", "Oficina"),
+        new("Gabriel app", "203", "Oficina"),
         new("Depósito", "210", "Depósito"),
-        new("Alexis", "211", "Depósito"),
-        new("Walter", "212", "Depósito"),
-        new("Rodrigo", "213", "Depósito"),
-        new("Benjamín", "214", "Depósito"),
-        new("Gonzalo", "215", "Depósito"),
+        new("Alexis app", "211", "Depósito"),
+        new("Walter app", "212", "Depósito"),
+        new("Rodrigo app", "213", "Depósito"),
+        new("Benjamín app", "214", "Depósito"),
+        new("Gonzalo app", "215", "Depósito"),
         new("Tostadero", "230", "Depósito"),   // 2026-11-26: tablet del tostadero
     };
 
@@ -241,7 +241,7 @@ public class TelefonoController : ControllerBase
         if (rep == null || string.IsNullOrWhiteSpace(TelefonoCentralService.Secreto) || string.IsNullOrWhiteSpace(WsUrl))
             return new TelefonoConfigDto(false, "", "", "", "", "", new());
         // 2026-11-26: en el celu aparecen en este orden: Oficina (todos), Deposito, Osmar, Telefono fijo
-        var oficina = new List<InternoDto> { new("Oficina", "200", ""), new("Depósito", "210", ""), new("Osmar", "201", ""), new("Teléfono fijo", "101", "") };
+        var oficina = new List<InternoDto> { new("Oficina", "200", ""), new("Depósito", "210", ""), new("Osmar app", "201", ""), new("Teléfono IP", "101", "") };
         return new TelefonoConfigDto(true, WsUrl, Dominio, "220", TelefonoCentralService.Clave("220"), rep.Nombre, oficina);
     }
 
