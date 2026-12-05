@@ -4285,7 +4285,7 @@ public class CafeVentasController : ControllerBase
         return CondicionesIvaValidas.Contains(v) ? v : "CF";
     }
 
-    private static readonly string[] CondicionesPagoValidas = { "EFECTIVO", "TRANSFERENCIA", "DEBITO", "CREDITO", "CTA_CORRIENTE", "CHEQUE", "V_PRIVADO" };
+    private static readonly string[] CondicionesPagoValidas = { "EFECTIVO", "TRANSFERENCIA", "MERCADOPAGO", "DEBITO", "CREDITO", "CTA_CORRIENTE", "CHEQUE", "V_PRIVADO" };
     private static string NormCondicionPago(string? s)
     {
         if (string.IsNullOrWhiteSpace(s)) return "EFECTIVO";

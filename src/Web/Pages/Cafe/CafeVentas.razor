@@ -481,6 +481,10 @@
     .nvx-cel select:focus, .nvx-cel input:focus { outline: 2px solid #16a34a; outline-offset: -1px; }
     .nvx-cel:first-child select { font-weight: 700; }
     .nvx-pago-t { white-space: nowrap; }
+    .nvx-siem { margin-left: 5px; display: inline-flex; align-items: center; gap: 3px; color: #6b7280; font-size: 0.66rem; text-transform: none; letter-spacing: 0; cursor: pointer; font-weight: 600; }
+    .nvx-siem i { width: 10px; height: 10px; border: 1.3px solid #9ca3af; border-radius: 2px; background: #fff; display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 8px; line-height: 1; }
+    .nvx-siem.on { color: #15803d; } .nvx-siem.on i { background: #16a34a; border-color: #16a34a; color: #fff; } .nvx-siem.on i::after { content: "✓"; }
+    .nvx-siem:hover { color: #111827; }
     .nvx-pago-u { margin-left: 5px; color: #1d4ed8; font-size: 0.7rem; text-transform: none; letter-spacing: 0; cursor: pointer; }
     .nvx-pago-u:hover { text-decoration: underline; }
     .nvx-pago-fondo { position: fixed; inset: 0; z-index: 119; cursor: default; }
@@ -529,7 +533,7 @@
         .nvx-cli2 .nvx-cli-rs { display: none; }
         .nvx-cel select { width: 102px; text-overflow: ellipsis; }
         .nvx-cel input { width: 112px; }
-        .nvx-pago-t > span:first-child { display: none; } .nvx-pago-u { margin-left: 0; }
+        .nvx-pago-t > span:first-child { display: none; } .nvx-pago-u, .nvx-siem { margin-left: 0; }
     }
     /* factura: hay una celda más (empresa) → se achica lo de al lado para que no se encime la fecha */
     @@media (max-width: 1850px) {
@@ -537,7 +541,7 @@
         .nvx-linea-tit:has(.nvx-cel:nth-of-type(5)) .nvx-cli-caja.nvx-cli2 { min-width: 260px; }
         .nvx-linea-tit .nvx-cel:nth-of-type(5) input { width: 112px; }
         .nvx-cels:has(.nvx-cel:nth-of-type(5)) select { width: 118px; text-overflow: ellipsis; }
-        .nvx-cels:has(.nvx-cel:nth-of-type(5)) .nvx-pago-t > span:first-child { display: none; } .nvx-cels:has(.nvx-cel:nth-of-type(5)) .nvx-pago-u { margin-left: 0; }
+        .nvx-cels:has(.nvx-cel:nth-of-type(5)) .nvx-pago-t > span:first-child { display: none; } .nvx-cels:has(.nvx-cel:nth-of-type(5)) .nvx-pago-u, .nvx-cels:has(.nvx-cel:nth-of-type(5)) .nvx-siem { margin-left: 0; }
     }
     @@media (max-width: 1450px) {
         .nvx-linea-tit:has(.nvx-cel:nth-of-type(5)) .nvx-cli-caja.nvx-cli2 { min-width: 190px; }
@@ -6142,6 +6146,22 @@
         }
     </span>;
 
+    // ── 2026-12-05: tilde "siempre así" a la vista, al lado de COMPROBANTE (antes sólo adentro de "⋯") ──
+    private bool NvSiempreVisible => formClienteId > 0 && !modoVentaRapida;
+    private bool NvSiempreOn => PreferidoDelCliente() == CategoriaComprobante(formTipoComprobante);
+    private Task NvToggleSiempre() => GuardarComprobantePreferidoAsync(NvSiempreOn ? "" : CategoriaComprobante(formTipoComprobante));
+    private string NvSiempreTitulo => NvSiempreOn
+        ? $"A este cliente le sale siempre {NombrePreferido(CategoriaComprobante(formTipoComprobante))}. Tocá para que se elija cada vez"
+        : $"Tocá para que a este cliente le salga siempre {NombrePreferido(CategoriaComprobante(formTipoComprobante))}";
+    private RenderFragment NvFragSiempre => @<span class="nvx-pago-w" @onclick:preventDefault="true" @onclick:stopPropagation="true">
+        @if (NvSiempreVisible)
+        {
+            <span id="nv-siempre" class="nvx-siem @(NvSiempreOn ? "on" : "")" role="button"
+                  title="@NvSiempreTitulo"
+                  @onclick="NvToggleSiempre"><i></i>siempre así</span>
+        }
+    </span>;
+
     private void NvCerrarPac() { if (nvPanel == "pac") nvPanel = null; }
     private void NvAbrir(string k) => nvPanel = nvPanel == k ? null : k;
 
@@ -6285,7 +6305,7 @@
                            MISMOS datos que la cabecera de siempre; "⋯" abre lo poco que queda (siempre así, IVA en
                            presupuesto, concepto AFIP) y el ⚠ aparece cuando algo no cierra. *@
                         <span class="nvx-cels">
-                            <label class="nvx-cel"><small>Comprobante</small>
+                            <label class="nvx-cel"><small class="@(NvSiempreVisible ? "nvx-pago-t" : "")"><span>Comprobante</span>@NvFragSiempre</small>
                                 <select @bind="formTipoComprobante" @bind:after="OnTipoComprobanteChanged">
                                     <option value="X">Cotización X</option>
                                     <option value="PRO">Presupuesto</option>
