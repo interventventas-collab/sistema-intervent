@@ -20,7 +20,7 @@ public static class AlqListadoService
     {
         ("numero", "Número", 1.9f), ("evento", "Evento", 1.6f), ("entrega", "Entrega", 1.3f), ("retiro", "Retiro", 1.3f),
         ("cliente", "Cliente", 2.2f), ("telefono", "Teléfono", 1.5f), ("direccion", "Dirección", 2.4f),
-        ("lleva", "Qué lleva", 3f), ("comentarios", "Comentarios", 2f),
+        ("lleva", "Qué lleva", 3f), ("productos", "Cantidad por producto", 0f), ("comentarios", "Comentarios", 2f),
         ("total", "Total", 1.5f), ("cobrado", "Cobrado", 1.5f), ("falta", "Falta cobrar", 1.5f),
     };
 
@@ -48,6 +48,17 @@ public static class AlqListadoService
         string.IsNullOrWhiteSpace(r.NotaEntrega) ? null : "Entrega: " + r.NotaEntrega,
         string.IsNullOrWhiteSpace(r.NotaRetiro) ? null : "Retiro: " + r.NotaRetiro,
     }.Where(x => x is not null));
+
+    /// <summary>2026-12-05: "Cantidad por producto" = una columna por equipo del catálogo, con el número solo para poder sumar.
+    /// Mismo orden que Alquileres → Equipos (silla sin apoyabrazos primero); solo los que aparecen en lo que se baja.</summary>
+    private static List<AlqEquipo> Productos(IEnumerable<AlqReserva> rs) => rs.SelectMany(r => r.Items)
+        .Where(i => i.EquipoId.HasValue && i.EquipoNav is not null).Select(i => i.EquipoNav!)
+        .GroupBy(e => e.Id).Select(g => g.First())
+        .OrderBy(e => e.Orden == 0).ThenBy(e => e.Orden).ThenBy(e => e.Nombre).ToList();
+
+    /// <summary>Cuántos de ese equipo lleva la reserva (en "Pendientes de retiro", los que faltan volver). Las canceladas no cuentan.</summary>
+    private static int Cant(AlqReserva r, int equipoId, bool porRetiro) => Cancelada(r) ? 0 : r.Items
+        .Where(i => i.EquipoId == equipoId).Sum(i => porRetiro ? i.Cantidad - i.CantidadDevuelta : i.Cantidad);
 
     private static List<AlqReserva> Ordenar(IEnumerable<AlqReserva> rs, bool porRetiro) =>
         rs.OrderBy(r => Dia(r, porRetiro)).ThenBy(r => AlqTexto.Hora(porRetiro ? r.HoraRetiro : r.HoraInicio) is { Length: > 0 } h ? h : "99").ThenBy(r => r.Id).ToList();
@@ -103,6 +114,15 @@ public static class AlqListadoService
                 case "telefono": Columna(c.Titulo, r => r.ClienteNav?.Telefono ?? "", null, 18); break;
                 case "direccion": Columna(c.Titulo, r => r.DireccionEvento ?? "", null, 38); break;
                 case "lleva": Columna(c.Titulo, r => Lleva(r, porRetiro), null, 50); break;
+                case "productos":
+                    foreach (var e in Productos(rs))
+                    {
+                        Columna(e.Nombre, r => Cant(r, e.Id, porRetiro) is int n and > 0 ? (XLCellValue)n : Blank.Value, "#,##0", 14);
+                        var t = ws.Cell(ultima + 1, col);
+                        t.FormulaA1 = $"SUBTOTAL(109,{ws.Cell(2, col).Address}:{ws.Cell(ultima, col).Address})";
+                        t.Style.Font.Bold = true; t.Style.NumberFormat.Format = "#,##0";
+                    }
+                    break;
                 case "comentarios": Columna(c.Titulo, r => Comentarios(r), null, 36); break;
                 case "total": Plata(c.Titulo, r => r.MontoTotal); break;
                 case "cobrado": Plata(c.Titulo, Cobrado); break;
@@ -110,6 +130,10 @@ public static class AlqListadoService
             }
         }
         ws.Row(1).Style.Font.Bold = true;
+        ws.Row(1).Style.Alignment.WrapText = true;
+        // Renglón de totales (plata y productos): se aclara en la primera columna si está libre.
+        if (!ws.Row(ultima + 1).IsEmpty() && ws.Cell(ultima + 1, 1).IsEmpty())
+        { ws.Cell(ultima + 1, 1).Value = "Total"; ws.Cell(ultima + 1, 1).Style.Font.Bold = true; }
         ws.Range(1, 1, 1, col).Style.Fill.BackgroundColor = XLColor.FromHtml("#F3F4F6");
         ws.Range(1, 1, ultima, col).Style.Alignment.Vertical = XLAlignmentVerticalValues.Top;
         ws.SheetView.FreezeRows(1);
@@ -122,7 +146,12 @@ public static class AlqListadoService
     public static byte[] Pdf(IEnumerable<AlqReserva> reservas, IEnumerable<string> columnas, bool porRetiro, string titulo)
     {
         var rs = Ordenar(reservas, porRetiro);
-        var cols = Elegidas(columnas);
+        // "productos" se abre en una columna por equipo (clave "p:{id}").
+        var prods = Productos(rs);
+        var cols = Elegidas(columnas).SelectMany(c => c.Key == "productos"
+            ? prods.Select(e => (Key: $"p:{e.Id}", Titulo: e.Nombre, Ancho: 1.1f))
+            : new[] { c }).ToList();
+        if (cols.Count == 0) cols = Elegidas(new[] { "numero" });
         static string Pesos(decimal v) => "$" + v.ToString("N2", Ar);
         static string Con(DateTime? d, string? h) => d is null ? "" : d.Value.ToString("dd/MM", Ar) + (string.IsNullOrWhiteSpace(h) ? "" : " " + h);
         string Texto(string key, AlqReserva r) => key switch
@@ -139,9 +168,11 @@ public static class AlqListadoService
             "total" => Pesos(r.MontoTotal),
             "cobrado" => Pesos(Cobrado(r)),
             "falta" => Pesos(Falta(r)),
+            _ when key.StartsWith("p:") => Cant(r, int.Parse(key[2..]), porRetiro) is int n and > 0 ? n.ToString("N0", Ar) : "",
             _ => ""
         };
         static bool EsPlata(string key) => key is "total" or "cobrado" or "falta";
+        static bool Derecha(string key) => EsPlata(key) || key.StartsWith("p:");
         var vivas = rs.Where(r => !Cancelada(r)).ToList();
         var totales = cols.Where(c => EsPlata(c.Key)).Select(c => c.Titulo + " " + Pesos(vivas.Sum(r => c.Key switch
         {
@@ -168,7 +199,7 @@ public static class AlqListadoService
                         foreach (var c in cols)
                         {
                             var celda = h.Cell().BorderBottom(1).BorderColor(Colors.Grey.Darken1).Padding(3);
-                            (EsPlata(c.Key) ? celda.AlignRight() : celda).Text(c.Titulo).Bold();
+                            (Derecha(c.Key) ? celda.AlignRight() : celda).Text(c.Titulo).Bold().FontSize(c.Key.StartsWith("p:") ? 6.5f : 8);
                         }
                     });
                     DateTime? dia = null;
@@ -183,9 +214,17 @@ public static class AlqListadoService
                         foreach (var c in cols)
                         {
                             var celda = table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).Padding(3);
-                            (EsPlata(c.Key) ? celda.AlignRight() : celda).Text(Texto(c.Key, r));
+                            (Derecha(c.Key) ? celda.AlignRight() : celda).Text(Texto(c.Key, r));
                         }
                     }
+                    // Total de cada producto al pie.
+                    if (cols.Any(c => c.Key.StartsWith("p:")))
+                        foreach (var c in cols)
+                        {
+                            var celda = table.Cell().BorderTop(1).BorderColor(Colors.Grey.Darken1).Padding(3);
+                            if (c.Key.StartsWith("p:")) celda.AlignRight().Text(rs.Sum(r => Cant(r, int.Parse(c.Key[2..]), porRetiro)).ToString("N0", Ar)).Bold();
+                            else if (c == cols[0]) celda.Text("Total").Bold();
+                        }
                 });
                 if (totales.Count > 0)
                     column.Item().PaddingTop(8).AlignRight().Text(string.Join("     ", totales)).FontSize(10).Bold();
