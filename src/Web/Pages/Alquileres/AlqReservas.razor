@@ -586,7 +586,7 @@
             <button class="actions-popup-item" @onclick="async () => { var r = rM; CerrarAccionesMenu(); await Task.Yield(); mandarDeposito = (r.Id, r.Numero); }">
                 <span class="ic">📋</span><span>Mandar al depósito para preparar</span>
             </button>
-            <button class="actions-popup-item" @onclick="async () => { var r = rM; CerrarAccionesMenu(); await Task.Yield(); ShowAsignar(r); }">
+            <button class="actions-popup-item" @onclick="async () => { var r = rM; CerrarAccionesMenu(); await Task.Yield(); await ShowAsignar(r); }">
                 <span class="ic">🚚</span><span>Asignar a repartidor</span>
             </button>
             <button class="actions-popup-item" @onclick="async () => { var r = rM; CerrarAccionesMenu(); await Task.Yield(); await SumarReservaAlMapa(r); }">
@@ -1554,6 +1554,17 @@
                         <option value="@rep.Id">🚚 Pasarla a @rep.Nombre</option>
                     }
                 </select>
+                @* 15/12/2026: de quién pasó a quién, y si se la escaneó el propio repartidor. *@
+                @if (repartoHistorial is { Count: > 0 })
+                {
+                    <div style="font-size:0.78rem; color:#6b7280; margin-top:0.8rem; line-height:1.5;">
+                        <div style="font-weight:600; color:#374151;">Historial del reparto</div>
+                        @foreach (var h in repartoHistorial)
+                        {
+                            <div>@h.Cuando.ToArTime().ToString("dd/MM HH:mm") · <strong>@h.Quien</strong>@(h.Desde is "celu" or "mapeo" ? $" ({h.Desde})" : "") @h.Texto</div>
+                        }
+                    </div>
+                }
 
                 @if (reservaAsignar.EntregadoPorRepartidorId.HasValue || reservaAsignar.RetiradoPorRepartidorId.HasValue)
                 {
@@ -2881,7 +2892,9 @@
     // Etapa que se está asignando: si la reserva ya se entregó, lo que se asigna es el RETIRO.
     private bool AsignarEsRetiro => reservaAsignar?.EntregadoPorRepartidorId.HasValue == true;
 
-    private void ShowAsignar(AlqReservaDto r)
+    private List<ApiClient.AlqRepartoHistorialDto>? repartoHistorial;
+
+    private async Task ShowAsignar(AlqReservaDto r)
     {
         reservaAsignar = r;
         // Preseleccionar según la etapa: entrega o retiro tienen cada uno su propio asignado.
@@ -2889,6 +2902,9 @@
             ? r.AsignadoRetiroARepartidorId
             : r.AsignadoARepartidorId) ?? 0;
         showAsignar = true;
+        repartoHistorial = null;
+        var h = await Api.GetRepartoHistorialAlqAsync(r.Id);
+        if (reservaAsignar?.Id == r.Id) repartoHistorial = h;
     }
 
     private async Task ConfirmarAsignar()

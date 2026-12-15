@@ -21,6 +21,7 @@ public class AppDbContext : DbContext
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         VentaHistorialRecorder.Capturar(this, _http);
+        AlqRepartoRecorder.Capturar(this, _http);
         bool me1 = HayParadaMe1Tocada();
         var r = base.SaveChanges(acceptAllChangesOnSuccess);
         if (me1) Me1AvisosBackgroundService.Despertar();
@@ -30,6 +31,7 @@ public class AppDbContext : DbContext
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         VentaHistorialRecorder.Capturar(this, _http);
+        AlqRepartoRecorder.Capturar(this, _http);
         if (!HayParadaMe1Tocada()) return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
         return GuardarYDespertarMe1Async(acceptAllChangesOnSuccess, cancellationToken);
     }
@@ -141,6 +143,7 @@ public class AppDbContext : DbContext
     // 2026-08-27: historial de facturas y notas de credito de cada reserva.
     public DbSet<AlqReservaComprobante> AlqReservaComprobantes => Set<AlqReservaComprobante>();
     public DbSet<AlqQrEscaneo> AlqQrEscaneos => Set<AlqQrEscaneo>();
+    public DbSet<AlqRepartoHistorial> AlqRepartoHistorial => Set<AlqRepartoHistorial>();
     public DbSet<AlqCobranzaPendiente> AlqCobranzasPendientes => Set<AlqCobranzaPendiente>();
     // 2026-08-31: precios de flete por zona, para cotizar alquileres desde la calculadora.
     public DbSet<AlqFlete> AlqFletes => Set<AlqFlete>();

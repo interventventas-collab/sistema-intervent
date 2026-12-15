@@ -773,44 +773,20 @@ public class CafeRepartidorPublicController : ControllerBase
         var s = await ResolverSesion();
         if (s is null) return Unauthorized(new { error = "Necesitas loguearte primero (sesion vencida)" });
 
-        var v = await _db.CafeVentas.FirstOrDefaultAsync(x => x.PublicToken == tokenVenta);
+        var rep = await _db.CafeRepartidores.FirstOrDefaultAsync(x => x.Id == s.RepartidorId && x.IsActive);
+        if (rep is null) return Unauthorized(new { error = "Repartidor inactivo" });
+        return await EscanearVenta(rep, tokenVenta);
+    }
+
+    /// <summary>15/12/2026: un solo camino para los dos escaneos. "El último que escanea se lo queda", y
+    /// además entra en su ruta y en el Mapeo de la oficina (ver RepartidorEscaneoService).</summary>
+    private async Task<IActionResult> EscanearVenta(CafeRepartidor rep, string tokenVenta)
+    {
+        var v = await _db.CafeVentas.Include(x => x.ClienteNav).FirstOrDefaultAsync(x => x.PublicToken == tokenVenta);
         if (v is null) return NotFound(new EscanearResult(false, "Venta no encontrada (QR invalido)", null, null, null, null, false));
-
-        // 2026-06-12: regla "el último que escanea se lo queda". El dueño del pedido es el
-        // repartidor del ÚLTIMO escaneo 'cargado'. Si otro lo tenía, al escanear pasa a mi
-        // lista y desaparece de la del anterior (la lista filtra por dueño actual).
-        // Si lo tenía yo mismo, no se agrega duplicado.
-        var ultimoCargado = await _db.CafeQrEscaneos
-            .Where(e => e.VentaId == v.Id && e.Accion == "cargado")
-            .OrderByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id)
-            .FirstOrDefaultAsync();
-        var yaEsMia = ultimoCargado is not null && ultimoCargado.RepartidorId == s.RepartidorId;
-
-        string? transferidoDe = null;
-        if (!yaEsMia)
-        {
-            if (ultimoCargado is not null && !v.EntregadoPorRepartidorId.HasValue)
-            {
-                var otro = await _db.CafeRepartidores.FindAsync(ultimoCargado.RepartidorId);
-                transferidoDe = otro?.Nombre;
-            }
-            _db.CafeQrEscaneos.Add(new CafeQrEscaneo
-            {
-                VentaId = v.Id,
-                RepartidorId = s.RepartidorId,
-                Accion = "cargado",
-                CreatedAt = DateTime.UtcNow,
-                Ip = Request.HttpContext.Connection.RemoteIpAddress?.ToString()
-            });
-            await _db.SaveChangesAsync();
-        }
-
+        var msg = await HttpContext.RequestServices.GetRequiredService<RepartidorEscaneoService>()
+            .EscanearVentaAsync(rep, v, Request.HttpContext.Connection.RemoteIpAddress?.ToString());
         var totalCobrable = (v.ArcaImpTotal.HasValue && v.ArcaImpTotal.Value > 0m) ? v.ArcaImpTotal.Value : v.Total;
-        var msg = yaEsMia
-            ? $"Ya estaba en tu lista: {v.Numero}"
-            : transferidoDe is not null
-                ? $"⚠ Este pedido lo tenía {transferidoDe} — ahora pasó a TU lista: {v.Numero}"
-                : $"✅ Cargado: {v.Numero}";
         return Ok(new EscanearResult(true, msg, v.Id, v.Numero,
             v.ClienteNombreSnapshot, totalCobrable, v.EntregadoPorRepartidorId.HasValue));
     }
@@ -1138,31 +1114,7 @@ public class CafeRepartidorPublicController : ControllerBase
         var r = await _db.CafeRepartidores.FirstOrDefaultAsync(x => x.PublicToken == tokenRepartidor && x.IsActive);
         if (r is null) return NotFound(new EscanearResult(false, "Enlace invalido o repartidor inactivo", null, null, null, null, false));
 
-        var v = await _db.CafeVentas.FirstOrDefaultAsync(x => x.PublicToken == tokenVenta);
-        if (v is null) return NotFound(new EscanearResult(false, "Venta no encontrada (QR invalido)", null, null, null, null, false));
-
-        // Idempotente: no agregar duplicado
-        var yaCargada = await _db.CafeQrEscaneos.AnyAsync(e =>
-            e.VentaId == v.Id && e.RepartidorId == r.Id && e.Accion == "cargado");
-        if (!yaCargada)
-        {
-            _db.CafeQrEscaneos.Add(new CafeQrEscaneo
-            {
-                VentaId = v.Id,
-                RepartidorId = r.Id,
-                Accion = "cargado",
-                CreatedAt = DateTime.UtcNow,
-                Ip = Request.HttpContext.Connection.RemoteIpAddress?.ToString()
-            });
-            await _db.SaveChangesAsync();
-        }
-
-        var totalCobrable = (v.ArcaImpTotal.HasValue && v.ArcaImpTotal.Value > 0m) ? v.ArcaImpTotal.Value : v.Total;
-        var msg = yaCargada
-            ? $"Ya estaba en tu lista: {v.Numero}"
-            : $"✅ Cargado: {v.Numero}";
-        return Ok(new EscanearResult(true, msg, v.Id, v.Numero,
-            v.ClienteNombreSnapshot, totalCobrable, v.EntregadoPorRepartidorId.HasValue));
+        return await EscanearVenta(r, tokenVenta);
     }
 
     /// <summary>2026-06-08: Comentario opcional al marcar entrega ("dejé con el casero").</summary>

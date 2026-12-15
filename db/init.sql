@@ -9754,3 +9754,18 @@ IF COL_LENGTH('Alq_Reservas','EntregaSinFecha') IS NULL ALTER TABLE Alq_Reservas
 GO
 IF COL_LENGTH('Alq_Reservas','RetiroSinFecha') IS NULL ALTER TABLE Alq_Reservas ADD RetiroSinFecha BIT NOT NULL CONSTRAINT DF_AlqReservas_RetiroSinFecha DEFAULT 0;
 GO
+
+-- 15/12/2026: quién tuvo cada alquiler y de quién pasó a quién (lo escribe la API sola al guardar).
+IF NOT EXISTS (SELECT * FROM sys.tables WHERE name='Alq_RepartoHistorial')
+BEGIN
+    CREATE TABLE Alq_RepartoHistorial (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        ReservaId INT NOT NULL,
+        Quien NVARCHAR(100) NULL,
+        Desde NVARCHAR(20) NULL,
+        Detalle NVARCHAR(500) NOT NULL,
+        CreatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+    );
+    CREATE INDEX IX_AlqRepartoHistorial_Reserva ON Alq_RepartoHistorial(ReservaId, CreatedAt);
+END
+GO

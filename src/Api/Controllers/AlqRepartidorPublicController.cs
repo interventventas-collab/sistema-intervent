@@ -302,38 +302,12 @@ public class AlqRepartidorPublicController : ControllerBase
         var rep = await _db.CafeRepartidores.FirstOrDefaultAsync(x => x.PublicToken == tokenRepartidor && x.IsActive);
         if (rep is null) return Unauthorized(new EscanearAlqResult(false, "Necesitás entrar con tu link", null, null));
 
-        var r = await _db.AlqReservas.FirstOrDefaultAsync(x => x.PublicToken == reservaToken);
+        var r = await _db.AlqReservas.Include(x => x.ClienteNav).FirstOrDefaultAsync(x => x.PublicToken == reservaToken);
         if (r is null) return Ok(new EscanearAlqResult(false, "Alquiler no encontrado (QR inválido)", null, null));
 
-        // Dueño actual = último 'cargado'. Si ya es mío, no duplico.
-        var ultimo = await _db.AlqQrEscaneos
-            .Where(e => e.ReservaId == r.Id && e.Accion == "cargado")
-            .OrderByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id)
-            .FirstOrDefaultAsync();
-        var yaEsMia = ultimo is not null && ultimo.RepartidorId == rep.Id;
-
-        string? transferidoDe = null;
-        if (!yaEsMia)
-        {
-            if (ultimo is not null && !r.RetiradoPorRepartidorId.HasValue)
-            {
-                var otro = await _db.CafeRepartidores.FindAsync(ultimo.RepartidorId);
-                transferidoDe = otro?.Nombre;
-            }
-            _db.AlqQrEscaneos.Add(new AlqQrEscaneo
-            {
-                ReservaId = r.Id, RepartidorId = rep.Id, Accion = "cargado",
-                CreatedAt = DateTime.UtcNow,
-                Ip = Request.HttpContext.Connection.RemoteIpAddress?.ToString()
-            });
-            await _db.SaveChangesAsync();
-        }
-
-        var msg = yaEsMia
-            ? $"Ya estaba en tu lista: {r.Numero}"
-            : transferidoDe is not null
-                ? $"⚠ Lo tenía {transferidoDe} — ahora es tuyo: {r.Numero}"
-                : $"✅ Alquiler cargado: {r.Numero}";
+        // 15/12/2026: además entra en su ruta y en el Mapeo de la oficina.
+        var msg = await HttpContext.RequestServices.GetRequiredService<Api.Services.RepartidorEscaneoService>()
+            .EscanearAlquilerAsync(rep, r, Request.HttpContext.Connection.RemoteIpAddress?.ToString());
         return Ok(new EscanearAlqResult(true, msg, r.Id, r.Numero));
     }
 }
