@@ -956,7 +956,7 @@ public class MapeoStopsController : ControllerBase
     // Lo que va entrando (Flex, ME1, ventas, alquileres) con su fecha de entrega, para avisar mientras
     // mapean. Lee solo la base: los Flex/ME1 nuevos entran solos por el aviso de MercadoLibre.
     public record NovedadDto(string Tipo, string Ref, string Titulo, string? Sub, DateTime EntroAt,
-        DateTime? Entrega, string EntregaTexto, bool ParaElDia, bool EnMapa, string? Me1Estado = null);
+        DateTime? Entrega, string EntregaTexto, bool ParaElDia, bool EnMapa, string? Me1Estado = null, string? Detalle = null);
 
     /// <summary>2026-11-25: para el botón "Avisar despacho" de la isla. "avisar" = MeLi todavía no sabe que
     /// salió; "despachado" = ya se le avisó (En camino / Salió a distribución). Solo ME1.</summary>
@@ -1032,7 +1032,75 @@ public class MapeoStopsController : ControllerBase
                 a.CreatedAt, a.FechaEntrega.Date, a.EntregaSinFecha ? "a coordinar, evento " + Dia(a.FechaEvento ?? a.FechaEntrega) : "entrega " + Dia(a.FechaEntrega), a.FechaEntrega.Date <= dia,
                 refsAlq.Contains(a.Id.ToString())));
 
-        return Ok(new { dia = dia.ToString("yyyy-MM-dd"), items = res.OrderByDescending(x => x.EntroAt).Take(150).ToList() });
+        // Los retiros van aparte del tope de 150: son viejos por fecha de carga y quedarían siempre afuera.
+        var items = res.OrderByDescending(x => x.EntroAt).Take(150).ToList();
+        items.AddRange(await RetirosPendientesAsync(dia));
+        return Ok(new { dia = dia.ToString("yyyy-MM-dd"), items });
+    }
+
+    /// <summary>15/12/2026: "Alquileres para retirar" de la isla: lo que se entregó y todavía no volvió, sin
+    /// importar qué tan atrasado esté. Primero el más atrasado; los "a coordinar" no son de ningún día.</summary>
+    private async Task<List<NovedadDto>> RetirosPendientesAsync(DateTime dia, string? q = null)
+    {
+        var hoy = HoyAr();
+        var es = new System.Globalization.CultureInfo("es-AR");
+        string Dia(DateTime d) => d.Date == hoy ? $"hoy {d:dd/MM}" : d.Date == hoy.AddDays(1) ? $"mañana {d:dd/MM}"
+            : d.Date < hoy ? $"atrasado {d:dd/MM}" : d.ToString("ddd dd/MM", es);
+        var consulta = _db.AlqReservas.AsNoTracking().Include(r => r.ClienteNav).Include(r => r.Items).ThenInclude(i => i.EquipoNav)
+            .Where(r => r.Estado == "entregado" && r.RetiradoAt == null);
+        if (q is not null)
+            consulta = consulta.Where(r => r.Numero.Contains(q) || (r.ClienteNav != null && r.ClienteNav.Nombre.Contains(q))
+                || (r.DireccionEvento != null && r.DireccionEvento.Contains(q)));
+        var alqs = await consulta.OrderBy(r => r.RetiroSinFecha).ThenBy(r => r.FechaRetiro).ToListAsync();
+        if (alqs.Count == 0) return new();
+
+        var refs = alqs.Select(a => a.Id.ToString()).ToList();
+        var paradas = await _db.MapeoStops.AsNoTracking()
+            .Where(s => s.Origin == "alquiler" && s.OriginRefId != null && refs.Contains(s.OriginRefId)).ToListAsync();
+        var choferes = await _db.MapeoDrivers.AsNoTracking().ToDictionaryAsync(d => d.Id, d => d.Nombre);
+        var res = new List<NovedadDto>();
+        foreach (var a in alqs)
+        {
+            // Solo cuentan las paradas del RETIRO: la de la entrega, ya hecha, no dice nada de si lo van a buscar.
+            var suyas = paradas.Where(s => s.OriginRefId == a.Id.ToString() && MapeoEntregasService.EsParadaDeRetiro(s, a.EntregadoAt, a.FechaRetiro)).ToList();
+            var enMapa = suyas.Any(s => s.FechaReparto.Date == dia);
+            string? otroDia = null;
+            if (!enMapa && suyas.OrderByDescending(s => s.FechaReparto).FirstOrDefault() is MapeoStop u)
+                otroDia = (u.FechaReparto.Date < hoy ? "estuvo" : "ya está") + $" en el mapa del {u.FechaReparto:dd/MM}"
+                    + (u.AssignedDriverId is int ch && choferes.TryGetValue(ch, out var nom) ? $", {nom}" : "");
+            var (corto, completo) = QueFaltaVolver(a.Items);
+            var sub = string.Join(" · ", new[] { a.Numero, corto, otroDia,
+                a.DireccionEvento ?? a.ClienteNav?.DomicilioEntrega ?? a.ClienteNav?.Direccion ?? "sin dirección" }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            res.Add(new NovedadDto("retiro", a.Id.ToString(), a.ClienteNav?.Nombre ?? "Alquiler", sub, a.CreatedAt,
+                a.RetiroSinFecha ? null : a.FechaRetiro.Date, a.RetiroSinFecha ? "a coordinar" : "retiro " + Dia(a.FechaRetiro),
+                !a.RetiroSinFecha && a.FechaRetiro.Date <= dia, enMapa, null, completo));
+        }
+        return res;
+    }
+
+    /// <summary>Lo que todavía tiene el cliente, corto para el renglón ("300 sillas, 30 mesas de 1.80") y completo.</summary>
+    private static (string Corto, string Completo) QueFaltaVolver(IEnumerable<AlqReservaItem> items)
+    {
+        var faltan = items.Select(i => (n: i.Cantidad - i.CantidadDevuelta, nombre: (i.EquipoNav?.Nombre ?? i.Descripcion ?? "").Trim()))
+            .Where(x => x.n > 0 && x.nombre.Length > 0 && !x.nombre.StartsWith("flete", StringComparison.OrdinalIgnoreCase)).ToList();
+        static string Corto(string nombre)
+        {
+            var p = nombre.ToLowerInvariant().Replace("alquiler de ", "").Split(new[] { ' ', ',', '(' }, StringSplitOptions.RemoveEmptyEntries);
+            if (p.Length == 0) return nombre;
+            var b = p[0].Length > 3 && p[0].EndsWith('s') ? p[0][..^1] : p[0];
+            if (p.Length > 2 && p[1] == "de") return b + "|de " + p[2];            // juego de vajilla
+            if (b == "mesa" && p.Length > 1 && char.IsDigit(p[1][0]))               // el tamaño define qué vehículo va
+                return b + "|de " + (p.Length > 3 && p[2] == "x" ? p[1] + "x" + p[3] : p[1]);
+            return b + "|";
+        }
+        static string Plural(int n, string clave)
+        {
+            var x = clave.Split('|');
+            var b = n == 1 ? x[0] : x[0] + ("aeiou".Contains(x[0][^1]) ? "s" : "es");
+            return $"{n} {b} {(x.Length > 1 ? x[1] : "")}".TrimEnd();
+        }
+        return (string.Join(", ", faltan.GroupBy(x => Corto(x.nombre)).Select(g => Plural(g.Sum(x => x.n), g.Key))),
+                string.Join("\n", faltan.Select(x => $"{x.n} {x.nombre}")));
     }
 
     private async Task<object> BuscarNovedadesAsync(DateTime dia, string q)
@@ -1094,6 +1162,7 @@ public class MapeoStopsController : ControllerBase
                 Junto(a.Numero, a.DireccionEvento ?? a.ClienteNav?.DomicilioEntrega ?? a.ClienteNav?.Direccion ?? "sin dirección"),
                 a.CreatedAt, a.FechaEntrega.Date, a.EntregaSinFecha ? "a coordinar, evento " + Dia(a.FechaEvento ?? a.FechaEntrega) : "entrega " + Dia(a.FechaEntrega), a.FechaEntrega.Date <= dia, En("alquiler", a.Id.ToString())));
 
+        res.AddRange(await RetirosPendientesAsync(dia, q));
         return new { dia = dia.ToString("yyyy-MM-dd"), items = res };
     }
 
@@ -1122,8 +1191,12 @@ public class MapeoStopsController : ControllerBase
             var r = await _alqMapeo.SumarReservaAsync(a, fecha: dia);
             if (!r.Ok) fallas.Add($"{a.Numero}: {r.Mensaje}");
             else if (!r.YaEstaba) n++;
+            // Se entregó hoy y hay que retirarlo hoy mismo: la parada de ese día es la de la entrega, ya hecha.
+            else if (a.Estado == "entregado" && await _db.MapeoStops.AsNoTracking().FirstOrDefaultAsync(s => s.Id == r.StopId) is MapeoStop p
+                     && !MapeoEntregasService.EsParadaDeRetiro(p, a.EntregadoAt, a.FechaRetiro))
+                fallas.Add($"{a.Numero}: en este mapa está la entrega, ya hecha. Traé el retiro en el mapa de otro día");
         }
-        var msg = n == 0 ? "Ya estaba en el mapa." : $"Sumé {n} al mapa del {dia:dd/MM}.";
+        var msg = n == 0 && fallas.Count > 0 ? "No sumé nada." : n == 0 ? "Ya estaba en el mapa." : $"Sumé {n} al mapa del {dia:dd/MM}.";
         if (sinUbic > 0) msg += $" · {sinUbic} sin ubicación, buscalas en el mapa";
         if (fallas.Count > 0) msg += " · No pude: " + string.Join(" / ", fallas);
         return Ok(new { creadas = n, mensaje = msg });
