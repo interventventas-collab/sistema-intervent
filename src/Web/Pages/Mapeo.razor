@@ -59,7 +59,7 @@
     .isla-tabs { display: flex; gap: 0.35rem; padding: 0.2rem 0.7rem 0.5rem; flex-wrap: wrap; }
     .isla-tab { padding: 0.15rem 0.65rem; border-radius: 12px; background: #262626; font-size: 0.75rem; cursor: pointer; }
     .isla-tab.on { background: #fff; color: #111; }
-    .isla-ic.cobrar { background: #fbbf24; color: #451a03; }
+    .isla-ic.cobrar { background: #fbbf24; color: #451a03; } .isla-ic.retiro { background: #fb923c; color: #431407; }
     .isla-deu { color: #fca5a5; font-weight: 700; font-size: 0.8rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .isla-bus { display: flex; align-items: center; gap: 0.5rem; padding: 0.15rem 0.7rem 0.45rem; }
     .isla-bus input { flex: 1; background: #1f1f1f; border: 1px solid #333; border-radius: 9px; color: #fff; padding: 0.35rem 0.6rem; font-size: 0.8rem; outline: none; }
@@ -74,7 +74,7 @@
     .isla-t { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .isla-t span { color: #a3a3a3; font-size: 0.72rem; overflow: hidden; text-overflow: ellipsis; }
     .isla-fe { font-size: 0.7rem; border-radius: 8px; padding: 0.05rem 0.45rem; white-space: nowrap; background: #262626; color: #a3a3a3; }
-    .isla-fe.hoy { background: #14532d; color: #bbf7d0; }
+    .isla-fe.hoy { background: #14532d; color: #bbf7d0; } .isla-fe.tarde { background: #4c1d1d; color: #fecaca; }
     .isla-ok { color: #4ade80; font-size: 0.72rem; white-space: nowrap; }
     .isla-desp { border: none; background: #3483fa; color: #fff; border-radius: 8px; padding: 0.2rem 0.6rem; font-size: 0.75rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
     .isla-desp:hover { background: #2968c8; } .isla-desp:disabled { opacity: .5; }
@@ -1388,7 +1388,7 @@
                         }
                     </div>
                     <div class="isla-tabs">
-                        @foreach (var t in new[] { "flex", "me1", "venta", "alquiler" })
+                        @foreach (var t in new[] { "flex", "me1", "venta", "alquiler", "retiro" })
                         {
                             var nt = islaResultados is not null
                                 ? IslaFuente.Count(x => x.Tipo == t && PasaFechaIsla(x))
@@ -1442,19 +1442,20 @@
                     <div class="isla-list" @onclick:stopPropagation="true">
                         @{
                             var delTab = IslaFuente.Where(x => x.Tipo == islaTab && PasaFechaIsla(x)).ToList();
-                            var hoyL = delTab.Where(x => x.ParaElDia).OrderBy(x => x.EnMapa).ThenByDescending(x => x.EntroAt).ToList();
+                            var esRet = islaTab == "retiro";   // 15/12/2026: lo entregado que falta ir a buscar, primero lo más atrasado
+                            var hoyL = delTab.Where(x => x.ParaElDia).OrderBy(x => x.EnMapa).ThenBy(x => esRet ? x.Entrega : null).ThenByDescending(x => x.EntroAt).ToList();
                             var otros = delTab.Where(x => !x.ParaElDia).OrderBy(x => x.Entrega ?? DateTime.MaxValue).ToList();
                         }
                         @if (hoyL.Count == 0 && otros.Count == 0)
                         {
-                            <div class="isla-vacio">@(islaResultados is not null ? $"No encontré {TipoLargo(islaTab).ToLower()} con «{islaBuscar}»." : islaFecha != "todo" ? "Nada con ese filtro." : $"No entró nada de {TipoLargo(islaTab).ToLower()} en el último día y medio.")</div>
+                            <div class="isla-vacio">@(islaResultados is not null ? $"No encontré {TipoLargo(islaTab).ToLower()} con «{islaBuscar}»." : islaFecha != "todo" ? "Nada con ese filtro." : esRet ? "No hay nada para ir a retirar." : $"No entró nada de {TipoLargo(islaTab).ToLower()} en el último día y medio.")</div>
                         }
                         @foreach (var x in hoyL)
                         {
                             <div class="isla-it @(x.EnMapa ? "ya" : "")">
                                 <span class="isla-ic @x.Tipo">@TipoCorto(x.Tipo)</span>
-                                <span class="isla-t">@x.Titulo<span>@x.Sub · entró @x.EntroAt.AddHours(-3).ToString("dd/MM HH:mm")</span></span>
-                                <span class="isla-fe hoy">@x.EntregaTexto</span>
+                                <span class="isla-t" title="@x.Detalle">@x.Titulo<span>@x.Sub@(esRet ? "" : $" · entró {x.EntroAt.AddHours(-3):dd/MM HH:mm}")</span></span>
+                                <span class="isla-fe @(esRet && x.EntregaTexto.Contains("atrasado") ? "tarde" : "hoy")">@x.EntregaTexto</span>
                                 @* 2026-11-25: el "Avisar despacho" de MeLi (En camino), acá mismo. *@
                                 @if (x.Me1Estado == "avisar")
                                 {
@@ -1467,12 +1468,12 @@
                         }
                         @if (otros.Count > 0)
                         {
-                            <div class="isla-sep">Para otros días · no cuentan en el numerito</div>
+                            <div class="isla-sep">@(esRet ? "A coordinar o para otros días" : "Para otros días") · no cuentan en el numerito</div>
                             @foreach (var x in otros)
                             {
-                                <div class="isla-it @(x.Tipo == "alquiler" && !x.EnMapa ? "" : "otro")">
+                                <div class="isla-it @(x.Tipo is "alquiler" or "retiro" && !x.EnMapa ? "" : "otro")">
                                     <span class="isla-ic @x.Tipo">@TipoCorto(x.Tipo)</span>
-                                    <span class="isla-t">@x.Titulo<span>@x.Sub</span></span>
+                                    <span class="isla-t" title="@x.Detalle">@x.Titulo<span>@x.Sub</span></span>
                                     <span class="isla-fe">@x.EntregaTexto</span>
                                     @* 2026-12-04: un alquiler de otro día se puede ADELANTAR a este mapa. *@
                                     @if (x.EnMapa) { <span class="isla-ok">✓ en el mapa</span> }
@@ -1480,13 +1481,25 @@
                                     {
                                         <button type="button" class="isla-tr" disabled="@islaTrayendo" title="Entregarlo antes: lo pone en el mapa de este día" @onclick="() => TraerNovedad(x)">+ Adelantar</button>
                                     }
+                                    else if (x.Tipo == "retiro")
+                                    {
+                                        <button type="button" class="isla-tr" disabled="@islaTrayendo" title="Ponerlo en el mapa de este día" @onclick="() => TraerNovedad(x)">+ Traer</button>
+                                    }
                                 </div>
                             }
                         }
                     </div>
                     <div class="isla-pie" @onclick:stopPropagation="true">
                         <span>Se actualiza solo cada 30 segundos</span>
-                        @if (nPend > 0)
+                        @if (islaTab == "retiro")
+                        {
+                            var nRet = RetirosPendientes.Count();
+                            if (nRet > 0)
+                            {
+                                <button type="button" class="isla-tr" disabled="@islaTrayendo" @onclick="TraerTodosRetiros">@(islaTrayendo ? "Trayendo…" : nRet == 1 ? "Traer el retiro" : $"Traer los {nRet} retiros")</button>
+                            }
+                        }
+                        else if (nPend > 0)
                         {
                             <button type="button" class="isla-tr" disabled="@islaTrayendo" @onclick="TraerTodasNovedades">@(islaTrayendo ? "Trayendo…" : $"Traer los {nPend} de este día")</button>
                         }
@@ -8928,10 +8941,12 @@
 
     private void LimpiarBusquedaIsla() { islaBusCts?.Cancel(); islaBuscar = ""; islaResultados = null; islaBuscando = false; }
 
-    private IEnumerable<MapeoNovedadDto> NovPendientes => novedades.Where(x => x.ParaElDia && !x.EnMapa);
+    // Los retiros van aparte: no suman al numerito rojo, ni avisan, ni entran en "Traer los N de este día".
+    private IEnumerable<MapeoNovedadDto> NovPendientes => novedades.Where(x => x.Tipo != "retiro" && x.ParaElDia && !x.EnMapa);
+    private IEnumerable<MapeoNovedadDto> RetirosPendientes => novedades.Where(x => x.Tipo == "retiro" && x.ParaElDia && !x.EnMapa);
     private static string ClaveNov(MapeoNovedadDto x) => x.Tipo + ":" + x.Ref;
-    private static string TipoCorto(string t) => t switch { "flex" => "FLEX", "me1" => "ME1", "venta" => "VENTA", _ => "ALQ" };
-    private static string TipoLargo(string t) => t switch { "flex" => "Flex", "me1" => "ME1", "venta" => "Ventas", _ => "Alquileres" };
+    private static string TipoCorto(string t) => t switch { "flex" => "FLEX", "me1" => "ME1", "venta" => "VENTA", "retiro" => "RETIRO", _ => "ALQ" };
+    private static string TipoLargo(string t) => t switch { "flex" => "Flex", "me1" => "ME1", "venta" => "Ventas", "retiro" => "Alquileres para retirar", _ => "Alquileres" };
     private static string TipoEntro(string t) => t switch { "flex" => "Entró un Flex", "me1" => "Entró un ME1", "venta" => "Se cargó una venta", _ => "Nuevo alquiler" };
 
     private void IniciarIsla()
@@ -8984,7 +8999,7 @@
         var nuevos = novedades.Where(x => !islaVistos.Contains(ClaveNov(x))).ToList();
         foreach (var x in nuevos) islaVistos.Add(ClaveNov(x));
         // La primera vez (o al cambiar de día) solo se anota lo que hay: no avisamos de golpe todo lo viejo.
-        var avisar = primera ? new List<MapeoNovedadDto>() : nuevos.Where(x => x.ParaElDia && !x.EnMapa).ToList();
+        var avisar = primera ? new List<MapeoNovedadDto>() : nuevos.Where(x => x.Tipo != "retiro" && x.ParaElDia && !x.EnMapa).ToList();
         if (avisar.Count > 0)
         {
             islaNoti = avisar.OrderByDescending(x => x.EntroAt).First();
@@ -9072,6 +9087,7 @@
 
     private Task TraerNovedad(MapeoNovedadDto x) => TraerNovedadesLista(new() { x });
     private Task TraerTodasNovedades() => TraerNovedadesLista(NovPendientes.ToList());
+    private Task TraerTodosRetiros() => TraerNovedadesLista(RetirosPendientes.ToList());
 
     private async Task TraerNovedadesLista(List<MapeoNovedadDto> lista)
     {
@@ -9081,7 +9097,7 @@
         {
             var env = lista.Where(x => x.Tipo is "flex" or "me1").Select(x => long.Parse(x.Ref)).ToList();
             var ven = lista.Where(x => x.Tipo == "venta").Select(x => int.Parse(x.Ref)).ToList();
-            var alq = lista.Where(x => x.Tipo == "alquiler").Select(x => int.Parse(x.Ref)).ToList();
+            var alq = lista.Where(x => x.Tipo is "alquiler" or "retiro").Select(x => int.Parse(x.Ref)).ToList();
             var r = await Api.TraerNovedadesAlMapaAsync(env, ven, alq, FechaMapa);
             var msg = string.IsNullOrWhiteSpace(r?.Mensaje) ? "Listo." : r!.Mensaje!;
             if (msg.Contains("No pude") || msg.Contains("sin ubicación")) ToastService.Warning(msg);
