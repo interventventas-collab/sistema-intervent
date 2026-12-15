@@ -369,8 +369,8 @@
         })();
     </script>
     <!-- Mapa de Mapeo con Google Maps real: redefine window.mapeoFlex (sobrescribe el de Leaflet de arriba). -->
-    <script src="js/mapeo-google.js?v=20261215-agrandar"></script>
-    <script src="js/mapeo-agrandar.js?v=20261215"></script>
+    <script src="js/mapeo-google.js?v=20261215b-agrandar"></script>
+    <script src="js/mapeo-agrandar.js?v=20261215b"></script>
     <script src="js/cliente-mapa.js?v=20261107a"></script>
     <script src="js/mapeo-choferes.js?v=20260917"></script>
     <script src="js/me1-cp-mapa.js?v=20261005e"></script>
@@ -1745,8 +1745,6 @@
         /* Globito del mapa: tope de alto/ancho con scroll adentro, para que nunca se pase de la pantalla
            y la X para cerrar quede siempre a la vista (envíos con muchos mensajes/moliendas + foto). */
         .mapeo-iw { max-height: 42vh; max-width: 300px; overflow-y: auto; overflow-x: hidden; }
-        /* 15/12/2026: agrandado con la rueda del mouse (js/mapeo-agrandar.js). 52vh × 1.3 = 68% del alto. */
-        .mapeo-iw[data-grande] { zoom: 1.3; max-height: 52vh; max-width: 360px; }
         .mapeo-row-flash { animation: mapeoRowFlash 1.3s ease; }
         @keyframes mapeoRowFlash {
             0%   { background: #fde68a; box-shadow: 0 0 0 2px #f59e0b inset; }

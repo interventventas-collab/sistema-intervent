@@ -317,7 +317,7 @@
     // Envuelve el contenido del globito con un tope de alto (scroll adentro): así, aunque el envío tenga
     // mucho texto (mensajes + moliendas + foto), la ventanita nunca se pasa de la pantalla y la X para
     // cerrar siempre queda a la vista.
-    function wrapIw(html) { return '<div class="mapeo-iw"' + (window.__mapeoIwGrande ? ' data-grande' : '') + '>' + (html || '') + '</div>'; }
+    function wrapIw(html) { return '<div class="mapeo-iw"' + (window.__mapeoIwNivel ? ' style="' + window.__mapeoIwEstilo() + '"' : '') + '>' + (html || '') + '</div>'; }
 
 
     // ── Cartelito con las 3 primeras letras del repartidor, al lado del globito ──
@@ -955,7 +955,7 @@ window.mapeoFlex = (function () {
                     // Modo "Armar ruta": el toque agrega el envío a la ruta (no abre el globito).
                     if (armarOn) { armarAddPoint(first.id, +first.lat, +first.lng); return; }
                     if (infoWindow) {
-                        window.__mapeoIwGrande = false;   // cada globito abre en tamaño normal (ver mapeo-agrandar.js)
+                        window.__mapeoIwNivel = 0;   // cada globito abre en tamaño normal (ver mapeo-agrandar.js)
                         infoWindow.setContent(H.wrapIw(popupHtml));
                         infoWindow.open(map, marker);
                         infoOpen = true;
@@ -1473,7 +1473,7 @@ window.mapeoFlex = (function () {
                 const svLat = it.lat, svLng = it.lng;
                 marker.addListener('click', () => {
                     if (infoWindow) {
-                        window.__mapeoIwGrande = false;
+                        window.__mapeoIwNivel = 0;
                         infoWindow.setContent(H.wrapIw(html));
                         infoWindow.open(map, marker);
                         infoOpen = true;
