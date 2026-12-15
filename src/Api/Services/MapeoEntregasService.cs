@@ -20,7 +20,17 @@ public class MapeoEntregasService
     private readonly AppDbContext _db;
     public MapeoEntregasService(AppDbContext db) => _db = db;
 
-    /// <summary>Por cada parada, cuándo se entregó (null = todavía no).</summary>
+    /// <summary>¿Esta parada de alquiler es para RETIRAR? Sí, si el equipo ya se había entregado otro día
+    /// antes; o el mismo día, si la parada se sumó después de entregarlo y ya tocaba retirar.</summary>
+    public static bool EsParadaDeRetiro(MapeoStop s, DateTime? entregadoAt, DateTime fechaRetiro)
+    {
+        if (entregadoAt is null) return false;
+        var diaEntregado = entregadoAt.Value.AddHours(-3).Date;
+        return s.FechaReparto.Date > diaEntregado
+            || (s.FechaReparto.Date == diaEntregado && s.CreatedAt > entregadoAt.Value && fechaRetiro.Date <= diaEntregado);
+    }
+
+    /// <summary>Por cada parada, cuándo se entregó (null = todavía no). En un retiro de alquiler, cuándo se retiró.</summary>
     public async Task<Dictionary<int, DateTime?>> EntregasAsync(IReadOnlyCollection<MapeoStop> stops)
     {
         var res = new Dictionary<int, DateTime?>();
@@ -74,11 +84,17 @@ public class MapeoEntregasService
         if (alqRefs.Count > 0)
         {
             var alqs = await _db.AlqReservas.Where(r => alqRefs.Contains(r.Id))
-                .Select(r => new { r.Id, r.EntregadoAt }).ToListAsync();
-            var byId = alqs.ToDictionary(r => r.Id, r => r.EntregadoAt);
+                .Select(r => new { r.Id, r.EntregadoAt, r.RetiradoAt, r.FechaRetiro, r.Estado, r.UpdatedAt }).ToListAsync();
+            var byId = alqs.ToDictionary(r => r.Id);
             foreach (var s in stops.Where(x => x.Origin == "alquiler" && x.OriginRefId != null))
-                if (int.TryParse(s.OriginRefId, out var id) && byId.TryGetValue(id, out var at) && at.HasValue)
-                    res[s.Id] = at;
+            {
+                if (!int.TryParse(s.OriginRefId, out var id) || !byId.TryGetValue(id, out var r)) continue;
+                // 15/12/2026: la parada del RETIRO está hecha cuando el equipo VOLVIÓ (lo marcó el repartidor
+                // o la oficina con "Volvió todo"), no cuando se entregó: antes entraba al mapa ya tildada.
+                res[s.Id] = EsParadaDeRetiro(s, r.EntregadoAt, r.FechaRetiro)
+                    ? r.RetiradoAt ?? (r.Estado == "finalizado" ? r.UpdatedAt ?? s.UpdatedAt ?? s.CreatedAt : null)
+                    : r.EntregadoAt;
+            }
         }
 
         // --- Visitas ---

@@ -66,6 +66,9 @@
     .isla-bus input:focus { border-color: #737373; }
     .isla-tab.fe { background: transparent; border: 1px solid #333; } .isla-tab.fe.on { background: #e5e5e5; color: #111; border-color: #e5e5e5; }
     .isla-list { max-height: 46vh; overflow-y: auto; }
+    /* 15/12/2026: con la rueda del mouse se va agrandando de a poco (js/mapeo-agrandar.js); --isla-n va de 0 a 1. */
+    .isla.open[data-grande] { width: calc(min(580px, 94%) + (min(860px, 96%) - min(580px, 94%)) * var(--isla-n, 1)); transition: width .15s ease-out; }
+    .isla.open[data-grande] .isla-list { zoom: var(--isla-z, 1.15); max-height: var(--isla-alto, 60vh); }
     .isla-it { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.8rem; border-top: 1px solid #1f1f1f; }
     .isla-it.ya { opacity: .55; } .isla-it.otro { opacity: .5; }
     .isla-t { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

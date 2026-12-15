@@ -317,7 +317,7 @@
     // Envuelve el contenido del globito con un tope de alto (scroll adentro): así, aunque el envío tenga
     // mucho texto (mensajes + moliendas + foto), la ventanita nunca se pasa de la pantalla y la X para
     // cerrar siempre queda a la vista.
-    function wrapIw(html) { return '<div class="mapeo-iw">' + (html || '') + '</div>'; }
+    function wrapIw(html) { return '<div class="mapeo-iw"' + (window.__mapeoIwNivel ? ' style="' + window.__mapeoIwEstilo() + '"' : '') + '>' + (html || '') + '</div>'; }
 
 
     // ── Cartelito con las 3 primeras letras del repartidor, al lado del globito ──
@@ -867,6 +867,9 @@ window.mapeoFlex = (function () {
             // lo más parecido posible al Google Maps original, sin los tonos de colores encima.
         },
 
+        // Corre el mapa unos píxeles (lo usa mapeo-agrandar.js cuando el globito agrandado no entra).
+        correr(dx, dy) { if (map) map.panBy(dx, dy); },
+
         // keepView = true: redibuja los globitos SIN mover el mapa (ni zoom ni centro).
         // Se usa en el refresco automático, para que los envíos escaneados aparezcan solos
         // sin saltarte la vista mientras estás mirando una zona.
@@ -952,6 +955,7 @@ window.mapeoFlex = (function () {
                     // Modo "Armar ruta": el toque agrega el envío a la ruta (no abre el globito).
                     if (armarOn) { armarAddPoint(first.id, +first.lat, +first.lng); return; }
                     if (infoWindow) {
+                        window.__mapeoIwNivel = 0;   // cada globito abre en tamaño normal (ver mapeo-agrandar.js)
                         infoWindow.setContent(H.wrapIw(popupHtml));
                         infoWindow.open(map, marker);
                         infoOpen = true;
@@ -1469,6 +1473,7 @@ window.mapeoFlex = (function () {
                 const svLat = it.lat, svLng = it.lng;
                 marker.addListener('click', () => {
                     if (infoWindow) {
+                        window.__mapeoIwNivel = 0;
                         infoWindow.setContent(H.wrapIw(html));
                         infoWindow.open(map, marker);
                         infoOpen = true;
