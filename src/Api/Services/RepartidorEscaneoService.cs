@@ -13,7 +13,6 @@ namespace Api.Services;
 ///  - El último que escanea se lo queda, también en el mapa; se avisa quién lo tenía.
 ///  - Entra en el mapa de HOY, al final de su ruta. Si la oficina ya lo tenía puesto en un día que viene
 ///    (o el alquiler es para más adelante) se respeta ese día y solo cambia el repartidor.
-///  - Los retiros de alquiler quedan en su lista pero no entran al mapa (ver EscanearAlquilerAsync).
 ///  - Sin ubicación no se pone en el mapa: queda en "Otros" y se le avisa.
 ///  - Si algo falla con el mapa, el escaneo igual queda hecho.
 /// </summary>
@@ -55,7 +54,7 @@ public class RepartidorEscaneoService
             if (entregada) return $"⚠ {v.Numero} ya figura entregada";
             if (v.Estado == "anulado") return $"⚠ {v.Numero} está anulada";
 
-            return await PonerEnRutaAsync(rep, "venta_cafe", v.Id, v.Numero, loTenia, null, async () =>
+            return await PonerEnRutaAsync(rep, "venta_cafe", v.Id, v.Numero, loTenia, HoyAr, null, async () =>
             {
                 var r = await _ventaMapeo.SumarVentaAsync(v, fecha: HoyAr);
                 if (!r.SinUbicacion || r.YaEstaba) return r.StopId;
@@ -91,24 +90,33 @@ public class RepartidorEscaneoService
             }
             if (r.Estado == "cancelado") return $"⚠ {r.Numero} está cancelado";
 
-            // Los RETIROS no van al mapa: ahí una parada de alquiler se da por hecha apenas el equipo se
-            // entregó (MapeoEntregasService), así que el retiro entraría ya tildado y hasta contaría como
-            // viaje pago. Le queda en "Otros" con su botón de retirar.
-            if (esRetiro)
-                return (loTenia is null ? "✅ " : $"⚠ Lo tenía {loTenia}, ahora es tuyo. ") + $"Retiro cargado: {r.Numero}, lo tenés abajo en Otros";
-
             var hoy = HoyAr;
-            var dia = !r.EntregaSinFecha && r.FechaEntrega.Date > hoy ? r.FechaEntrega.Date : hoy;
-            // La parada que haya para el día del retiro no es la de la entrega: no tocarla.
-            var hasta = r.FechaEntrega.Date > hoy ? r.FechaEntrega.Date : hoy;
-            return await PonerEnRutaAsync(rep, "alquiler", r.Id, r.Numero, loTenia, hasta,
+            var fecha = (esRetiro ? r.FechaRetiro : r.FechaEntrega).Date;
+            var sinFecha = esRetiro ? r.RetiroSinFecha : r.EntregaSinFecha;
+            var dia = !sinFecha && fecha > hoy ? fecha : hoy;
+            var desde = hoy;
+            if (esRetiro && r.EntregadoAt?.AddHours(-3).Date == hoy)
+            {
+                // Se entregó hoy: la parada de hoy puede ser la de esa entrega, ya hecha. No es la del retiro.
+                if (dia > hoy) desde = hoy.AddDays(1);
+                else
+                {
+                    var refTxt = r.Id.ToString();
+                    var deHoy = await _db.MapeoStops.FirstOrDefaultAsync(s => s.Origin == "alquiler" && s.OriginRefId == refTxt && s.FechaReparto == hoy);
+                    if (deHoy is not null && !MapeoEntregasService.EsParadaDeRetiro(deHoy, r.EntregadoAt, r.FechaRetiro))
+                        return (loTenia is null ? "✅ " : $"⚠ Lo tenía {loTenia}, ahora es tuyo. ") + $"Retiro cargado: {r.Numero}, lo tenés abajo en Otros";
+                }
+            }
+            // Mientras no se entregó, la parada que haya para el día del retiro no es la de la entrega: no tocarla.
+            DateTime? hasta = esRetiro ? null : (fecha > hoy ? fecha : hoy);
+            return await PonerEnRutaAsync(rep, "alquiler", r.Id, r.Numero, loTenia, desde, hasta,
                 async () => (await _alqMapeo.SumarReservaAsync(r, fecha: dia)).StopId);
         }
         finally { turno.Release(); }
     }
 
     private async Task<string> PonerEnRutaAsync(CafeRepartidor rep, string origin, int refId, string numero,
-        string? loTenia, DateTime? hasta, Func<Task<int?>> crear)
+        string? loTenia, DateTime desde, DateTime? hasta, Func<Task<int?>> crear)
     {
         var aviso = loTenia is null ? "" : $"⚠ Lo tenía {loTenia}, ahora es tuyo. ";
         try
@@ -117,7 +125,7 @@ public class RepartidorEscaneoService
             var refTxt = refId.ToString();
             // ¿Ya está en el mapa, hoy o un día que viene? Se usa esa parada: no se duplica.
             var stop = await _db.MapeoStops
-                .Where(s => s.Origin == origin && s.OriginRefId == refTxt && s.FechaReparto >= hoy
+                .Where(s => s.Origin == origin && s.OriginRefId == refTxt && s.FechaReparto >= desde
                          && (hasta == null || s.FechaReparto <= hasta)
                          && (s.FechaReparto == hoy || s.InternalStatus == "pending"))
                 .OrderBy(s => s.FechaReparto).FirstOrDefaultAsync();
