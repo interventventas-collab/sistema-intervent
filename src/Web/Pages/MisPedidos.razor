@@ -4604,7 +4604,7 @@
         StateHasChanged();
         _ = Task.Run(async () =>
         {
-            await Task.Delay(2500);
+            await Task.Delay(msg.Length > 45 ? 5000 : 2500);   // los largos ("lo tenía Maxi…") hay que llegar a leerlos
             toastVisible = false;
             await InvokeAsync(StateHasChanged);
         });

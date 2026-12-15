@@ -89,7 +89,7 @@ public static class VentaHistorialRecorder
 
         foreach (var e in ventasMod) CambiosDeVenta(e, Nota, Rep, quien, desde);
         foreach (var g in items.GroupBy(i => i.Entity.VentaId)) AcumularRenglones(pend, g.Key, g.ToList());
-        foreach (var g in escaneos.GroupBy(e => e.Entity.VentaId)) CambiosDeReparto(db, g.Key, g.ToList(), Nota, Rep, quien, desde);
+        foreach (var g in escaneos.GroupBy(e => e.Entity.VentaId)) CambiosDeReparto(db, g.Key, g.ToList(), Nota, Rep, quien, desde, EsEscaneo(http));
 
         // Dentro de una transacción, si por ahora solo se BORRARON renglones (primer paso de editar
         // productos), esperamos al guardado que los vuelve a cargar. Las filas del historial se guardan
@@ -118,7 +118,13 @@ public static class VentaHistorialRecorder
 
     // ---------- quién y desde dónde ----------
 
-    private static (string quien, string desde) Actor(AppDbContext db, IHttpContextAccessor? http)
+    /// <summary>15/12/2026: ¿este guardado viene de un repartidor escaneando el QR?</summary>
+    internal static bool EsEscaneo(IHttpContextAccessor? http) =>
+        http?.HttpContext?.Request.Path.Value is string p
+        && p.Contains("repartidor-public", StringComparison.OrdinalIgnoreCase)
+        && p.Contains("/escanear/", StringComparison.OrdinalIgnoreCase);
+
+    internal static (string quien, string desde) Actor(AppDbContext db, IHttpContextAccessor? http)
     {
         var ctx = http?.HttpContext;
         if (ctx is null) return ("sistema", "sistema");
@@ -317,7 +323,7 @@ public static class VentaHistorialRecorder
 
     private static void CambiosDeReparto(AppDbContext db, int ventaId,
         List<Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<CafeQrEscaneo>> entries,
-        Action<int, string, string> nota, Func<int?, string> rep, string quien, string desde)
+        Action<int, string, string> nota, Func<int?, string> rep, string quien, string desde, bool escaneo)
     {
         var sacados = entries.Where(e => e.State == EntityState.Deleted)
             .Select(e => (int)e.OriginalValues[nameof(CafeQrEscaneo.RepartidorId)]!).Distinct().ToList();
@@ -347,7 +353,15 @@ public static class VentaHistorialRecorder
         if (nuevos.Count > 0 && viejos.Count > 0)
             texto = $"pasó la venta de {string.Join(", ", viejos.Select(i => rep(i)))} a {string.Join(", ", nuevos.Select(i => rep(i)))}";
         else if (nuevos.Count > 0)
-            texto = esCelu && nuevos.Count == 1 && rep(nuevos[0]) == quien ? "se la cargó" : $"asignó la venta a {string.Join(", ", nuevos.Select(i => rep(i)))}";
+        {
+            texto = escaneo ? "escaneó el QR y se la cargó" : esCelu && nuevos.Count == 1 && rep(nuevos[0]) == quien ? "se la cargó" : $"asignó la venta a {string.Join(", ", nuevos.Select(i => rep(i)))}";
+            // 15/12/2026: al escanear o asignar desde el mapa no se borra la carga anterior, así que
+            // no se veía que pasó de uno a otro.
+            var antes = db.CafeQrEscaneos.AsNoTracking().Where(e => e.VentaId == ventaId && e.Accion == "cargado")
+                .OrderByDescending(e => e.CreatedAt).ThenByDescending(e => e.Id).Select(e => (int?)e.RepartidorId).FirstOrDefault();
+            if (antes.HasValue && !nuevos.Contains(antes.Value))
+                texto += $" · antes la tenía {db.CafeRepartidores.AsNoTracking().Where(r => r.Id == antes).Select(r => r.Nombre).FirstOrDefault() ?? "otro repartidor"}";
+        }
         else
             texto = esCelu && viejos.Count == 1 && rep(viejos[0]) == quien ? "la sacó de su lista"
                 : $"le sacó la venta a {string.Join(", ", viejos.Select(i => rep(i)))}";

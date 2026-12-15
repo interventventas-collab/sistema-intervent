@@ -870,6 +870,12 @@ public partial class ApiClient
         return resp.IsSuccessStatusCode;
     }
 
+    /// <summary>15/12/2026: quién tuvo el alquiler y de quién pasó a quién.</summary>
+    public async Task<List<AlqRepartoHistorialDto>?> GetRepartoHistorialAlqAsync(int reservaId)
+        => await GetAsync<List<AlqRepartoHistorialDto>>($"/api/alquileres/reservas/{reservaId}/reparto-historial");
+
+    public record AlqRepartoHistorialDto(DateTime Cuando, string? Quien, string? Desde, string Texto);
+
     /// <summary>Asigna una reserva a un repartidor desde el panel admin (o la deja sin asignar si es null).</summary>
     public async Task<bool> AsignarRepartoAlqAsync(int reservaId, int? nuevoRepartidorId)
     {

@@ -529,6 +529,14 @@ public class AlqReservasController : ControllerBase
         return Ok(new { ok = true, mensaje });
     }
 
+    public record RepartoHistorialDto(DateTime Cuando, string? Quien, string? Desde, string Texto);
+
+    /// <summary>15/12/2026: quién lo tuvo y de quién pasó a quién (entrega y retiro).</summary>
+    [HttpGet("{id:int}/reparto-historial")]
+    public async Task<IActionResult> RepartoHistorial(int id) =>
+        Ok(await _db.AlqRepartoHistorial.AsNoTracking().Where(h => h.ReservaId == id).OrderBy(h => h.Id)
+            .Select(h => new RepartoHistorialDto(h.CreatedAt, h.Quien, h.Desde, h.Detalle)).ToListAsync());
+
     public record LimpiarRepartoRequest(string Tipo);   // "entrega" | "retiro"
 
     /// <summary>Deshace la entrega o el retiro marcado por un repartidor (saca el "Entregó X" /
