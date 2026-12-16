@@ -334,7 +334,7 @@ public class EnvioReciboCobranzaService
                     // 2026-10-06: "a cuenta" de verdad = sin venta, sin alquiler y sin máquina. Lo cobrado a un
                     // alquiler o a la cuota de una máquina financiada no es plata del café: contarlo acá le
                     // restaba al cliente lo que no debía en el estado de cuenta (mismo bug del 05/10 con alquileres).
-                    || (cc.VentaId == null && cc.ReservaId == null && cc.ComodatoId == null
+                    || (cc.VentaId == null && cc.ReservaId == null && cc.ComodatoId == null && !cc.NosLoQuedamos
                         && cc.Cobranza.ClienteId != null && ids.Contains(cc.Cobranza.ClienteId.Value))))
             .Select(cc => new { Recibo = cc.Cobranza!.Numero, cc.Cobranza.Fecha, cc.Importe,
                                 Tipo = cc.Venta != null ? cc.Venta.TipoComprobante : null })

@@ -168,11 +168,23 @@ public class CafeSaldosService
             // ya está sumado en MontoCobrado de la reserva. Contarlo acá lo descontaba dos veces
             // (alquiler de Rubén: $645.000 con seña $200.000 + redirigida $200.000 figuraba debiendo $45.000).
             // 2026-10-06: lo mismo con la cuota de una MÁQUINA FINANCIADA (ComodatoId): no es a cuenta del café.
-            .Where(c => c.VentaId == null && c.ReservaId == null && c.ComodatoId == null && c.Cobranza!.Estado == "VIGENTE" && c.Cobranza.ClienteId != null)
+            .Where(c => c.VentaId == null && c.ReservaId == null && c.ComodatoId == null && !c.NosLoQuedamos && c.Cobranza!.Estado == "VIGENTE" && c.Cobranza.ClienteId != null)
             .GroupBy(c => c.Cobranza!.ClienteId!.Value)
             .Select(g => new { ClienteId = g.Key, Importe = g.Sum(x => x.Importe) })
             .ToListAsync();
         return rows.ToDictionary(r => r.ClienteId, r => r.Importe);
+    }
+
+    /// <summary>16/12/2026: lo que UN cliente tiene "a cuenta" sin usar (los usos van en negativo y restan).</summary>
+    public async Task<(decimal Total, DateTime? Desde)> GetACuentaClienteAsync(int clienteId)
+    {
+        var filas = await _db.CafeCobranzasComprobantes.AsNoTracking()
+            .Where(c => c.VentaId == null && c.ReservaId == null && c.ComodatoId == null && !c.NosLoQuedamos
+                     && c.Cobranza!.Estado == "VIGENTE" && c.Cobranza.ClienteId == clienteId)
+            .Select(c => new { c.Importe, c.Cobranza!.Fecha })
+            .ToListAsync();
+        var total = filas.Sum(f => f.Importe);
+        return total > 0.01m ? (total, filas.Where(f => f.Importe > 0m).Max(f => (DateTime?)f.Fecha)) : (0m, null);
     }
 
     private static bool EsNc(string? tipo) =>
@@ -308,7 +320,7 @@ public class CafeSaldosService
                 && ((cc.VentaId != null && cc.Venta!.ClienteId == clienteId
                      && cc.Venta.Estado != "anulado" && cc.Venta.TipoComprobante != "PRO"
                      && cc.Venta.FacturadaComoVentaId == null)
-                    || (cc.VentaId == null && cc.ReservaId == null && cc.ComodatoId == null && cc.Cobranza.ClienteId == clienteId)))
+                    || (cc.VentaId == null && cc.ReservaId == null && cc.ComodatoId == null && !cc.NosLoQuedamos && cc.Cobranza.ClienteId == clienteId)))
             .Select(cc => new
             {
                 cc.CobranzaId,
@@ -317,7 +329,8 @@ public class CafeSaldosService
                 CobranzaClienteId = cc.Cobranza.ClienteId,
                 CobranzaClienteNombre = cc.Cobranza.Cliente != null ? cc.Cobranza.Cliente.Nombre : null,
                 cc.Importe,
-                EsACuenta = cc.VentaId == null
+                EsACuenta = cc.VentaId == null && cc.Importe > 0m,
+                UsaAFavor = cc.VentaId == null && cc.Importe < 0m
             })
             .ToListAsync();
 
@@ -342,6 +355,7 @@ public class CafeSaldosService
             var first = g.First();
             var notas = new List<string>();
             if (g.Any(x => x.EsACuenta)) notas.Add("a cuenta");
+            if (g.Any(x => x.UsaAFavor)) notas.Add("usó su saldo a favor");
             if (first.CobranzaClienteId.HasValue && first.CobranzaClienteId.Value != clienteId)
                 notas.Add($"pagado desde la cuenta de {first.CobranzaClienteNombre ?? "otro cliente"}");
             movs.Add(new MovimientoCuenta(first.Fecha, "Cobranza", first.Numero, 0m, g.Sum(x => x.Importe),

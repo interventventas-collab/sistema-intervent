@@ -25,6 +25,11 @@
                     @onclick="DescargarExcel">⬇ Descargar Excel</button>
             <button class="btn btn-secondary" title="Abre la hoja lista para imprimir o guardar como PDF, con los filtros puestos"
                     @onclick="DescargarPdf">🖨 PDF</button>
+            @if (diferencias.Count > 0)
+            {
+                <button class="btn btn-secondary" title="Lo que los clientes pagaron de más y nos quedamos"
+                        @onclick="() => verDiferencias = true">Diferencias a favor nuestro: $@diferencias.Sum(d => d.Importe).ToString("N2", Ar)</button>
+            }
             <button class="btn btn-primary" @onclick="ShowNueva">+ Nueva cobranza</button>
         </div>
     </div>
@@ -713,13 +718,20 @@
                            crédito) ya NO va mezclada en la lista con el saldo en negativo — mareaba:
                            una factura no puede deber menos que cero. Va aparte, en verde, y se aplica
                            con un tilde. Abajo quedan SOLO facturas que deben plata, todas positivas. *@
-                        @if (ComprobantesAFavor.Count > 0)
+                        @if (TotalAFavor > 0.01m)
                         {
                             <div style="background:#dcfce7; border:1px solid #16a34a; border-radius:6px; padding:0.6rem 0.8rem; margin-bottom:0.6rem;">
                                 <div style="font-weight:700; color:#166534; font-size:0.9rem;">
                                     💚 Este cliente tiene $@TotalAFavor.ToString("N2") a favor
                                 </div>
                                 <div style="border-top:1px dashed #16a34a; margin-top:0.4rem; padding-top:0.35rem; font-size:0.8rem;">
+                                    @if (creditoACuenta > 0.01m)
+                                    {
+                                        <div style="display:flex; justify-content:space-between; gap:0.5rem; padding:0.12rem 0; color:#166534;">
+                                            <span><b>Pagó de más</b>@(creditoDesde is DateTime cd ? $" el {cd:dd/MM}" : "") <span style="color:#15803d;">· quedó a cuenta</span></span>
+                                            <span style="font-weight:700; font-family:monospace; white-space:nowrap;">$@creditoACuenta.ToString("N2")</span>
+                                        </div>
+                                    }
                                     @foreach (var p in ComprobantesAFavor)
                                     {
                                         <div style="display:flex; justify-content:space-between; gap:0.5rem; padding:0.12rem 0; color:#166534;">
@@ -744,6 +756,13 @@
                                            @onchange="@(e => ToggleSaldoAFavor((bool)e.Value!))" />
                                     <span>Descontar estos $@TotalAFavor.ToString("N2") de esta cobranza</span>
                                 </label>
+                                @if (UsandoSaldoAFavor)
+                                {
+                                    <div style="font-size:0.78rem; color:#166534; margin-top:0.2rem;">
+                                        @(AFavorAplicado > 0.01m ? $"Se descuentan ${AFavorAplicado:N2}." + (TotalAFavor - AFavorAplicado > 0.01m ? $" Le siguen quedando ${TotalAFavor - AFavorAplicado:N2}." : "") : "Tildá abajo qué está pagando y se descuenta.")
+                                        @if (usarAFavorManual is null) { <span> Viene tildado porque se descontó al cargar la venta.</span> }
+                                    </div>
+                                }
                             </div>
                         }
                         @if (pendientes is null)
@@ -901,6 +920,24 @@
                                 <span style="font-weight:600; color:#1f2937;">$@TotalImputado.ToString("N2")</span>
                             </div>
                             <hr style="margin:0.2rem 0; border:none; border-top:1px solid #d1d5db;" />
+                            @* 16/12/2026: sobró plata → a favor del cliente o nos lo quedamos. *@
+                            @if (Sobrante > 0.01m)
+                            {
+                                <div style="background:#fff; border:1.5px solid #16a34a; border-radius:8px; padding:0.6rem 0.7rem; margin-bottom:0.2rem;">
+                                    <div style="font-weight:700; color:#1f2937;">Sobran $@Sobrante.ToString("N2"). ¿Qué hacemos?</div>
+                                    <div style="display:flex; gap:0.5rem; margin-top:0.45rem;">
+                                        <button type="button" class="btn @(sobraQuedamos ? "btn-secondary" : "btn-primary")" style="flex:1; font-size:0.85rem; justify-content:center;" @onclick="() => sobraQuedamos = false">@(sobraQuedamos ? "" : "✓ ")Dejar a favor del cliente</button>
+                                        <button type="button" class="btn @(sobraQuedamos ? "btn-primary" : "btn-secondary")" style="flex:1; font-size:0.85rem; justify-content:center;" @onclick="ElegirQuedamosAsync">@(sobraQuedamos ? "✓ " : "")Nos lo quedamos nosotros</button>
+                                    </div>
+                                    <div style="font-size:0.78rem; color:#6b7280; margin-top:0.35rem;">
+                                        @(sobraQuedamos ? "El cliente queda en cero. Se anota como diferencia a favor nuestro." : "Le va a aparecer a favor en la próxima venta.")
+                                    </div>
+                                    @if (FaltaPagar > 0.01m)
+                                    {
+                                        <div style="font-size:0.8rem; color:#b45309; font-weight:600; margin-top:0.3rem;">Ojo: todavía debe $@FaltaPagar.ToString("N2") de lo de arriba. Si el pago era por eso, tildalo.</div>
+                                    }
+                                </div>
+                            }
                             @* 30/11/2026: con dólares y sin dólar del día todo vale $0 y "cuadraba" en cero: no era verdad. *@
                             @if ((HayMaquinaUsdTildada || formMedios.Any(x => x.EsDolares)) && dolarDelDia <= 0m)
                             {
@@ -1355,6 +1392,30 @@
     </div>
 }
 
+@* 16/12/2026: lo que pagaron de más y nos quedamos: cuánto se juntó y de quién. *@
+@if (verDiferencias)
+{
+    <div class="modal-overlay" @onclick="() => verDiferencias = false">
+        <div class="modal" style="max-width:640px;" @onclick:stopPropagation="true">
+            <div class="modal-header">
+                <h4 style="margin:0;">Diferencias a favor nuestro · $@diferencias.Sum(d => d.Importe).ToString("N2", Ar)</h4>
+                <button class="btn-close" @onclick="() => verDiferencias = false">&times;</button>
+            </div>
+            <div class="modal-body">
+                <table class="table" style="font-size:0.85rem;">
+                    <thead><tr><th>Fecha</th><th>Cliente</th><th>Cobranza</th><th style="text-align:right;">Importe</th></tr></thead>
+                    <tbody>
+                        @foreach (var d in diferencias)
+                        {
+                            <tr><td>@d.Fecha.ToString("dd/MM/yyyy")</td><td>@d.Cliente</td><td>@d.Numero</td><td style="text-align:right;">$@d.Importe.ToString("N2", Ar)</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+}
+
 @* ===== Modal: confirmar eliminacion definitiva con clave ===== *@
 @if (editandoCobranza is not null)
 {
@@ -1376,7 +1437,7 @@
                     @* 2026-10-06: cuotas de máquina y alquileres de esta cobranza: quedan como están. *@
                     <div style="font-size:0.8rem; color:#6b7280; margin-bottom:0.6rem;">
                         Quedan como están (no se re-imputan acá):
-                        @string.Join(" · ", editFijas.Select(f => $"{(string.IsNullOrEmpty(f.VentaNumero) ? (f.ComodatoId is > 0 ? "Máquina" : "Alquiler") : f.VentaNumero)} ${f.Importe:N2}"))
+                        @string.Join(" · ", editFijas.Select(f => $"{(string.IsNullOrEmpty(f.VentaNumero) ? (f.ComodatoId is > 0 ? "Máquina" : f.ReservaId is > 0 ? "Alquiler" : "Saldo a favor usado") : f.VentaNumero)} ${f.Importe:N2}"))
                     </div>
                 }
                 <div style="display:flex; gap:1rem; margin-bottom:0.8rem; font-size:0.88rem;">
@@ -1445,12 +1506,19 @@
                 <div style="margin-top:0.8rem; padding:0.6rem 0.8rem; background:#f9fafb; border-radius:6px; display:flex; gap:1rem; align-items:center;">
                     <label style="display:flex; gap:0.4rem; align-items:center; font-size:0.88rem; margin:0;">
                         <input type="checkbox" checked="@editACuentaActivo" @onchange="@(e => editACuentaActivo = (bool)e.Value!)" />
-                        Dejar como <strong>A cuenta</strong>:
+                        Lo que sobra:
                     </label>
                     <input class="form-input" type="text" inputmode="decimal" data-monto
                            style="text-align:right; width:140px; padding:0.2rem 0.4rem; font-size:0.85rem;"
                            @bind="EditACuentaTexto" @bind:event="onchange"
                            disabled="@(!editACuentaActivo)" />
+                    @if (editACuentaActivo)
+                    {
+                        <div style="display:flex; gap:0.4rem;">
+                            <button type="button" class="btn @(editQuedamos ? "btn-secondary" : "btn-primary")" style="font-size:0.78rem; padding:0.25rem 0.6rem;" @onclick="() => editQuedamos = false">@(editQuedamos ? "" : "✓ ")A favor del cliente</button>
+                            <button type="button" class="btn @(editQuedamos ? "btn-primary" : "btn-secondary")" style="font-size:0.78rem; padding:0.25rem 0.6rem;" @onclick="ElegirEditQuedamosAsync">@(editQuedamos ? "✓ " : "")Nos lo quedamos</button>
+                        </div>
+                    }
                 </div>
 
                 @* 2026-08-18: retenciones editables. Caso tipico: la cobranza nacio de un e-cheq y el
@@ -2069,6 +2137,7 @@
     private List<EditImputForm> editImputaciones = new();
     private bool editACuentaActivo;
     private decimal editACuentaImporte;
+    private bool editQuedamos;   // 16/12/2026: lo que sobra, ¿nos lo quedamos?
     // 2026-08-18: retenciones editables desde este modal (arranca con las que tiene la cobranza)
     private decimal editRetenciones;
     private bool editCargando, editGuardando;
@@ -2098,6 +2167,7 @@
         editFijas = new();
         editACuentaActivo = false;
         editACuentaImporte = 0m;
+        editQuedamos = false;
         editRetenciones = c.Retenciones;
         editError = null;
         editCargando = true;
@@ -2125,14 +2195,15 @@
             var impConVenta = det.Comprobantes.Where(cc => cc.VentaId.HasValue).ToList();
             // 2026-10-06: lo de un alquiler o la cuota de una máquina NO es "a cuenta": esas quedan
             // como están (el servidor no las toca) y se descuentan de lo que hay que repartir acá.
-            editFijas = det.Comprobantes.Where(cc => !cc.VentaId.HasValue && (cc.ReservaId is > 0 || cc.ComodatoId is > 0)).ToList();
-            var impACuenta = det.Comprobantes.Where(cc => !cc.VentaId.HasValue && !(cc.ReservaId is > 0) && !(cc.ComodatoId is > 0)).ToList();
+            editFijas = det.Comprobantes.Where(cc => !cc.VentaId.HasValue && (cc.ReservaId is > 0 || cc.ComodatoId is > 0 || cc.Importe < 0m)).ToList();
+            var impACuenta = det.Comprobantes.Where(cc => !cc.VentaId.HasValue && !(cc.ReservaId is > 0) && !(cc.ComodatoId is > 0) && cc.Importe >= 0m).ToList();
 
             // Pre-cargar el "a cuenta" si la cobranza ya tenia uno
             if (impACuenta.Count > 0)
             {
                 editACuentaActivo = true;
                 editACuentaImporte = impACuenta.Sum(x => x.Importe);
+                editQuedamos = impACuenta.All(x => x.NosLoQuedamos);
             }
 
             // Cargar pendientes del cliente (si tiene)
@@ -2222,11 +2293,11 @@
         var nuevas = new List<ApiClient.CrearComprobanteItemRequest>();
         for (int i = 0; i < editComprobantes.Count; i++)
         {
-            if (editImputaciones[i].Tildado && editImputaciones[i].Importe > 0.01m)
+            if (editImputaciones[i].Tildado && Math.Abs(editImputaciones[i].Importe) > 0.01m)   // las NC van en negativo
                 nuevas.Add(new ApiClient.CrearComprobanteItemRequest(editComprobantes[i].VentaId, editImputaciones[i].Importe));
         }
         if (editACuentaActivo && editACuentaImporte > 0.01m)
-            nuevas.Add(new ApiClient.CrearComprobanteItemRequest(null, editACuentaImporte));
+            nuevas.Add(new ApiClient.CrearComprobanteItemRequest(null, editACuentaImporte, NosLoQuedamos: editQuedamos));
         if (nuevas.Count == 0)
         {
             editError = "Tiene que haber al menos una imputación";
@@ -2532,31 +2603,95 @@
         pendientes?.Where(p => p.Saldo > 0.01m).ToList() ?? new();
 
     /// <summary>Total a favor, en POSITIVO (para mostrarlo sin signo menos).</summary>
-    private decimal TotalAFavor => -ComprobantesAFavor.Sum(p => p.Saldo);
+    private decimal TotalAFavor => -ComprobantesAFavor.Sum(p => p.Saldo) + creditoACuenta;
+
+    // ─── 16/12/2026: lo que sobra de un pago, y el uso de lo que quedó "a cuenta" ───
+    private decimal creditoACuenta;            // lo que el cliente dejó a cuenta y no usó
+    private DateTime? creditoDesde;
+    private List<int> ventasQueDescuentan = new();   // ventas cargadas con "Descontar a favor"
+    private bool? usarAFavorManual;            // null = nadie tocó el tilde: manda lo elegido en la venta
+    private decimal creditoAplicado;           // parte de creditoACuenta que se usa en esta cobranza
+    private bool sobraQuedamos;
+    private const decimal TopeQuedamosSinPreguntar = 5000m;
+    private decimal quedamosConfirmado;
+    private List<DiferenciaCobranzaDto> diferencias = new();
+    private bool verDiferencias;
+
+    /// <summary>Lo que se está pagando (facturas, alquileres y cuotas), sin descuentos ni sobrante.</summary>
+    private decimal TotalQuePaga => imputaciones.Where(kv => kv.Value.Seleccionado && kv.Value.Importe > 0m).Sum(kv => kv.Value.Importe) + TotalMaquinas;
+    private decimal AFavorAplicado => creditoAplicado - imputaciones.Where(kv => kv.Value.Seleccionado && kv.Value.Importe < 0m).Sum(kv => kv.Value.Importe);
+
+    private bool HayACuentaAMano => aCuentaActivo && Math.Abs(aCuentaImporte) > 0.01m;
+    /// <summary>Sobra plata y no se puso "A cuenta" a mano: se resuelve solo con la pregunta.</summary>
+    private decimal SobranteSolo => TotalQuePaga > 0.01m && !HayACuentaAMano
+        ? Math.Max(0m, Math.Round(TotalMedios + formRetenciones - TotalImputadoSinSobrante, 2)) : 0m;
+    private decimal Sobrante => SobranteSolo > 0m ? SobranteSolo
+        : TotalQuePaga > 0.01m && aCuentaActivo ? Math.Max(0m, aCuentaImporte) : 0m;
+    /// <summary>Lo que todavía debe de los comprobantes de la lista y no se está pagando acá.</summary>
+    private decimal FaltaPagar => ComprobantesACobrar.Sum(p => Math.Max(0m,
+        p.Saldo - (imputaciones.TryGetValue(p.Clave, out var i) && i.Seleccionado ? i.Importe : 0m)));
+
+    private async Task<bool> ConfirmarQuedamosAsync(decimal importe)
+        => importe <= TopeQuedamosSinPreguntar || importe <= quedamosConfirmado
+           || await JS.InvokeAsync<bool>("confirm", $"Son ${importe:N2}. ¿Seguro que nos los quedamos? Al cliente no le va a quedar a favor.");
+
+    private async Task ElegirQuedamosAsync()
+    {
+        var monto = Sobrante;
+        if (!await ConfirmarQuedamosAsync(monto)) return;
+        quedamosConfirmado = Math.Max(quedamosConfirmado, monto);
+        sobraQuedamos = true;
+    }
+
+    private async Task ElegirEditQuedamosAsync()
+    {
+        quedamosConfirmado = 0m;
+        if (await ConfirmarQuedamosAsync(editACuentaImporte)) editQuedamos = true;
+    }
+
+    private bool UsaAFavorCon(IEnumerable<int> claves) => usarAFavorManual ?? claves.Any(ventasQueDescuentan.Contains);
+
+    /// <summary>Reparte lo que tiene a favor hasta cubrir lo que está pagando, nunca más: lo que no hace
+    /// falta le sigue quedando. Primero facturas pagadas de más y NC, después lo que dejó a cuenta.</summary>
+    private void AplicarAFavor()
+    {
+        var falta = UsandoSaldoAFavor ? TotalQuePaga : 0m;
+        foreach (var p in ComprobantesAFavor)
+        {
+            if (!imputaciones.TryGetValue(p.Clave, out var i)) continue;
+            var usa = Math.Min(falta, -p.Saldo);
+            i.Seleccionado = usa > 0.01m;
+            i.Importe = i.Seleccionado ? -usa : p.Saldo;
+            if (i.Seleccionado) falta -= usa;
+        }
+        creditoAplicado = Math.Max(0m, Math.Min(falta, creditoACuenta));
+    }
+
+    private async Task CargarDiferencias()
+    {
+        try { diferencias = await Api.GetDiferenciasCobranzasAsync() ?? new(); } catch { /* no crítico */ }
+    }
 
     private static bool EsNotaCredito(ComprobantePendienteDto p) =>
         p.TipoComprobante is not null && p.TipoComprobante.StartsWith("NC", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>True si el saldo a favor ya se esta descontando de esta cobranza.</summary>
-    private bool UsandoSaldoAFavor => ComprobantesAFavor.Count > 0
-        && ComprobantesAFavor.All(p => imputaciones.TryGetValue(p.Clave, out var i) && i.Seleccionado);
+    private bool UsandoSaldoAFavor => TotalAFavor > 0.01m
+        && UsaAFavorCon(imputaciones.Where(kv => kv.Value.Seleccionado && kv.Key > 0).Select(kv => kv.Key));
 
     /// <summary>Tilda/destilda de una todos los comprobantes a favor. Por dentro es exactamente
     /// lo mismo que tildarlos en la lista (van con importe negativo), pero el operador no ve
     /// numeros en negativo: ve "descontar $X".</summary>
     private void ToggleSaldoAFavor(bool usar)
     {
-        foreach (var p in ComprobantesAFavor)
-        {
-            if (!imputaciones.TryGetValue(p.Clave, out var i)) continue;
-            i.Seleccionado = usar;
-            i.Importe = p.Saldo; // negativo: descuenta
-        }
-        RecalcularTotal();
+        usarAFavorManual = usar;
+        RecalcularTotal();   // reparte el descuento (AplicarAFavor)
     }
 
-    private decimal TotalImputado => imputaciones.Where(kv => kv.Value.Seleccionado).Sum(kv => kv.Value.Importe) + (aCuentaActivo ? aCuentaImporte : 0)
-                                     + TotalMaquinas;   // 2026-10-06: cuotas de máquina (en pesos)
+    private decimal TotalImputado => TotalImputadoSinSobrante + SobranteSolo;
+    private decimal TotalImputadoSinSobrante => imputaciones.Where(kv => kv.Value.Seleccionado).Sum(kv => kv.Value.Importe) + (aCuentaActivo ? aCuentaImporte : 0)
+                                     + TotalMaquinas   // 2026-10-06: cuotas de máquina (en pesos)
+                                     - creditoAplicado;   // 16/12/2026: lo que tenía a cuenta y usa ahora
     private decimal TotalMedios => formMedios.Sum(m => m.Importe);
     private bool CuadraTotal => Math.Abs(TotalImputado - (TotalMedios + formRetenciones)) < 0.01m;
     // 2026-06-16: hay algo seleccionado para imputar (FA, NC, o A cuenta) — habilita Guardar
@@ -2573,6 +2708,7 @@
         try { destinatarios = await Api.GetCafeDestinatariosAsync() ?? new(); } catch { destinatarios = new(); }
         try { provRedir = await Api.GetCafeProveedoresRedirigidoAsync(); } catch { provRedir = new(); }
         await Load();
+        _ = CargarDiferencias().ContinueWith(_ => InvokeAsync(StateHasChanged));
         // 2026-06-06: atajo desde topbar — ?nueva=1 abre el modal vacío para elegir cliente
         if (PreNueva.HasValue && PreNueva.Value == 1 && (!PreClienteId.HasValue || PreClienteId.Value <= 0))
         {
@@ -3036,6 +3172,12 @@
         imputaciones = new();
         foreach (var p in pendientes)
             imputaciones[p.Clave] = new ImputData { Seleccionado = false, Importe = p.Saldo };
+        var cli = selClienteId;
+        AFavorDto? favor = null;
+        try { favor = await Api.GetAFavorClienteAsync(cli); } catch { /* sin esto se cobra igual */ }
+        if (cli != selClienteId) return;   // cambió de cliente mientras llegaba
+        creditoACuenta = favor?.ACuenta ?? 0m; creditoDesde = favor?.ACuentaDesde;
+        ventasQueDescuentan = favor?.VentasQueDescuentan ?? new();
     }
 
     private async Task OnToggleIncluirSucursales(bool val)
@@ -3069,6 +3211,9 @@
         mostrarRepartir = false;
         repartirTexto = "";
         repartirResumen = null;
+        // 16/12/2026: lo elegido sobre el sobrante y lo a favor también es de ESTE cliente.
+        sobraQuedamos = false; quedamosConfirmado = 0m;
+        usarAFavorManual = null; creditoACuenta = 0m; creditoAplicado = 0m; creditoDesde = null; ventasQueDescuentan = new();
     }
 
     private void OnRepartirKeyDown(KeyboardEventArgs e)
@@ -3096,7 +3241,8 @@
         foreach (var p in lista)
             if (imputaciones.TryGetValue(p.Clave, out var limpio)) { limpio.Seleccionado = false; limpio.Importe = 0m; }
 
-        var restante = monto;
+        // 16/12/2026: si se usa lo que tiene a favor, también alcanza para pagar facturas.
+        var restante = monto + (UsaAFavorCon(lista.Select(p => p.Clave)) ? TotalAFavor : 0m);
         var cuantas = 0;
         string? parcialNumero = null;
         var parcialQueda = 0m;
@@ -3113,16 +3259,16 @@
         }
 
         // Si pago mas de lo que debe, el sobrante queda a cuenta (no lo inventamos en una factura).
-        if (restante > 0.005m)
-        {
-            aCuentaActivo = true;
-            aCuentaImporte = restante;
-        }
+        // 16/12/2026: solo sobra lo que entró y no hizo falta; lo a favor que no se usó le sigue quedando.
+        AplicarAFavor();
+        var repartido = TotalQuePaga;
+        restante = Math.Max(0m, monto - (repartido - AFavorAplicado));
+        aCuentaActivo = restante > 0.005m;
+        aCuentaImporte = aCuentaActivo ? restante : 0m;
 
-        var repartido = monto - restante;
         var txt = $"Repartí ${repartido.ToString("N2")} en {cuantas} factura{(cuantas == 1 ? "" : "s")}, de la más vieja a la más nueva.";
         if (parcialNumero is not null) txt += $" La {parcialNumero} queda debiendo ${parcialQueda.ToString("N2")}.";
-        if (restante > 0.005m) txt += $" Sobraron ${restante.ToString("N2")}: los dejé como \"A cuenta\".";
+        if (restante > 0.005m) txt += $" Sobraron ${restante.ToString("N2")}: abajo elegís qué hacer.";
         repartirResumen = txt;
         RecalcularTotal();
     }
@@ -3139,6 +3285,7 @@
                 imp.Importe = p.Saldo;
             }
         }
+        if (ComprobantesAFavor.Count > 0) usarAFavorManual = true;   // "todo" siempre incluyó NC y pagadas de más
         RecalcularTotal();
     }
 
@@ -3370,6 +3517,7 @@
 
     private void RecalcularTotal()
     {
+        AplicarAFavor();
         if (dolarDelDia <= 0m && (HayMaquinaUsdTildada || formMedios.Any(x => x.EsDolares)))
         {
             if (ultimoDolar is > 0m) { dolarDelDia = ultimoDolar.Value; dolarAuto = true; }
@@ -3383,7 +3531,7 @@
         var auto = formMedios.FirstOrDefault(x => x.ImporteAuto && !x.EsDolares && x.CajaId > 0);
         if (auto is not null)
         {
-            var resto = TotalImputado - formRetenciones - formMedios.Where(x => x != auto).Sum(x => x.Importe);
+            var resto = TotalImputadoSinSobrante - formRetenciones - formMedios.Where(x => x != auto).Sum(x => x.Importe);
             auto.Importe = Math.Max(0m, Math.Round(resto, 2));
         }
         StateHasChanged();
@@ -3397,6 +3545,7 @@
         if (selClienteId <= 0) { ToastService.Error("Elegí un cliente"); return; }
         // 2026-06-16: en vez de exigir TotalImputado > 0, exigimos que haya AL MENOS UN item imputado.
         // Asi se puede guardar una compensacion FA+NC con TotalImputado=0.
+        AplicarAFavor();
         if (!HayItemsImputados) { ToastService.Error("Imputá algo a un comprobante o A cuenta"); return; }
         if (!CuadraTotal) { ToastService.Error("No cuadra: medios + retenciones ≠ imputado"); return; }
         if (ErrorFecha is { } errFecha) { ToastService.Error("⚠️ " + errFecha); return; }
@@ -3450,6 +3599,10 @@
             return;
         }
 
+        // 16/12/2026: si después de elegir "nos lo quedamos" el sobrante creció, se vuelve a preguntar.
+        var quedamos = sobraQuedamos && Sobrante > 0.01m;
+        if (quedamos && !await ConfirmarQuedamosAsync(Sobrante)) return;
+
         var comps = new List<ApiClient.CrearComprobanteItemRequest>();
         // 2026-10-06: cuotas de máquina. Importe siempre en pesos; si es en dólares va también ImporteUsd.
         foreach (var mq in maquinasPend)
@@ -3468,7 +3621,11 @@
                     ? new ApiClient.CrearComprobanteItemRequest(null, kv.Value.Importe, -kv.Key)
                     : new ApiClient.CrearComprobanteItemRequest(kv.Key, kv.Value.Importe));
         if (aCuentaActivo && Math.Abs(aCuentaImporte) > 0.01m)
-            comps.Add(new ApiClient.CrearComprobanteItemRequest(null, aCuentaImporte));
+            comps.Add(new ApiClient.CrearComprobanteItemRequest(null, aCuentaImporte, NosLoQuedamos: quedamos));
+        else if (SobranteSolo > 0m)
+            comps.Add(new ApiClient.CrearComprobanteItemRequest(null, SobranteSolo, NosLoQuedamos: quedamos));
+        if (creditoAplicado > 0m)
+            comps.Add(new ApiClient.CrearComprobanteItemRequest(null, -creditoAplicado));
 
         var medios = formMedios.Select(m => new ApiClient.CrearMedioItemRequest(
             m.CajaId, m.Importe, m.Referencia,
