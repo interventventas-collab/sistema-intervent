@@ -19,6 +19,7 @@ public partial class ApiClient
     private readonly NavigationManager _navigation;
     private readonly OperatorService _operator;
     private readonly Microsoft.JSInterop.IJSRuntime _js;
+    private readonly AvisoRepetidoService _avisos;
 
     // 2026-06-24: ultimo touch al timestamp de inactividad del operador. Throttle
     // para no escribir a localStorage en cada request — basta con refrescar 1 vez
@@ -26,9 +27,10 @@ public partial class ApiClient
     private DateTime _lastOperatorTouchUtc = DateTime.MinValue;
     private const int OperatorTouchThrottleSeconds = 60;
 
-    public ApiClient(HttpClient http, AuthService authService, NavigationManager navigation, OperatorService op, Microsoft.JSInterop.IJSRuntime js)
+    public ApiClient(HttpClient http, AuthService authService, NavigationManager navigation, OperatorService op, Microsoft.JSInterop.IJSRuntime js, AvisoRepetidoService avisos)
     {
         _js = js;
+        _avisos = avisos;
         _http = http;
         _httpLong = new HttpClient { BaseAddress = http.BaseAddress, Timeout = TimeSpan.FromMinutes(4) };
         _httpGalicia = new HttpClient { BaseAddress = http.BaseAddress, Timeout = TimeSpan.FromMinutes(10) };
@@ -1578,8 +1580,30 @@ public partial class ApiClient
         return r;
     }
 
+    /// <summary>16/12/2026: si ya hay una ficha con ese teléfono, CUIT o nombre, pregunta antes de crear otra.
+    /// Si eligen usar la que está, la devuelve con YaExistia = true (no se crea ni se toca nada).</summary>
     public async Task<CafeClienteDto?> CreateCafeClienteAsync(CreateCafeClienteRequest request)
-        => await AvisarClientesSi(await PostAsync<CafeClienteDto>("/api/cafe/clientes", request));
+    {
+        List<AvisoRepetidoService.FichaParecida>? parecidas = null;
+        try
+        {
+            parecidas = await PostAsync<List<AvisoRepetidoService.FichaParecida>>("/api/cafe/clientes/parecidos",
+                new { request.Nombre, request.Telefono, request.Telefono2, request.Cuit });
+        }
+        catch { /* el aviso es una ayuda: si falla, se crea como siempre */ }
+        if (parecidas is { Count: > 0 })
+        {
+            var elegida = await _avisos.ElegirClienteAsync(parecidas);
+            if (elegida is null) throw new AvisoCanceladoException("No se creó el cliente.");
+            if (elegida > 0)
+            {
+                var ya = await GetCafeClienteAsync(elegida.Value);
+                if (ya is not null) ya.YaExistia = true;
+                return ya;
+            }
+        }
+        return await AvisarClientesSi(await PostAsync<CafeClienteDto>("/api/cafe/clientes", request));
+    }
 
     public async Task<CafeClienteDto?> UpdateCafeClienteAsync(int id, UpdateCafeClienteRequest request)
         => await AvisarClientesSi(await PutAsync<CafeClienteDto>($"/api/cafe/clientes/{id}", request));
@@ -2649,6 +2673,7 @@ public partial class ApiClient
     /// Devuelve (cobranzaId, numero, error).</summary>
     public async Task<(int? cobranzaId, string? numero, string? error)> AsociarECheqACobranzaAsync(int echeqId, AsociarECheqRequest req)
     {
+        if (!await SeguirConChequeAsync(req)) return (null, null, "No se guardó la cobranza.");
         try
         {
             var resp = await _http.PostAsJsonAsync($"/api/cafe/cheques-banco/{echeqId}/asociar-cobranza", req);
@@ -8161,8 +8186,37 @@ public partial class ApiClient
         int? clienteId, decimal retenciones, string? operador, string? observaciones,
         List<CrearComprobanteItemRequest> comprobantes, List<CrearMedioItemRequest> medios, int? rediPendienteId = null,
         string? fecha = null)   // 2026-09-30: "yyyy-MM-dd" si el cobro fue otro día; null = hoy
-        => await PostAsync<CrearCobranzaResultDto>("/api/cafe/cobranzas",
-            new { clienteId, retenciones, operador, observaciones, comprobantes, medios, rediPendienteId, fecha });
+    {
+        // 16/12/2026: primero pide el aviso; si el servidor cree que ya está cargado NO la crea y pregunta.
+        Task<CrearCobranzaRespuesta?> Mandar(bool pideAviso) => PostAsync<CrearCobranzaRespuesta>("/api/cafe/cobranzas",
+            new { clienteId, retenciones, operador, observaciones, comprobantes, medios, rediPendienteId, fecha, pideAviso });
+        var r = await Mandar(true);
+        if (r?.Aviso is not null)
+        {
+            if (!await _avisos.ConfirmarCobroAsync(r.Aviso)) throw new AvisoCanceladoException("No se guardó la cobranza.");
+            r = await Mandar(false);
+        }
+        return r is null || r.Id <= 0 ? null : new CrearCobranzaResultDto(r.Id, r.Numero);
+    }
+
+    private class CrearCobranzaRespuesta
+    {
+        public int Id { get; set; }
+        public string Numero { get; set; } = "";
+        public AvisoRepetidoService.AvisoCobro? Aviso { get; set; }
+    }
+
+    /// <summary>16/12/2026: el mismo aviso para las cobranzas que nacen de un cheque. true = seguir.</summary>
+    private async Task<bool> SeguirConChequeAsync(AsociarECheqRequest req)
+    {
+        try
+        {
+            var r = await PostAsync<CrearCobranzaRespuesta>("/api/cafe/cobranzas/revisar-repetido",
+                new { req.ClienteId, Total = req.Comprobantes.Sum(c => c.Importe), req.Comprobantes });
+            return r?.Aviso is null || await _avisos.ConfirmarCobroAsync(r.Aviso);
+        }
+        catch { return true; }
+    }
     // 2026-08-24: mandarle al cliente el recibo del pago + como le queda la cuenta.
     public record EnviarReciboResultDto(bool EmailOk, string? EmailError, bool WhatsappOk, string? WhatsappError);
 
@@ -8794,6 +8848,7 @@ public partial class ApiClient
     /// y la imputa a los comprobantes elegidos. Devuelve (numero de cobranza, error).</summary>
     public async Task<(string? numero, string? error)> CrearCobranzaDesdeChequeAsync(int chequeId, AsociarECheqRequest req)
     {
+        if (!await SeguirConChequeAsync(req)) return (null, "No se guardó la cobranza.");
         try
         {
             var resp = await _http.PostAsJsonAsync($"/api/cafe/cheques/{chequeId}/cobranza", req);

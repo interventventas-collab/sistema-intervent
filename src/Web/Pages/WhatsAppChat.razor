@@ -5846,9 +5846,10 @@
         {
             var nuevo = await Api.CreateCafeClienteAsync(new CreateCafeClienteRequest { Nombre = nombre, Tipo = "OTRO" });
             if (nuevo is null) { Toast.Error("No pude crear el cliente. Probá de nuevo."); return; }
-            Toast.Success($"Cliente «{nuevo.Nombre}» creado.");
+            Toast.Success(nuevo.YaExistia ? $"Se usa la ficha que ya estaba: «{nuevo.Nombre}»." : $"Cliente «{nuevo.Nombre}» creado.");
             await ElegirClienteYSeguir(nuevo.Id, nuevo.Nombre);
         }
+        catch (Web.Services.AvisoCanceladoException) { }
         catch { Toast.Error("No pude crear el cliente. Probá de nuevo."); }
         finally { elegirCliCreando = false; }
     }
@@ -7760,6 +7761,7 @@
             await VincularNumeroACliente(nuevo.Id, nuevo.Nombre);
             showVincular = false;
         }
+        catch (Web.Services.AvisoCanceladoException) { }
         catch { Toast.Error("No pude crear el cliente. Probá de nuevo."); }
         finally { creandoCli = false; }
     }

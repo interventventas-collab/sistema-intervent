@@ -20,6 +20,7 @@ builder.Services.AddAuthorizationCore();
 builder.Services.AddScoped<ApiClient>();
 builder.Services.AddScoped<Web.Services.ComunicacionesService>(); // 2026-11-29: contadores de 💬 Comunicaciones
 builder.Services.AddScoped<ToastService>();
+builder.Services.AddScoped<AvisoRepetidoService>();   // 16/12/2026: ¿este cobro o cliente ya está cargado?
 builder.Services.AddScoped<PlanoEmergenteService>();
 builder.Services.AddScoped<PantallaDepositoState>();
 // 2026-08-06: presencia en vivo de la bandeja de WhatsApp (SignalR)

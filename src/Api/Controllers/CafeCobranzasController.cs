@@ -168,7 +168,9 @@ public class CafeCobranzasController : ControllerBase
         int? RediPendienteId = null,
         // 2026-09-30: fecha del cobro ("yyyy-MM-dd", día argentino) cuando se carga otro día que el
         // del pago (se acumulan). null o hoy = ahora, como siempre.
-        string? Fecha = null);
+        string? Fecha = null,
+        // 16/12/2026: true = si parece repetido no la crea y devuelve { aviso } para que la pantalla pregunte.
+        bool PideAviso = false);
 
     // 2026-10-06: ComodatoId = cuota de una MÁQUINA FINANCIADA. Importe siempre en pesos; si la máquina es en
     // dólares viene además ImporteUsd (los USD que se le descuentan) y Importe = ImporteUsd × dólar del día.
@@ -399,6 +401,19 @@ public class CafeCobranzasController : ControllerBase
         .Select(x => new DiferenciaDto(x.CobranzaId, x.Cobranza!.Numero, x.Cobranza.Fecha,
             x.Cobranza.Cliente != null ? x.Cobranza.Cliente.Nombre : "—", x.Importe, x.Cobranza.Operador))
         .ToListAsync());
+
+    public record RevisarRepetidoRequest(int ClienteId, decimal Total, List<CrearComprobanteItem> Comprobantes);
+
+    /// <summary>16/12/2026: lo mismo que el aviso de Crear, para los cobros que nacen de un cheque.</summary>
+    [HttpPost("revisar-repetido")]
+    public async Task<IActionResult> RevisarRepetido([FromBody] RevisarRepetidoRequest req, [FromServices] RepetidosService rep)
+    {
+        var comps = req.Comprobantes ?? new();
+        return Ok(new { aviso = await rep.RevisarCobroAsync(req.ClienteId, req.Total, DateTime.UtcNow,
+            comps.Any(c => c.VentaId is null && c.ReservaId is not > 0),
+            comps.Where(c => c.VentaId is > 0).Select(c => c.VentaId!.Value).ToList(),
+            comps.Where(c => c.ReservaId is > 0).Select(c => c.ReservaId!.Value).ToList()) });
+    }
 
     /// <summary>16/12/2026: revisa "nos lo quedamos" y el uso del saldo a favor. null = está bien.</summary>
     private async Task<string?> ValidarSobrantesAsync(List<CrearComprobanteItem> comps, int? clienteId)
@@ -980,6 +995,20 @@ public class CafeCobranzasController : ControllerBase
         // Regla: la suma de los medios + retenciones tiene que igualar el total imputado en comprobantes
         if (Math.Abs(sumComprobantes - (sumMedios + retenciones)) > 0.01m)
             return BadRequest(new { error = $"No cuadra: imputado a comprobantes ${sumComprobantes:N2} vs medios+retenciones ${(sumMedios+retenciones):N2}" });
+
+        // 16/12/2026: ¿ya estará cargado? Va en este mismo pedido (y no en otra dirección) para que también
+        // ande desde el celular con huella sin abrirle nada más a esa sesión.
+        if (req.PideAviso && cliente is not null)
+        {
+            var diaCobro = DateTime.TryParseExact(req.Fecha, "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out var dc)
+                ? dc.AddHours(15) : DateTime.UtcNow;
+            var aviso = await HttpContext.RequestServices.GetRequiredService<RepetidosService>().RevisarCobroAsync(
+                cliente.Id, sumMedios + retenciones, diaCobro,
+                req.Comprobantes.Any(c => c.VentaId is null && c.ReservaId is not > 0 && c.ComodatoId is not > 0 && !c.NosLoQuedamos && c.Importe > 0m),
+                req.Comprobantes.Where(c => c.VentaId is > 0).Select(c => c.VentaId!.Value).ToList(),
+                req.Comprobantes.Where(c => c.ReservaId is > 0).Select(c => c.ReservaId!.Value).ToList());
+            if (aviso is not null) return Ok(new { aviso });
+        }
 
         // 07/09/2026 — TODO lo que se pueda rechazar de las formas de cobro se revisa ACA, antes de
         // crear nada. Crear no corre dentro de una transaccion: si rechazamos mas abajo, la cabecera
