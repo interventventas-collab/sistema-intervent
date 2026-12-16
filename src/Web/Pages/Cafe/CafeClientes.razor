@@ -3161,15 +3161,17 @@
                     ComprobantePreferido = formComprobantePreferido
                 });
                 if (c is null) { formError = "No se pudo crear"; return; }
+                var yaEstaba = c.YaExistia;   // 16/12/2026: eligió la ficha que ya existía; no se le toca nada
                 idGuardado = c.Id;
                 // 2026-05-28: si crearon con "Mini impresora" tildado, hacemos un update inmediato
                 // (no esta en el CreateRequest porque es un flag opcional).
-                if (formTieneMiniImpresora)
+                if (formTieneMiniImpresora && !yaEstaba)
                 {
                     await Api.UpdateCafeClienteAsync(c.Id, new UpdateCafeClienteRequest { TieneMiniImpresora = true });
                 }
                 // Si el backend tuvo que reasignar (porque alguien tomó el código entre medio), avisamos.
-                if (pedidoCodigo.HasValue && c.CodigoInterno.HasValue && c.CodigoInterno.Value != pedidoCodigo.Value)
+                if (yaEstaba) ToastService.Success($"Se usa la ficha que ya estaba: {c.Nombre}. No se creó otra.");
+                else if (pedidoCodigo.HasValue && c.CodigoInterno.HasValue && c.CodigoInterno.Value != pedidoCodigo.Value)
                 {
                     ToastService.Success($"Cliente creado. El código {pedidoCodigo} ya estaba tomado, te asignamos el {c.CodigoInterno}.");
                 }

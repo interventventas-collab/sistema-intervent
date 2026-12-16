@@ -234,6 +234,13 @@ public class CafeClientesController : ControllerBase
         return Ok(new UltimoComprobanteDto(v.Id, v.CreatedAt.AddHours(-3), v.Numero, v.TipoComprobante));
     }
 
+    public record ParecidosRequest(string? Nombre, string? Telefono, string? Telefono2, string? Cuit);
+
+    /// <summary>16/12/2026: fichas que ya existen con el mismo teléfono, CUIT o nombre, para avisar antes de duplicar.</summary>
+    [HttpPost("parecidos")]
+    public async Task<IActionResult> Parecidos([FromBody] ParecidosRequest req, [FromServices] RepetidosService rep)
+        => Ok(await rep.FichasParecidasAsync(req.Nombre, req.Telefono, req.Telefono2, req.Cuit));
+
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateCafeClienteRequest req)
     {

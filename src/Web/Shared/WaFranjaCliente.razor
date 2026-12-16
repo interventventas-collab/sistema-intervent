@@ -269,6 +269,7 @@
         ocupado = true;
         Web.Models.CafeClienteDto? nuevo;
         try { nuevo = await Api.CreateCafeClienteAsync(new Web.Models.CreateCafeClienteRequest { Nombre = nom, Telefono = "+" + Tel, Tipo = "OTRO" }); }
+        catch (Web.Services.AvisoCanceladoException) { ocupado = false; return; }
         catch { nuevo = null; }
         ocupado = false;
         if (nuevo is null) { Toast.Error("No pude crear el cliente. Probá de nuevo."); return; }

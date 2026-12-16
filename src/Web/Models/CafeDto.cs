@@ -52,6 +52,8 @@ public class CafeClienteDto
     public string? MeliNickname { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
+    /// <summary>16/12/2026: solo en la pantalla: se eligió una ficha que ya estaba en vez de crear otra.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool YaExistia { get; set; }
     /// <summary>2026-12-01: comprobantes de venta emitidos (sin presupuestos ni NC). Solo viene lleno
     /// en el listado completo de clientes.</summary>
     public int Compras { get; set; }

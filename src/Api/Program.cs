@@ -331,6 +331,7 @@ builder.Services.AddHostedService<StockFaltantesBackgroundService>();
 builder.Services.AddHostedService<AvisoVentanaBackgroundService>();
 // 2026-07-22: resumen diario por Telegram de lo que debe cada cliente (cuenta corriente), 08:00 ART.
 builder.Services.AddScoped<CafeSaldosService>();
+builder.Services.AddScoped<RepetidosService>();   // 16/12/2026: aviso de cobro o cliente repetido
 // 2026-08-31: motor de la pantalla "Panorama" (las 4 patas del negocio en una sola vista).
 builder.Services.AddScoped<PanoramaService>();
 builder.Services.AddScoped<VisitasPaginasService>();

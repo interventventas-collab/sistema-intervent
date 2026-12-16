@@ -1,0 +1,98 @@
+@inject Web.Services.AvisoRepetidoService Avisos
+@implements IDisposable
+
+@* 16/12/2026: "¿no estará ya cargado?" — cobro repetido / plata en otra ficha / cliente que ya existe. *@
+@if (p is not null)
+{
+    <div class="modal-overlay" style="z-index: 10040;">
+        <div class="modal-card avr" role="dialog" aria-modal="true">
+            @if (p.Cobro is { } c)
+            {
+                <h3>¿Este pago no estará ya cargado?</h3>
+                @if (c.Cobros.Count > 0)
+                {
+                    <p>Ya hay @(c.Cobros.Count == 1 ? "un cobro" : "cobros") por el mismo importe:</p>
+                    @foreach (var x in c.Cobros)
+                    {
+                        <div class="avr-it">
+                            <b>$@x.Importe.ToString("N2") · @x.Fecha.ToArTime().ToString("dd/MM/yyyy")</b>
+                            <span>@(x.Medio ?? "Sin forma de cobro")@(string.IsNullOrWhiteSpace(x.CargadoPor) ? "" : $" · lo cargó {x.CargadoPor}") · recibo @x.Numero</span>
+                            @if (x.OtraFicha) { <span>En otra ficha: @x.Cliente</span> }
+                        </div>
+                    }
+                }
+                @if (c.Fichas.Count > 0)
+                {
+                    <p>Parece el mismo cliente con otra ficha, y ahí tiene plata a favor sin usar:</p>
+                    @foreach (var f in c.Fichas)
+                    {
+                        <div class="avr-it"><b>@f.Nombre</b><span>$@f.AFavor.ToString("N2") a favor</span></div>
+                    }
+                }
+                <p class="avr-nota">Si es otro pago distinto, guardalo tranquilo.</p>
+                <div class="avr-bts">
+                    <button class="btn btn-secondary" @onclick="() => Responder(0)">Es otro pago, guardar</button>
+                    <button class="btn btn-primary" @onclick="() => Responder(null)">Volver y revisar</button>
+                </div>
+            }
+            else if (p.Clientes is { } fs)
+            {
+                <h3>Este cliente ya puede estar cargado</h3>
+                <p>@(fs.Count == 1 ? "Hay una ficha que coincide:" : "Hay fichas que coinciden:")</p>
+                @foreach (var f in fs)
+                {
+                    <div class="avr-it avr-cli">
+                        <div>
+                            <b>@f.Nombre</b>
+                            <span>@f.Motivo@(string.IsNullOrWhiteSpace(f.Telefono) ? "" : $" · {f.Telefono}")</span>
+                            @if (!string.IsNullOrWhiteSpace(f.Domicilio)) { <span>@f.Domicilio</span> }
+                        </div>
+                        <button class="btn btn-primary btn-sm" @onclick="() => Responder(f.Id)">Usar esta</button>
+                    </div>
+                }
+                <div class="avr-bts">
+                    <button class="btn btn-secondary" @onclick="() => Responder(null)">Volver</button>
+                    <button class="btn btn-secondary" @onclick="() => Responder(0)">Es otro, crearlo igual</button>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+<style>
+    .avr { max-width: 500px; padding: 1.2rem 1.3rem; }
+    .avr h3 { margin: 0 0 0.6rem; font-size: 1.15rem; }
+    .avr p { margin: 0.6rem 0 0.35rem; font-size: 0.95rem; }
+    .avr .avr-nota { color: #6b7280; }
+    .avr-it { padding: 0.5rem 0; border-top: 1px solid #e5e7eb; display: flex; flex-direction: column; gap: 0.1rem; font-size: 0.95rem; }
+    .avr-it span { color: #4b5563; font-size: 0.88rem; display: block; }
+    .avr-cli { flex-direction: row; align-items: center; justify-content: space-between; gap: 0.8rem; }
+    .avr-cli button { flex: none; }
+    .avr-bts { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+</style>
+
+@code {
+    private Web.Services.AvisoRepetidoService.Pedido? p;
+
+    protected override void OnInitialized() => Avisos.OnPedir += Mostrar;
+
+    private void Mostrar(Web.Services.AvisoRepetidoService.Pedido nuevo)
+    {
+        p?.Respuesta.TrySetResult(null);
+        p = nuevo;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void Responder(int? r)
+    {
+        var x = p;
+        p = null;
+        x?.Respuesta.TrySetResult(r);
+    }
+
+    public void Dispose()
+    {
+        Avisos.OnPedir -= Mostrar;
+        p?.Respuesta.TrySetResult(null);
+    }
+}

@@ -8143,7 +8143,7 @@
             if (creado is null) { ncError = "No se pudo crear el cliente."; guardandoNc = false; return; }
 
             // El flag de firma no va en el Create → update inmediato si está tildado (igual que la pantalla de clientes).
-            if (ncSolicitarFirmaEntrega)
+            if (ncSolicitarFirmaEntrega && !creado.YaExistia)
             {
                 try { await Api.UpdateCafeClienteAsync(creado.Id, new UpdateCafeClienteRequest { SolicitarFirmaEntrega = true }); } catch { }
             }
@@ -8163,9 +8163,10 @@
             showNuevoClienteModal = false;
             guardandoNc = false;
             await Cotizar();
-            ToastService.Success($"✓ Cliente creado y elegido para la venta{(actualizado.CodigoInterno.HasValue ? $" (código {actualizado.CodigoInterno})" : "")}");
+            ToastService.Success($"✓ {(creado.YaExistia ? "Se usa la ficha que ya estaba" : "Cliente creado y elegido para la venta")}{(actualizado.CodigoInterno.HasValue ? $" (código {actualizado.CodigoInterno})" : "")}");
             StateHasChanged();
         }
+        catch (AvisoCanceladoException) { guardandoNc = false; }   // volvió a revisar: sigue el formulario abierto
         catch (Exception ex)
         {
             ncError = "Error: " + ex.Message;
