@@ -119,6 +119,8 @@
             }
             @* 01/12/2026: lo que mandaron al fijo sin escribir gas / red. *@
             <button class="gw-tab @(filtro == "SUELTOS" ? "on" : "")" @onclick='() => filtro = "SUELTOS"' title="Fotos y comprobantes que mandaron al fijo sin escribir gas ni red">📎 Sin cargar @(sueltos > 0 ? $"({sueltos})" : "")</button>
+            @* 16/12/2026: lo que mandan al grupo de gastos (WhatsApp Web). *@
+            <button class="gw-tab @(filtro == "GRUPO" ? "on" : "")" @onclick='() => filtro = "GRUPO"' title="Lo que mandan al grupo de gastos de WhatsApp Web">👥 Del grupo @(delGrupo > 0 ? $"({delGrupo})" : "")</button>
         </div>
 
         <div class="gw-grid">
@@ -126,6 +128,10 @@
         @if (filtro == "SUELTOS")
         {
             <GastosSinCargar OnCuantos="n => sueltos = n" OnCargado="Cargar" />
+        }
+        else if (filtro == "GRUPO")
+        {
+            <GastosDelGrupo OnCuantos="n => delGrupo = n" OnVolcado="TrasVolcar" />
         }
         else if (gastos is null)
         {
@@ -144,7 +150,7 @@
                     <div>
                         <div class="gw-txt" style="white-space:pre-line; @(EsIgnorado(g) ? "color:#9ca3af;" : "")">@g.Texto</div>
                         <div class="gw-meta">
-                            @(g.Quien ?? g.Numero) · @Cuando(g.CreatedAt) · @(g.Origen == "MANUAL" ? "cargado a mano" : "por WhatsApp")@(g.Medio is null ? "" : " · " + MedioLindo(g.Medio))
+                            @(g.Quien ?? g.Numero) · @Cuando(g.CreatedAt) · @(g.Origen == "MANUAL" ? "cargado a mano" : g.Origen == "GRUPO" ? "del grupo" : "por WhatsApp")@(g.Medio is null ? "" : " · " + MedioLindo(g.Medio))
                             @if (g.Estado == "APLICADO") { <span> · pago <b>@g.PagoNumero</b> · @g.ResueltoPor @(g.ResueltoAt is DateTime ra ? Cuando(ra) : "")</span> }
                             @if (g.Estado == "APROBADO") { <span class="gw-ok"> · ✓ aprobado · <b>@Emoji(g.Concepto) @g.Concepto@(g.ProveedorNombre is null ? "" : " · " + g.ProveedorNombre)</b>@(g.PagoNumero is null ? "" : $" · descontado de la cuenta corriente (pago {g.PagoNumero})") · salió de @(g.CajaNombre ?? "caja") · @g.ResueltoPor</span> }
                             @if (EsIgnorado(g)) { <span> · ignorado por @g.ResueltoPor@(string.IsNullOrEmpty(g.MotivoRechazo) ? "" : ": " + g.MotivoRechazo)</span> }
@@ -352,6 +358,8 @@
     private string filtro = "PENDIENTE";
     private bool verConfig;     // 01/12/2026: ⚙ Palabras y teléfonos
     private int sueltos;        // 01/12/2026: cuántos "Sin cargar"
+    private int delGrupo;       // 16/12/2026: cuántos "Del grupo" sin volcar
+    private async Task TrasVolcar() { await Cargar(); await CargarProveedores(); await CargarResumen(); }
     private int? comentando;
     private string comTexto = "";
     private string? zoom;

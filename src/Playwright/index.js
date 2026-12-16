@@ -7,6 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { chromium } = require('playwright');
 const AdmZip = require('adm-zip');
+const { leerGrupo, reaccionarGrupo } = require('./grupo');
 
 const PORT = parseInt(process.env.PORT || '3001', 10);
 const DATA_DIR = '/data/whatsapp-session';
@@ -1341,6 +1342,58 @@ app.post('/whatsapp/messages/list', async (req, res) => {
     console.error('[wa] messages/list error:', err.message || err);
     return res.status(500).json({ error: err.message || 'error' });
   }
+});
+
+// ============================================================
+// 16/12/2026 — GASTOS DEL GRUPO (ver grupo.js). Los llama Gastos.com -> "Del grupo".
+// POST /whatsapp/grupo/leer        body: { nombre, desde: ISO, conocidos?: [id] }
+// POST /whatsapp/grupo/reaccionar  body: { nombre, ids: [id], emoji? }
+// Los pide una persona con un boton, pero la pantalla es una sola: si alguien la esta usando en
+// este momento se espera a que la suelte (20 s sin tocarla) hasta 1 minuto.
+// ============================================================
+async function conGrupo(op, res, hacer) {
+  const limite = Date.now() + 60000;
+  while (vivo.clientes.size > 0 && Date.now() - vivo.humanoAt < 20000) {
+    if (Date.now() > limite) return res.status(409).json({ error: 'Alguien está usando la ventana de WhatsApp Web. Probá en un ratito' });
+    await sleep(1000);
+  }
+  if (!await acquireWaLockWait(op, 45000)) return res.status(429).json({ error: 'WhatsApp Web está ocupado con otra tarea. Probá en un ratito' });
+  try {
+    if (!await ensureSessionAlive()) {
+      if (fs.existsSync(STORAGE_STATE_PATH)) await startSession({ useStorageState: true });
+      const fin = Date.now() + 45000;
+      while (Date.now() < fin && !await ensureSessionAlive()) { waBusyAt = Date.now(); await sleep(1000); }
+      if (!await ensureSessionAlive()) return res.status(503).json({ error: 'WhatsApp Web no está vinculado' });
+    }
+    // latido: el candado se suelta solo a los 90 s; leer muchas fotos puede tardar mas.
+    return res.json(await hacer({ latido: () => { waBusyAt = Date.now(); }, cerrarCarteles: cerrarCartelesBloqueantes }));
+  } catch (err) {
+    console.error(`[wa] ${op}:`, err.message || err);
+    return res.status(err.status || 500).json({ error: err.status ? err.message : 'WhatsApp Web no respondió como se esperaba. Probá de nuevo' });
+  } finally {
+    releaseWaLock();
+  }
+}
+
+app.post('/whatsapp/grupo/leer', async (req, res) => {
+  const { nombre, desde, conocidos } = req.body || {};
+  const d = new Date(desde);
+  if (!nombre || isNaN(d)) return res.status(400).json({ error: 'nombre y desde requeridos' });
+  await conGrupo('grupo/leer', res, async (op) => {
+    const r = await leerGrupo(state.page, { nombre, desde: d, conocidos: conocidos || [] }, op);
+    console.log(`[wa] grupo/leer: ${r.mensajes.length} mensajes, ${r.mensajes.reduce((a, m) => a + m.fotos.length, 0)} fotos, completo=${r.completo}`);
+    return r;
+  });
+});
+
+app.post('/whatsapp/grupo/reaccionar', async (req, res) => {
+  const { nombre, ids, emoji } = req.body || {};
+  if (!nombre || !Array.isArray(ids) || ids.length === 0) return res.status(400).json({ error: 'nombre e ids requeridos' });
+  await conGrupo('grupo/reaccionar', res, async (op) => {
+    const r = await reaccionarGrupo(state.page, { nombre, ids: ids.slice(0, 40), emoji: emoji || '✅' }, op);
+    console.log(`[wa] grupo/reaccionar: ${JSON.stringify(r.map((x) => x.detalle))}`);
+    return { resultados: r };
+  });
 });
 
 // ============================================================

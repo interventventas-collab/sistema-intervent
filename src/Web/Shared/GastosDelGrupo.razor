@@ -1,0 +1,245 @@
+@inject ApiClient Api
+@inject ToastService ToastService
+@implements IDisposable
+
+@* 16/12/2026 — Gastos.com → "Del grupo": lo que mandan al grupo de gastos, que está en WhatsApp Web. Se trae con
+   un botón, se tilda, se corrige el importe y se vuelca a "Para aprobar" con su comprobante. Al volcar, el robot
+   reacciona ✅ en el grupo (se apaga con el tilde). Maqueta: scratchpad/Gastos_del_grupo_WhatsApp_PROPUESTA.png *@
+
+<style>
+    .gg-r { display:grid; grid-template-columns:26px minmax(0,1fr) 130px; gap:0.7rem; padding:0.7rem 0.2rem; border-bottom:1px solid #f3f4f6; align-items:start; }
+    .gg-r input[type=checkbox] { width:18px; height:18px; margin-top:0.15rem; cursor:pointer; }
+    .gg-imp { width:100%; text-align:right; font-weight:600; border:1px solid #d1d5db; border-radius:6px; padding:0.35rem 0.5rem; font-variant-numeric:tabular-nums; }
+    .gg-av { color:#b45309; font-size:0.8rem; margin-top:0.15rem; }
+    .gg-fs { display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.35rem; }
+    .gg-f { position:relative; }
+    .gg-f .gw-foto { margin:0; display:block; }
+    .gg-x { position:absolute; top:-6px; right:-6px; width:20px; height:20px; border-radius:50%; border:1px solid #d1d5db; background:#fff; font-size:0.7rem; line-height:1; cursor:pointer; padding:0; }
+    .gg-lk { border:0; background:none; color:#6b7280; text-decoration:underline; cursor:pointer; font-size:0.8rem; padding:0; }
+    .gg-pie { display:flex; align-items:center; gap:0.9rem; flex-wrap:wrap; position:sticky; bottom:0; background:#fff; padding:0.8rem 0.2rem; }
+</style>
+
+@if (d is null)
+{
+    <p class="gw-sub">@(fallo ? "No se pudo abrir la lista. Probá de nuevo en un momento." : "Cargando…")</p>
+}
+else
+{
+    <div class="gw-top">
+        <div class="gw-sub" style="margin:0;">
+            Grupo <b style="color:#111827;">@(d.Grupos.Count == 0 ? "(ninguno)" : string.Join(" · ", d.Grupos))</b>
+            <button class="gg-lk" @onclick="() => verGrupos = !verGrupos">cambiar</button>
+            @if (d.LeidoAt is DateTime l) { <span> · leído @Cuando(l)</span> }
+        </div>
+        <button class="gw-btn p" disabled="@leyendo" @onclick="Traer">@(leyendo ? "Leyendo el grupo…" : "↻ Traer del grupo")</button>
+    </div>
+    @if (leyendo) { <div class="gw-sub">Puede tardar un par de minutos si hay muchas fotos. Mientras tanto, la ventana de WhatsApp Web se mueve sola.</div> }
+    else if (d.Aviso is not null) { <div class="@(d.AvisoEsError ? "gg-av" : "gw-sub")">@d.Aviso</div> }
+
+    @if (verGrupos)
+    {
+        <div style="margin:0.6rem 0;">
+            @foreach (var g in d.Grupos)
+            {
+                <div style="font-size:0.85rem; padding:0.15rem 0;">@g <button class="gg-lk" @onclick="() => SacarGrupo(g)">sacar</button></div>
+            }
+            <div class="gw-comin" style="max-width:420px;">
+                <input class="form-input" placeholder="Nombre igual que en WhatsApp" maxlength="120" @bind="grupoNuevo" @bind:event="oninput" />
+                <button class="gw-btn" disabled="@string.IsNullOrWhiteSpace(grupoNuevo)" @onclick="AgregarGrupo">Agregar</button>
+            </div>
+        </div>
+    }
+
+    @if (d.ReaccionesPendientes > 0) { <div class="gw-sub">Poniendo @d.ReaccionesPendientes ✅ en el grupo, de a uno…</div> }
+    @if (d.ReaccionesFalladas > 0)
+    {
+        <div class="gg-av">No se pudo poner el ✅ en @d.ReaccionesFalladas (@d.ReaccionError). Los gastos quedaron cargados igual.
+            <button class="gg-lk" @onclick="() => Reacciones(false)">reintentar</button> <button class="gg-lk" @onclick="() => Reacciones(true)">dejarlo así</button></div>
+    }
+
+    @if (d.Filas.Count == 0)
+    {
+        <p class="gw-sub" style="padding:0.8rem 0;">No hay gastos del grupo sin volcar.</p>
+    }
+    @foreach (var f in d.Filas)
+    {
+        <div class="gg-r" @key="f.Id">
+            <input type="checkbox" checked="@tildados.Contains(f.Id)" @onchange="e => Tildar(f.Id, e.Value is true)" aria-label="Volcar" />
+            <div>
+                <div class="gw-txt" style="white-space:pre-line;">@(f.EsSoloFoto ? "(comprobante sin texto)" : f.Texto)</div>
+                <div class="gw-meta">@Cuando(f.Cuando) · @f.Quien@(d.Grupos.Count > 1 ? " · " + f.Grupo : "") · <button class="gg-lk" @onclick="() => Descartar(f.Id)">no es nada</button></div>
+                @if (f.Aviso is not null) { <div class="gg-av">@f.Aviso</div> }
+                @if (f.Fotos.Count > 0)
+                {
+                    <div class="gg-fs">
+                        @foreach (var x in f.Fotos)
+                        {
+                            <div class="gg-f">
+                                @if (x.Url is not null) { <img class="gw-foto" src="@x.Url" alt="comprobante" @onclick="() => zoom = x.Url" /> }
+                                else { <span class="gg-av">📎 @(x.Documento ?? "foto") sin bajar: miralo en el grupo</span> }
+                                @if (!x.Propia) { <button class="gg-x" title="No es de este gasto" @onclick="() => Unir(x.MensajeId, 0)">✕</button> }
+                            </div>
+                        }
+                    </div>
+                }
+                @if (f.EsSoloFoto && Destinos(f).Any())
+                {
+                    <select class="form-input" style="max-width:320px; margin-top:0.35rem; font-size:0.82rem;" @onchange="e => UnirDesde(f.Id, e)">
+                        <option value="">Es de este gasto…</option>
+                        @foreach (var o in Destinos(f)) { <option value="@o.Id">@o.Leyenda</option> }
+                    </select>
+                }
+            </div>
+            <input class="gg-imp" inputmode="decimal" placeholder="importe" aria-label="Importe" value="@importes.GetValueOrDefault(f.Id)" @oninput='e => Escribir(f.Id, e.Value?.ToString() ?? "")' />
+        </div>
+    }
+
+    @if (d.Filas.Count > 0)
+    {
+        <div class="gg-pie">
+            <button class="gw-btn p" disabled="@(volcando || leyendo || tildados.Count == 0)" @onclick="Volcar">
+                @(volcando ? "Volcando…" : $"Volcar {tildados.Count} {(tildados.Count == 1 ? "gasto" : "gastos")} · {P0(tildados.Sum(i => Importe(i) ?? 0))}")</button>
+            <label style="display:flex; gap:0.4rem; align-items:center; font-size:0.85rem; cursor:pointer;">
+                <input type="checkbox" checked="@reaccionar" @onchange="CambiarReaccionar" /> Reaccionar con ✅ en el grupo</label>
+            <span class="gw-sub" style="margin:0;">Quedan en "Para aprobar"</span>
+        </div>
+    }
+
+    @if (d.Otros.Count > 0)
+    {
+        <button class="gg-lk" style="margin-top:0.6rem;" @onclick="() => verOtros = !verOtros">@(verOtros ? "Ocultar" : "Ver") lo que no se tomó como gasto (@d.Otros.Count)</button>
+        @if (verOtros)
+        {
+            @foreach (var o in d.Otros)
+            {
+                <div class="gw-com">@o.Texto <span>· @o.Quien · @Cuando(o.Cuando)</span>
+                    @if (o.Descartado) { <button class="gg-lk" @onclick="() => Descartar(o.Id, true)">volver a poner</button> }</div>
+            }
+        }
+    }
+}
+
+@if (zoom is not null)
+{
+    <div class="gw-zoom" @onclick="() => zoom = null"><img src="@zoom" alt="comprobante" /></div>
+}
+
+@code {
+    [Parameter] public EventCallback<int> OnCuantos { get; set; }
+    [Parameter] public EventCallback OnVolcado { get; set; }
+
+    private ApiClient.GrupoGastosDto? d;
+    private readonly HashSet<int> tildados = new();
+    private readonly Dictionary<int, string> importes = new();
+    private readonly HashSet<int> vistos = new();   // lo que la persona ya tocó no se pisa al refrescar
+    private bool fallo, leyendo, volcando, reaccionar = true, verGrupos, verOtros, cerrado;
+    private string grupoNuevo = "";
+    private string? zoom;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Recargar();
+        if (d?.Leyendo == true) await Esperar();
+        else if (d?.ReaccionesPendientes > 0) _ = SeguirReacciones();
+    }
+    public void Dispose() => cerrado = true;
+
+    private async Task Recargar()
+    {
+        var r = await Api.GetGastosGrupoAsync();
+        if (cerrado) return;
+        fallo = r is null;
+        if (r is null) return;
+        d = r; reaccionar = r.Reaccionar;
+        var ids = r.Filas.Select(f => f.Id).ToHashSet();
+        tildados.IntersectWith(ids);
+        foreach (var f in r.Filas.Where(f => vistos.Add(f.Id)))
+        {
+            if (f.Tildado) tildados.Add(f.Id);
+            importes[f.Id] = f.Importe is decimal v ? Num(v) : "";
+        }
+        if (OnCuantos.HasDelegate) await OnCuantos.InvokeAsync(r.Filas.Count);
+    }
+
+    private async Task Traer()
+    {
+        leyendo = true;
+        var err = await Api.TraerGastosGrupoAsync();
+        if (err is not null) { leyendo = false; ToastService.Error(err); return; }
+        await Esperar();
+    }
+    private async Task Esperar()
+    {
+        leyendo = true; StateHasChanged();
+        for (var i = 0; i < 400 && !cerrado; i++)
+        {
+            await Task.Delay(2000);
+            if (cerrado) return;
+            if (await Api.GastosGrupoLeyendoAsync() == false) break;
+        }
+        leyendo = false;
+        await Recargar(); StateHasChanged();
+    }
+    private async Task SeguirReacciones()
+    {
+        for (var i = 0; i < 100 && !cerrado && d?.ReaccionesPendientes > 0; i++) { await Task.Delay(5000); if (cerrado) return; await Recargar(); StateHasChanged(); }
+    }
+
+    private void Tildar(int id, bool si) { if (si) tildados.Add(id); else tildados.Remove(id); }
+    private void Escribir(int id, string t) => importes[id] = t;
+    private decimal? Importe(int id)
+    {
+        var t = importes.GetValueOrDefault(id, "").Replace("$", "").Replace(" ", "");
+        // 1.234,50 o 1234.5: el punto de miles se va; la coma es decimal
+        if (t.Contains(',')) t = t.Replace(".", "").Replace(",", ".");
+        else if (System.Text.RegularExpressions.Regex.IsMatch(t, @"\.\d{3}(\.|$)")) t = t.Replace(".", "");
+        return decimal.TryParse(t, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var v) && v > 0 ? v : null;
+    }
+
+    private async Task Volcar()
+    {
+        if (volcando) return;
+        if (tildados.FirstOrDefault(i => Importe(i) is null) is int falta and > 0)
+        { ToastService.Error("Poné el importe de: " + (d!.Filas.First(f => f.Id == falta) is { EsSoloFoto: false } f ? f.Texto : "el comprobante sin texto")); return; }
+        volcando = true;
+        var n = tildados.Count;
+        var err = await Api.VolcarGastosGrupoAsync(tildados.Select(i => new ApiClient.GrupoVolcarItem(i, Importe(i)!.Value)).ToList(), reaccionar);
+        volcando = false;
+        if (err is not null) ToastService.Error(err);
+        else ToastService.Success(n == 1 ? "El gasto quedó en \"Para aprobar\"" : $"Los {n} gastos quedaron en \"Para aprobar\"");
+        await Recargar();
+        if (err is null && OnVolcado.HasDelegate) await OnVolcado.InvokeAsync();
+        if (d?.ReaccionesPendientes > 0) _ = SeguirReacciones();
+    }
+
+    private async Task Hacer(Task<string?> t) { var err = await t; if (err is not null) ToastService.Error(err); await Recargar(); }
+    private async Task Descartar(int id, bool deshacer = false) { if (deshacer) vistos.Remove(id); await Hacer(Api.DescartarGastoGrupoAsync(id, deshacer)); }
+    private Task Unir(int foto, int a) { vistos.Remove(foto); return Hacer(Api.UnirFotoGrupoAsync(foto, a)); }
+    private async Task UnirDesde(int foto, ChangeEventArgs e) { if (int.TryParse(e.Value?.ToString(), out var a)) await Unir(foto, a); }
+    private IEnumerable<ApiClient.GrupoDestinoDto> Destinos(ApiClient.GrupoFilaDto f)
+        => d!.Filas.Where(x => !x.EsSoloFoto && x.Grupo == f.Grupo).Select(x => new ApiClient.GrupoDestinoDto(x.Id, x.Texto.Length > 50 ? x.Texto[..50] : x.Texto))
+            .Concat(d.YaVolcados.Select(v => v with { Leyenda = v.Leyenda + " (ya volcado)" }));
+
+    private async Task CambiarReaccionar(ChangeEventArgs e)
+    {
+        reaccionar = e.Value is true;
+        var err = await Api.GuardarGastosGrupoConfigAsync(null, reaccionar);
+        if (err is not null) ToastService.Error(err);
+    }
+    private async Task Reacciones(bool olvidar) { await Hacer(Api.ReaccionesGrupoAsync(olvidar)); if (!olvidar) _ = SeguirReacciones(); }
+    private async Task AgregarGrupo()
+    {
+        var n = grupoNuevo.Trim(); grupoNuevo = "";
+        await Hacer(Api.GuardarGastosGrupoConfigAsync(d!.Grupos.Append(n).Distinct().ToList(), null));
+    }
+    private async Task SacarGrupo(string g) => await Hacer(Api.GuardarGastosGrupoConfigAsync(d!.Grupos.Where(x => x != g).ToList(), null));
+
+    private static readonly System.Globalization.CultureInfo Ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+    private static string Num(decimal v) => v.ToString(v == Math.Truncate(v) ? "N0" : "N2", Ar);
+    private static string P0(decimal v) => "$" + Num(v);
+    private static string Cuando(DateTime utc)
+    {
+        var x = utc.ToArTime(); var hoy = FechaPalabras.HoyAr;
+        return (x.Date == hoy ? "hoy" : x.Date == hoy.AddDays(-1) ? "ayer" : x.ToString("dd/MM")) + " " + x.ToString("HH:mm");
+    }
+}
