@@ -2755,7 +2755,9 @@ public class CafeVentasController : ControllerBase
                 PrecioUnitarioOverride = i.PrecioUnitario  // mantiene el precio exacto del original
             }).ToList(),
             Descuento = original.Descuento,
-            Observaciones = original.Observaciones,
+            // 16/12/2026: "(paga $X)" era con el total de la cotización; la factura puede llevar IVA.
+            Observaciones = original.Observaciones is null ? null
+                : System.Text.RegularExpressions.Regex.Replace(original.Observaciones, @"(Saldo a favor: -\$[\d.,]+) \(paga [^)]*\)", "$1"),
             WeekDays = original.WeekDays,
             IsPaid = false,  // empieza impaga, el cobro de la nueva es independiente
             TipoComprobante = tipoNuevo,

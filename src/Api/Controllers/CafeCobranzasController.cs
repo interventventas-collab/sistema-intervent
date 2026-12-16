@@ -148,7 +148,7 @@ public class CafeCobranzasController : ControllerBase
 
     public record CobranzaComprobanteDto(int Id, int? VentaId, string? VentaNumero, decimal Importe, int? ReservaId = null,
         // 2026-10-06: cuota de máquina financiada (VentaNumero trae "Máquina Marca Modelo").
-        int? ComodatoId = null, decimal? ImporteUsd = null);
+        int? ComodatoId = null, decimal? ImporteUsd = null, bool NosLoQuedamos = false);
     public record CobranzaMedioDto(int Id, int CajaId, string CajaNombre, decimal Importe, string? Referencia, int? ChequeId,
         // 2026-10-06: caja "Dólares (efectivo)": los USD que entraron y el dólar del día (Importe va en pesos).
         decimal? ImporteUsd = null, decimal? CotizacionUsd = null);
@@ -173,7 +173,10 @@ public class CafeCobranzasController : ControllerBase
     // 2026-10-06: ComodatoId = cuota de una MÁQUINA FINANCIADA. Importe siempre en pesos; si la máquina es en
     // dólares viene además ImporteUsd (los USD que se le descuentan) y Importe = ImporteUsd × dólar del día.
     public record CrearComprobanteItem(int? VentaId, decimal Importe, int? ReservaId = null,
-        int? ComodatoId = null, decimal? ImporteUsd = null);
+        int? ComodatoId = null, decimal? ImporteUsd = null,
+        // 16/12/2026: lo que sobró y nos quedamos nosotros (sin venta, alquiler ni máquina).
+        // Un renglón sin nada de eso y en NEGATIVO = usa lo que el cliente tenía a favor "a cuenta".
+        bool NosLoQuedamos = false);
 
     public record CrearMedioItem(
         int CajaId, decimal Importe, string? Referencia,
@@ -358,6 +361,64 @@ public class CafeCobranzasController : ControllerBase
         result = result.OrderBy(x => x.Fecha).ToList();
 
         return Ok(result);
+    }
+
+    public record AFavorDto(decimal Total, decimal ACuenta, DateTime? ACuentaDesde, List<int> VentasQueDescuentan,
+        // Lo que se puede descontar en una venta NUEVA: lo a favor menos lo que todavía debe de otras.
+        decimal ParaVenta = 0m);
+
+    /// <summary>16/12/2026: plata A FAVOR de un cliente: lo que dejó "a cuenta" + facturas pagadas de más y
+    /// notas de crédito sin usar (los mismos saldos negativos que muestra Nueva cobranza en verde).
+    /// VentasQueDescuentan = ventas impagas en las que, al cargarlas, se tildó "Descontar a favor".</summary>
+    [HttpGet("a-favor/{clienteId:int}")]
+    public async Task<IActionResult> AFavor(int clienteId, [FromServices] CafeSaldosService saldos, [FromQuery] int? exceptoVentaId = null)
+    {
+        // CONSUMIDOR FINAL junta a mucha gente distinta: la plata a favor de uno no es del otro.
+        var nombre = await _db.CafeClientes.Where(x => x.Id == clienteId).Select(x => x.Nombre).FirstOrDefaultAsync();
+        if (CafeVentasController.EsClienteConsumidorFinal(nombre)) return Ok(new AFavorDto(0m, 0m, null, new()));
+        var (aCuenta, desde) = await saldos.GetACuentaClienteAsync(clienteId);
+        var pend = (await ComprobantesPendientes(clienteId) as OkObjectResult)?.Value as List<ComprobantePendienteDto> ?? new();
+        var deMas = -pend.Where(p => p.Saldo < -0.01m).Sum(p => p.Saldo);
+        var ids = pend.Where(p => p.Saldo > 0.01m && p.VentaId > 0).Select(p => p.VentaId).ToList();
+        var descuentan = await _db.CafeVentas.AsNoTracking()
+            .Where(v => ids.Contains(v.Id) && v.Observaciones != null && v.Observaciones.Contains("Saldo a favor: -$"))
+            .Select(v => v.Id).ToListAsync();
+        var debeNeto = (await saldos.GetMovimientosClienteAsync(clienteId)).Sum(m => m.Debe - m.Haber);
+        if (exceptoVentaId is > 0) debeNeto -= pend.Where(p => p.VentaId == exceptoVentaId && p.Saldo > 0m).Sum(p => p.Saldo);
+        var total = aCuenta + deMas;
+        return Ok(new AFavorDto(total, aCuenta, desde, descuentan, Math.Max(0m, Math.Min(total, -debeNeto))));
+    }
+
+    public record DiferenciaDto(int CobranzaId, string Numero, DateTime Fecha, string Cliente, decimal Importe, string? Operador);
+
+    /// <summary>16/12/2026: lo que los clientes pagaron de más y nos quedamos, para saber cuánto se juntó y de quién.</summary>
+    [HttpGet("diferencias")]
+    public async Task<IActionResult> Diferencias() => Ok(await _db.CafeCobranzasComprobantes.AsNoTracking()
+        .Where(x => x.NosLoQuedamos && x.Cobranza!.Estado == "VIGENTE")
+        .OrderByDescending(x => x.Cobranza!.Fecha)
+        .Select(x => new DiferenciaDto(x.CobranzaId, x.Cobranza!.Numero, x.Cobranza.Fecha,
+            x.Cobranza.Cliente != null ? x.Cobranza.Cliente.Nombre : "—", x.Importe, x.Cobranza.Operador))
+        .ToListAsync());
+
+    /// <summary>16/12/2026: revisa "nos lo quedamos" y el uso del saldo a favor. null = está bien.</summary>
+    private async Task<string?> ValidarSobrantesAsync(List<CrearComprobanteItem> comps, int? clienteId)
+    {
+        var sueltos = comps.Where(c => c.VentaId is null && c.ReservaId is not > 0 && c.ComodatoId is not > 0).ToList();
+        if (comps.Any(c => c.NosLoQuedamos && !sueltos.Contains(c)))
+            return "\"Nos lo quedamos\" es solo para lo que sobra, no para una factura.";
+        if (sueltos.Any(c => c.NosLoQuedamos))
+        {
+            if (sueltos.Any(c => c.NosLoQuedamos && c.Importe <= 0m)) return "Lo que nos quedamos tiene que ser mayor a cero.";
+            if (comps.All(c => sueltos.Contains(c))) return "Para quedarnos con lo que sobra, la cobranza tiene que pagar al menos un comprobante.";
+        }
+        var usa = -sueltos.Where(c => !c.NosLoQuedamos && c.Importe < 0m).Sum(c => c.Importe);
+        if (usa > 0.01m)
+        {
+            if (clienteId is null) return "Para usar saldo a favor hay que elegir el cliente.";
+            var (disponible, _) = await HttpContext.RequestServices.GetRequiredService<CafeSaldosService>().GetACuentaClienteAsync(clienteId.Value);
+            if (usa > disponible + 0.01m) return $"El cliente tiene ${Ar(disponible)} a favor, no se le pueden descontar ${Ar(usa)}.";
+        }
+        return null;
     }
 
     public record MaquinaPendienteDto(int ComodatoId, string Nombre, string Moneda, decimal Precio, decimal Pagado,
@@ -805,7 +866,7 @@ public class CafeCobranzasController : ControllerBase
                 x.Id, x.VentaId,
                 x.Venta?.Numero ?? x.Reserva?.Numero
                     ?? (x.Comodato is not null ? CafeComodatoSaldoService.Nombre(x.Comodato.Marca, x.Comodato.Modelo) : null),
-                x.Importe, x.ReservaId, x.ComodatoId, x.ImporteUsd)).ToList(),
+                x.Importe, x.ReservaId, x.ComodatoId, x.ImporteUsd, x.NosLoQuedamos)).ToList(),
             c.Medios.Select(x => new CobranzaMedioDto(
                 x.Id, x.CajaId, x.Caja?.Nombre ?? "—", x.Importe, x.Referencia, x.ChequeId, x.ImporteUsd, x.CotizacionUsd)).ToList());
         return Ok(dto);
@@ -898,6 +959,9 @@ public class CafeCobranzasController : ControllerBase
             Comprobantes = _normComps ?? req.Comprobantes,
             Medios = (_normMedios ?? req.Medios)!   // puede venir null (cobranza de solo retención)
         };
+
+        var errFavor = await ValidarSobrantesAsync(req.Comprobantes, cliente?.Id);
+        if (errFavor is not null) return BadRequest(new { error = errFavor });
 
         var sumComprobantes = req.Comprobantes.Sum(c => c.Importe);
         var sumMedios = (req.Medios ?? new()).Sum(m => m.Importe);
@@ -1024,7 +1088,8 @@ public class CafeCobranzasController : ControllerBase
                 ReservaId = comp.ReservaId, // 2026-08-27: o una reserva de alquiler facturada
                 ComodatoId = comp.ComodatoId is > 0 ? comp.ComodatoId : null, // 2026-10-06: o la cuota de una máquina
                 ImporteUsd = comp.ComodatoId is > 0 ? comp.ImporteUsd : null,
-                Importe = comp.Importe
+                Importe = comp.Importe,
+                NosLoQuedamos = comp.NosLoQuedamos   // 16/12/2026
             });
 
             // 2026-08-27: si la imputacion es a un ALQUILER, le sumamos lo cobrado a la reserva.
@@ -1443,7 +1508,26 @@ public class CafeCobranzasController : ControllerBase
         // (se maneja el saldo con MontoCobrado). Se conservan tal cual y su importe cuenta para
         // que el total siga cuadrando; si se borraran, la reserva quedaria cobrada de mas.
         // 2026-10-06: lo mismo con las cuotas de MÁQUINA (ComodatoId): quedan como están.
-        var impAlquiler = c.Comprobantes.Where(cc => cc.ReservaId is > 0 || cc.ComodatoId is > 0).ToList();
+        // 16/12/2026: y lo que usó de su saldo a favor (renglón sin venta, en negativo) tampoco se toca.
+        static bool QuedaFijo(CafeCobranzaComprobante cc) => cc.ReservaId is > 0 || cc.ComodatoId is > 0
+            || (cc.VentaId is null && cc.Importe < 0m);
+        var impAlquiler = c.Comprobantes.Where(QuedaFijo).ToList();
+        if (req.Comprobantes.Any(x => x.VentaId is null && x.ReservaId is not > 0 && x.ComodatoId is not > 0 && x.Importe < 0m))
+            return BadRequest(new { error = "Lo que queda a favor no puede ser negativo." });
+        var errSobra = await ValidarSobrantesAsync(req.Comprobantes, c.ClienteId);
+        if (errSobra is not null) return BadRequest(new { error = errSobra });
+        // Si lo que había quedado a favor ya se descontó en otra cobranza, no se puede sacar de acá.
+        if (c.ClienteId is int cliFavor)
+        {
+            var favorViejo = c.Comprobantes.Where(x => x.VentaId is null && !QuedaFijo(x) && !x.NosLoQuedamos).Sum(x => x.Importe);
+            var favorNuevo = req.Comprobantes.Where(x => x.VentaId is null && x.ReservaId is not > 0 && x.ComodatoId is not > 0 && !x.NosLoQuedamos).Sum(x => x.Importe);
+            if (favorNuevo < favorViejo - 0.01m)
+            {
+                var (sinUsar, _) = await HttpContext.RequestServices.GetRequiredService<CafeSaldosService>().GetACuentaClienteAsync(cliFavor);
+                if (sinUsar + favorNuevo - favorViejo < -0.01m)
+                    return BadRequest(new { error = "Esa plata a favor ya se usó en otra cobranza de este cliente: no se puede cambiar." });
+            }
+        }
         var montoAlquiler = impAlquiler.Sum(cc => cc.Importe);
 
         var sumNuevo = req.Comprobantes.Sum(x => x.Importe) + montoAlquiler;
@@ -1478,7 +1562,7 @@ public class CafeCobranzasController : ControllerBase
         var todasLasVentas = ventaIdsViejas.Concat(ventaIdsNuevas).Distinct().ToList();
 
         // Se borran solo las de ventas: las de alquiler quedan intactas (ver arriba).
-        _db.CafeCobranzasComprobantes.RemoveRange(c.Comprobantes.Where(cc => (cc.ReservaId is null or 0) && (cc.ComodatoId is null or 0)));
+        _db.CafeCobranzasComprobantes.RemoveRange(c.Comprobantes.Where(cc => !QuedaFijo(cc)));
         foreach (var comp in req.Comprobantes)
         {
             // 2026-10-06: acá sólo se re-imputan ventas y "a cuenta". Una máquina o un alquiler que viniera
@@ -1488,7 +1572,8 @@ public class CafeCobranzasController : ControllerBase
             {
                 CobranzaId = c.Id,
                 VentaId = comp.VentaId,
-                Importe = comp.Importe
+                Importe = comp.Importe,
+                NosLoQuedamos = comp.NosLoQuedamos
             });
         }
         c.Retenciones = retencionesNuevas;

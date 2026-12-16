@@ -114,7 +114,10 @@ public class CafeReciboCobranzaPdfService
                 lineas.Add(new ReciboLinea(v.Numero ?? $"#{vid}", x.Importe, false, saldo, Detalle: quien));
             }
             else
-                lineas.Add(new ReciboLinea("", x.Importe, true, null));
+                // 16/12/2026: pagó de más y nos lo quedamos → "Diferencia de pago"; en negativo = usó lo que tenía a favor.
+                lineas.Add(x.NosLoQuedamos ? new ReciboLinea("Diferencia de pago", x.Importe, false, null)
+                    : x.Importe < 0m ? new ReciboLinea("Saldo a favor usado", x.Importe, false, null)
+                    : new ReciboLinea("", x.Importe, true, null));
         }
         return lineas;
     }

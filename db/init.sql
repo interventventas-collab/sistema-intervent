@@ -9769,3 +9769,8 @@ BEGIN
     CREATE INDEX IX_AlqRepartoHistorial_Reserva ON Alq_RepartoHistorial(ReservaId, CreatedAt);
 END
 GO
+
+-- 16/12/2026: lo que el cliente pagó de más y nos quedamos nosotros (no le queda a favor).
+IF COL_LENGTH('Cafe_CobranzasComprobantes','NosLoQuedamos') IS NULL
+    ALTER TABLE Cafe_CobranzasComprobantes ADD NosLoQuedamos BIT NOT NULL CONSTRAINT DF_CafeCobComps_NosLoQuedamos DEFAULT 0;
+GO

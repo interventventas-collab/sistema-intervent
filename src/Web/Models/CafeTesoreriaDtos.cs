@@ -662,6 +662,28 @@ public class CobranzaComprobanteDto
     public int? ReservaId { get; set; }
     public int? ComodatoId { get; set; }
     public decimal? ImporteUsd { get; set; }
+    /// <summary>16/12/2026: pagó de más y nos lo quedamos (no le queda a favor).</summary>
+    public bool NosLoQuedamos { get; set; }
+}
+
+/// <summary>16/12/2026: plata a favor de un cliente (ver CafeCobranzasController.AFavor).</summary>
+public class AFavorDto
+{
+    public decimal Total { get; set; }
+    public decimal ACuenta { get; set; }
+    public DateTime? ACuentaDesde { get; set; }
+    public List<int> VentasQueDescuentan { get; set; } = new();
+    public decimal ParaVenta { get; set; }
+}
+
+public class DiferenciaCobranzaDto
+{
+    public int CobranzaId { get; set; }
+    public string Numero { get; set; } = "";
+    public DateTime Fecha { get; set; }
+    public string Cliente { get; set; } = "";
+    public decimal Importe { get; set; }
+    public string? Operador { get; set; }
 }
 
 public class CobranzaMedioDto

@@ -8073,7 +8073,12 @@ public partial class ApiClient
 
     // 2026-10-06: ComodatoId = cuota de máquina financiada; ImporteUsd si la máquina es en dólares (Importe va en pesos).
     public record CrearComprobanteItemRequest(int? VentaId, decimal Importe, int? ReservaId = null,
-        int? ComodatoId = null, decimal? ImporteUsd = null);
+        int? ComodatoId = null, decimal? ImporteUsd = null, bool NosLoQuedamos = false);
+    /// <summary>16/12/2026: plata a favor del cliente (a cuenta + pagado de más + NC).</summary>
+    public async Task<AFavorDto?> GetAFavorClienteAsync(int clienteId, int? exceptoVentaId = null)
+        => await GetAsync<AFavorDto>($"/api/cafe/cobranzas/a-favor/{clienteId}" + (exceptoVentaId is > 0 ? $"?exceptoVentaId={exceptoVentaId}" : ""));
+    public async Task<List<DiferenciaCobranzaDto>?> GetDiferenciasCobranzasAsync()
+        => await GetAsync<List<DiferenciaCobranzaDto>>("/api/cafe/cobranzas/diferencias");
     public record CrearChequeItemRequest(string Numero, string Banco, string? Emisor, decimal Importe, DateTime? FechaCobro, DateTime? FechaVencimiento, string? Observaciones);
     public record CrearMedioItemRequest(int CajaId, decimal Importe, string? Referencia, CrearChequeItemRequest? Cheque,
         // Cobro redirigido (05/09/2026): a qué empleado se le pasa y contra qué se imputa.

@@ -84,6 +84,11 @@ public class CafeCobranzaComprobante
     /// <summary>2026-10-06: solo para maquinas en dolares — los USD que se le descuentan a la maquina.</summary>
     [Column(TypeName = "decimal(18,2)")]
     public decimal? ImporteUsd { get; set; }
+
+    /// <summary>16/12/2026: lo que el cliente pagó de más y NOS QUEDAMOS nosotros (elección del operador al
+    /// cobrar). 🚨 NO es "a cuenta" aunque VentaId, ReservaId y ComodatoId vengan null: no le da saldo a
+    /// favor al cliente. Todo lo que arma "a cuenta" tiene que mirar también este campo.</summary>
+    public bool NosLoQuedamos { get; set; }
 }
 
 [Table("Cafe_CobranzasMedios")]

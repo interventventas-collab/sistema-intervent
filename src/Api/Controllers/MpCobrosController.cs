@@ -215,11 +215,11 @@ public class MpCobrosController : ControllerBase
                 .ToDictionaryAsync(c => c.Id, c => c.Nombre);
             var comps = await _db.CafeCobranzasComprobantes.AsNoTracking()
                 .Where(c => cobIds.Contains(c.CobranzaId))
-                .Select(c => new { c.CobranzaId, Numero = c.Venta != null ? c.Venta.Numero : null, c.VentaId, c.ReservaId })
+                .Select(c => new { c.CobranzaId, Numero = c.Venta != null ? c.Venta.Numero : null, c.VentaId, c.ReservaId, c.NosLoQuedamos, c.Importe })
                 .ToListAsync();
             foreach (var c in cabs)
             {
-                var txt = string.Join(", ", comps.Where(x => x.CobranzaId == c.Id)
+                var txt = string.Join(", ", comps.Where(x => x.CobranzaId == c.Id && !x.NosLoQuedamos && (x.VentaId.HasValue || x.Importe > 0m))
                     .Select(x => x.VentaId.HasValue ? x.Numero : x.ReservaId.HasValue ? "alquiler" : "a cuenta")
                     .Where(x => !string.IsNullOrEmpty(x)).Distinct());
                 cobs[c.Id] = new CobranzaAsociada(c.Id, c.Numero,

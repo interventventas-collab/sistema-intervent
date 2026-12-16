@@ -558,6 +558,8 @@
     .nvx-cli-acc button, .nvx-ult-todo { border: none; background: none; padding: 0; font: inherit; color: #1d4ed8; cursor: pointer; }
     .nvx-cli-acc button:hover, .nvx-ult-todo:hover { text-decoration: underline; }
     .nvx-cli-esp { font: inherit; font-size: 0.75rem; color: #374151; background: #fff; border: 1px solid #d1d5db; border-radius: 999px; padding: 0 8px; cursor: pointer; flex: 0 1 auto; min-width: 34px; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nvx-afavor { flex: 0 0 auto; font-size: 0.82rem; font-weight: 700; color: #166534; background: #dcfce7; border: 1px solid #16a34a; border-radius: 999px; padding: 0 10px; line-height: 1.5; white-space: nowrap; }
+    .nv-res-linea.nv-res-favor { color: #166534; font-weight: 700; }
     .nvx-ult { position: relative; flex: 0 0 auto; }
     .nvx-ult-b { font: inherit; font-size: 0.82rem; font-weight: 600; color: #111827; background: #fff; border: 1px solid #93c5fd; border-radius: 999px; padding: 0 10px; line-height: 1.5; cursor: pointer; }
     .nvx-ult:hover > .nvx-ult-b { background: #dbeafe; border-color: #2563eb; }
@@ -4076,6 +4078,11 @@
                         <span>@(mostrarIvaT ? "Total c/IVA" : "Total")</span>
                         <strong>$@FormatMoney(mostrarIvaT ? totalConIvaT : cotizacion.Total)</strong>
                     </div>
+                    @if (AFavorADescontar > 0m)
+                    {
+                        <div class="nv-res-linea nv-res-favor"><span>A favor</span><strong>−$@FormatMoney(AFavorADescontar)</strong></div>
+                        <div class="nv-res-linea nv-res-favor"><span>Paga</span><strong>$@FormatMoney(TotalAPagarVenta - AFavorADescontar)</strong></div>
+                    }
                     <div class="nv-res-margen">
                         costo $@FormatMoney(cotizacion.CostoTotal) · margen $@FormatMoney(cotizacion.Margen)@(cotizacion.CostoTotal > 0 ? $" ({margenPctT}%)" : "")
                     </div>
@@ -4363,6 +4370,10 @@
                             @if (!string.IsNullOrWhiteSpace(dirConf) && !string.IsNullOrWhiteSpace(cliConf?.Telefono)) { <span> · </span> }
                             @if (!string.IsNullOrWhiteSpace(cliConf?.Telefono)) { <span>📞 @cliConf!.Telefono</span> }
                         </div>
+                    }
+                    @if (AFavorADescontar > 0m)
+                    {
+                        <div style="font-size: 0.9rem; font-weight: 700; color: #166534;">A favor −$@FormatMoney(AFavorADescontar) · Paga $@FormatMoney(TotalAPagarVenta - AFavorADescontar)</div>
                     }
                     @if (unpaidPrevSales.Count > 0)
                     {
@@ -6280,6 +6291,7 @@
                                     <button type="button" tabindex="-1" class="nvx-ult-b" @onclick="() => AbrirFichaCliente(formClienteId)">@NvUltimaCompraTxt 👁</button>
                                     <span class="nvx-ult-pop"><span class="nvx-ult-caja">@NvFragCompras</span></span>
                                 </span>
+                                @if (AFavorVenta > 0.01m) { <span class="nvx-afavor" title="Pagó de más antes. Lo podés descontar abajo, al lado del total.">Tiene $@FormatMoney(AFavorVenta) a favor</span> }
                                 @if (descMarcaResumen.Count > 0)
                                 {
                                     var nvEsp = NvTxtDescMarca();
@@ -6628,9 +6640,13 @@
     // 2026-12-04: versión nueva — "Mostrar deuda" y "Mostrar comodato", entre la entrega y el total. Verde = sale en
     // el comprobante; tocar lo cambia; con el cursor arriba se elige el detalle.
     private RenderFragment NvFragMostrar => @<div style="display: contents;">
-        @if (formClienteId > 0 && !modoVentaRapida && (saldoAnteriorNoCargado || unpaidPrevSales.Count > 0 || maquinasRenglones.Count > 0))
+        @if (formClienteId > 0 && !modoVentaRapida && (saldoAnteriorNoCargado || unpaidPrevSales.Count > 0 || maquinasRenglones.Count > 0 || AFavorVenta > 0.01m))
         {
             <div class="nvx-mos">
+                @if (AFavorVenta > 0.01m)
+                {
+                    <div class="nvx-mo"><button type="button" tabindex="-1" class="nvx-cuad nvx-tilde @(descontarAFavor ? "nvx-va" : "")" title="Baja lo que tiene que pagar, no el total del comprobante. Sale escrito en el comprobante." @onclick="NvDescontarAFavor"><b>Descontar a favor</b><span>$@FormatMoney(AFavorVenta)</span><i>@(descontarAFavor ? "✓" : "")</i></button></div>
+                }
                 @if (saldoAnteriorNoCargado)
                 {
                     <div class="nvx-mo"><button type="button" tabindex="-1" class="nvx-cuad nvx-mo-mal" disabled="@reintentandoSaldo" @onclick="ReintentarSaldoAnteriorAsync"><b>⚠ No pude ver si debe</b><span>@(reintentandoSaldo ? "Buscando…" : "Reintentar")</span></button></div>
@@ -6661,8 +6677,41 @@
     private string NvMaquinasTxt => maquinasRenglones.Count > 1 ? $"{maquinasRenglones.Count(m => m.Tildado)} de {maquinasRenglones.Count} máquinas"
         : MaquinaCorta(maquinasRenglones[0].Texto).Split(": ", 2)[^1];
 
+    // 16/12/2026: plata A FAVOR del cliente (pagó de más antes). Nunca se descuenta sola: hay que tildarlo.
+    // La factura sale por el total; baja solo lo que paga, y queda escrito en la nota para que lo sepa.
+    private decimal aFavorCliente;   // lo que tiene hoy, ya restado lo que debe de otras ventas
+    private decimal aFavorGuardado;  // editando: lo que la venta ya tenía descontado
+    private bool descontarAFavor;
+    private decimal AFavorVenta => formClienteId > 0 && !modoVentaRapida ? Math.Max(aFavorCliente, aFavorGuardado) : 0m;
+    private decimal TotalAPagarVenta => cotizacion is null ? 0m
+        : formTipoComprobante is "FA" or "FB" || (formTipoComprobante == "PRO" && formMostrarIvaProforma)
+            ? cotizacion.Total + Math.Round(cotizacion.Total * 0.21m, 2, MidpointRounding.AwayFromZero) : cotizacion.Total;
+    private decimal AFavorADescontar => descontarAFavor ? Math.Max(0m, Math.Min(AFavorVenta, TotalAPagarVenta)) : 0m;
+
+    private void NvDescontarAFavor()
+    {
+        descontarAFavor = !descontarAFavor;
+        if (!descontarAFavor) { if (!editingVentaId.HasValue) includePrevBalanceInNotes = true; }
+        else NvMostrarDeuda(false);   // lo a favor ya tiene restada la deuda: los dos juntos la cuentan dos veces
+    }
+
+    private static bool EsRenglonAFavor(string l) => l.TrimStart().StartsWith("Saldo a favor: -$", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Saca de la nota el renglón automático "Saldo a favor: -$X (paga $Y)" y devuelve X (0 si no estaba).</summary>
+    private decimal SacarRenglonAFavor()
+    {
+        var lineas = (formObservaciones ?? "").Replace("\r", "").Split('\n').ToList();
+        var r = lineas.FirstOrDefault(EsRenglonAFavor);
+        if (r is null) return 0m;
+        formObservaciones = string.Join("\n", lineas.Where(l => !EsRenglonAFavor(l)));
+        var m = System.Text.RegularExpressions.Regex.Match(r, @"-\$([\d.]+(?:,\d+)?)");
+        return m.Success && decimal.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Number,
+            System.Globalization.CultureInfo.GetCultureInfo("es-AR"), out var x) ? x : 0m;
+    }
+
     private void NvMostrarDeuda(bool si)
     {
+        if (si) descontarAFavor = false;
         includePrevBalanceInNotes = si;
         if (si) { if (UnpaidPrevTotalElegido <= 0) saldoExcluidos.Clear(); }
         // Al editar, el renglón puede venir escrito en la nota: destildar también lo saca de ahí.
@@ -10418,6 +10467,7 @@
         vrNombre = vrRazonSocial = vrCuit = vrDireccion = vrLocalidad = vrCiudad = vrCp = vrTelefono = vrDomicilioEntrega = "";
         cfNombre = cfTelefono = cfDireccion = ""; cfBusqueda = null; showCfModal = false;
         formFecha = DateTimeExt.AhoraAr().Date; formDescuento = 0; formObservaciones = "";
+        descontarAFavor = false; aFavorGuardado = 0m; aFavorCliente = 0m;
         formTipoComprobante = "X"; formCondicionIva = "CF"; formCondicionPago = "EFECTIVO";
         formMostrarIvaProforma = true;
         formConcepto = 1; formConceptoServDesde = null; formConceptoServHasta = null;
@@ -11606,6 +11656,7 @@
             formFecha = DateTimeExt.AhoraAr().Date; // fecha de HOY (hora Argentina), no la del original
             formDescuento = 0;
             formObservaciones = payload.Observaciones ?? "";
+            SacarRenglonAFavor(); descontarAFavor = false; aFavorGuardado = 0m;   // el descuento era de la venta original
             formTipoComprobante = payload.TipoComprobante;
             formCondicionIva = payload.CondicionIva;
             formCondicionPago = payload.CondicionPago;
@@ -11709,6 +11760,9 @@
         // el del cliente nuevo, como en una venta nueva. Si se vuelve al cliente original, no se agrega nada.
         if (editingVentaId.HasValue)
             includePrevBalanceInNotes = formClienteId > 0 && formClienteId != editClienteOriginalId;
+        // 16/12/2026: el descuento era del cliente anterior; la deuda del nuevo se vuelve a mostrar como siempre.
+        if (descontarAFavor && !editingVentaId.HasValue) includePrevBalanceInNotes = true;
+        descontarAFavor = false; aFavorGuardado = 0m; aFavorCliente = 0m;
         // FIX 2026-05-28: si el usuario cambia el cliente, sacar de Observaciones cualquier línea
         // "Saldo anterior: $X (comprobantes: Y)" que haya quedado del cliente ANTERIOR. Si no
         // limpiamos, se arrastra la deuda de otro cliente a este comprobante (bug que causó
@@ -12027,7 +12081,11 @@
     private async Task CargarImpagasClienteAsync()
     {
         saldoAnteriorNoCargado = false;
+        aFavorCliente = 0m;
         if (formClienteId <= 0) { unpaidPrevSales = new(); return; }
+        var cliFavor = formClienteId;
+        try { var fv = await Api.GetAFavorClienteAsync(cliFavor, editingVentaId); if (cliFavor == formClienteId) aFavorCliente = fv?.ParaVenta ?? 0m; }
+        catch { /* sin esto la venta se carga igual, sin el cartelito */ }
         try
         {
             var lista = await Api.GetCafeVentasImpagasClienteAsync(formClienteId, editingVentaId);
@@ -13597,6 +13655,11 @@
     private string NotasConSaldoAnterior()
     {
         var notas = formObservaciones ?? "";
+        if (AFavorADescontar > 0m)
+        {
+            var favor = $"Saldo a favor: -${FormatMoney(AFavorADescontar)} (paga ${FormatMoney(TotalAPagarVenta - AFavorADescontar)})";
+            return string.IsNullOrWhiteSpace(notas) ? favor : favor + "\n" + notas;
+        }
         if (!includePrevBalanceInNotes || unpaidPrevSales.Count == 0 || UnpaidPrevTotalElegido <= 0 || NotaYaTieneSaldoAnterior) return notas;
         // 2026-08-24 (pedido del usuario): va SOLO el total. Antes listaba cada comprobante
         // impago entre paréntesis y ocupaba media observación.
@@ -14613,6 +14676,7 @@
         editingVentaFechaOriginal = v.Fecha;
         formDescuento = v.Descuento;
         formObservaciones = v.Observaciones ?? "";
+        aFavorGuardado = SacarRenglonAFavor(); descontarAFavor = aFavorGuardado > 0m;
         formTipoComprobante = string.IsNullOrWhiteSpace(v.TipoComprobante) ? "X" : v.TipoComprobante;
         formCondicionIva = string.IsNullOrWhiteSpace(v.CondicionIva) ? "CF" : v.CondicionIva;
         formCondicionPago = string.IsNullOrWhiteSpace(v.CondicionPago) ? "EFECTIVO" : v.CondicionPago;
