@@ -3,6 +3,7 @@
 @inject ApiClient Api
 @inject ToastService ToastService
 @inject IJSRuntime JS
+@inject NavigationManager Nav
 @using Web.Models
 
 @* ════════════════════════════════════════════════════════════════════════════════
@@ -740,12 +741,26 @@
                 f = filas.FirstOrDefault(x => x.Key == CobrarQuery);
                 if (f is null) { vista = "EN_MANO"; await Load(); }
             }
-            if (f is not null && f.PuedeImputar) await AbrirCobranza(f);
+            if (f is not null && f.PuedeImputar)
+            {
+                volverAGalicia = PlataAcciones.VuelveAGalicia(VolverQuery);
+                await AbrirCobranza(f);
+            }
             else ToastService.Error("Ese cheque ya no está para cobrar (puede que alguien ya lo haya cargado)");
         }
     }
 
     [Parameter, SupplyParameterFromQuery(Name = "cobrar")] public string? CobrarQuery { get; set; }
+    /// <summary>16/12/2026: vino de la ventana 🏦 Banco Galicia del inicio: al guardar o cancelar se vuelve ahí.</summary>
+    [Parameter, SupplyParameterFromQuery(Name = "volver")] public string? VolverQuery { get; set; }
+    private bool volverAGalicia;
+    private bool VolverSiCorresponde()
+    {
+        if (!volverAGalicia) return false;
+        volverAGalicia = false;
+        Nav.NavigateTo(PlataAcciones.VentanaGalicia);
+        return true;
+    }
 
     private async Task Load()
     {
@@ -924,7 +939,12 @@
         catch (Exception ex) { cobError = "Error cargando clientes: " + ex.Message; }
     }
 
-    private void CerrarCobranza() { if (!cobGuardando) cobChe = null; }
+    private void CerrarCobranza()
+    {
+        if (cobGuardando) return;
+        cobChe = null;
+        VolverSiCorresponde();
+    }
 
     private async Task ElegirClienteCobranza(CafeClienteDto c)
     {
@@ -1085,6 +1105,7 @@
                 ToastService.Success($"Cobranza {numero} creada con el cheque N° {cobChe.Numero}");
             }
             cobChe = null;
+            if (VolverSiCorresponde()) return;
             await Load();
         }
         finally { cobGuardando = false; }

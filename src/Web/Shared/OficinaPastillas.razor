@@ -371,6 +371,7 @@
             <span style="margin-left:auto; display:flex; gap:0.4rem; align-items:center;">
                 @if (Traer.Corriendo) { <span class="gris">trayendo… (podés cerrar, sigue solo)</span> }
                 else if (Traer.TerminoAt is not null && Traer.HuboError) { <span style="color:#b91c1c;" title="@($"Galicia: {Traer.GaliciaMovimientos} · cheques: {Traer.GaliciaCheques}")">no se pudo traer todo</span> }
+                <button class="op-tab" title="Todo lo que entró y salió del banco, con buscador y fechas" @onclick='() => Nav.NavigateTo("/cafe/tesoreria/extracto-banco")'>Ver todos los movimientos</button>
                 <button class="op-tab on" disabled="@Traer.Corriendo" @onclick="Traer.TraerTodoAsync">⬇ Traer ahora</button>
                 <button class="op-tab" title="Elegir a qué horas entra solo" @onclick='() => Nav.NavigateTo("/integraciones/galicia")'>⚙ Horarios</button>
             </span>
@@ -385,7 +386,7 @@
         {
             <div class="op-l gris" style="padding:0.45rem 1rem; margin:0;">Plata que entró (transferencias y cheques) y todavía no es cobranza de nadie · si no es un cobro, tocá Ignorar</div>
             <div class="op-lista">
-                @if (Entraron.Count == 0) { <div class="op-vacio">No hay nada para aplicar. Todo al día.</div> }
+                @if (Entraron.Count == 0) { <div class="op-vacio">@(bancoOk ? "No hay nada para aplicar. Todo al día." : "Cargando…")</div> }
                 @foreach (var it in Entraron)
                 {
                     var item = it;
@@ -753,6 +754,13 @@
 
     protected override void OnInitialized()
     {
+        // 16/12/2026: vuelve de cobrar una transferencia → la ventana del Galicia abierta en las recibidas.
+        if (Nav.ToBaseRelativePath(Nav.Uri).Contains("galicia=1"))
+        {
+            ventana = "che";
+            bancoVista = "ent";
+            _ = CargarBancoCuentas();
+        }
         Traer.OnChange += OnTraerCambio;
         timer = new System.Threading.Timer(async _ =>
         {
@@ -1060,7 +1068,8 @@
     }
 
     private void Aplicar(PlataItemDto i)
-        => Nav.NavigateTo(PlataAcciones.Url(i) ?? "/cafe/cobranzas-pendientes");
+        => Nav.NavigateTo(PlataAcciones.ConVuelta(PlataAcciones.Url(i)
+            ?? $"/cafe/cobranzas-pendientes?tab=banco&elegir={Uri.EscapeDataString(i.Key)}"));
 
     private async Task AbrirSalida(SalidaBancoDto m)
     {

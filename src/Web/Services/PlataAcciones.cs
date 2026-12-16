@@ -34,6 +34,12 @@ public static class PlataAcciones
         };
     }
 
+    // ── 16/12/2026: ida y vuelta desde la ventana 🏦 Banco Galicia del inicio. El que cobra desde ahí
+    // va con "volver=galicia" y, al guardar o cancelar, vuelve a la misma lista para seguir con la próxima.
+    public const string VentanaGalicia = "/?galicia=1";
+    public static string ConVuelta(string url) => url + (url.Contains('?') ? "&" : "?") + "volver=galicia";
+    public static bool VuelveAGalicia(string? volver) => string.Equals(volver, "galicia", StringComparison.OrdinalIgnoreCase);
+
     public static string Cuando(PlataItemDto i)
     {
         var ar = i.Llego.TimeOfDay == TimeSpan.Zero ? i.Llego : i.Llego.AddHours(-3);
