@@ -27,6 +27,7 @@ async function armarPagina(page) {
     M.push({ id: 'A046', d: hace(0, 0, 2), yo: 1, a: 'Frikaf', bajar: await foto('REMITO MASCARDI') });
     M.push({ id: 'A047', d: hace(0, 0, 3), a: 'German', bajar: 'nunca' });
     M.push({ id: 'A048', d: hace(0, 0, 4), a: 'German', pdf: 'Factura 123.pdf' });
+    M.push({ id: 'A049', d: hace(0, 0, 5), yo: 1, a: 'Frikaf', t: 'Gas mascardi 144960' });
     const sep = (d) => { const dias = Math.round((hace(0, 0, 0) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5); return dias === 0 ? 'Hoy' : dias === 1 ? 'Ayer' : dias < 7 ? ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][d.getDay()] : F(d); };
     const borrosa = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
     let desde = M.length - 14;
