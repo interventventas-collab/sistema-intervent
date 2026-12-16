@@ -151,6 +151,9 @@ public static class GastoWhatsAppService
     private static string SinPalabra(string cuerpo, string tipo)
         => (tipo == "REDI" ? DisparadorRedi : Disparador).Replace(cuerpo, "", 1).Trim();
 
+    /// <summary>16/12/2026: el texto sin el "gas" del principio (gastos del grupo).</summary>
+    public static string SinPalabraDeGasto(string texto) => SinPalabra(texto, "GASTO");
+
     private const int Minutos = 10;
 
     /// <summary>Se llama con CADA mensaje entrante (ya guardado). Devuelve true si lo tomó como gasto /
@@ -408,7 +411,14 @@ public static class GastoWhatsAppService
     /// el importe es el grande). Menos de $10 no se toma (cantidades).</summary>
     public static decimal? LeerImporte(string texto)
     {
-        decimal? mejor = null;
+        var l = LeerImportes(texto);
+        return l.Count == 0 ? null : l.Max();
+    }
+
+    /// <summary>16/12/2026: todos los números que pueden ser un importe (para avisar si hay más de uno).</summary>
+    public static List<decimal> LeerImportes(string texto)
+    {
+        var todos = new List<decimal>();
         foreach (Match m in Numero.Matches(texto))
         {
             var s = m.Groups[1].Value;
@@ -419,9 +429,9 @@ public static class GastoWhatsAppService
                 v = decimal.Parse(s.Replace(",", "."), CultureInfo.InvariantCulture);
             if (m.Groups[2].Success) v *= 1000;
             if (v < 10) continue;
-            if (mejor is null || v > mejor) mejor = v;
+            todos.Add(v);
         }
-        return mejor;
+        return todos;
     }
 
     public static string? LeerMedio(string texto)

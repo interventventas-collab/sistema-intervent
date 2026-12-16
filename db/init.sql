@@ -9099,6 +9099,30 @@ GO
 IF COL_LENGTH('Gastos_WhatsApp','ProveedorId') IS NULL
     ALTER TABLE Gastos_WhatsApp ADD ProveedorId INT NULL, Origen NVARCHAR(10) NULL;
 GO
+-- 16/12/2026: mensajes leídos del grupo de gastos (WhatsApp Web) → Gastos.com "Del grupo".
+-- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente.
+IF OBJECT_ID('Gastos_GrupoMensajes','U') IS NULL
+CREATE TABLE Gastos_GrupoMensajes (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    Grupo NVARCHAR(120) NOT NULL,
+    Clave NVARCHAR(200) NOT NULL,
+    Autor NVARCHAR(120) NULL,
+    Mio BIT NOT NULL,
+    Texto NVARCHAR(1000) NOT NULL,
+    Cuando DATETIME2 NOT NULL,
+    Fotos NVARCHAR(MAX) NULL,
+    SinFoto BIT NOT NULL,
+    Documento NVARCHAR(200) NULL,
+    Estado NVARCHAR(12) NOT NULL,
+    GastoId INT NULL,
+    UnidoA INT NULL,
+    Reaccion NVARCHAR(10) NULL,
+    ReaccionDetalle NVARCHAR(200) NULL,
+    Usuario NVARCHAR(120) NULL,
+    CreatedAt DATETIME2 NOT NULL,
+    CONSTRAINT UX_GastosGrupo_Clave UNIQUE (Grupo, Clave)
+);
+GO
 
 -- 2026-11-18: segunda sociedad en el Galicia. Cada movimiento/cheque del banco dice de qué
 -- cuenta (GaliciaAccounts.Id) vino. NULL = la cuenta principal (Palanica): todo lo viejo queda así.

@@ -469,6 +469,7 @@ builder.Services.AddScoped<BulkImportService>();
 builder.Services.AddScoped<AiService>();
 builder.Services.AddSingleton<SyncProgressService>();
 builder.Services.AddSingleton<WhatsAppService>();
+builder.Services.AddSingleton<GastosGrupoService>(); // 16/12/2026 gastos del grupo de WhatsApp Web
 builder.Services.AddScoped<FileStorageService>();
 builder.Services.AddScoped<BackupService>();
 builder.Services.AddScoped<VaultService>();
