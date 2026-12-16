@@ -83,6 +83,7 @@
             else
             {
                 <PlataPorVolcarTabla Items="banco" OnApartado="_ => countBanco = banco.Count"
+                                     VolverAGalicia="PlataAcciones.VuelveAGalicia(VolverQuery)" ElegirKey="@ElegirQuery"
                                      Vacio="No hay transferencias ni cheques por cargar." />
             }
         </div>
@@ -459,6 +460,8 @@
     [CascadingParameter] private Task<AuthenticationState>? AuthState { get; set; }
     private bool esAdmin;
     private int countGastos;
+    [Parameter, SupplyParameterFromQuery(Name = "volver")] public string? VolverQuery { get; set; }
+    [Parameter, SupplyParameterFromQuery(Name = "elegir")] public string? ElegirQuery { get; set; }
 
     protected override async Task OnInitializedAsync()
     {
@@ -473,6 +476,8 @@
         catch { }
         if (tab == "GASTOS") { loading = false; return; }
         await Recargar();
+        // 16/12/2026: ?tab=banco&elegir=... — "elegir cliente" de la ventana 🏦 Banco Galicia cae directo en su renglón.
+        if (Navigation.Uri.Contains("tab=banco", StringComparison.OrdinalIgnoreCase)) await CambiarTab("BANCO");
     }
 
     private async Task Recargar()

@@ -22,7 +22,7 @@
     .ppv-acc { display:flex; gap:0.5rem; align-items:center; justify-content:flex-end; flex-wrap:wrap; }
     .ppv-busca { position:relative; margin-top:0.4rem; }
     .ppv-busca input { width:100%; max-width:320px; }
-    .ppv-opc { position:absolute; z-index:20; background:#fff; border:1px solid #e5e7eb; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.08); max-width:360px; width:100%; }
+    .ppv-opc { margin-top:0.2rem; background:#fff; border:1px solid #e5e7eb; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.08); max-width:360px; width:100%; }
     .ppv-opc div { padding:0.4rem 0.6rem; cursor:pointer; border-bottom:1px solid #f3f4f6; font-size:0.84rem; }
     .ppv-opc div:hover { background:#f9fafb; }
 </style>
@@ -92,7 +92,7 @@ else
                         <div class="ppv-acc">
                             @if (url is not null)
                             {
-                                <button class="ppv-btn" @onclick="() => Navigation.NavigateTo(url)">@PlataAcciones.Boton(i)</button>
+                                <button class="ppv-btn" @onclick="() => Ir(url)">@PlataAcciones.Boton(i)</button>
                             }
                             @if (i.Tipo == "TRANSFERENCIA")
                             {
@@ -122,6 +122,11 @@ else
     [Parameter] public EventCallback<PlataItemDto> OnApartado { get; set; }
     [Parameter] public string Vacio { get; set; } = "No hay nada por volcar. Todo lo que entró ya está cargado.";
 
+    /// <summary>16/12/2026: se llegó desde la ventana 🏦 Banco Galicia: la cobranza vuelve ahí al terminar.</summary>
+    [Parameter] public bool VolverAGalicia { get; set; }
+    /// <summary>Renglón que arranca con el buscador de cliente abierto.</summary>
+    [Parameter] public string? ElegirKey { get; set; }
+
     private string? apartando, eligiendo;
     private string busqCliente = "";
     private List<CafeClienteDto>? clientes;
@@ -146,7 +151,14 @@ else
     private void ElegirCliente(PlataItemDto i, int clienteId)
     {
         var url = PlataAcciones.Url(i, clienteId);
-        if (url is not null) Navigation.NavigateTo(url);
+        if (url is not null) Ir(url);
+    }
+
+    private void Ir(string url) => Navigation.NavigateTo(VolverAGalicia ? PlataAcciones.ConVuelta(url) : url);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (ElegirKey is not null && Items.FirstOrDefault(x => x.Key == ElegirKey) is { } it) await AbrirElegir(it);
     }
 
     private async Task Apartar(PlataItemDto i, string motivo)
