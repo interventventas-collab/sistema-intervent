@@ -8193,6 +8193,19 @@
     // del navegador. El usuario opera desde Espana (+5hs): con DateTime.Today, toda venta hecha
     // despues de las 19hs hora Argentina salia fechada MANANA y ARCA rebotaba la factura.
     private DateTime formFecha = DateTimeExt.AhoraAr().Date;
+    // 2026-12-17: el día que puso SOLO el sistema (no a mano). Un borrador de ayer que se emite hoy
+    // sale con fecha de hoy; si el operador eligió otra fecha a propósito, se respeta.
+    private DateTime formFechaAuto = DateTimeExt.AhoraAr().Date;
+
+    /// <summary>Pone la fecha de HOY (hora Argentina) en la venta.</summary>
+    private void PonerFechaDeHoy() => formFecha = formFechaAuto = DateTimeExt.AhoraAr().Date;
+
+    /// <summary>Venta nueva que quedó abierta de un día para el otro → pasa a la fecha de hoy.</summary>
+    private void ActualizarFechaSiCambioElDia()
+    {
+        if (editingVentaId.HasValue) return;
+        if (formFecha.Date == formFechaAuto && formFechaAuto < DateTimeExt.AhoraAr().Date) PonerFechaDeHoy();
+    }
     private decimal formDescuento;
     // 26/11/2026: importe con puntos de miles al tipear (data-monto + MontoInput).
     private string FormDescuentoMontoTxt { get => MontoInput.Formato(formDescuento); set { MontoInput.TryParse(value, out var v); formDescuento = v; } }
@@ -10467,7 +10480,7 @@
         modoVentaRapida = false;
         vrNombre = vrRazonSocial = vrCuit = vrDireccion = vrLocalidad = vrCiudad = vrCp = vrTelefono = vrDomicilioEntrega = "";
         cfNombre = cfTelefono = cfDireccion = ""; cfBusqueda = null; showCfModal = false;
-        formFecha = DateTimeExt.AhoraAr().Date; formDescuento = 0; formObservaciones = "";
+        PonerFechaDeHoy(); formDescuento = 0; formObservaciones = "";
         descontarAFavor = false; aFavorGuardado = 0m; aFavorCliente = 0m;
         formTipoComprobante = "X"; formCondicionIva = "CF"; formCondicionPago = "EFECTIVO";
         formMostrarIvaProforma = true;
@@ -10732,7 +10745,7 @@
         formMostrarIvaProforma = b.FormMostrarIvaProforma;
         formCondicionIva = b.FormCondicionIva;
         formCondicionPago = b.FormCondicionPago;
-        formFecha = b.FormFecha;
+        PonerFechaDeHoy();   // 2026-12-17: la del día en que se emite, no la del día en que se guardó
         formDescuento = b.FormDescuento;
         formObservaciones = b.FormObservaciones;
         formItems = b.FormItems?.ToList() ?? new();
@@ -11654,7 +11667,7 @@
             formClienteId = payload.ClienteId ?? 0;
             formClienteTipo = payload.ClienteTipo;
             clienteSearch = ""; clienteSearchOpen = false;
-            formFecha = DateTimeExt.AhoraAr().Date; // fecha de HOY (hora Argentina), no la del original
+            PonerFechaDeHoy(); // fecha de HOY (hora Argentina), no la del original
             formDescuento = 0;
             formObservaciones = payload.Observaciones ?? "";
             SacarRenglonAFavor(); descontarAFavor = false; aFavorGuardado = 0m;   // el descuento era de la venta original
@@ -13673,6 +13686,7 @@
     private async Task PreviewPdf()
     {
         if (formItems.Count == 0) { ToastService.Error("Agregá al menos un producto antes de previsualizar"); return; }
+        ActualizarFechaSiCambioElDia();
         // En la versión nueva se puede mirar aunque falte stock (emitir sigue frenando igual).
         if (!nvNueva && cotizacion?.TodoOk != true) { ToastService.Error("Resolvé los items con stock insuficiente o inválidos primero"); return; }
         previewLoading = true;
@@ -13751,6 +13765,7 @@
         }
         // Nueva emisión de cualquier tipo → doble-check. El modal enfoca el botón "Emitir (Enter)"
         // así se confirma con Enter al toque (útil sobre todo viniendo del atajo Ctrl+Espacio).
+        ActualizarFechaSiCambioElDia();
         confEditando = null; showSelloNuevo = false;
         showConfirmEmision = true;
         _focusConfirmBtn = true;
@@ -13967,6 +13982,7 @@
     private async Task Save()
     {
         formError = null;
+        ActualizarFechaSiCambioElDia();
         if (formItems.Count == 0) { formError = "Agregá al menos un producto"; return; }
         if (cotizacion?.TodoOk != true) { formError = "Hay items con stock insuficiente o inválidos"; return; }
         if (FaltanDatosCf) { AbrirCfModal(true); return; }
