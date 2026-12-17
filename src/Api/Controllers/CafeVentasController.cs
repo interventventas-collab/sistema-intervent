@@ -2118,7 +2118,7 @@ public class CafeVentasController : ControllerBase
         await HydrateCfgFromEmisorAsync(cfg);
         AplicarDatosConsumidorFinal(ventaPreview, cli, req.CfNombre, req.CfTelefono, req.CfDireccion);
         CompletarDomicilioEntregaImpreso(ventaPreview);
-        var bytes = _pdfService.GenerarPdfBytes(ventaPreview, cfg, null, combosMapPrev);
+        var bytes = _pdfService.GenerarPdfBytes(ventaPreview, cfg, null, combosMapPrev, previewFactura: true);
         return File(bytes, "application/pdf", "preview.pdf");
     }
 
