@@ -83,8 +83,19 @@
 <div class="tv-page">
     <div class="tv-head">
         <svg width="34" height="34" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="7" ry="10" transform="rotate(30 12 12)" fill="#6f4430" /><path d="M8 5 C 13 9, 11 15, 16 19" stroke="#f6efe6" stroke-width="1.6" fill="none" /></svg>
-        <div><h1>Stock de café</h1><div class="sub">Frikaf · tocá una tolva para cargarle kilos desde la tostadora</div></div>
-        @if (cafes is not null)
+        <div><h1>Stock de café</h1><div class="sub">Frikaf · @(verCrudo ? "bolsas de café crudo: suben al comprar, bajan al tostar" : "tocá una tolva para cargarle kilos desde la tostadora")</div></div>
+        @if (verCrudo)
+        {
+            if (crudos is not null)
+            {
+                <div class="tv-tot">
+                    <div>bolsas<b>@Kg(crudos.Sum(c => c.Bolsas))</b></div>
+                    <div>en crudo<b>@Kg(crudos.Sum(c => c.Bolsas * c.KgBolsa), 0) kg</b></div>
+                    <div class="alarma">sin bolsas<b>@crudos.Count(c => c.Bolsas <= 0)</b></div>
+                </div>
+            }
+        }
+        else if (cafes is not null)
         {
             <div class="tv-tot">
                 <div>en tolvas<b>@Kg(cafes.Sum(c => c.Kg), 0) kg</b></div>
@@ -94,6 +105,17 @@
         }
     </div>
 
+    <div class="tv-barra" style="padding-bottom:0">
+        <button class="tv-chip @(verCrudo ? "" : "on")" style="font-size:15px" @onclick="() => verCrudo = false">Tostado · tolvas</button>
+        <button class="tv-chip @(verCrudo ? "on" : "")" style="font-size:15px" @onclick="() => verCrudo = true">Crudo · bolsas</button>
+    </div>
+
+    @if (verCrudo)
+    {
+        <CafeCrudoBolsas OnCargado="l => crudos = l" />
+    }
+    else
+    {
     <div class="tv-barra">
         <input placeholder="Buscar café…" @bind="buscar" @bind:event="oninput" />
         <button class="tv-chip @(orden == "stock" ? "on" : "")" @onclick='() => orden = "stock"'>Menos stock primero</button>
@@ -133,6 +155,7 @@
                 </div>
             }
         </div>
+    }
     }
 </div>
 
@@ -196,6 +219,8 @@
     private const decimal Cap = 1000m;
     private static readonly CultureInfo Ar = new("es-AR");
     private List<ApiClient.CafeTolvaDto>? cafes;
+    private bool verCrudo;                                  // 16/12/2026: solapa de bolsas de crudo
+    private List<ApiClient.CafeCrudoDto>? crudos;           // solo para los totales de arriba
     private string buscar = "";
     private string orden = "stock";
     private string? grupo;
