@@ -40,7 +40,7 @@
     <button class="tv-chip @(tipo == Compra ? "on" : "")" @onclick="() => Cambiar(Compra)">Compré (sube)</button>
     <span class="der" style="display:flex;gap:8px;">
         <button class="tv-chip" @onclick="AbrirHistorial">Historial</button>
-        @if (PuedeCorregir) { <button class="tv-chip" @onclick="Nuevo">+ Nueva variedad</button> }
+        <button class="tv-chip" @onclick="Nuevo">+ Nueva variedad</button>
     </span>
 </div>
 
@@ -51,12 +51,8 @@
 else if (crudos.Count == 0)
 {
     <div class="tv-vacio">
-        @if (PuedeCorregir)
-        {
-            <p>Todavía no hay variedades de crudo. Creá la primera y después cargale las bolsas que tenés con “Compré”.</p>
-            <button class="cb-btn" @onclick="Nuevo">+ Nueva variedad</button>
-        }
-        else { <p>Todavía no hay variedades de crudo. Las crea la oficina.</p> }
+        <p>Todavía no hay variedades de crudo. Creá la primera y después cargale las bolsas que tenés con “Compré”.</p>
+        <button class="cb-btn" @onclick="Nuevo">+ Nueva variedad</button>
     </div>
 }
 else
@@ -159,7 +155,7 @@ else
     /// <summary>Avisa a la pantalla los totales de la cabecera.</summary>
     [Parameter] public EventCallback<List<ApiClient.CafeCrudoDto>> OnCargado { get; set; }
 
-    /// <summary>Crear, editar, corregir y quitar variedades. El usuario Depósito solo carga Compré / Tosté.</summary>
+    /// <summary>Editar, corregir y quitar variedades. El usuario Depósito crea variedades y carga Compré / Tosté, nada más.</summary>
     [Parameter] public bool PuedeCorregir { get; set; } = true;
 
     private List<ApiClient.CafeCrudoDto>? crudos;
