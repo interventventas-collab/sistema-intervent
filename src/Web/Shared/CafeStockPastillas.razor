@@ -1,0 +1,65 @@
+@using System.Globalization
+@inject ApiClient Api
+
+@* 17/12/2026: las dos pastillas de café (tostado y crudo) al entrar a Stock. Van en /cafe/stock y, para el
+   usuario Depósito, en /cafe/stock-masivo (la pantalla que abre su botón "Stock"). Llevan a /cafe/stock-cafe.
+   Si no se pueden traer los números, la pastilla igual sirve para entrar. *@
+
+<style>
+    .csp { display:flex; flex-wrap:wrap; gap:14px; margin:4px 0 16px; }
+    .csp a { display:flex; align-items:center; gap:14px; flex:0 1 330px; min-width:0; background:#fffaf4; border:1.5px solid #d9c4ab; border-radius:999px; padding:8px 28px 8px 24px; color:#4a2c1d; text-decoration:none; }
+    .csp a:hover { border-color:#6f4430; }
+    .csp svg { flex:none; }
+    .csp .t { display:block; font-size:17px; font-weight:700; line-height:1.25; }
+    .csp .n { display:block; font-size:14px; line-height:1.25; }
+    .csp .g { color:#75665a; }
+    .csp .f { margin-left:auto; font-size:22px; color:#75665a; }
+    @@media (max-width: 720px) { .csp a { flex:1 1 100%; } }
+</style>
+
+<div class="csp">
+    <a href="/cafe/stock-cafe">
+        <svg viewBox="0 0 120 140" width="50" height="58" aria-hidden="true"><path d="M14 12H106V68L72 100H48L14 68Z" fill="#fff" /><path d="M14 36H106V68L72 100H48L14 68Z" fill="#6f4430" /><path d="M14 12H106V68L72 100H48L14 68Z" fill="none" stroke="#4a2c1d" stroke-width="4" /><rect x="8" y="6" width="104" height="9" rx="3" fill="#4a2c1d" /><rect x="50" y="100" width="20" height="18" fill="#4a2c1d" /><path d="M30 104L24 136M90 104L96 136" stroke="#8a7a6c" stroke-width="4" /></svg>
+        <span>
+            <span class="t">Café tostado</span>
+            <span class="n">
+                @if (cafes is not null) { <b>@N(cafes.Sum(c => c.Kg)) kg</b> <span class="g"> · @cafes.Count cafés</span> }
+                else { <span class="g">ver las tolvas</span> }
+            </span>
+        </span>
+        <span class="f" aria-hidden="true">›</span>
+    </a>
+    <a href="/cafe/stock-cafe?ver=crudo">
+        <svg viewBox="0 0 120 140" width="50" height="58" aria-hidden="true"><defs><pattern id="csparp" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M0 1.2H2.5M2.5 3.7H5" stroke="#a8854f" stroke-width="1.1" /><path d="M1.2 2.5V5M3.7 0V2.5" stroke="#e6cfa3" stroke-width="1.1" /></pattern></defs><path d="@Saco" fill="#cfae78" /><path d="@Saco" fill="url(#csparp)" stroke="#8b6b42" stroke-width="2" /><path d="M19 30Q60 38 101 30" fill="none" stroke="#f7ecd5" stroke-width="3" stroke-dasharray="5 3" /><g transform="translate(60 82) scale(2)" fill="#3d2417"><ellipse cx="-7" rx="5.5" ry="8" transform="rotate(-25 -7 0)" /><ellipse cx="7" rx="5.5" ry="8" transform="rotate(25 7 0)" /><path d="M-10 -6Q-4 0-5 6M10 -6Q4 0 5 6" stroke="#dcc092" stroke-width="1.4" fill="none" /></g></svg>
+        <span>
+            <span class="t">Café crudo</span>
+            <span class="n">
+                @if (crudos is null) { <span class="g">ver las bolsas</span> }
+                else if (crudos.Count == 0) { <span class="g">todavía sin cargar</span> }
+                else
+                {
+                    var b = crudos.Sum(c => c.Bolsas);
+                    <b>@b.ToString("#,0.#", Ar) @(b == 1 ? "bolsa" : "bolsas")</b> <span class="g"> · @N(crudos.Sum(c => c.Bolsas * c.KgBolsa)) kg</span>
+                }
+            </span>
+        </span>
+        <span class="f" aria-hidden="true">›</span>
+    </a>
+</div>
+
+@code {
+    private const string Saco = "M23 21Q15 8 8 13Q6 23 17 31Q8 76 14 123Q16 133 29 132Q60 137 91 132Q104 133 106 123Q112 76 103 31Q114 23 112 13Q105 8 97 21Q60 28 23 21Z";
+    private static readonly CultureInfo Ar = new("es-AR");
+    private List<ApiClient.CafeTolvaDto>? cafes;
+    private List<ApiClient.CafeCrudoDto>? crudos;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var t = Api.GetCafeTolvasAsync();
+        var c = Api.GetCafeCrudosAsync();
+        try { cafes = await t; } catch { }
+        try { crudos = await c; } catch { }
+    }
+
+    private static string N(decimal d) => d.ToString("#,0", Ar);
+}

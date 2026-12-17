@@ -40,7 +40,7 @@
     <button class="tv-chip @(tipo == Compra ? "on" : "")" @onclick="() => Cambiar(Compra)">Compré (sube)</button>
     <span class="der" style="display:flex;gap:8px;">
         <button class="tv-chip" @onclick="AbrirHistorial">Historial</button>
-        <button class="tv-chip" @onclick="Nuevo">+ Nueva variedad</button>
+        @if (PuedeCorregir) { <button class="tv-chip" @onclick="Nuevo">+ Nueva variedad</button> }
     </span>
 </div>
 
@@ -51,8 +51,12 @@
 else if (crudos.Count == 0)
 {
     <div class="tv-vacio">
-        <p>Todavía no hay variedades de crudo. Creá la primera y después cargale las bolsas que tenés con “Compré”.</p>
-        <button class="cb-btn" @onclick="Nuevo">+ Nueva variedad</button>
+        @if (PuedeCorregir)
+        {
+            <p>Todavía no hay variedades de crudo. Creá la primera y después cargale las bolsas que tenés con “Compré”.</p>
+            <button class="cb-btn" @onclick="Nuevo">+ Nueva variedad</button>
+        }
+        else { <p>Todavía no hay variedades de crudo. Las crea la oficina.</p> }
     </div>
 }
 else
@@ -63,7 +67,7 @@ else
             var cc = c;
             var q = Cant(c.Id);
             <div @key="c.Id" class="tv-card cb-card @(c.Bolsas <= 0 ? "vacia" : c.Bolsas <= 2 ? "baja" : "") @(q > 0 ? "marcada" : "")">
-                <button class="cb-edit" @onclick="() => Editar(cc)" aria-label="@($"Editar {c.Nombre}")">editar</button>
+                @if (PuedeCorregir) { <button class="cb-edit" @onclick="() => Editar(cc)" aria-label="@($"Editar {c.Nombre}")">editar</button> }
                 @Bolsa(c.Nombre, c.KgBolsa, c.Bolsas <= 0)
                 <div class="kg">@N(c.Bolsas) <small>@(c.Bolsas == 1 ? "bolsa" : "bolsas")</small></div>
                 <div class="meta">@N(c.Bolsas * c.KgBolsa) kg</div>
@@ -154,6 +158,9 @@ else
 
     /// <summary>Avisa a la pantalla los totales de la cabecera.</summary>
     [Parameter] public EventCallback<List<ApiClient.CafeCrudoDto>> OnCargado { get; set; }
+
+    /// <summary>Crear, editar, corregir y quitar variedades. El usuario Depósito solo carga Compré / Tosté.</summary>
+    [Parameter] public bool PuedeCorregir { get; set; } = true;
 
     private List<ApiClient.CafeCrudoDto>? crudos;
     private List<ApiClient.CafeCrudoMovDto>? hist;
