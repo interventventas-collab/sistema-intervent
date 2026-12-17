@@ -24,7 +24,7 @@ public class GastoGrupoMensaje
     public bool SinFoto { get; set; }
     /// <summary>Nombre del PDF/archivo, que por ahora no se baja.</summary>
     [MaxLength(200)] public string? Documento { get; set; }
-    /// <summary>NUEVO / VOLCADO / DESCARTADO</summary>
+    /// <summary>NUEVO (recién leído) / VOLCADO (entró a Gastos.com) / CHARLA (no parece un gasto) / DESCARTADO</summary>
     [MaxLength(12)] public string Estado { get; set; } = "NUEVO";
     public int? GastoId { get; set; }
     /// <summary>Foto: null = la une el sistema sola; 0 = va suelta; otro = Id del mensaje al que la pegaron a mano.</summary>

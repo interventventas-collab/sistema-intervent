@@ -470,6 +470,7 @@ builder.Services.AddScoped<AiService>();
 builder.Services.AddSingleton<SyncProgressService>();
 builder.Services.AddSingleton<WhatsAppService>();
 builder.Services.AddSingleton<GastosGrupoService>(); // 16/12/2026 gastos del grupo de WhatsApp Web
+builder.Services.AddHostedService<GastosGrupoAutoService>(); // 17/12/2026 lo lee solo cada 1 hora (8 a 21)
 builder.Services.AddScoped<FileStorageService>();
 builder.Services.AddScoped<BackupService>();
 builder.Services.AddScoped<VaultService>();
@@ -722,6 +723,8 @@ using (var scope = app.Services.CreateScope())
         await EnsureSistemaAlerta("DRIVE_CAIDO", "☁️ Google Drive desconectado — los PDF no se guardan", true, canalCampanita: true);
         // 2026-09-29: un aviso automático a Gabriel (venta de Núcleo / lo que debe un cliente) no pudo
         // salir porque él no escribió en 24 hs: queda esperando y sale apenas escriba.
+        // 17/12/2026: la lectura automática del grupo de gastos no anda (WhatsApp Web desvinculado, etc.).
+        await EnsureSistemaAlerta("GRUPO_GASTOS", "👥 No se puede leer el grupo de gastos", true, canalCampanita: true);
         await EnsureSistemaAlerta("WA_ESPERANDO", "⏳ Aviso por WhatsApp esperando que la persona escriba", true, canalCampanita: true);
         await db.SaveChangesAsync();
     }

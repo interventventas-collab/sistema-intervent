@@ -1,7 +1,6 @@
 @inject ApiClient Api
 @inject ToastService ToastService
 @inject IJSRuntime JS
-@inject NavigationManager Nav
 
 @* 18/11/2026 — Gastos por WhatsApp. Se escribe "#gasto lo que sea" al fijo Transradio (con o sin foto del
    ticket). El sistema NO contesta nada (Meta cobra las respuestas). Acá se ven todos: pendientes, aplicados
@@ -10,7 +9,9 @@
    Maqueta aprobada: scratchpad/Gasto_whatsapp_PROPUESTA.html
    30/11/2026: "Aprobar" de un toque para gastos sin factura: concepto (sugerido por el sistema, en azul) +
    caja de la que salió (crea una SALIDA en esa caja) + suma del mes por concepto a la derecha.
-   "Cargar pago" queda para los que son de un proveedor. Maqueta: scratchpad/Gastos_WA_aprobar_clasificar_PROPUESTA.png *@
+   "Cargar pago" queda para los que son de un proveedor. Maqueta: scratchpad/Gastos_WA_aprobar_clasificar_PROPUESTA.png
+   17/12/2026: una sola lista. Lo del grupo entra solo (GastosGrupoBarra); "Para aprobar" está en
+   GastosParaAprobar.razor. Maqueta: scratchpad/Gastos_una_sola_lista_PROPUESTA.png *@
 
 <style>
     .gw-top { display:flex; justify-content:space-between; align-items:flex-start; gap:0.8rem; flex-wrap:wrap; }
@@ -18,9 +19,13 @@
     .gw-btn { border:1px solid #d1d5db; background:#fff; border-radius:6px; padding:0.3rem 0.65rem; font-size:0.85rem; cursor:pointer; white-space:nowrap; color:#374151; }
     .gw-btn.p { background:#2563eb; border-color:#2563eb; color:#fff; }
     .gw-btn:disabled { opacity:0.5; cursor:default; }
-    .gw-tabs { display:flex; gap:0.35rem; flex-wrap:wrap; margin:0.9rem 0 0.5rem; }
-    .gw-tab { border:1px solid #e5e7eb; background:#fff; border-radius:16px; padding:0.2rem 0.75rem; font-size:0.85rem; cursor:pointer; color:#374151; }
-    .gw-tab.on { background:#111827; color:#fff; border-color:#111827; }
+    .gw-tabs { display:flex; gap:1.3rem; flex-wrap:wrap; margin:0.8rem 0 0.4rem; border-bottom:1px solid #e5e7eb; }
+    .gw-tab { border:0; border-bottom:3px solid transparent; background:none; padding:0.35rem 0.1rem; font-size:0.9rem; cursor:pointer; color:#6b7280; margin-bottom:-1px; }
+    .gw-tab.on { color:#111827; font-weight:600; border-bottom-color:#111827; }
+    .gw-lk { border:0; background:none; color:#6b7280; text-decoration:underline; cursor:pointer; font-size:0.82rem; padding:0; }
+    .gw-conf { border:1px solid #e5e7eb; border-radius:10px; padding:0.9rem 1rem; margin:0.7rem 0; font-size:0.86rem; }
+    .gw-conf2 { display:grid; grid-template-columns:1fr 1fr; gap:1.6rem; } .gw-conf label { display:flex; gap:0.4rem; align-items:center; margin-top:0.45rem; cursor:pointer; }
+    @@media (max-width: 800px) { .gw-conf2 { grid-template-columns:1fr; } }
     .gw-row { display:grid; grid-template-columns: 28px 1fr auto; gap:0.6rem; padding:0.7rem 0.2rem; border-bottom:1px solid #f3f4f6; align-items:start; }
     .gw-est { font-size:1.15rem; text-align:center; line-height:1.4; }
     .gw-txt { font-weight:600; color:#111827; word-break:break-word; }
@@ -38,11 +43,7 @@
     .gw-zoom img { max-width:94vw; max-height:92vh; border-radius:8px; }
     .gw-man { border:2px solid #2563eb; border-radius:10px; padding:0.8rem 1rem; margin:0.7rem 0; background:#f8fbff; font-size:0.88rem; }
     .gw-f { display:grid; grid-template-columns:110px 1fr; gap:0.5rem; align-items:center; margin-top:0.45rem; }
-    .gw-prov { margin-top:0.45rem; padding:0.45rem 0.6rem; background:#f8fafc; border-radius:8px; font-size:0.8rem; }
-    .gw-prov input { border:1px solid #d1d5db; border-radius:6px; padding:0.15rem 0.4rem; font-size:0.8rem; }
-    .gw-desc { display:flex; gap:0.8rem; flex-wrap:wrap; margin-top:0.4rem; color:#374151; }
-    .gw-desc label { display:flex; gap:0.25rem; align-items:center; cursor:pointer; }
-    .gw-grid { display:grid; grid-template-columns: minmax(0,1fr) 340px; gap:1.6rem; align-items:start; }
+    .gw-grid { display:grid; grid-template-columns: minmax(0,1fr) 270px; gap:1.6rem; align-items:start; }
     .gw-chips { display:flex; flex-wrap:wrap; gap:0.3rem; margin-top:0.45rem; align-items:center; }
     .gw-chip { border:1px solid #d1d5db; background:#fff; border-radius:14px; padding:0.15rem 0.6rem; font-size:0.8rem; cursor:pointer; color:#374151; }
     .gw-chip.on { border:2px solid #2563eb; color:#1d4ed8; font-weight:600; padding:calc(0.15rem - 1px) calc(0.6rem - 1px); }
@@ -70,18 +71,25 @@
         <div class="gw-top">
             <div>
                 <h3 style="margin:0;">💸 Gastos.com</h3>
-                <div class="gw-sub">Por WhatsApp: escribí <b>gas</b> y el detalle al fijo Transradio (11 2081-2933), con la foto del ticket si querés. Si reenviás el ticket, escribí <b>gas</b> antes o después (10 minutos), o tocá <b>Responder</b> en el ticket y poné <b>gas</b>. Con <b>red</b> en vez de gas va a la bolsita 💰 de redirigidas. El sistema no contesta nada, así WhatsApp no cobra.</div>
             </div>
-            <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
-                <button class="gw-btn @(verConfig ? "p" : "")" @onclick="() => verConfig = !verConfig">⚙ Palabras y teléfonos</button>
-                <button class="gw-btn p" @onclick="AbrirManual">+ Cargar gasto a mano</button>
-                <button class="gw-btn" @onclick="CambiarSonido" title="Ruidito de caja registradora cuando entra un gasto (en esta compu / celu)">@(sonido ? "🔊 Sonido de caja: prendido" : "🔇 Sonido de caja: apagado")</button>
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+                <GastosGrupoBarra @ref="barra" OnEstado="e => { grupo = e; }" OnLeido="Todo" />
+                <button class="gw-btn" @onclick="AbrirManual">+ A mano</button>
+                <button class="gw-btn @(verConfig ? "p" : "")" title="Grupo, línea fija, palabras, teléfonos y apodos" @onclick="() => verConfig = !verConfig">⚙</button>
             </div>
         </div>
 
         @if (verConfig)
         {
+            <GastosGrupoConfig OnCambio="TrasConfig" />
             <GastosConfigPanel OnCerrar="() => verConfig = false" />
+            <button class="gw-btn" @onclick="CambiarSonido" title="Ruidito de caja registradora cuando entra un gasto (en esta compu / celu)">@(sonido ? "🔊 Sonido de caja: prendido" : "🔇 Sonido de caja: apagado")</button>
+        }
+        @if (grupo is { AvisoEsError: true, Aviso: string ga }) { <div style="color:#b45309; font-size:0.85rem; margin-top:0.4rem;">Grupo: @ga</div> }
+        @if (grupo is { ReaccionesFalladas: > 0 })
+        {
+            <div style="color:#b45309; font-size:0.85rem; margin-top:0.4rem;">No se pudo poner el ✅ en @grupo.ReaccionesFalladas (@grupo.ReaccionError). Los gastos entraron igual.
+                <button class="gw-lk" @onclick="() => Reacciones(false)">reintentar</button> <button class="gw-lk" @onclick="() => Reacciones(true)">dejarlo así</button></div>
         }
 
         @if (manual is not null)
@@ -117,11 +125,18 @@
             {
                 <button class="gw-tab @(filtro == k ? "on" : "")" @onclick="() => filtro = k">@l @(Cuenta(k) is int n && n > 0 ? $"({n})" : "")</button>
             }
-            @* 01/12/2026: lo que mandaron al fijo sin escribir gas / red. *@
-            <button class="gw-tab @(filtro == "SUELTOS" ? "on" : "")" @onclick='() => filtro = "SUELTOS"' title="Fotos y comprobantes que mandaron al fijo sin escribir gas ni red">📎 Sin cargar @(sueltos > 0 ? $"({sueltos})" : "")</button>
-            @* 16/12/2026: lo que mandan al grupo de gastos (WhatsApp Web). *@
-            <button class="gw-tab @(filtro == "GRUPO" ? "on" : "")" @onclick='() => filtro = "GRUPO"' title="Lo que mandan al grupo de gastos de WhatsApp Web">👥 Del grupo @(delGrupo > 0 ? $"({delGrupo})" : "")</button>
+            <button class="gw-tab @(EnMas ? "on" : "")" @onclick="() => verMas = !verMas">Más@(sueltos > 0 ? $" ({sueltos})" : "") ▾</button>
         </div>
+
+        @if (verMas || EnMas)
+        {
+            <div style="display:flex; gap:0.9rem; flex-wrap:wrap; padding:0.2rem 0 0.5rem;">
+                @foreach (var (k, l) in TabsMas)
+                {
+                    <button class="gw-lk" style="@(filtro == k ? "color:#111827; font-weight:600; text-decoration:none;" : "")" @onclick="() => filtro = k">@l@(k == "SUELTOS" && sueltos > 0 ? $" ({sueltos})" : "")</button>
+                }
+            </div>
+        }
 
         <div class="gw-grid">
         <div>
@@ -129,17 +144,21 @@
         {
             <GastosSinCargar OnCuantos="n => sueltos = n" OnCargado="Cargar" />
         }
-        else if (filtro == "GRUPO")
+        else if (filtro == "NOTOMADOS")
         {
-            <GastosDelGrupo OnCuantos="n => delGrupo = n" OnVolcado="TrasVolcar" />
+            <GastosGrupoNoTomados OnCambio="Todo" />
         }
         else if (gastos is null)
         {
             <p class="gw-sub">Cargando…</p>
         }
+        else if (filtro == "PENDIENTE")
+        {
+            <GastosParaAprobar Gastos="gastos" Opciones="opciones" OnCambio="Todo" />
+        }
         else if (!Filtrados.Any())
         {
-            <p class="gw-sub" style="padding:0.6rem 0;">@(filtro == "PENDIENTE" ? "No hay gastos para aprobar." : "No hay gastos acá.")</p>
+            <p class="gw-sub" style="padding:0.6rem 0;">No hay gastos acá.</p>
         }
         else
         {
@@ -150,7 +169,7 @@
                     <div>
                         <div class="gw-txt" style="white-space:pre-line; @(EsIgnorado(g) ? "color:#9ca3af;" : "")">@g.Texto</div>
                         <div class="gw-meta">
-                            @(g.Quien ?? g.Numero) · @Cuando(g.CreatedAt) · @(g.Origen == "MANUAL" ? "cargado a mano" : g.Origen == "GRUPO" ? "del grupo" : "por WhatsApp")@(g.Medio is null ? "" : " · " + MedioLindo(g.Medio))
+                            @(g.Quien ?? g.Numero) · @Cuando(g.CreatedAt) · @(g.Origen == "MANUAL" ? "cargado a mano" : g.TambienEn is not null ? "grupo y línea fija" : g.Origen == "GRUPO" ? "del grupo" : "línea fija")@(g.Medio is null ? "" : " · " + MedioLindo(g.Medio))
                             @if (g.Estado == "APLICADO") { <span> · pago <b>@g.PagoNumero</b> · @g.ResueltoPor @(g.ResueltoAt is DateTime ra ? Cuando(ra) : "")</span> }
                             @if (g.Estado == "APROBADO") { <span class="gw-ok"> · ✓ aprobado · <b>@Emoji(g.Concepto) @g.Concepto@(g.ProveedorNombre is null ? "" : " · " + g.ProveedorNombre)</b>@(g.PagoNumero is null ? "" : $" · descontado de la cuenta corriente (pago {g.PagoNumero})") · salió de @(g.CajaNombre ?? "caja") · @g.ResueltoPor</span> }
                             @if (EsIgnorado(g)) { <span> · ignorado por @g.ResueltoPor@(string.IsNullOrEmpty(g.MotivoRechazo) ? "" : ": " + g.MotivoRechazo)</span> }
@@ -181,7 +200,7 @@
                         {
                             <div class="gw-com">💬 @c.Texto <span>· @c.Usuario · @Cuando(c.CreatedAt)</span></div>
                         }
-                        @if (g.Estado == "PENDIENTE" || (g.Estado == "APROBADO" && cambiando == g.Id))
+                        @if (g.Estado == "APROBADO" && cambiando == g.Id)
                         {
                             var sel = Elegido(g);
                             <div class="gw-chips">
@@ -203,61 +222,7 @@
                                     <button class="gw-chip mas" @onclick="() => { otroPara = g.Id; otroTexto = string.Empty; }" title="Concepto nuevo. Con › hacés grupo y detalle: Mantenimiento › Pintura">otro…</button>
                                 }
                             </div>
-                            @if (g.Estado == "PENDIENTE" && EsMercaderia(sel))
-                            {
-                                var pSel = ProvElegido(g);
-                                var pInfo = InfoProv(g);
-                                <div class="gw-prov">
-                                    <b>¿De qué proveedor?</b> <span class="gw-meta">(los más usados primero)</span>
-                                    <div class="gw-chips" style="margin-top:0.3rem;">
-                                        @foreach (var pv in ProvsPara(g))
-                                        {
-                                            <button class="gw-chip @(pSel == pv.Id ? "on" : "")" @onclick="() => ElegirProv(g, pv)">@pv.Nombre@(pv.Usos > 0 ? $" · {pv.Usos}" : "")</button>
-                                        }
-                                        @if (buscandoProv == g.Id)
-                                        {
-                                            <input placeholder="Buscar proveedor…" @bind="provQ" @bind:event="oninput" @bind:after="BuscarProv" />
-                                            <button class="gw-btn" @onclick="() => { buscandoProv = null; provQ = string.Empty; provBusq = new(); }">✕</button>
-                                        }
-                                        else
-                                        {
-                                            <button class="gw-chip mas" @onclick="() => { buscandoProv = g.Id; provQ = string.Empty; provBusq = new(); }">🔍 buscar otro…</button>
-                                        }
-                                    </div>
-                                    @if (pInfo is { CuentaCorriente: true })
-                                    {
-                                        var d = descontar.GetValueOrDefault(g.Id) ?? "";
-                                        <div class="gw-desc">
-                                            <label><input type="radio" name="desc@(g.Id)" checked="@(d == "")" @onchange='() => descontar[g.Id] = ""' /> Pagado en el momento (solo anotar)</label>
-                                            <label><input type="radio" name="desc@(g.Id)" checked="@(d == "OFICIAL")" @onchange='() => descontar[g.Id] = "OFICIAL"' /> Descontar de lo que le debo con factura</label>
-                                            <label><input type="radio" name="desc@(g.Id)" checked="@(d == "NO_OFICIAL")" @onchange='() => descontar[g.Id] = "NO_OFICIAL"' /> Descontar de lo que le debo sin factura</label>
-                                        </div>
-                                    }
-                                </div>
-                            }
-                            @if (g.Estado == "PENDIENTE")
-                            {
-                                <div class="gw-apr">
-                                    <button class="gw-btn ok" disabled="@(sel is null || aprobando == g.Id || (g.Importe is null && ImporteEscrito(g) is null))" @onclick="() => Aprobar(g)">✓ Aprobar</button>
-                                    @if (sel is null) { <span>elegí un concepto</span> }
-                                    @if (g.Importe is null)
-                                    {
-                                        <span>importe $</span><input style="width:110px;" inputmode="decimal" placeholder="0" value="@(importes.GetValueOrDefault(g.Id) ?? "")" @oninput="e => importes[g.Id] = e.Value?.ToString() ?? string.Empty" />
-                                    }
-                                    <span>salió de</span>
-                                    <select value="@CajaElegida(g)" @onchange="e => cajaSel[g.Id] = int.TryParse(e.Value?.ToString(), out var ci) ? ci : 0">
-                                        <option value="0">— elegí la caja —</option>
-                                        @foreach (var cj in opciones?.Cajas ?? new())
-                                        {
-                                            <option value="@cj.Id">@cj.Nombre</option>
-                                        }
-                                    </select>
-                                </div>
-                            }
-                            else
-                            {
-                                <div class="gw-apr"><button class="gw-btn" @onclick="() => cambiando = null">Cancelar</button></div>
-                            }
+                            <div class="gw-apr"><button class="gw-btn" @onclick="() => cambiando = null">Cancelar</button></div>
                         }
                         @if (comentando == g.Id)
                         {
@@ -275,7 +240,6 @@
                             @if (g.Estado == "PENDIENTE")
                             {
                                 <button class="gw-btn" @onclick="() => Ignorar(g)" title="Sacarlo de la lista sin cargarlo (se puede deshacer)">Ignorar</button>
-                                <button class="gw-btn" @onclick="() => Nav.NavigateTo(UrlCargar(g))" title="Para los que son de un proveedor (con factura o cuenta corriente): abre Nuevo pago">Es de un proveedor → Cargar pago</button>
                             }
                             else if (g.Estado == "APROBADO")
                             {
@@ -304,7 +268,7 @@
             }
             else
             {
-                var grupos = Grupos();
+                var grupos = porProveedor ? PorProveedor() : Grupos();
                 var max = grupos.Count == 0 ? 1m : grupos.Max(x => x.Total);
                 <div class="tot">@P0(resumen.Total)</div>
                 <div class="gw-sub" style="margin-top:0;">
@@ -315,15 +279,20 @@
                         <span> · @(dif >= 0 ? "↑" : "↓") @Math.Abs(Math.Round(dif)).ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("es-AR")) %</span>
                     }
                 </div>
-                <div style="margin-top:0.7rem;">
-                    @if (grupos.Count == 0)
+                <div style="margin-top:0.5rem; display:flex; gap:0.9rem;">
+                    <button class="gw-lk" style="@(porProveedor ? "" : "color:#111827; font-weight:600; text-decoration:none;")" @onclick="() => { porProveedor = false; abierto = null; }">Por concepto</button>
+                    <button class="gw-lk" style="@(porProveedor ? "color:#111827; font-weight:600; text-decoration:none;" : "")" @onclick="() => { porProveedor = true; abierto = null; }">Por proveedor</button>
+                </div>
+                <div style="margin-top:0.4rem;">
+                    @if (grupos.Count == 0 && porProveedor && resumen.Total > 0) { <div class="gw-sub">Ningún gasto aprobado este mes tiene proveedor.</div> }
+                    else if (grupos.Count == 0)
                     {
                         <div class="gw-sub">Todavía no hay gastos aprobados este mes.</div>
                     }
                     @foreach (var gr in grupos)
                     {
                         <div class="gw-l" @onclick="() => Abrir(gr.Grupo)" title="Ver los gastos">
-                            <span>@Emoji(gr.Grupo) @gr.Grupo <span class="gw-sub">· @gr.Cantidad</span></span><span class="a">@P0(gr.Total)</span>
+                            <span>@(porProveedor ? "" : Emoji(gr.Grupo)) @gr.Grupo <span class="gw-sub">· @gr.Cantidad</span></span><span class="a">@P0(gr.Total)</span>
                             <div class="gw-bar"><i style="width:@((max == 0 ? 0 : gr.Total / max * 100m).ToString("0", System.Globalization.CultureInfo.InvariantCulture))%"></i></div>
                         </div>
                         @if (gr.Detalles.Any(d => d.Concepto != gr.Grupo))
@@ -341,7 +310,7 @@
                 {
                     <div style="margin-top:0.7rem; color:#b45309; font-size:0.82rem;">⚠ @resumen.PendientesCant sin aprobar por @P0(resumen.PendientesTotal) (no entran en la suma)</div>
                 }
-                <div class="gw-sub">Tocá un concepto para ver los gastos que lo forman.</div>
+                <div class="gw-sub">Tocá un renglón para ver los gastos que lo forman.</div>
             }
         </div>
         </div>
@@ -358,67 +327,36 @@
     private string filtro = "PENDIENTE";
     private bool verConfig;     // 01/12/2026: ⚙ Palabras y teléfonos
     private int sueltos;        // 01/12/2026: cuántos "Sin cargar"
-    private int delGrupo;       // 16/12/2026: cuántos "Del grupo" sin volcar
-    private async Task TrasVolcar() { await Cargar(); await CargarProveedores(); await CargarResumen(); }
+    private ApiClient.GrupoEstadoDto? grupo;   // 17/12/2026
+    private GastosGrupoBarra? barra;
+    private bool verMas, porProveedor;
+    private bool EnMas => TabsMas.Any(t => t.Item1 == filtro);
+    private async Task Todo()
+    {
+        await Cargar(); await CargarResumen();
+        try { sueltos = (await Api.GetGastoWaSinCargarAsync()).Count; } catch { }
+    }
+    private async Task TrasConfig() { if (barra is not null) await barra.Recargar(); await Todo(); }
+    private async Task Reacciones(bool olvidar)
+    {
+        var err = await Api.ReaccionesGrupoAsync(olvidar);
+        if (err is not null) ToastService.Error(err);
+        if (barra is not null) await barra.Recargar();
+    }
     private int? comentando;
     private string comTexto = "";
     private string? zoom;
     private bool sonido = true;
 
-    private static readonly (string, string)[] Tabs = { ("PENDIENTE", "🕓 Para aprobar"), ("APROBADO", "✔️ Aprobados"), ("APLICADO", "✅ Con pago a proveedor"), ("IGNORADO", "🙈 Ignorados"), ("", "Todos") };
+    private static readonly (string, string)[] Tabs = { ("PENDIENTE", "Para aprobar"), ("APROBADO", "Aprobados"), ("IGNORADO", "Ignorados") };
+    private static readonly (string, string)[] TabsMas = { ("APLICADO", "Con pago a proveedor"), ("SUELTOS", "Sin cargar (línea fija)"), ("NOTOMADOS", "No tomados del grupo"), ("", "Todos") };
 
     // 30/11/2026: aprobar con concepto + caja, y resumen del mes.
     private ApiClient.GastoWaOpcionesDto? opciones;
     private ApiClient.GastoWaResumenDto? resumen;
     private int resAnio = FechaPalabras.HoyAr.Year, resMes = FechaPalabras.HoyAr.Month;
     private readonly Dictionary<int, string?> conceptoSel = new();
-    private readonly Dictionary<int, int> cajaSel = new();
-    private readonly Dictionary<int, string> importes = new();
     private readonly HashSet<int> verTodos = new();
-
-    // 01/12/2026: proveedor en Mercadería (más usados primero) + descontar de la cuenta corriente.
-    private List<ApiClient.GastoWaProveedorDto> provsTop = new();
-    private List<ApiClient.GastoWaProveedorDto> provBusq = new();
-    private readonly Dictionary<int, ApiClient.GastoWaProveedorDto> provElegido = new();
-    private readonly Dictionary<int, string?> descontar = new();
-    private int? buscandoProv;
-    private string provQ = "";
-    private static bool EsMercaderia(string? c) => c is not null && SinAcento(c).ToLowerInvariant().StartsWith("mercader");
-    private int? ProvElegido(ApiClient.GastoWaDto g) => provElegido.TryGetValue(g.Id, out var p) ? p.Id : g.SugProveedorId;
-    private ApiClient.GastoWaProveedorDto? InfoProv(ApiClient.GastoWaDto g)
-    {
-        if (provElegido.TryGetValue(g.Id, out var p)) return p;
-        return g.SugProveedorId is int id ? provsTop.FirstOrDefault(x => x.Id == id) ?? provSug.GetValueOrDefault(id) : null;
-    }
-    private readonly Dictionary<int, ApiClient.GastoWaProveedorDto> provSug = new();
-    private IEnumerable<ApiClient.GastoWaProveedorDto> ProvsPara(ApiClient.GastoWaDto g)
-    {
-        var lista = buscandoProv == g.Id && provQ.Trim().Length > 0 ? provBusq : provsTop;
-        var sel = InfoProv(g);
-        if (sel is not null) yield return sel;
-        foreach (var p in lista) if (p.Id != sel?.Id) yield return p;
-    }
-    private void ElegirProv(ApiClient.GastoWaDto g, ApiClient.GastoWaProveedorDto p)
-    {
-        if (ProvElegido(g) == p.Id) { provElegido.Remove(g.Id); return; }   // tocar de nuevo = sacarlo
-        provElegido[g.Id] = p;
-        if (!p.CuentaCorriente) descontar.Remove(g.Id);
-        buscandoProv = null; provQ = ""; provBusq = new();
-    }
-    private async Task BuscarProv()
-    {
-        var q = provQ.Trim();
-        if (q.Length < 2) { provBusq = new(); return; }
-        try { var r = await Api.GetGastoWaProveedoresAsync(q); if (provQ.Trim() == q) provBusq = r; } catch { }
-    }
-    private async Task CargarProveedores()
-    {
-        try { provsTop = await Api.GetGastoWaProveedoresAsync(null); } catch { }
-        // Los sugeridos que no están entre los más usados (ej. nombrado en el texto por primera vez).
-        foreach (var g in gastos ?? new())
-            if (g.SugProveedorId is int id && g.ProveedorNombre is null && !provsTop.Any(p => p.Id == id) && !provSug.ContainsKey(id))
-                try { var r = await Api.GetGastoWaProveedoresAsync(null, id); if (r.FirstOrDefault() is { } p) provSug[id] = p; } catch { }
-    }
 
     // 01/12/2026: cargar un gasto a mano.
     private class ManualForm { public string Texto = ""; public string Importe = ""; public DateTime? Fecha = FechaPalabras.HoyAr; public string? MediaUrl; public string? MediaFilename; }
@@ -440,7 +378,7 @@
     {
         if (manual is null) return;
         if (string.IsNullOrWhiteSpace(manual.Texto)) { ToastService.Error("Escribí qué fue el gasto"); return; }
-        var imp = ImporteTexto(manual.Importe);
+        var imp = GastosParaAprobar.LeerImporte(manual.Importe);
         if (imp is null) { ToastService.Error("Poné el importe"); return; }
         guardandoManual = true;
         var (id, err) = await Api.CrearGastoManualAsync(manual.Texto.Trim(), imp.Value, manual.Fecha?.ToString("yyyy-MM-dd"), manual.MediaUrl, manual.MediaFilename);
@@ -448,26 +386,13 @@
         if (err is not null) { ToastService.Error(err); return; }
         manual = null;
         ToastService.Success("Gasto cargado: elegí concepto y caja y aprobalo");
-        await Cargar(); await CargarProveedores(); await CargarResumen();
+        await Cargar(); await CargarResumen();
     }
-    private int? otroPara, cambiando, aprobando;
+    private int? otroPara, cambiando;
     private string otroTexto = "";
     private string? abierto;
 
     private string? Elegido(ApiClient.GastoWaDto g) => conceptoSel.TryGetValue(g.Id, out var c) ? c : g.SugConcepto;
-    private int CajaElegida(ApiClient.GastoWaDto g) => cajaSel.TryGetValue(g.Id, out var c) ? c : g.SugCajaId ?? 0;
-    private decimal? ImporteEscrito(ApiClient.GastoWaDto g)
-        => importes.TryGetValue(g.Id, out var t) ? ImporteTexto(t) : null;
-    private static decimal? ImporteTexto(string? t)
-    {
-        if (string.IsNullOrWhiteSpace(t)) return null;
-        t = t.Trim().Replace("$", "").Replace(" ", "");
-        // 1.234,50 o 1234.5: el punto de miles se va; la coma es decimal
-        if (t.Contains(',')) t = t.Replace(".", "").Replace(",", ".");
-        else if (System.Text.RegularExpressions.Regex.IsMatch(t, @"\.\d{3}(\.|$)")) t = t.Replace(".", "");
-        return decimal.TryParse(t, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var v) && v > 0 ? v : null;
-    }
-
     /// <summary>Lo elegido/sugerido primero, después el resto de la lista.</summary>
     private IEnumerable<string> ChipsPara(ApiClient.GastoWaDto g)
     {
@@ -493,25 +418,6 @@
         if (opciones is not null && !opciones.Conceptos.Contains(t)) opciones.Conceptos.Add(t);
         conceptoSel[g.Id] = t;
         if (g.Estado == "APROBADO") await CambiarConcepto(g, t);
-    }
-
-    private async Task Aprobar(ApiClient.GastoWaDto g)
-    {
-        var c = Elegido(g);
-        var caja = CajaElegida(g);
-        if (c is null) { ToastService.Error("Elegí un concepto"); return; }
-        if (caja == 0) { ToastService.Error("Elegí de qué caja salió"); return; }
-        aprobando = g.Id;
-        int? prov = EsMercaderia(c) ? ProvElegido(g) : null;
-        var desc = prov is not null && InfoProv(g) is { CuentaCorriente: true } ? descontar.GetValueOrDefault(g.Id) : null;
-        if (string.IsNullOrEmpty(desc)) desc = null;
-        var err = await Api.AprobarGastoWaAsync(g.Id, c, caja, g.Importe is null ? ImporteEscrito(g) : null, prov, desc);
-        aprobando = null;
-        if (err is not null) { ToastService.Error(err); return; }
-        ToastService.Success($"Aprobado: {c}{(prov is null ? "" : " · " + InfoProv(g)?.Nombre)}{(desc is null ? "" : " · descontado de la cuenta corriente")} · salió de {opciones?.Cajas.FirstOrDefault(x => x.Id == caja)?.Nombre}");
-        conceptoSel.Remove(g.Id); cajaSel.Remove(g.Id); importes.Remove(g.Id); provElegido.Remove(g.Id); descontar.Remove(g.Id);
-        await Cargar(); await CargarResumen();
-        if (prov is not null) await CargarProveedores();
     }
 
     private async Task CambiarConcepto(ApiClient.GastoWaDto g, string c)
@@ -546,6 +452,8 @@
         .GroupBy(c => GrupoDe(c.Concepto))
         .Select(x => new GrupoRes(x.Key, x.Sum(c => c.Total), x.Sum(c => c.Cantidad), x.OrderByDescending(c => c.Total).ToList()))
         .OrderByDescending(x => x.Total).ToList();
+    private List<GrupoRes> PorProveedor() => (resumen?.Proveedores ?? new())
+        .Select(c => new GrupoRes(c.Concepto, c.Total, c.Cantidad, new() { c })).ToList();
     private static string GrupoDe(string c) { var i = c.IndexOf('›'); return i < 0 ? c : c[..i].Trim(); }
     private static string Detalle(string c) { var i = c.IndexOf('›'); return i < 0 ? c : c[(i + 1)..].Trim(); }
 
@@ -589,7 +497,6 @@
         await Cargar();
         try { opciones = await Api.GetGastoWaOpcionesAsync(); } catch { }
         await CargarResumen();
-        await CargarProveedores();
         try { sueltos = (await Api.GetGastoWaSinCargarAsync()).Count; } catch { }
     }
 
@@ -601,8 +508,6 @@
         try { gastos = await Api.GetGastosWaAsync(); } catch { gastos = new(); }
         if (OnPendientes.HasDelegate) await OnPendientes.InvokeAsync(gastos.Count(g => g.Estado == "PENDIENTE"));
     }
-
-    private static string UrlCargar(ApiClient.GastoWaDto g) => $"/cafe/tesoreria/pagos?gasto={g.Id}";
 
     private async Task CambiarSonido()
     {
@@ -637,11 +542,7 @@
     }
 
     private static bool EsImagen(ApiClient.GastoWaDto g) => EsImagenArchivo(g.MediaFilename, g.MediaUrl);
-    private static bool EsImagenArchivo(string? nombre, string? url)
-    {
-        var n = (nombre ?? url ?? "").ToLowerInvariant();
-        return !n.EndsWith(".pdf") && (n.EndsWith(".jpg") || n.EndsWith(".jpeg") || n.EndsWith(".png") || n.EndsWith(".webp") || nombre is null);
-    }
+    private static bool EsImagenArchivo(string? nombre, string? url) => GastosParaAprobar.EsImagen(nombre, url);
     private static string MedioLindo(string m) => m switch { "EFECTIVO" => "efectivo", "TRANSFERENCIA" => "transferencia", "MERCADOPAGO" => "Mercado Pago", _ => m.ToLowerInvariant() };
     private static string TituloEstado(ApiClient.GastoWaDto g) => g.Estado switch { "APLICADO" => "Aplicado a un pago", "APROBADO" => "Aprobado (salió de la caja)", "IGNORADO" or "RECHAZADO" => "Ignorado", _ => "Para cargar" };
     private static string P0(decimal v) => "$" + v.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("es-AR"));

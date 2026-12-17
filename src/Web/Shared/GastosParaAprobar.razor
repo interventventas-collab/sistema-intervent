@@ -1,0 +1,357 @@
+@inject ApiClient Api
+@inject ToastService ToastService
+@inject NavigationManager Nav
+
+@* 17/12/2026 — Gastos.com → "Para aprobar": una sola lista con lo del grupo, la línea fija y lo cargado a mano.
+   Un renglón por gasto, separados por día; arriba lo que tiene una duda o le falta el importe. Concepto, caja y
+   proveedor vienen sugeridos. Se tildan varios y se aprueban juntos.
+   Maqueta aprobada: scratchpad/Gastos_una_sola_lista_PROPUESTA.png *@
+
+<style>
+    .ga-r { display:grid; grid-template-columns:20px 42px minmax(150px,1fr) 190px 112px 112px 80px 26px; gap:0.6rem; align-items:center; padding:0.55rem 0; border-bottom:1px solid #f0f1f4; }
+    .ga-r input[type=checkbox] { width:17px; height:17px; cursor:pointer; margin:0; }
+    .ga-r select, .ga-x select, .ga-x input[type=text], .ga-pv { width:100%; border:1px solid #d1d5db; border-radius:6px; padding:0.28rem 0.4rem; font-size:0.82rem; background:#fff; color:#111827; }
+    .ga-pv { display:block; text-align:left; cursor:pointer; margin-top:0.25rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .ga-pv.no { border-color:transparent; color:#6b7280; padding-left:0.1rem; background:none; }
+    .ga-imp { width:100%; text-align:right; font-weight:700; font-size:0.95rem; border:1px solid transparent; border-radius:6px; padding:0.28rem 0.4rem; font-variant-numeric:tabular-nums; background:none; color:#111827; }
+    .ga-imp:hover, .ga-imp:focus { border-color:#d1d5db; background:#fff; }
+    .ga-imp.falta { border:2px solid #d97706; background:#fff; }
+    .ga-d { display:flex; justify-content:space-between; font-weight:600; font-size:0.83rem; color:#6b7280; padding:0.95rem 0 0.2rem; }
+    .ga-av { color:#b45309; font-size:0.8rem; }
+    .ga-f { position:relative; width:42px; height:42px; }
+    .ga-f img { width:42px; height:42px; object-fit:cover; border-radius:6px; border:1px solid #e5e7eb; cursor:zoom-in; display:block; }
+    .ga-f span { position:absolute; right:-5px; bottom:-5px; background:#111827; color:#fff; border-radius:9px; font-size:0.65rem; padding:0 0.3rem; }
+    .ga-x { padding:0.5rem 0 0.7rem 5.1rem; border-bottom:1px solid #f0f1f4; font-size:0.83rem; display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center; }
+    .ga-x input[type=text] { width:200px; } .ga-x select { width:auto; max-width:280px; }
+    .ga-pie { position:sticky; bottom:0; background:#f8fafc; border-radius:8px; padding:0.65rem 0.8rem; margin-top:0.8rem; display:flex; gap:0.9rem; align-items:center; flex-wrap:wrap; z-index:2; }
+    .ga-abierta { border-bottom-color:transparent; }
+    @@media (max-width: 900px) {
+        .ga-r { grid-template-columns:20px 42px minmax(0,1fr) 112px; }
+        .ga-r > .ga-c1 { grid-column:1 / 3; } .ga-x { padding-left:0; }
+        .ga-conc { grid-column:1 / 4; } .ga-caja { grid-column:4; } .ga-monto { grid-column:4; grid-row:1; } .ga-ap { grid-column:1 / 4; } .ga-mas { grid-column:4; text-align:right; }
+    }
+</style>
+
+@if (Pendientes.Count == 0)
+{
+    <p class="gw-sub" style="padding:0.8rem 0;">No hay gastos para aprobar.</p>
+}
+@if (Dudosos.Count > 0)
+{
+    <div class="ga-d" style="color:#b45309;"><span>Para revisar (@Dudosos.Count)</span></div>
+    @foreach (var g in Dudosos) { @Renglon(g) }
+}
+@foreach (var dia in PorDia)
+{
+    <div class="ga-d" @key="dia.Key"><span>@Dia(dia.Key)</span><span>@P0(dia.Sum(g => Importe(g) ?? 0))</span></div>
+    @foreach (var g in dia) { @Renglon(g) }
+}
+
+@if (Pendientes.Count > 0)
+{
+    <div class="ga-pie">
+        <button class="gw-btn ok" disabled="@(tildados.Count == 0 || hechos is not null)" @onclick="AprobarJuntos">
+            @(hechos is int h ? $"Aprobando {h} de {tildados.Count}…" : tildados.Count == 0 ? "✓ Aprobar juntos" : $"✓ Aprobar {tildados.Count} {(tildados.Count == 1 ? "gasto" : "juntos")} · {P0(SumaTildados)}")</button>
+        @if (hechos is null)
+        {
+            var listos = Pendientes.Where(g => Falta(g) is null && !Revisar(g)).Select(g => g.Id).ToList();
+            @if (tildados.Count > 0) { <button class="gw-lk" @onclick="() => tildados.Clear()">destildar todo</button> }
+            @if (listos.Except(tildados).Any()) { <button class="gw-lk" @onclick="() => tildados.UnionWith(listos)">tildar los que están completos (@listos.Count)</button> }
+            <span class="gw-sub" style="margin:0;">Cada uno va a su concepto y sale de su caja.</span>
+        }
+    </div>
+}
+
+@if (zoom is not null)
+{
+    <div class="gw-zoom" style="flex-direction:column; gap:0.7rem;" @onclick="() => zoom = null">
+        <img src="@zoom" alt="comprobante" style="max-height:84vh;" />
+        @if (zoomDe is { } zg && !EsSoloFoto(zg))
+        {
+            <button class="gw-btn" @onclick:stopPropagation="true" @onclick="() => Soltar(zg, zoom!)">Esta foto no es de este gasto</button>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public List<ApiClient.GastoWaDto> Gastos { get; set; } = new();
+    [Parameter] public ApiClient.GastoWaOpcionesDto? Opciones { get; set; }
+    /// <summary>Algo cambió: la pantalla de afuera vuelve a cargar todo.</summary>
+    [Parameter] public EventCallback OnCambio { get; set; }
+
+    private List<ApiClient.GastoWaDto> Pendientes = new(), Dudosos = new();
+    private List<IGrouping<DateTime, ApiClient.GastoWaDto>> PorDia = new();
+    // Lo que la persona cambió a mano; si no está, vale lo sugerido.
+    private readonly Dictionary<int, string?> conceptos = new();
+    private readonly Dictionary<int, int> cajas = new();
+    private readonly Dictionary<int, string> importes = new();
+    private readonly Dictionary<int, ApiClient.GastoWaProveedorDto?> provs = new();
+    private readonly Dictionary<int, string> deudas = new();   // "" = sin elegir / PAGADO / OFICIAL / NO_OFICIAL
+    private readonly HashSet<int> tildados = new(), ocupados = new();
+    private int? menu, buscando, otro, apodando, comentando;
+    private int? hechos;
+    private string textoOtro = "", q = "", apodo = "", comentario = "";
+    private List<ApiClient.GastoWaProveedorDto> top = new(), encontrados = new();
+    private string? zoom;
+    private ApiClient.GastoWaDto? zoomDe;
+
+    protected override async Task OnInitializedAsync() { try { top = await Api.GetGastoWaProveedoresAsync(null); } catch { } }
+
+    protected override void OnParametersSet()
+    {
+        Pendientes = Gastos.Where(g => g.Estado == "PENDIENTE").OrderByDescending(g => g.CreatedAt).ThenByDescending(g => g.Id).ToList();
+        Dudosos = Pendientes.Where(g => g.Duda is not null || g.Importe is null).ToList();
+        PorDia = Pendientes.Except(Dudosos).GroupBy(g => g.CreatedAt.ToArTime().Date).ToList();
+        tildados.IntersectWith(Pendientes.Select(g => g.Id));
+    }
+
+    // ---------- Lo elegido o lo sugerido ----------
+    private string? Concepto(ApiClient.GastoWaDto g) => conceptos.TryGetValue(g.Id, out var c) ? c : g.SugConcepto;
+    private int Caja(ApiClient.GastoWaDto g) => cajas.TryGetValue(g.Id, out var c) ? c : g.SugCajaId ?? 0;
+    private ApiClient.GastoWaProveedorDto? Prov(ApiClient.GastoWaDto g) => provs.TryGetValue(g.Id, out var p) ? p : g.SugProveedor;
+    private decimal? Importe(ApiClient.GastoWaDto g) => importes.TryGetValue(g.Id, out var t) ? LeerImporte(t) : g.Importe;
+    private string Deuda(ApiClient.GastoWaDto g) => Prov(g) is { CuentaCorriente: true } ? deudas.GetValueOrDefault(g.Id, "") : "PAGADO";
+    private static bool EsSoloFoto(ApiClient.GastoWaDto g) => g.Texto == "Comprobante del grupo";
+
+    /// <summary>Qué le falta para poder aprobarlo (null = nada).</summary>
+    private string? Falta(ApiClient.GastoWaDto g)
+        => Importe(g) is null ? "Poné el importe" : Concepto(g) is null ? "Elegí un concepto" : Caja(g) == 0 ? "Elegí de qué caja salió"
+            : Deuda(g) == "" ? $"{Prov(g)!.Nombre} tiene cuenta corriente: elegí si baja la deuda" : null;
+    /// <summary>Tiene algo para mirar: no se tilda solo con "tildar los completos".</summary>
+    private bool Revisar(ApiClient.GastoWaDto g) => g.Duda is not null || (g.Aviso is not null && !importes.ContainsKey(g.Id));
+    private decimal SumaTildados => Pendientes.Where(g => tildados.Contains(g.Id)).Sum(g => Importe(g) ?? 0);
+
+    private void Tildar(ApiClient.GastoWaDto g, bool si)
+    {
+        if (!si) { tildados.Remove(g.Id); return; }
+        if (Falta(g) is string f) ToastService.Error(f); else tildados.Add(g.Id);
+    }
+    /// <summary>Si al cambiar algo quedó incompleto, se destilda.</summary>
+    private void Repasar(ApiClient.GastoWaDto g) { if (Falta(g) is not null) tildados.Remove(g.Id); }
+
+    private RenderFragment Renglon(ApiClient.GastoWaDto g) => @<text>
+        @{ var abierta = menu == g.Id || buscando == g.Id || otro == g.Id || apodando == g.Id || comentando == g.Id || (Prov(g) is { CuentaCorriente: true } && g.Duda is null); }
+        <div class="ga-r @(abierta ? "ga-abierta" : "")" @key="g.Id">
+            @if (g.Duda is null)
+            {
+                <input type="checkbox" checked="@tildados.Contains(g.Id)" @key='$"c{g.Id}-{vuelta}"' @onchange="e => { Tildar(g, e.Value is true); vuelta++; }" aria-label="Aprobar con los demás" />
+            }
+            else { <span></span> }
+            <div class="ga-f">
+                @if (g.MediaUrl is not null)
+                {
+                    @if (EsImagen(g.MediaFilename, g.MediaUrl)) { <img src="@g.MediaUrl" alt="comprobante" @onclick="() => { zoom = g.MediaUrl; zoomDe = g; }" /> }
+                    else { <a href="@g.MediaUrl" target="_blank" title="@g.MediaFilename" style="font-size:1.4rem;">📎</a> }
+                    @if (g.Adjuntos is { Count: > 0 } ad) { <span title="Tocá ⋯ para ver todas">+@ad.Count</span> }
+                }
+            </div>
+            <div style="min-width:0;">
+                <div class="gw-txt" style="white-space:pre-line;">@g.Texto</div>
+                <div class="gw-meta">@(g.Quien ?? g.Numero) · @g.CreatedAt.ToArTime().ToString(Dudosos.Contains(g) ? "dd/MM HH:mm" : "HH:mm") · @DeDonde(g)</div>
+                @if (g.Duda is not null) { <div class="ga-av">@g.Duda <button class="gw-lk" @onclick="() => Ignorar(g)">no, ignorar</button></div> }
+                else if (g.Importe is null && Importe(g) is null) { <div class="ga-av">No dice el importe@(g.MediaUrl is null ? "" : ": mirá la foto")</div> }
+                @if (g.Aviso is not null) { <div class="ga-av">@g.Aviso</div> }
+                @foreach (var c in g.Comentarios) { <div class="gw-com">💬 @c.Texto <span>· @c.Usuario</span></div> }
+            </div>
+            @if (g.Duda is null)
+            {
+                <div class="ga-conc">
+                    <select value="@(Concepto(g) ?? "")" @onchange="e => ElegirConcepto(g, e.Value?.ToString())" aria-label="Concepto">
+                        <option value="">— concepto —</option>
+                        @if (Concepto(g) is string cs && Opciones?.Conceptos.Contains(cs) != true) { <option value="@cs">@cs</option> }
+                        @foreach (var c in Opciones?.Conceptos ?? new()) { <option value="@c">@c</option> }
+                        <option value="__otro">otro…</option>
+                    </select>
+                    <button class="ga-pv @(Prov(g) is null ? "no" : "")" title="Proveedor" @onclick="() => AbrirProv(g)">@(Prov(g)?.Nombre ?? "+ proveedor")</button>
+                </div>
+                <div class="ga-caja">
+                    <select value="@Caja(g)" @onchange="e => { cajas[g.Id] = int.TryParse(e.Value?.ToString(), out var i) ? i : 0; Repasar(g); }" aria-label="De qué caja salió">
+                        <option value="0">— caja —</option>
+                        @foreach (var c in Opciones?.Cajas ?? new()) { <option value="@c.Id">@c.Nombre</option> }
+                    </select>
+                </div>
+            }
+            else { <div class="ga-conc"></div><div class="ga-caja"></div> }
+            <div class="ga-monto"><input class="ga-imp @(Importe(g) is null ? "falta" : "")" inputmode="decimal" placeholder="importe" aria-label="Importe" value="@(importes.GetValueOrDefault(g.Id) ?? (g.Importe is decimal v ? Num(v) : ""))" @oninput='e => { importes[g.Id] = e.Value?.ToString() ?? ""; Repasar(g); }' /></div>
+            <div class="ga-ap">
+                @if (g.Duda is null) { <button class="gw-btn" disabled="@(ocupados.Contains(g.Id) || hechos is not null)" @onclick="() => AprobarUno(g)">Aprobar</button> }
+                else { <button class="gw-btn" @onclick="() => Hacer(Api.ConfirmarGastoAsync(g.Id))" title="Es un gasto y no está repetido">Sí, va</button> }
+            </div>
+            <div class="ga-mas"><button class="gw-nav" aria-label="Más opciones" @onclick="() => menu = menu == g.Id ? null : g.Id">@(menu == g.Id ? "✕" : "⋯")</button></div>
+        </div>
+        @if (otro == g.Id)
+        {
+            <div class="ga-x"><span>Concepto nuevo</span><input type="text" placeholder="Ej: Mantenimiento › Pintura" @bind="textoOtro" @bind:event="oninput" />
+                <button class="gw-btn" disabled="@string.IsNullOrWhiteSpace(textoOtro)" @onclick="() => UsarOtro(g)">Usar</button><button class="gw-lk" @onclick="() => otro = null">cancelar</button></div>
+        }
+        @if (buscando == g.Id)
+        {
+            <div class="ga-x">
+                <input type="text" placeholder="Buscar proveedor…" @bind="q" @bind:event="oninput" @bind:after="Buscar" />
+                @foreach (var p in q.Trim().Length >= 2 ? encontrados : top) { <button class="gw-chip @(Prov(g)?.Id == p.Id ? "on" : "")" @onclick="() => ElegirProv(g, p)">@p.Nombre</button> }
+                @if (q.Trim().Length >= 2 && encontrados.Count == 0) { <span class="gw-sub" style="margin:0;">No aparece ninguno</span> }
+                @if (Prov(g) is not null) { <button class="gw-lk" @onclick="() => ElegirProv(g, null)">sin proveedor</button> }
+                <button class="gw-lk" @onclick="() => buscando = null">cerrar</button>
+            </div>
+        }
+        @if (apodando == g.Id && Prov(g) is { } pa)
+        {
+            <div class="ga-x"><span>Recordar que</span><input type="text" style="width:120px;" @bind="apodo" @bind:event="oninput" /><span>es <b>@pa.Nombre</b></span>
+                <button class="gw-btn" disabled="@(apodo.Trim().Length < 2)" @onclick="() => Recordar(g, pa)">Recordar</button><button class="gw-lk" @onclick="() => apodando = null">no hace falta</button></div>
+        }
+        @if (g.Duda is null && Prov(g) is { CuentaCorriente: true } pc)
+        {
+            <div class="ga-x"><span class="@(Deuda(g) == "" ? "ga-av" : "")">¿Baja lo que le debés a @pc.Nombre?</span>
+                <select value="@Deuda(g)" @onchange='e => { deudas[g.Id] = e.Value?.ToString() ?? ""; Repasar(g); }'>
+                    <option value="">— elegí —</option>
+                    <option value="PAGADO">No, se pagó en el momento</option>
+                    <option value="OFICIAL">Sí, de lo que le debo con factura</option>
+                    <option value="NO_OFICIAL">Sí, de lo que le debo sin factura</option>
+                </select></div>
+        }
+        @if (comentando == g.Id)
+        {
+            <div class="ga-x"><input type="text" style="width:320px;" placeholder="Comentario…" @bind="comentario" @bind:event="oninput" />
+                <button class="gw-btn" disabled="@string.IsNullOrWhiteSpace(comentario)" @onclick="() => Comentar(g)">Guardar</button><button class="gw-lk" @onclick="() => comentando = null">cancelar</button></div>
+        }
+        @if (menu == g.Id)
+        {
+            <div class="ga-x">
+                <button class="gw-btn" @onclick="() => Ignorar(g)">Ignorar</button>
+                <button class="gw-btn" @onclick='() => { comentando = g.Id; comentario = ""; menu = null; }'>💬 Comentar</button>
+                <button class="gw-btn" @onclick='() => Nav.NavigateTo($"/cafe/tesoreria/pagos?gasto={g.Id}")' title="Abre Nuevo pago a proveedor con este gasto">Tiene factura → Cargar pago</button>
+                @if (EsSoloFoto(g) && g.MediaUrl is not null)
+                {
+                    <select value="" @onchange="e => Unir(g, e)">
+                        <option value="">Es el comprobante de…</option>
+                        @foreach (var o in Gastos.Where(o => o.Id != g.Id && !EsSoloFoto(o) && o.Estado is "PENDIENTE" or "APROBADO" && o.Id != g.Id && Math.Abs((o.CreatedAt - g.CreatedAt).TotalDays) <= 5).OrderBy(o => Math.Abs((o.CreatedAt - g.CreatedAt).TotalMinutes)).Take(30))
+                        { <option value="@o.Id">@(o.Texto.Length > 45 ? o.Texto[..45] : o.Texto) · @o.CreatedAt.ToArTime().ToString("dd/MM")</option> }
+                    </select>
+                }
+                @foreach (var a in (g.Adjuntos ?? new()).Where(a => EsImagen(a.MediaFilename, a.MediaUrl))) { <img class="gw-foto" style="margin:0;" src="@a.MediaUrl" alt="comprobante" @onclick="() => { zoom = a.MediaUrl; zoomDe = g; }" /> }
+                @foreach (var a in (g.Adjuntos ?? new()).Where(a => !EsImagen(a.MediaFilename, a.MediaUrl))) { <a href="@a.MediaUrl" target="_blank">📎 @(a.MediaFilename ?? "adjunto")</a> }
+            </div>
+        }
+    </text>;
+    private int vuelta;   // fuerza a redibujar el tilde cuando no se pudo tildar
+
+    private void ElegirConcepto(ApiClient.GastoWaDto g, string? c)
+    {
+        if (c == "__otro") { otro = g.Id; textoOtro = ""; return; }
+        conceptos[g.Id] = string.IsNullOrEmpty(c) ? null : c; otro = null; Repasar(g);
+    }
+    private void UsarOtro(ApiClient.GastoWaDto g)
+    {
+        var t = textoOtro.Trim().Replace(">", "›");
+        if (Opciones is not null && !Opciones.Conceptos.Contains(t)) Opciones.Conceptos.Add(t);
+        conceptos[g.Id] = t; otro = null;
+    }
+
+    // ---------- Proveedor ----------
+    private void AbrirProv(ApiClient.GastoWaDto g) { buscando = buscando == g.Id ? null : g.Id; apodando = null; q = ""; encontrados = new(); }
+    private async Task Buscar()
+    {
+        var t = q.Trim();
+        if (t.Length < 2) { encontrados = new(); return; }
+        try { var r = await Api.GetGastoWaProveedoresAsync(t); if (q.Trim() == t) encontrados = r; } catch { }
+    }
+    private void ElegirProv(ApiClient.GastoWaDto g, ApiClient.GastoWaProveedorDto? p)
+    {
+        provs[g.Id] = p; deudas.Remove(g.Id); buscando = null;
+        if (p is not null && Concepto(g) is null) conceptos[g.Id] = "Mercadería";
+        // Lo eligió a mano porque no se reconoció solo: se ofrece recordarlo.
+        apodando = p is not null && p.Id != g.SugProveedor?.Id && !EsSoloFoto(g) ? g.Id : null;
+        if (apodando is not null)
+            apodo = System.Text.RegularExpressions.Regex.Matches(g.Texto.ToLowerInvariant(), @"\p{L}{2,}").Select(m => m.Value)
+                .FirstOrDefault(w => w is not ("de" or "del" or "la" or "el" or "los" or "las" or "para" or "por" or "con" or "pago" or "mil" or "parte")) ?? "";
+        Repasar(g);
+    }
+    private async Task Recordar(ApiClient.GastoWaDto g, ApiClient.GastoWaProveedorDto p)
+    {
+        var err = await Api.GuardarGastoApodoAsync(apodo.Trim(), p.Id);
+        if (err is not null) { ToastService.Error(err); return; }
+        ToastService.Success($"Listo: \"{apodo.Trim()}\" es {p.Nombre}");
+        apodando = null;
+        await OnCambio.InvokeAsync();
+    }
+
+    // ---------- Acciones ----------
+    private Task<string?> Mandar(ApiClient.GastoWaDto g)
+    {
+        var d = Deuda(g);
+        return Api.AprobarGastoWaAsync(g.Id, Concepto(g)!, Caja(g), Importe(g), Prov(g)?.Id, d is "OFICIAL" or "NO_OFICIAL" ? d : null);
+    }
+    private async Task AprobarUno(ApiClient.GastoWaDto g)
+    {
+        if (Falta(g) is string f) { ToastService.Error(f); return; }
+        if (!ocupados.Add(g.Id)) return;
+        var err = await Mandar(g);
+        ocupados.Remove(g.Id);
+        if (err is not null) ToastService.Error(err);
+        else ToastService.Success($"Aprobado: {P0(Importe(g)!.Value)} · {Concepto(g)}{(Prov(g) is { } p ? " · " + p.Nombre : "")}");
+        await OnCambio.InvokeAsync();
+    }
+    private async Task AprobarJuntos()
+    {
+        if (hechos is not null) return;
+        var lista = Pendientes.Where(g => tildados.Contains(g.Id)).ToList();
+        if (lista.FirstOrDefault(g => Falta(g) is not null) is { } x) { ToastService.Error($"{x.Texto}: {Falta(x)}"); return; }
+        var total = 0m; var bien = 0; var mal = new List<string>();
+        hechos = 0;
+        foreach (var g in lista)
+        {
+            hechos++; StateHasChanged();
+            var err = await Mandar(g);
+            if (err is null) { bien++; total += Importe(g)!.Value; } else mal.Add($"{g.Texto}: {err}");
+        }
+        hechos = null; tildados.Clear();
+        if (bien > 0) ToastService.Success($"{bien} {(bien == 1 ? "gasto aprobado" : "gastos aprobados")} · {P0(total)}");
+        if (mal.Count > 0) ToastService.Error($"{mal.Count} no se pudo aprobar. {mal[0]}");
+        await OnCambio.InvokeAsync();
+    }
+    private async Task Hacer(Task<string?> t, string? bien = null)
+    {
+        var err = await t;
+        if (err is not null) ToastService.Error(err); else if (bien is not null) ToastService.Success(bien);
+        await OnCambio.InvokeAsync();
+    }
+    private async Task Ignorar(ApiClient.GastoWaDto g)
+    {
+        menu = null;
+        if (!await Api.IgnorarGastoWaAsync(g.Id)) ToastService.Error("No se pudo"); else ToastService.Success("Ignorado (está en la pestaña Ignorados)");
+        await OnCambio.InvokeAsync();
+    }
+    private async Task Comentar(ApiClient.GastoWaDto g)
+    {
+        if (!await Api.ComentarGastoWaAsync(g.Id, comentario.Trim())) { ToastService.Error("No se pudo guardar el comentario"); return; }
+        comentando = null; await OnCambio.InvokeAsync();
+    }
+    private async Task Unir(ApiClient.GastoWaDto g, ChangeEventArgs e) { if (int.TryParse(e.Value?.ToString(), out var a)) { menu = null; await Hacer(Api.UnirGastoAsync(g.Id, a), "Comprobante unido"); } }
+    private async Task Soltar(ApiClient.GastoWaDto g, string url) { zoom = null; await Hacer(Api.SoltarFotoGastoAsync(g.Id, url), "La foto quedó suelta, arriba de todo"); }
+
+    // ---------- Textos ----------
+    private static string DeDonde(ApiClient.GastoWaDto g) => g.TambienEn is not null ? "grupo y línea fija" : g.Origen switch { "GRUPO" => "grupo", "MANUAL" => "a mano", _ => "línea fija" };
+    private static readonly System.Globalization.CultureInfo Ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+    private static string Dia(DateTime d)
+    {
+        var hoy = FechaPalabras.HoyAr;
+        if (d == hoy) return "Hoy"; if (d == hoy.AddDays(-1)) return "Ayer";
+        var n = Ar.DateTimeFormat.GetDayName(d.DayOfWeek); return char.ToUpper(n[0]) + n[1..] + d.ToString(" dd/MM");
+    }
+    private static string Num(decimal v) => v.ToString(v == Math.Truncate(v) ? "N0" : "N2", Ar);
+    private static string P0(decimal v) => "$" + Num(v);
+    public static bool EsImagen(string? nombre, string? url)
+    {
+        var n = (nombre ?? url ?? "").ToLowerInvariant();
+        return !n.EndsWith(".pdf") && (n.EndsWith(".jpg") || n.EndsWith(".jpeg") || n.EndsWith(".png") || n.EndsWith(".webp") || nombre is null);
+    }
+    /// <summary>1.234,50 o 1234.5: el punto de miles se va; la coma es decimal.</summary>
+    public static decimal? LeerImporte(string? t)
+    {
+        if (string.IsNullOrWhiteSpace(t)) return null;
+        t = t.Trim().Replace("$", "").Replace(" ", "");
+        if (t.Contains(',')) t = t.Replace(".", "").Replace(",", ".");
+        else if (System.Text.RegularExpressions.Regex.IsMatch(t, @"\.\d{3}(\.|$)")) t = t.Replace(".", "");
+        return decimal.TryParse(t, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var v) && v > 0 ? v : null;
+    }
+}

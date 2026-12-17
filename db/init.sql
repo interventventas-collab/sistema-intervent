@@ -9123,6 +9123,20 @@ CREATE TABLE Gastos_GrupoMensajes (
     CONSTRAINT UX_GastosGrupo_Clave UNIQUE (Grupo, Clave)
 );
 GO
+-- 17/12/2026: gastos del grupo directo a "Para aprobar" (dudas, llegó por los dos lados) y apodos de proveedores.
+-- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente.
+IF COL_LENGTH('Gastos_WhatsApp','Duda') IS NULL
+    ALTER TABLE Gastos_WhatsApp ADD Duda NVARCHAR(200) NULL, TambienEn NVARCHAR(10) NULL;
+GO
+IF OBJECT_ID('Gastos_ProveedorApodos','U') IS NULL
+CREATE TABLE Gastos_ProveedorApodos (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    Apodo NVARCHAR(40) NOT NULL CONSTRAINT UX_GastosApodo UNIQUE,
+    ProveedorId INT NOT NULL,
+    Usuario NVARCHAR(120) NULL,
+    CreatedAt DATETIME2 NOT NULL
+);
+GO
 
 -- 2026-11-18: segunda sociedad en el Galicia. Cada movimiento/cheque del banco dice de qué
 -- cuenta (GaliciaAccounts.Id) vino. NULL = la cuenta principal (Palanica): todo lo viejo queda así.

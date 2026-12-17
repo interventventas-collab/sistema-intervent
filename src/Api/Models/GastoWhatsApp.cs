@@ -46,6 +46,23 @@ public class GastoWhatsApp
     public int? ProveedorId { get; set; }
     /// <summary>01/12/2026: null = llegó por WhatsApp; "MANUAL" = cargado desde la compu.</summary>
     [MaxLength(10)] public string? Origen { get; set; }
+    /// <summary>17/12/2026: por qué hay que mirarlo antes de aprobar ("¿Es un gasto?", "Puede ser el mismo que…").
+    /// null = sin dudas. Se borra al confirmarlo o aprobarlo.</summary>
+    [MaxLength(200)] public string? Duda { get; set; }
+    /// <summary>17/12/2026: el mismo gasto llegó también por el otro lado: "GRUPO" o "FIJO".</summary>
+    [MaxLength(10)] public string? TambienEn { get; set; }
+}
+
+/// <summary>17/12/2026: cómo le dicen a un proveedor en los mensajes ("dlk" = Dulkre).</summary>
+[Table("Gastos_ProveedorApodos")]
+public class GastoProveedorApodo
+{
+    public int Id { get; set; }
+    /// <summary>En minúscula y sin acentos.</summary>
+    [MaxLength(40)] public string Apodo { get; set; } = "";
+    public int ProveedorId { get; set; }
+    [MaxLength(120)] public string? Usuario { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 
 [Table("Gastos_WhatsApp_Comentarios")]

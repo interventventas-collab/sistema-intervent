@@ -1,0 +1,93 @@
+@inject ApiClient Api
+@inject ToastService ToastService
+@implements IDisposable
+
+@* 17/12/2026 — Gastos.com: cuándo se leyó el grupo, cuándo le toca y "Traer ahora". Se fija cada minuto si hubo una
+   lectura nueva y avisa a la pantalla para que actualice la lista. *@
+
+@if (d is not null)
+{
+    <span class="gw-sub" style="margin:0;" title="@string.Join(" · ", d.Grupos)">
+        @if (leyendo) { <span>Leyendo el grupo…</span> }
+        else if (d.LeidoAt is DateTime l) { <span>Grupo leído @Cuando(l)</span> }
+        else { <span>Grupo sin leer todavía</span> }
+        @if (!leyendo) { <span> · @(d.ProximaAt is DateTime p ? "próxima " + Cuando(p) : "lectura automática apagada")</span> }
+    </span>
+    <button class="gw-btn" disabled="@leyendo" @onclick="Traer" title="Lee el grupo en este momento, sin esperar la hora">@(leyendo ? "Leyendo…" : "↻ Traer ahora")</button>
+}
+
+@code {
+    [Parameter] public EventCallback<ApiClient.GrupoEstadoDto> OnEstado { get; set; }
+    /// <summary>Hubo una lectura: puede haber gastos nuevos.</summary>
+    [Parameter] public EventCallback OnLeido { get; set; }
+
+    private ApiClient.GrupoEstadoDto? d;
+    private bool leyendo;
+    private readonly CancellationTokenSource fin = new();
+    public void Dispose() => fin.Cancel();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Recargar();
+        if (d?.Leyendo == true) _ = Esperar(false);
+        _ = Mirar();
+    }
+
+    public async Task Recargar()
+    {
+        var r = await Api.GetGastosGrupoAsync();
+        if (r is null || fin.IsCancellationRequested) return;
+        d = r;
+        await OnEstado.InvokeAsync(r);
+        StateHasChanged();
+    }
+
+    private async Task Mirar()
+    {
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(60_000, fin.Token);
+                if (leyendo) continue;
+                var antes = d?.LeidoAt;
+                await Recargar();
+                if (d?.Leyendo == true) await Esperar(false);
+                else if (d?.LeidoAt != antes) await OnLeido.InvokeAsync();
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task Traer()
+    {
+        leyendo = true;
+        var err = await Api.TraerGastosGrupoAsync();
+        if (err is not null) { leyendo = false; ToastService.Error(err); return; }
+        await Esperar(true);
+    }
+
+    private async Task Esperar(bool avisar)
+    {
+        leyendo = true; StateHasChanged();
+        try
+        {
+            for (var i = 0; i < 400; i++)
+            {
+                await Task.Delay(2000, fin.Token);
+                if (await Api.GastosGrupoLeyendoAsync() == false) break;
+            }
+        }
+        catch (OperationCanceledException) { return; }
+        leyendo = false;
+        await Recargar();
+        if (avisar && d?.Aviso is string a) { if (d.AvisoEsError) ToastService.Error(a); else ToastService.Success(a); }
+        await OnLeido.InvokeAsync();
+    }
+
+    private static string Cuando(DateTime utc)
+    {
+        var x = utc.ToArTime(); var hoy = FechaPalabras.HoyAr;
+        return (x.Date == hoy ? "" : x.Date == hoy.AddDays(-1) ? "ayer " : x.Date == hoy.AddDays(1) ? "mañana " : x.ToString("dd/MM") + " ") + x.ToString("HH:mm");
+    }
+}
