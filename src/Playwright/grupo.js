@@ -362,6 +362,25 @@ const yaTiene = (fila, emoji) => fila.evaluate((el, e) => Array.from(el.querySel
   .some((b) => (/reacci|reaction/i.test(b.getAttribute('aria-label') || ''))
     && ((b.getAttribute('aria-label') || '').includes(e) || Array.from(b.querySelectorAll('img')).some((i) => i.alt === e))), emoji).catch(() => false);
 
+// Centro del "+" de la barrita de reacciones: mismo renglon que los emojis y un paso a la derecha del ultimo.
+const lugarDelMas = (page) => page.evaluate(() => {
+  const de = (e) => Array.from(document.querySelectorAll(`[data-emoji="${e}"], img[alt="${e}"], [aria-label="${e}"], [aria-label*="${e}"]`))
+    .filter((x) => !x.closest('#side, #main footer, #main [data-id]')).map((x) => x.getBoundingClientRect()).filter((r) => r.width > 8 && r.width < 80);
+  for (const u of de('🙏')) for (const t of de('😢')) {
+    const paso = (u.x + u.width / 2) - (t.x + t.width / 2);
+    if (Math.abs(u.y - t.y) > 6 || paso < 15 || paso > 90) continue;
+    const x = u.x + u.width / 2 + paso, y = u.y + u.height / 2;
+    const hay = document.elementFromPoint(x, y);
+    if (hay && !hay.closest('#main [data-id], #main footer, #side')) return { x, y };
+  }
+  return null;
+}).catch(() => null);
+
+// Para el registro cuando falla: nombres de botones e iconos que flotan fuera de la charla. Sin textos de mensajes.
+const queSeVe = (page) => page.evaluate(() => JSON.stringify(Array.from(document.querySelectorAll('button, [role="button"], [data-icon], [data-emoji], img[alt], input, [contenteditable="true"]'))
+  .filter((x) => !x.closest('#side, #pane-side, #main, header') && x.getBoundingClientRect().width > 0).slice(0, 40)
+  .map((x) => [x.tagName, x.getAttribute('role'), x.getAttribute('aria-label'), x.dataset.icon, x.dataset.emoji, x.getAttribute('alt')].map((v) => (v || '').slice(0, 25)).join('|')))).catch(() => '');
+
 // Reacciona a UN mensaje. Devuelve 'ok' | 'ya-estaba' | motivo de la falla.
 async function reaccionarUno(page, id, emoji) {
   const fila = porId(page, id);
@@ -403,6 +422,25 @@ async function reaccionarUno(page, id, emoji) {
       }
     }
   }
+  // 17/12/2026: en WhatsApp real el "+" no tiene ninguno de esos nombres: es lo que esta a la derecha del 🙏.
+  let vio = '';
+  if (!e) {
+    const punto = await lugarDelMas(page);
+    if (punto) {
+      await page.mouse.click(punto.x, punto.y);
+      await sleep(900);
+      e = await buscarEmoji();
+      const campo = page.locator(`input${FUERA}, [contenteditable="true"]${FUERA}`).locator('visible=true').first();
+      for (const palabra of ['marca', 'check', 'verificacion']) {
+        if (e || !await campo.count()) break;
+        await campo.fill(palabra).catch(() => {});
+        await sleep(900);
+        e = await buscarEmoji();
+      }
+    }
+    if (!e) vio = `${punto ? 'con +' : 'sin +'} ${await queSeVe(page)}`;
+  }
+  if (!e) console.warn('[wa] grupo: menu de emojis no reconocido:', vio);
   if (!e) { await page.keyboard.press('Escape').catch(() => {}); return `no apareció el ${emoji} en la lista de emojis`; }
   await e.click({ timeout: 5000 });
   for (let i = 0; i < 10; i++) { await sleep(400); if (await yaTiene(fila, emoji)) return 'ok'; }

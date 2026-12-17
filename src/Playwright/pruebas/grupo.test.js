@@ -36,6 +36,17 @@ const { armarPagina, GRUPO } = require('./wa-simulado');
   x = await reaccionarGrupo(page, { nombre: GRUPO, ids: ['A041'] }, { pausa });
   assert.strictEqual(x[0].detalle, 'ya-estaba', 'no saca la reaccion al repetir');
   assert.deepStrictEqual(await page.evaluate(() => window.reacciones), { A041: '✅', A040: '✅' });
+  // Como en WhatsApp real: barrita de emojis con un "+" sin nombre.
+  await page.evaluate(() => {
+    const f = document.querySelector('#flota');
+    document.addEventListener('click', (ev) => {
+      if (!ev.target.closest('[data-r]')) return;
+      f.innerHTML = '<div id="pop" style="display:flex">' + ['👍', '😢', '🙏'].map((x) => `<button style="width:34px;padding:0"><img alt="${x}" width="20" height="20"></button>`).join('') + '<div id="sinnombre" style="width:34px">+</div></div>';
+      document.querySelector('#sinnombre').onclick = (z) => { z.stopPropagation(); f.innerHTML = '<div id="pop"><button aria-label="Más reacciones" id="truco">+</button></div>'; document.querySelector('#truco').click(); };
+    });
+  });
+  x = await reaccionarGrupo(page, { nombre: GRUPO, ids: ['A044'] }, { pausa });
+  assert.strictEqual(x[0].detalle, 'ok', 'encuentra el + aunque no tenga nombre');
   assert.strictEqual(await page.evaluate(() => window.mensajesEscritos), 0);
   // Con un filtro puesto (etiqueta "VER OSMAR"): ni la lista ni el buscador muestran el grupo hasta tocar "Todos".
   const p2 = await b.newPage({ viewport: { width: 1280, height: 800 } });
