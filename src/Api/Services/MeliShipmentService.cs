@@ -450,6 +450,13 @@ public class MeliShipmentService
             if (so.TryGetProperty("estimated_delivery_limit", out var edl) && edl.ValueKind == JsonValueKind.Object
                 && edl.TryGetProperty("date", out var edld) && edld.ValueKind == JsonValueKind.String)
                 existing.EstimatedDeliveryLimit = ParseUtc(edld.GetString());
+            // 2026-12-17: desde el 16/12 MercadoLibre manda VACÍO estimated_delivery_limit en los Flex nuevos,
+            // pero el día sigue viniendo en estimated_delivery_time. Sin esto quedaban sin fecha y "Traer Flex"
+            // del Mapeo los salteaba a todos. Los "en espera" (buffered) siguen sin día, a propósito.
+            else if (existing.LogisticType == "self_service" && existing.Substatus != "buffered"
+                && so.TryGetProperty("estimated_delivery_time", out var edt) && edt.ValueKind == JsonValueKind.Object
+                && edt.TryGetProperty("date", out var edtd) && edtd.ValueKind == JsonValueKind.String)
+                existing.EstimatedDeliveryLimit = ParseUtc(edtd.GetString());
         }
 
         existing.LastSyncedAt = DateTime.UtcNow;
