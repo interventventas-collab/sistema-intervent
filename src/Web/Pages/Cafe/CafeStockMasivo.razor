@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @inject ApiClient Api
 @inject ToastService ToastService
+@inject AuthService AuthSvc
 @inject HttpClient Http
 @inject NavigationManager Nav
 @inject IJSRuntime JS
@@ -43,6 +44,8 @@
     @@media (max-width: 700px) { .stk-carga { flex-direction:column; } .stk-carga > .stk-carga-izq { width:100%; } .stk-cta { flex-wrap:wrap; } }
     @@media (max-width: 1000px) { .stk-grid { grid-template-columns:1fr; } .stk-lateral { position:static; max-height:none; } }
 </style>
+
+@if (esDeposito) { <CafeStockPastillas /> }
 
 <div class="card" style="margin-bottom:0.8rem;">
     <div class="card-body" style="padding:0.6rem 1rem; display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
@@ -1582,8 +1585,11 @@ else if (modoCarga == "planilla")
 
     private bool HayCambios => CountCambios > 0;
 
+    private bool esDeposito;   // 17/12/2026: Depósito entra a Stock por acá, así que ve acá las pastillas de café
+
     protected override async Task OnInitializedAsync()
     {
+        esDeposito = await AuthSvc.EsDepositoPuroAsync();
         depositos = await Api.GetCafeDepositosAsync() ?? new();
         depositoIdSeleccionado = PreDepositoId
             ?? depositos.FirstOrDefault(d => d.IsDefault)?.Id

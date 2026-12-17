@@ -3,6 +3,7 @@
 @using System.Globalization
 @inject ApiClient Api
 @inject ToastService ToastService
+@inject AuthService AuthSvc
 
 @* 02/12/2026: "Stock de café" (botón en la tarjeta Frikaf). Maqueta aprobada Stock_cafe_tolvas_PROPUESTA:
    una tolva por café que se llena según los kilos (llena = 1.000 kg), los de menos stock primero.
@@ -112,7 +113,7 @@
 
     @if (verCrudo)
     {
-        <CafeCrudoBolsas OnCargado="l => crudos = l" />
+        <CafeCrudoBolsas OnCargado="l => crudos = l" PuedeCorregir="!esDeposito" />
     }
     else
     {
@@ -171,7 +172,10 @@
                 <div class="ahora">Ahora tiene <b>@Kg(sel.Kg) kg</b></div>
                 <div class="tv-modo">
                     <button class="@(modo == "sumar" ? "on" : "")" @onclick='() => CambiarModo("sumar")'>Sumar lo tostado</button>
-                    <button class="@(modo == "fijar" ? "on" : "")" @onclick='() => CambiarModo("fijar")'>Corregir: hay exactamente…</button>
+                    @if (!esDeposito)
+                    {
+                        <button class="@(modo == "fijar" ? "on" : "")" @onclick='() => CambiarModo("fijar")'>Corregir: hay exactamente…</button>
+                    }
                 </div>
                 <div class="tv-num">
                     <input id="tv-kg" inputmode="decimal" placeholder="0" @bind="kgTxt" @bind:event="oninput" @onkeydown="Tecla" />
@@ -220,6 +224,8 @@
     private static readonly CultureInfo Ar = new("es-AR");
     private List<ApiClient.CafeTolvaDto>? cafes;
     private bool verCrudo;                                  // 16/12/2026: solapa de bolsas de crudo
+    private bool esDeposito;                                // 17/12/2026: Depósito carga, pero no corrige (la API también lo frena)
+    [SupplyParameterFromQuery(Name = "ver")] public string? Ver { get; set; }   // ?ver=crudo abre en las bolsas
     private List<ApiClient.CafeCrudoDto>? crudos;           // solo para los totales de arriba
     private string buscar = "";
     private string orden = "stock";
@@ -229,7 +235,20 @@
     private string kgTxt = "";
     private bool guardando;
 
-    protected override async Task OnInitializedAsync() => await Cargar();
+    // El "?ver=" puede llegar DESPUÉS del primer dibujo (pasaba entrando desde Cargar stock): se mira cada vez que cambia.
+    private string? verAplicado;
+    protected override void OnParametersSet()
+    {
+        if (Ver == verAplicado) return;
+        verAplicado = Ver;
+        verCrudo = Ver == "crudo";
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        esDeposito = await AuthSvc.EsDepositoPuroAsync();
+        await Cargar();
+    }
 
     private async Task Cargar()
     {

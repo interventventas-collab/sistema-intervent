@@ -54,6 +54,7 @@ public class CafeCrudoController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Crear([FromBody] GuardarReq req)
     {
+        if (await _db.EsDepositoPuroAsync(User)) return StatusCode(403, new { error = "Las variedades y las correcciones las hace la oficina" });
         var nombre = Limpio(req.Nombre);
         if (Validar(nombre, req.KgBolsa) is { } err) return BadRequest(new { error = err });
         var c = await _db.CafeCrudos.FirstOrDefaultAsync(x => x.Nombre == nombre);
@@ -69,6 +70,7 @@ public class CafeCrudoController : ControllerBase
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Editar(int id, [FromBody] GuardarReq req)
     {
+        if (await _db.EsDepositoPuroAsync(User)) return StatusCode(403, new { error = "Las variedades y las correcciones las hace la oficina" });
         var nombre = Limpio(req.Nombre);
         if (Validar(nombre, req.KgBolsa) is { } err) return BadRequest(new { error = err });
         if (req.Bolsas is { } b && (b < 0 || b > MaxBolsas || !EsMedia(b)))
@@ -90,6 +92,7 @@ public class CafeCrudoController : ControllerBase
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Quitar(int id)
     {
+        if (await _db.EsDepositoPuroAsync(User)) return StatusCode(403, new { error = "Las variedades y las correcciones las hace la oficina" });
         var c = await _db.CafeCrudos.FirstOrDefaultAsync(x => x.Id == id && x.IsActive);
         if (c is null) return NotFound(new { error = "Ese crudo ya no existe" });
         if (c.Bolsas > 0) return BadRequest(new { error = $"{c.Nombre} todavía tiene bolsas. Corregilo a 0 antes de quitarlo." });

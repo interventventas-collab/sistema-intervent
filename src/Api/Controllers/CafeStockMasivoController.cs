@@ -281,6 +281,7 @@ public class CafeStockMasivoController : ControllerBase
     public async Task<IActionResult> CargarTolva([FromBody] CafeTolvaCargaReq req)
     {
         var sumar = !string.Equals(req.Modo, "fijar", StringComparison.OrdinalIgnoreCase);
+        if (!sumar && await _db.EsDepositoPuroAsync(User)) return StatusCode(403, new { error = "Las correcciones las hace la oficina" });
         if (sumar && req.Kg <= 0) return BadRequest(new { error = "Poné cuántos kilos tostaste" });
         if (!sumar && req.Kg < 0) return BadRequest(new { error = "Los kilos no pueden ser negativos" });
         if (req.Kg > 5000) return BadRequest(new { error = "Son demasiados kilos, revisá el número" });

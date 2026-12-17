@@ -81,6 +81,13 @@ public class AuthService
         }
     }
 
+    /// <summary>Usuario Depósito: tiene "deposito" y NO "cafe" ni "oficina" (misma regla que el menú).</summary>
+    public async Task<bool> EsDepositoPuroAsync()
+    {
+        var p = (await GetUserAsync())?.Permissions ?? new();
+        return p.Contains("deposito") && !p.Contains("cafe") && !p.Contains("oficina");
+    }
+
     // Sin acceso al JWT, "valido" significa: hay una sesion activa cacheada en
     // localStorage que todavia no expiro. La API igualmente valida la cookie
     // en cada request, asi que esto es solo un check optimista de UI.
