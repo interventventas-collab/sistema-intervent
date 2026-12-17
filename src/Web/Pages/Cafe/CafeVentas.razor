@@ -442,9 +442,9 @@
     .nvx-prod > .nv-tabs:has(> #nv-tab-pac.on) > .nv-tab.on:not(#nv-tab-pac) { background: #fff; border-color: #cbd5e1; color: #4b5563; }
     .nvx-prod > .nv-tabs > .nv-tab:disabled { opacity: 0.5; cursor: default; }
     /* lo que más compra, adentro del buscador */
-    .nvx-topb { position: absolute; top: calc(100% - 6px); left: 7px; width: 700px; max-width: 60vw; z-index: 100; background: #fff; border: 1.5px solid #2563eb; border-radius: 10px; box-shadow: 0 14px 36px rgba(15,23,42,0.25); overflow: hidden; color: #111827; font-size: 0.88rem; }
+    .nvx-topb { position: absolute; top: calc(100% - 6px); left: 7px; width: 860px; max-width: 60vw; z-index: 100; background: #fff; border: 1.5px solid #2563eb; border-radius: 10px; box-shadow: 0 14px 36px rgba(15,23,42,0.25); overflow: hidden; color: #111827; font-size: 0.88rem; }
     .nvx-topb-t { padding: 6px 14px; font-size: 0.75rem; color: #6b7280; } .nvx-topb-l { max-height: 250px; overflow-y: auto; border-top: 1px solid #eef2f7; border-bottom: 1px solid #eef2f7; }
-    .nvx-topb-r { display: grid; grid-template-columns: minmax(0, 1fr) auto 100px; gap: 14px; align-items: center; padding: 8px 14px; cursor: pointer; } .nvx-topb-r + .nvx-topb-r { border-top: 1px solid #eef2f7; }
+    .nvx-topb-r { display: grid; grid-template-columns: minmax(0, 1fr) auto 150px 96px 18px; gap: 14px; align-items: center; padding: 8px 14px; cursor: pointer; } .nvx-topb-r + .nvx-topb-r { border-top: 1px solid #eef2f7; }
     .nvx-topb-r small { color: #6b7280; font-size: 0.75rem; } .nvx-topb-r > b { text-align: right; } .nvx-topb-r i { font-style: normal; font-size: 0.75rem; font-weight: 600; color: #15803d; margin-left: 6px; }
     .nvx-topb-r:hover { background: #eff6ff; } .nvx-topb-r.nvx-top-on { background: #dbeafe; }
     /* pantalla grande: las dos notas SIEMPRE abiertas, para escribir directo */
@@ -551,7 +551,7 @@
     .nvx-cli-rs { color: #6b7280; font-size: 0.82rem; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     .nvx-cli-l2 { font-size: 0.78rem; }
     /* 2026-12-04: tarjeta del cliente más grande, con la última compra */
-    .nvx-linea-tit > .nvx-cli-caja.nvx-cli2 { flex: 1 1 auto; max-width: 640px; height: 56px; box-sizing: border-box; justify-content: space-between; padding: 4px 10px 4px 12px; }
+    .nvx-linea-tit > .nvx-cli-caja.nvx-cli2 { flex: 1 1 auto; max-width: 800px; height: 56px; box-sizing: border-box; justify-content: space-between; padding: 4px 10px 4px 12px; }
     .nvx-cli-tipo { color: #374151; background: #fff; font: inherit; font-size: 0.72rem; border: 1px solid #d1d5db; border-radius: 6px; padding: 0 7px; line-height: 1.5; flex: 0 0 auto; cursor: pointer; }
     .nvx-cli-tipo:hover, .nvx-cli-esp:hover { border-color: #2563eb; }
     .nvx-cli-acc { margin-left: auto; flex: 0 0 auto; color: #9ca3af; font-size: 0.78rem; }
@@ -570,6 +570,25 @@
     .nvx-ult-r small { color: #6b7280; font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; } .nvx-der { text-align: right; }
     .nvx-pago-t { color: #15803d; font-size: 0.78rem; } .nvx-debe-t { color: #b45309; font-size: 0.78rem; font-weight: 600; }
     .nvx-ult-todo { display: block; margin-top: 8px; }
+    /* 2026-12-17: notas internas, CUIT y teléfono a la vista · pastillas de empresa y producto/servicio arriba de Emitir */
+    .nvx-cli-nota { flex: 0 99 auto; min-width: 70px; overflow: hidden; text-overflow: ellipsis; color: #92400e; font-size: 0.8rem; cursor: help; }
+    .nvx-cli-dat { flex: 0 3 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #6b7280; }
+    .nvx-dupl { display: inline-flex; flex-direction: column; font-size: 0.66rem; font-weight: 400; color: #6b7280; line-height: 1.2; margin-left: 8px; vertical-align: middle; white-space: nowrap; } .nvx-dupl b { color: #16a34a; font-size: 0.74rem; }
+    .nvx-busca-tipo { display: inline-flex; align-items: center; gap: 5px; margin: 0; flex: 0 0 auto; font-size: 0.78rem; color: #6b7280; white-space: nowrap; }
+    .nvx-busca-tipo select { border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #111827; font: inherit; font-weight: 600; padding: 2px 4px; cursor: pointer; }
+    .nvx-topb-p { text-align: right; } .nvx-topb-p b { color: #c2410c; }
+    .nvx-topb-x { border: none; background: none; color: #9ca3af; font-size: 1rem; line-height: 1; cursor: pointer; padding: 2px 0; } .nvx-topb-x:hover { color: #dc2626; }
+    .nvx-topb-rec { float: right; border: none; background: none; color: #1d4ed8; font: inherit; cursor: pointer; padding: 0; } .nvx-topb-rec:hover { text-decoration: underline; }
+    .nvx-emi { grid-column: 1 / -1; position: relative; display: flex; gap: 6px; margin-bottom: -2px; }
+    .nvx-emi-p { position: relative; display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; height: 28px; box-sizing: border-box; margin: 0; border: 1px solid #9ca3af; border-radius: 999px; background: #fff; padding: 0 11px; font-family: inherit; font-size: 0.8rem; font-weight: 700; color: #111827; white-space: nowrap; min-width: 0; cursor: pointer; }
+    .nvx-emi-p:hover, .nvx-emi-p.nvx-sel, .nvx-emi-p:focus-within { border-color: #2563eb; background: #eff6ff; }
+    .nvx-emi-p > span { overflow: hidden; text-overflow: ellipsis; } .nvx-emi-p > i { font-style: normal; font-size: 0.55rem; color: #374151; }
+    .nvx-emi-e { flex: 1 1 0; } .nvx-emi-e > select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+    .nvx-emi-fondo { position: fixed; inset: 0; z-index: 1; }
+    .nvx-emi-pop { position: absolute; right: 0; bottom: 34px; z-index: 2; width: 300px; box-sizing: border-box; background: #fff; border: 1.5px solid #2563eb; border-radius: 12px; box-shadow: 0 14px 36px rgba(15,23,42,0.25); padding: 6px; }
+    .nvx-emi-pop > button { display: block; width: 100%; text-align: left; border: none; background: none; border-radius: 7px; padding: 7px 10px; font: inherit; font-size: 0.86rem; color: #111827; cursor: pointer; } .nvx-emi-pop > button:hover { background: #f3f4f6; } .nvx-emi-pop > button.on { background: #eff6ff; color: #1d4ed8; font-weight: 700; }
+    .nvx-emi-f { display: flex; align-items: center; gap: 5px; border-top: 1px solid #e5e7eb; margin-top: 4px; padding: 8px 4px 3px; font-size: 0.76rem; color: #6b7280; } .nvx-emi-f input { flex: 1 1 0; min-width: 0; border: 1px solid #d1d5db; border-radius: 6px; padding: 3px 4px; font: inherit; color: #111827; }
+    .nvx-aside .nvx-emi ~ .nv-res-emitir, .nvx-aside div:has(> .nvx-emi) ~ .nv-res-emitir { padding: 7px !important; }
     /* Mostrar deuda / Mostrar comodato, entre la entrega y el total */
     .nvx-mos { position: absolute; right: 618px; top: 8px; bottom: 8px; width: 158px; display: flex; flex-direction: column; justify-content: center; gap: 7px; }
     .nvx-bar:has(.nvx-mos) { padding-right: 790px !important; }
@@ -1903,7 +1922,7 @@
                     {
                         <span>✎ Editar comprobante @editingVentaNumero</span>
                     }
-                    else if (!string.IsNullOrEmpty(duplicadoDeNumero))
+                    else if (!string.IsNullOrEmpty(duplicadoDeNumero) && !nvNueva)
                     {
                         <span>📋 Nueva Venta <span style="font-weight: 400; font-size: 0.85rem; color: #6b7280;">— duplicado de <strong style="color: #16a34a;">@duplicadoDeNumero</strong></span></span>
                     }
@@ -1923,6 +1942,7 @@
                                 </div>
                             }
                         </span>
+                        @if (!string.IsNullOrEmpty(duplicadoDeNumero)) { <small class="nvx-dupl" title="Duplicado de @duplicadoDeNumero">duplicado de<b>@duplicadoDeNumero</b></small> }
                         @if (teamBorradores.Count > 0)
                         {
                             <span class="nvx-disk-wrap @(nvBorrVer ? "nvx-disk-abierto" : "")">
@@ -2255,7 +2275,7 @@
                     @* AFIP Concepto solo cuando aplica — fila separada chiquita debajo *@
                     @if (formTipoComprobante is "FA" or "FB" or "FC")
                     {
-                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.6rem;">
+                        <div class="nvx-p-emp" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.6rem;">
                             <div class="form-group" style="margin: 0;">
                                 <label class="form-label" style="font-size: 0.66rem; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;">Concepto AFIP</label>
                                 <select class="form-input" @bind="formConcepto" @bind:after="OnConceptoChanged">
@@ -2978,7 +2998,7 @@
                             else
                             {
                                 <input id="nv-producto" class="form-input" @bind="productoSearch" @bind:event="oninput" @bind:after="() => productoHighlight = 0"
-                                       @onfocus='() => { productoSearchOpen = true; if (nvPanel is "tr" or "ubi" or "env" or "cli" or "dep" or "pac" or "pago") nvPanel = null; }'
+                                       @onfocus='() => { productoSearchOpen = true; if (nvPanel is "tr" or "ubi" or "env" or "cli" or "dep" or "pac" or "pago" or "conc") nvPanel = null; }'
                                        @onkeydown="OnKeyDownProducto" @onclick="NvAbrirTop" @onblur="() => nvTopVer = false"
                                        autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
                                        placeholder="@(nvNueva ? "🔍 SKU, nombre, marca…" : "🔍 SKU, código de barras, nombre, marca... (Enter para seguir)")" />
@@ -4087,6 +4107,7 @@
                         costo $@FormatMoney(cotizacion.CostoTotal) · margen $@FormatMoney(cotizacion.Margen)@(cotizacion.CostoTotal > 0 ? $" ({margenPctT}%)" : "")
                     </div>
                     <div class="nv-res-acts">
+                        @if (nvNueva) { @NvFragEmisor }
                         @if (EditModoEmitirCae)
                         {
                             <button id="nv-emitir" class="btn nv-res-emitir" style="background: #7c3aed; color: white; border-color: #7c3aed;"
@@ -4157,6 +4178,7 @@
                     <div class="nv-card-t">Resumen</div>
                     <div style="font-size: 0.82rem; color: #9ca3af; padding: 0.3rem 0 0.2rem;">Agregá productos para ver el total.</div>
                     <div class="nv-res-acts">
+                        @if (nvNueva) { @NvFragEmisor }
                         <button class="btn btn-primary nv-res-emitir" disabled="true" title="Agregá productos para emitir">
                             @(editingVentaId.HasValue
                                 ? (EditArcaPendiente ? "💾 Guardar y reintentar emisión" : "💾 Guardar cambios")
@@ -6250,6 +6272,11 @@
                                     @onclick="() => AbrirModalNuevoCliente(clienteSearch)">➕ Nuevo</button>
                             <button type="button" class="nvx-busca-b" title="Cargar los datos del cliente a mano (sin elegir del catálogo). Solo emite Remito interno (X)."
                                     @onclick="ActivarVentaRapida">⚡ Venta rápida</button>
+                            <label class="nvx-busca-tipo" title="Con qué precios se carga si no elegís un cliente">Precios
+                                <select tabindex="-1" @bind="formClienteTipo" @bind:after="Cotizar">
+                                    <option value="OTRO">Comercial</option>
+                                    <option value="BAR">Bar</option>
+                                </select></label>
                             @FragCliResultados
                             @if (clienteSearchOpen && string.IsNullOrWhiteSpace(clienteSearch) && teamBorradores.Count > 0 && !editingVentaId.HasValue)
                             {
@@ -6278,8 +6305,9 @@
                                 <button type="button" tabindex="-1" class="nvx-cli-tipo" title="Ver las listas de precios" @onclick="() => mostrarListasPrecios = !mostrarListasPrecios"><span class="nvx-largo">@CategoriaClienteTxt · </span>lista $ ▾</button>
                                 @if (!string.IsNullOrWhiteSpace(nvCli?.Notas))
                                 {
-                                    @* 2026-12-03: notas internas del cliente = 📌 chiquito; pasando el mouse se leen. *@
-                                    <span class="nvx-cli-pin" title="📌 Notas del cliente (solo vos las ves):&#10;@nvCli!.Notas">📌</span>
+                                    @* 2026-12-17: las notas internas se leen ahí mismo; lo que quedó de la migración es solo el 📌. *@
+                                    var nvNota = NvNotaInterna(nvCli!.Notas);
+                                    <span class="@(nvNota.Length > 0 ? "nvx-cli-nota" : "nvx-cli-pin")" title="📌 Notas del cliente (solo vos las ves):&#10;@nvCli.Notas">📌 @nvNota</span>
                                 }
                                 <span class="nvx-cli-acc">
                                     <button type="button" tabindex="-1" title="Editar la ficha del cliente" @onclick="() => AbrirEditarClienteVentana(nvCli)">Editar</button> ·
@@ -6298,6 +6326,8 @@
                                     <button type="button" tabindex="-1" class="nvx-cli-esp @NvSel("pac")" title="Descuentos por marca: @nvEsp" @onclick='() => NvAbrir("pac")'>🏷 <span>@nvEsp</span></button>
                                 }
                                 @if (!string.IsNullOrWhiteSpace(nvDir)) { <span class="nvx-cli-dir" title="@nvDir">📍 @nvDir</span> }
+                                @{ var nvDatos = string.Join(" · ", new[] { string.IsNullOrWhiteSpace(nvCli?.Cuit) ? "" : "CUIT " + nvCli!.Cuit.Trim(), nvCli?.Telefono?.Trim() ?? "" }.Where(x => x.Length > 0)); }
+                                @if (nvDatos.Length > 0) { <span class="nvx-cli-dat" title="@nvDatos">@nvDatos</span> }
                             </span>
                         </span>
                         @if (bonifVenta?.Vigente == true)
@@ -6332,17 +6362,6 @@
                                     }
                                 </select>
                             </label>
-                            @if (arcaAccounts.Count > 1 && formTipoComprobante is "FA" or "FB" or "FC")
-                            {
-                                <label class="nvx-cel"><small>🏢 Empresa</small>
-                                    <select value="@formArcaAccountId" @onchange="OnArcaAccountSelectChanged" style="max-width: 160px;">
-                                        @foreach (var acc in arcaAccounts)
-                                        {
-                                            <option value="@acc.Id">@ArcaAccountLabel(acc)</option>
-                                        }
-                                    </select>
-                                </label>
-                            }
                             <label class="nvx-cel"><small>IVA</small>
                                 <select @bind="formCondicionIva" @bind:after="AjustarLetraPorCondicion">
                                     <option value="CF">Consumidor final</option>
@@ -6369,11 +6388,76 @@
                             <label class="nvx-cel"><small>Fecha</small>
                                 <input type="date" @bind="formFecha" />
                             </label>
+                            @* 2026-12-17: la empresa y producto/servicio bajaron al lado de Emitir; "⋯" queda solo cuando hay algo adentro. *@
+                            @if (NvCompHayAviso || formTipoComprobante == "PRO" || nvPanel == "comp")
+                            {
                             <button type="button" tabindex="-1" class="nvx-cel-mas @(NvCompHayAviso ? "nvx-cel-aviso" : "") @(nvPanel == "comp" ? "nvx-sel" : "")"
                                     title="@(NvCompHayAviso ? "Hay algo para revisar en el comprobante" : "Más opciones del comprobante")" @onclick='() => NvAbrir("comp")'>@(NvCompHayAviso ? "⚠" : "⋯")</button>
+                            }
                         </span>
                     }
     </div>;
+
+    // 2026-12-17: quién emite y qué se factura, en dos pastillas arriba de Emitir (solo facturas). Son los mismos
+    // datos que la cabecera de la versión de siempre.
+    private string NvEmisorNombre => arcaAccounts.FirstOrDefault(a => a.Id == formArcaAccountId) is { } a0
+        ? ArcaAccountLabel(a0).Split(" — ")[0].Trim() : "Elegí la empresa";
+    private string NvEmisorTitulo => arcaAccounts.FirstOrDefault(a => a.Id == formArcaAccountId) is { } a0
+        ? "Emite: " + ArcaAccountLabel(a0) : "Con qué empresa facturás";
+    private string NvConceptoTxt => formConcepto switch { 2 => "Servicios", 3 => "Ambos", _ => "Productos" };
+    private string NvConceptoTitulo => formConcepto == 1 ? "Qué facturás: productos, servicios o ambos"
+        : $"{NvConceptoTxt} · prestación del {formConceptoServDesde:dd/MM/yyyy} al {formConceptoServHasta:dd/MM/yyyy}";
+    private void NvElegirConcepto(int c)
+    {
+        formConcepto = c;
+        OnConceptoChanged();
+        if (c == 1) nvPanel = null;   // con servicios queda abierto para ver las fechas
+    }
+
+    private RenderFragment NvFragEmisor => @<div style="display: contents;">
+        @if (!modoVentaRapida && formTipoComprobante is "FA" or "FB" or "FC")
+        {
+            <div class="nvx-emi" @onkeydown='e => { if (e.Key == "Escape" && nvPanel == "conc") nvPanel = null; }'>
+                @if (arcaAccounts.Count > 0)
+                {
+                    <label id="nv-emisor" class="nvx-emi-p nvx-emi-e" title="@NvEmisorTitulo"><span>@NvEmisorNombre</span><i>▼</i>
+                        <select tabindex="-1" aria-label="Empresa que emite" value="@formArcaAccountId" @onchange="OnArcaAccountSelectChanged">
+                            @foreach (var acc in arcaAccounts)
+                            {
+                                <option value="@acc.Id">@ArcaAccountLabel(acc)</option>
+                            }
+                        </select>
+                    </label>
+                }
+                <button type="button" id="nv-concepto" tabindex="-1" class="nvx-emi-p @NvSel("conc")" title="@NvConceptoTitulo" @onclick='() => NvAbrir("conc")'><span>@NvConceptoTxt</span><i>▼</i></button>
+                @if (nvPanel == "conc")
+                {
+                    <div class="nvx-emi-fondo" @onclick="() => nvPanel = null"></div>
+                    <div class="nvx-emi-pop">
+                        <button type="button" class="@(formConcepto == 1 ? "on" : "")" @onclick="() => NvElegirConcepto(1)">Productos</button>
+                        <button type="button" class="@(formConcepto == 2 ? "on" : "")" @onclick="() => NvElegirConcepto(2)">Servicios</button>
+                        <button type="button" class="@(formConcepto == 3 ? "on" : "")" @onclick="() => NvElegirConcepto(3)">Ambos</button>
+                        @if (formConcepto != 1)
+                        {
+                            <div class="nvx-emi-f">del <input type="date" aria-label="Prestación desde" @bind="formConceptoServDesde" /> al <input type="date" aria-label="Prestación hasta" @bind="formConceptoServHasta" /></div>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>;
+
+    /// <summary>2026-12-17: las notas internas sin los datos que dejó la migración de Contabilium (siguen en la ficha).</summary>
+    private static string NvNotaInterna(string? notas)
+    {
+        string[] viejo = { "MIGR_", "Prov:", "Categ. impositiva:", "ID Contabilium:", "Cod Contabilium:", "Vendedor:", "Tags: CLIENTE CAFE" };
+        var lineas = (notas ?? "").Replace("\r", "").Split('\n').Select(l => l.Trim())
+            .OrderBy(l => l.StartsWith("MIGR_", StringComparison.OrdinalIgnoreCase) ? 1 : 0);   // primero lo que escribieron ellos
+        return string.Join(" · ", lineas.Select(l =>
+            l.StartsWith("MIGR_", StringComparison.OrdinalIgnoreCase) || l.StartsWith("Categ. impositiva:", StringComparison.OrdinalIgnoreCase)
+                ? string.Join(" · ", l.Split('·').Select(x => x.Trim()).Where(x => x.Length > 0 && !viejo.Any(v => x.StartsWith(v, StringComparison.OrdinalIgnoreCase))))
+                : l).Where(l => l.Length > 0));
+    }
 
     /// <summary>2026-12-03: algo del comprobante no cierra (factura A/B equivocada o distinto al de siempre del cliente).</summary>
     private bool NvCompHayAviso
@@ -12480,7 +12564,7 @@
     private async Task FocusFieldAsync(string id)
     {
         // 2026-12-02: versión nueva — al pasar a cargar productos se cierra la cabecera flotante.
-        if (id == "nv-producto" && nvPanel is ("cab" or "tr" or "ubi" or "env")) { nvPanel = null; StateHasChanged(); await Task.Delay(20); }
+        if (id == "nv-producto" && nvPanel is ("cab" or "tr" or "ubi" or "env" or "conc")) { nvPanel = null; StateHasChanged(); await Task.Delay(20); }
         try { await JS.InvokeVoidAsync("focusElementById", id); }
         catch { /* el elemento puede no estar todavia en el DOM en ese instante */ }
     }
@@ -12843,12 +12927,21 @@
             var ya = ContarEnCarrito(t.ProductoId, t.Formato);
             <div class="nvx-topb-r @(i == nvTopHl ? "nvx-top-on" : "")" @onclick="() => NvElegirTop(t)">
                 <span><b>@t.Nombre</b> <small>@(string.IsNullOrEmpty(t.Sku) ? "" : t.Sku + " · ")@FormatoLabel(t.Formato)</small>@if (ya > 0) { <i>✓ @ya en la venta</i> }</span>
-                <small>stock @(t.Categoria == "CAFE" ? FormatGramos(t.StockGramos) : $"{t.StockUnidades} u.")</small>
+                <small>stock @(t.Categoria == "CAFE" ? FormatGramos(t.StockGramos) : $"{t.StockUnidades} u.") · compró @t.TimesOrdered @(t.TimesOrdered == 1 ? "vez" : "veces")</small>
+                @{ var cambio = t.UltimoPrecio is decimal up0 && Math.Abs(up0 - t.PrecioReferencia) >= 0.5m; }
+                <small class="nvx-topb-p" title="Lo que pagó la última vez que lo llevó (con el descuento del renglón)">@if (t.UltimoPrecio is decimal up) { if (cambio) { <b>pagó $@FormatMoney(up)</b> } else { <text>pagó igual</text> } }@(t.UltimoPrecio is not null && t.UltimoPrecioFecha is DateTime uf ? $" · {uf:dd/MM}" : "")</small>
                 <b>$@FormatMoney(t.PrecioReferencia)</b>
+                <button type="button" tabindex="-1" class="nvx-topb-x" title="Descartar: no vuelve a aparecer hasta que el cliente lo compre de nuevo"
+                        @onclick="async () => { nvTopHl = -1; await DescartarTopProduct(t.ProductoId); }" @onclick:stopPropagation="true">×</button>
             </div>
         }
         </div>
-        <div class="nvx-topb-t">Escribí para buscar cualquier otro producto</div>
+        <div class="nvx-topb-t">Escribí para buscar cualquier otro producto
+            @if (topProductosDescartadosCount > 0)
+            {
+                <button type="button" tabindex="-1" class="nvx-topb-rec" @onclick="RestaurarTopProductosDescartados">Recuperar @topProductosDescartadosCount descartado@(topProductosDescartadosCount == 1 ? "" : "s")</button>
+            }
+        </div>
     </div>;
 
     private async Task EntrarModoTop()
