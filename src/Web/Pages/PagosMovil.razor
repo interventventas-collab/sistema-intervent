@@ -3,6 +3,7 @@
 @inject ApiClient Api
 @inject NavigationManager Nav
 @inject ToastService Toast
+@inject AuthService AuthSvc
 @layout Web.Layout.LoginLayout
 
 @*
@@ -290,6 +291,8 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // 2026-12-17: esta pantalla no usa el menú general, así que el candado de Depósito va también acá
+        if (await AuthSvc.EsDepositoPuroAsync()) { Nav.NavigateTo("/"); return; }
         await CargarCountPendientes();
     }
 
