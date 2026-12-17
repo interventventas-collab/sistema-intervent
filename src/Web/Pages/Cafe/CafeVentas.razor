@@ -583,9 +583,13 @@
     .nvx-emi-p { position: relative; display: inline-flex; align-items: center; justify-content: space-between; gap: 6px; height: 28px; box-sizing: border-box; margin: 0; border: 1px solid #9ca3af; border-radius: 999px; background: #fff; padding: 0 11px; font-family: inherit; font-size: 0.8rem; font-weight: 700; color: #111827; white-space: nowrap; min-width: 0; cursor: pointer; }
     .nvx-emi-p:hover, .nvx-emi-p.nvx-sel, .nvx-emi-p:focus-within { border-color: #2563eb; background: #eff6ff; }
     .nvx-emi-p > span { overflow: hidden; text-overflow: ellipsis; } .nvx-emi-p > i { font-style: normal; font-size: 0.55rem; color: #374151; }
-    .nvx-emi-e { flex: 1 1 0; } .nvx-emi-e > select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+    /* empresa que factura: se lee el nombre solo; el desplegable de verdad va transparente encima */
+    .nvx-cel-emp > .nvx-emp-v { height: 30px; box-sizing: border-box; line-height: 28px; border: 1px solid #9ca3af; border-radius: 3px; background: #fff; font-size: 0.84rem; font-weight: 700; color: #111827; padding: 0 30px 0 6px; max-width: 235px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nvx-cels .nvx-cel-emp > select { position: absolute; left: 0; bottom: 0; width: 100% !important; height: 30px; opacity: 0; z-index: 1; }
+    .nvx-cel-emp:focus-within > .nvx-emp-v { outline: 2px solid #16a34a; outline-offset: -1px; } .nvx-cel-emp > small { white-space: nowrap; }
+    @@media (max-width: 1450px) { .nvx-cel-emp > .nvx-emp-v { max-width: 150px; padding-right: 26px; } }
     .nvx-emi-fondo { position: fixed; inset: 0; z-index: 1; }
-    .nvx-emi-pop { position: absolute; right: 0; bottom: 34px; z-index: 2; width: 300px; box-sizing: border-box; background: #fff; border: 1.5px solid #2563eb; border-radius: 12px; box-shadow: 0 14px 36px rgba(15,23,42,0.25); padding: 6px; }
+    .nvx-emi-pop { position: absolute; left: 0; bottom: 34px; z-index: 2; width: 300px; box-sizing: border-box; background: #fff; border: 1.5px solid #2563eb; border-radius: 12px; box-shadow: 0 14px 36px rgba(15,23,42,0.25); padding: 6px; }
     .nvx-emi-pop > button { display: block; width: 100%; text-align: left; border: none; background: none; border-radius: 7px; padding: 7px 10px; font: inherit; font-size: 0.86rem; color: #111827; cursor: pointer; } .nvx-emi-pop > button:hover { background: #f3f4f6; } .nvx-emi-pop > button.on { background: #eff6ff; color: #1d4ed8; font-weight: 700; }
     .nvx-emi-f { display: flex; align-items: center; gap: 5px; border-top: 1px solid #e5e7eb; margin-top: 4px; padding: 8px 4px 3px; font-size: 0.76rem; color: #6b7280; } .nvx-emi-f input { flex: 1 1 0; min-width: 0; border: 1px solid #d1d5db; border-radius: 6px; padding: 3px 4px; font: inherit; color: #111827; }
     .nvx-aside .nvx-emi ~ .nv-res-emitir, .nvx-aside div:has(> .nvx-emi) ~ .nv-res-emitir { padding: 7px !important; }
@@ -6362,6 +6366,18 @@
                                     }
                                 </select>
                             </label>
+                            @if (arcaAccounts.Count > 0 && formTipoComprobante is "FA" or "FB" or "FC")
+                            {
+                                <label class="nvx-cel nvx-cel-emp" id="nv-emisor" title="@NvEmisorTitulo"><small>Empresa que factura</small>
+                                    <span class="nvx-emp-v">@NvEmisorNombre</span>
+                                    <select aria-label="Empresa que factura" value="@formArcaAccountId" @onchange="OnArcaAccountSelectChanged">
+                                        @foreach (var acc in arcaAccounts)
+                                        {
+                                            <option value="@acc.Id">@ArcaAccountLabel(acc)</option>
+                                        }
+                                    </select>
+                                </label>
+                            }
                             <label class="nvx-cel"><small>IVA</small>
                                 <select @bind="formCondicionIva" @bind:after="AjustarLetraPorCondicion">
                                     <option value="CF">Consumidor final</option>
@@ -6388,7 +6404,7 @@
                             <label class="nvx-cel"><small>Fecha</small>
                                 <input type="date" @bind="formFecha" />
                             </label>
-                            @* 2026-12-17: la empresa y producto/servicio bajaron al lado de Emitir; "⋯" queda solo cuando hay algo adentro. *@
+                            @* 2026-12-17: la empresa va al lado de Comprobante y producto/servicio arriba de Emitir; "⋯" queda solo cuando hay algo adentro. *@
                             @if (NvCompHayAviso || formTipoComprobante == "PRO" || nvPanel == "comp")
                             {
                             <button type="button" tabindex="-1" class="nvx-cel-mas @(NvCompHayAviso ? "nvx-cel-aviso" : "") @(nvPanel == "comp" ? "nvx-sel" : "")"
@@ -6398,7 +6414,7 @@
                     }
     </div>;
 
-    // 2026-12-17: quién emite y qué se factura, en dos pastillas arriba de Emitir (solo facturas). Son los mismos
+    // 2026-12-17: quién emite (al lado de Comprobante) y qué se factura (arriba de Emitir), solo en facturas. Son los mismos
     // datos que la cabecera de la versión de siempre.
     private string NvEmisorNombre => arcaAccounts.FirstOrDefault(a => a.Id == formArcaAccountId) is { } a0
         ? ArcaAccountLabel(a0).Split(" — ")[0].Trim() : "Elegí la empresa";
@@ -6418,17 +6434,6 @@
         @if (!modoVentaRapida && formTipoComprobante is "FA" or "FB" or "FC")
         {
             <div class="nvx-emi" @onkeydown='e => { if (e.Key == "Escape" && nvPanel == "conc") nvPanel = null; }'>
-                @if (arcaAccounts.Count > 0)
-                {
-                    <label id="nv-emisor" class="nvx-emi-p nvx-emi-e" title="@NvEmisorTitulo"><span>@NvEmisorNombre</span><i>▼</i>
-                        <select tabindex="-1" aria-label="Empresa que emite" value="@formArcaAccountId" @onchange="OnArcaAccountSelectChanged">
-                            @foreach (var acc in arcaAccounts)
-                            {
-                                <option value="@acc.Id">@ArcaAccountLabel(acc)</option>
-                            }
-                        </select>
-                    </label>
-                }
                 <button type="button" id="nv-concepto" tabindex="-1" class="nvx-emi-p @NvSel("conc")" title="@NvConceptoTitulo" @onclick='() => NvAbrir("conc")'><span>@NvConceptoTxt</span><i>▼</i></button>
                 @if (nvPanel == "conc")
                 {
