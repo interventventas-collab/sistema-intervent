@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Api.Services;
 
 /// <summary>2026-12-17: usuario "Depósito puro" = tiene el permiso "deposito" y NO "cafe" ni "oficina" (misma
-/// regla que el menú y el chat). Puede cargar café, pero no corregir cantidades ni tocar las variedades.</summary>
+/// regla que el menú y el chat). Puede cargar café y crear variedades de crudo, pero no corregir cantidades ni cambiar o quitar variedades.</summary>
 public static class DepositoPuro
 {
     public static async Task<bool> EsDepositoPuroAsync(this AppDbContext db, ClaimsPrincipal quien)
