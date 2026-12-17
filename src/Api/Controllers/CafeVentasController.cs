@@ -135,6 +135,32 @@ public class CafeVentasController : ControllerBase
         catch { /* si falla la lectura, dejamos cfg como está */ }
     }
 
+    /// <summary>2026-12-17: la vista previa de una factura sale con los datos de la empresa elegida para facturar
+    /// (la misma ficha que usa BuildArcaPdf), no siempre con los del negocio. Recibe una copia sin seguimiento.</summary>
+    [NonAction]
+    public async Task PonerEmpresaElegidaEnPreviewAsync(CafeSetting? cfg, int? arcaAccountId)
+    {
+        if (cfg is null || arcaAccountId is not > 0) return;
+        var cuenta = await _db.ArcaWebserviceAccounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == arcaAccountId.Value);
+        if (cuenta is null) return;
+        var ficha = await _emisorService.GetEntityByCuitAsync(cuenta.Cuit);
+        cfg.NegocioCuit = cuenta.Cuit;
+        cfg.NegocioRazonSocial = !string.IsNullOrWhiteSpace(ficha?.RazonSocial) ? ficha!.RazonSocial : cuenta.Alias;
+        cfg.NegocioNombre = null;      // nombre de fantasía, localidad y logo son del negocio, no de la empresa elegida
+        cfg.NegocioLocalidad = null;
+        cfg.NegocioCp = null;
+        cfg.NegocioLogoUrl = null;     // el PDF busca solo el logo de ese CUIT
+        cfg.NegocioCondicionIva = ficha?.CondicionIva;
+        cfg.NegocioDireccion = ficha?.Domicilio;
+        cfg.NegocioIngresosBrutos = ficha?.IIBBNumero;
+        cfg.NegocioInicioActividad = ficha?.InicioActividades;
+        cfg.NegocioTelefono = ficha?.Telefono ?? cfg.NegocioTelefono;
+        cfg.NegocioTelefono2 = ficha?.Telefono2 ?? cfg.NegocioTelefono2;
+        cfg.NegocioEmail = ficha?.Email ?? cfg.NegocioEmail;
+        cfg.NegocioWeb = ficha?.Web ?? cfg.NegocioWeb;
+        cfg.NegocioWeb2 = ficha?.Web2 ?? cfg.NegocioWeb2;
+    }
+
     /// <summary>Dispara push de stock a MeLi en background (fire-and-forget). No bloquea el response.
     /// Si MeLi falla, queda marcado StockChangedAt y el job de respaldo lo recupera en max 15 min.</summary>
     private void FireAndForgetPushMeli(List<int> cafeProductoIds)
@@ -2079,17 +2105,20 @@ public class CafeVentasController : ControllerBase
             });
         }
 
-        var cfg = await _db.CafeSettings.FindAsync(1);
+        // Copia suelta (sin seguimiento): acá se le cambian datos solo para imprimir, nunca se guarda.
+        var cfg = await _db.CafeSettings.AsNoTracking().FirstOrDefaultAsync(x => x.Id == 1);
         // Solo usamos el PDF de cotización (incluso si el tipo es FA/FB/FC) — es un PREVIEW,
         // no tiene CAE ni QR todavía. Si querés emitir real, usás el botón Emitir.
         // 2026-06-08: combosMap para agrupar items de combos en el PDF (1 sola línea por combo)
         var comboIdsPrev = ventaPreview.Items.Where(x => x.ComboOrigenId.HasValue).Select(x => x.ComboOrigenId!.Value).Distinct().ToList();
         var combosMapPrev = comboIdsPrev.Count > 0
             ? await BuildCombosMapAsync(comboIdsPrev) : null;
+        if (ventaPreview.TipoComprobante is "FA" or "FB" or "FC")
+            await PonerEmpresaElegidaEnPreviewAsync(cfg, req.ArcaWebserviceAccountId);
         await HydrateCfgFromEmisorAsync(cfg);
         AplicarDatosConsumidorFinal(ventaPreview, cli, req.CfNombre, req.CfTelefono, req.CfDireccion);
         CompletarDomicilioEntregaImpreso(ventaPreview);
-        var bytes = _pdfService.GenerarPdfBytes(ventaPreview, cfg, null, combosMapPrev);
+        var bytes = _pdfService.GenerarPdfBytes(ventaPreview, cfg, null, combosMapPrev, previewFactura: true);
         return File(bytes, "application/pdf", "preview.pdf");
     }
 

@@ -42,7 +42,7 @@ public class CafeCotizacionPdfService
     /// mismo combo en UNA sola línea en el PDF (lo que ve el cliente). Si es null, los items se muestran
     /// desglosados como antes (ventas viejas sin ComboOrigenId también se ven igual).</summary>
     public byte[] GenerarPdfBytes(CafeVenta v, CafeSetting? cfg, byte[]? qrRepartidor,
-                                  Dictionary<int, ComboPdfInfo>? combosMap)
+                                  Dictionary<int, ComboPdfInfo>? combosMap, bool previewFactura = false)
     {
         cfg ??= new CafeSetting();
         var tipoLetra = TipoComprobanteCorto(v.TipoComprobante);
@@ -52,6 +52,8 @@ public class CafeCotizacionPdfService
         // Si es proforma y MostrarIvaProforma=false, el PDF muestra el total sin IVA (neto pelado),
         // sin la línea de IVA ni la nota de proforma. Default (true) = comportamiento histórico.
         var proformaConIva = esProforma && v.MostrarIvaProforma;
+        // 2026-12-17: la vista previa de una Factura A o B muestra neto + IVA 21%, igual que la pantalla (la C no lleva).
+        var totalesConIva = proformaConIva || (previewFactura && (v.TipoComprobante is "FA" or "FB"));
 
         // 2026-07-14: total de bonificación (descuento) = suma de (precio de lista − neto) de cada renglón.
         // Se muestra al pie como en Contabilium ("Bonificación: $X"), para que el cliente vea cuánto ahorró.
@@ -460,7 +462,7 @@ public class CafeCotizacionPdfService
                             {
                                 // 2026-07-14: el Subtotal muestra el precio de LISTA (bruto, antes del descuento),
                                 // así "Subtotal − Bonificación = Total" cierra. Si no hay descuento, bruto == neto.
-                                r.RelativeItem().Text(proformaConIva ? "Subtotal (sin IVA):" : "Subtotal:").FontSize(9);
+                                r.RelativeItem().Text(totalesConIva ? "Subtotal (sin IVA):" : "Subtotal:").FontSize(9);
                                 r.AutoItem().Text("$ " + (v.Subtotal + totalBonificacion).ToString("N2", Es)).SemiBold().FontSize(9);
                             });
                             // 2026-07-14: total de bonificación (suma de descuentos por renglón), estilo Contabilium.
@@ -481,7 +483,7 @@ public class CafeCotizacionPdfService
                                     r.AutoItem().Text("− $ " + v.Descuento.ToString("N2", Es)).FontColor(Colors.Red.Darken1).FontSize(9);
                                 });
                             }
-                            if (proformaConIva)
+                            if (totalesConIva)
                             {
                                 c.Item().Row(r =>
                                 {
@@ -490,7 +492,7 @@ public class CafeCotizacionPdfService
                                 });
                                 c.Item().Row(r =>
                                 {
-                                    r.RelativeItem().Text("IVA 21% (estimado):").FontSize(9).FontColor(Colors.Blue.Darken2);
+                                    r.RelativeItem().Text(esProforma ? "IVA 21% (estimado):" : "IVA 21%:").FontSize(9).FontColor(Colors.Blue.Darken2);
                                     r.AutoItem().Text("$ " + iva21.ToString("N2", Es)).FontColor(Colors.Blue.Darken2).FontSize(9);
                                 });
                                 c.Item().PaddingTop(2).LineHorizontal(1.2f).LineColor(Colors.Grey.Darken3);
