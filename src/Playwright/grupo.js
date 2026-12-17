@@ -55,6 +55,18 @@ async function escribirEnBuscador(page, texto) {
   return true;
 }
 
+// Aprieta la pastilla "Todos" de arriba de la lista de chats. Nunca toca nada adentro de la charla.
+async function verTodos(page) {
+  const h = await page.evaluateHandle(() => {
+    const lista = Array.from(document.querySelectorAll('button, [role="tab"], [role="button"]'))
+      .filter((b) => !b.closest('#main') && !b.closest('#pane-side') && b.offsetParent !== null);
+    return lista.find((b) => b.id === 'all-filter') || lista.find((b) => /^(todos|all)$/i.test((b.textContent || '').trim())) || null;
+  }).catch(() => null);
+  const el = h && h.asElement();
+  if (!el) return false;
+  return el.click({ timeout: 5000 }).then(() => true, () => false);
+}
+
 async function abrirGrupo(page, nombre, { latido = () => {}, cerrarCarteles = async () => {} } = {}) {
   await cerrarCarteles(page);
   if (await estaAbierto(page, nombre)) return;
@@ -65,6 +77,8 @@ async function abrirGrupo(page, nombre, { latido = () => {}, cerrarCarteles = as
   };
   if (await clickEnLista(page, nombre) && await esperar(10000)) return;
   latido();
+  // 17/12/2026: con un filtro o etiqueta puesta (ej. "VER OSMAR") la lista y el buscador solo muestran esos chats.
+  if (await verTodos(page)) { await sleep(1200); if (await clickEnLista(page, nombre) && await esperar(10000)) return; }
   // No esta a la vista: se busca por nombre y despues se limpia el buscador.
   let encontrado = false;
   if (await escribirEnBuscador(page, nombre)) {

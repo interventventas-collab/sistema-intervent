@@ -37,6 +37,19 @@ const { armarPagina, GRUPO } = require('./wa-simulado');
   assert.strictEqual(x[0].detalle, 'ya-estaba', 'no saca la reaccion al repetir');
   assert.deepStrictEqual(await page.evaluate(() => window.reacciones), { A041: '✅', A040: '✅' });
   assert.strictEqual(await page.evaluate(() => window.mensajesEscritos), 0);
+  // Con un filtro puesto (etiqueta "VER OSMAR"): ni la lista ni el buscador muestran el grupo hasta tocar "Todos".
+  const p2 = await b.newPage({ viewport: { width: 1280, height: 800 } });
+  await armarPagina(p2);
+  await p2.evaluate(() => {
+    const fila = document.createElement('div'); fila.innerHTML = '<button>Todos</button><button>VER OSMAR</button>';
+    document.querySelector('#bus').after(fila); window.filtro = true;
+    const tapar = () => { if (window.filtro) document.querySelectorAll('#pane-side [title]').forEach((e) => e.closest('[role=listitem]').remove()); };
+    tapar(); new MutationObserver(tapar).observe(document.querySelector('#pane-side'), { childList: true });
+    fila.firstChild.onclick = () => { window.filtro = false; };
+  });
+  const r3 = await leerGrupo(p2, { nombre: GRUPO, desde });
+  assert.strictEqual(r3.mensajes.length, r.mensajes.length, 'lee igual con un filtro puesto');
+  assert.strictEqual(await p2.evaluate(() => window.filtro), false);
   await b.close();
   console.log('TODO BIEN');
 })().catch((e) => { console.error(e); process.exit(1); });
