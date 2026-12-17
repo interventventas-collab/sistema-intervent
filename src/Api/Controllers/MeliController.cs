@@ -2167,9 +2167,12 @@ public class MeliController : ControllerBase
         else
         {
             // Sin publicaciones linkeadas → cálculo viejo (producto físico normal)
-            publicadoMeLi = Math.Max(0, stockSistema - reservaAplicada);
+            publicadoMeLi = prod.UnidadesParaMeli(stockSistema);
         }
 
+        // 2026-12-17: lo negativo es "falta conseguir": en pantalla el stock nunca baja de 0
+        int aConseguir = Math.Max(0, -stockSistema);
+        stockSistema = Math.Max(0, stockSistema);
         int stockReal = stockSistema + stockFull;
 
         return Ok(new {
@@ -2181,7 +2184,9 @@ public class MeliController : ControllerBase
             publicadoMeLi,
             // 2026-06-01: nuevos campos para shells
             stockArmable,
-            armableSource
+            armableSource,
+            stockInfinito = prod.StockInfinito,
+            aConseguir
         });
     }
 

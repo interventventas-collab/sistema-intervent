@@ -115,7 +115,7 @@ public class StockController : ControllerBase
                 "producto",
                 p.Id,
                 p.Categoria,
-                p.Categoria == "CAFE" ? p.StockGramos : p.StockUnidades,
+                p.Categoria == "CAFE" ? p.StockGramos : (p.StockUnidades < 0 ? 0 : p.StockUnidades),
                 p.Categoria == "CAFE",
                 p.StockChangedAt,
                 p.Marca))
@@ -195,7 +195,7 @@ public class StockController : ControllerBase
         }
 
         var result = prods.Select(p => new StockProductoPubDto(
-            p.Id, p.Sku, p.Barcode, p.Nombre, p.Categoria, p.Marca, p.StockUnidades,
+            p.Id, p.Sku, p.Barcode, p.Nombre, p.Categoria, p.Marca, p.StockUnidades < 0 ? 0 : p.StockUnidades,
             ultMap.TryGetValue(p.Id, out var um) ? um?.CreatedAt : null,
             ultMap.TryGetValue(p.Id, out var um2) ? um2?.OperadorNombreSnap : null,
             enAuditoria.Contains(p.Id)
@@ -285,7 +285,7 @@ public class StockController : ControllerBase
                 TotalTop: topVendidos.Count,
                 ContadosEnAuditoria: yaContados.Count,
                 Producto: new StockProductoPubDto(
-                    p.Id, p.Sku, p.Barcode, p.Nombre, p.Categoria, p.Marca, p.StockUnidades,
+                    p.Id, p.Sku, p.Barcode, p.Nombre, p.Categoria, p.Marca, p.StockUnidades < 0 ? 0 : p.StockUnidades,
                     ult?.CreatedAt, ult?.OperadorNombreSnap, false),
                 UnidadesVendidasPeriodo: (int)t.Unidades,
                 DiasPeriodo: dias));
@@ -466,7 +466,7 @@ public class StockController : ControllerBase
         }
 
         var items = prods.Select(p => new StockProductoPubDto(
-            p.Id, p.Sku, p.Barcode, p.Nombre, p.Categoria, p.Marca, p.StockUnidades,
+            p.Id, p.Sku, p.Barcode, p.Nombre, p.Categoria, p.Marca, p.StockUnidades < 0 ? 0 : p.StockUnidades,
             ultMap.TryGetValue(p.Id, out var um) ? um?.CreatedAt : null,
             ultMap.TryGetValue(p.Id, out var um2) ? um2?.OperadorNombreSnap : null,
             enAuditoria.Contains(p.Id)
@@ -524,7 +524,7 @@ public class StockController : ControllerBase
         int despues = tipo switch
         {
             "SUMA" => antes + req.Cantidad,
-            "RESTA" => Math.Max(0, antes - req.Cantidad),
+            "RESTA" => Math.Min(antes, Math.Max(0, antes - req.Cantidad)),
             "SET" => req.Cantidad,
             _ => antes
         };
@@ -738,7 +738,7 @@ public class StockController : ControllerBase
                 int despues = tipo switch
                 {
                     "SUMA" => antes + it.Cantidad,
-                    "RESTA" => Math.Max(0, antes - it.Cantidad),
+                    "RESTA" => Math.Min(antes, Math.Max(0, antes - it.Cantidad)),
                     "SET" => it.Cantidad,
                     _ => antes
                 };

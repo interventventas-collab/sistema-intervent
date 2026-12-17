@@ -82,6 +82,7 @@ public class CafeProductosController : ControllerBase
         StockMinimoMeLi: p.StockMinimoMeLi,
         StockIdeal: p.StockIdeal,
         StockPiso: p.StockPiso,
+        StockInfinito: p.StockInfinito,
         MultiplicadorOem: p.MultiplicadorOem,
         SinPrecioBar: p.SinPrecioBar,
         FormatoPorDefecto: p.FormatoPorDefecto,
@@ -109,7 +110,7 @@ public class CafeProductosController : ControllerBase
             .Where(p => p.IsActive && (p.Sku!.ToUpper().Contains(qUp) || p.Nombre.ToUpper().Contains(qUp)))
             .OrderBy(p => p.Sku)
             .Take(Math.Min(limit, 50))
-            .Select(p => new { Id = p.Id, Sku = p.Sku ?? "", Nombre = p.Nombre, StockUnidades = p.StockUnidades })
+            .Select(p => new { Id = p.Id, Sku = p.Sku ?? "", Nombre = p.Nombre, StockUnidades = p.StockUnidades < 0 ? 0 : p.StockUnidades })
             .ToListAsync();
         return Ok(result);
     }
@@ -239,14 +240,14 @@ public class CafeProductosController : ControllerBase
             ws.Cell(r, 1).Value = p.Sku ?? "";
             ws.Cell(r, 2).Value = p.Nombre;
             ws.Cell(r, 3).Value = p.Marca ?? "";
-            ws.Cell(r, 4).Value = p.StockUnidades;
+            ws.Cell(r, 4).Value = Math.Max(0, p.StockUnidades);
             ws.Cell(r, 4).Style.NumberFormat.Format = "#,##0";
 
             porDep.TryGetValue(p.Id, out var mapa);
             for (int i = 0; i < depositos.Count; i++)
             {
                 var col = 5 + i;
-                var cant = mapa is not null && mapa.TryGetValue(depositos[i].DepId, out var v) ? v : 0;
+                var cant = mapa is not null && mapa.TryGetValue(depositos[i].DepId, out var v) ? Math.Max(0, v) : 0;
                 ws.Cell(r, col).Value = cant;
                 ws.Cell(r, col).Style.NumberFormat.Format = "#,##0";
                 // Los ceros en gris clarito, para que la vista se vaya sola a donde SÍ hay mercadería.
@@ -491,6 +492,30 @@ public class CafeProductosController : ControllerBase
     /// Preview de sincronizacion a MeLi: lista todas las publicaciones vinculadas a este cafe,
     /// con el stock+precio actual en MeLi vs el que se va a pushear.
     /// </summary>
+    public record StockInfinitoRequest(bool Activo);
+
+    /// <summary>2026-12-17: prende o apaga el "∞". Lo usan oficina y Depósito. Queda anotado quién y cuándo
+    /// (auditoría) y republica en MeLi todas las publicaciones que llevan este producto.</summary>
+    [HttpPut("{id:int}/stock-infinito")]
+    public async Task<IActionResult> PonerStockInfinito(int id, [FromBody] StockInfinitoRequest req, [FromServices] AuditLogService audit)
+    {
+        var p = await _db.CafeProductos.FindAsync(id);
+        if (p is null) return NotFound(new { error = "Producto no encontrado" });
+        if (p.Categoria == "CAFE") return BadRequest(new { error = "El ∞ es para mercadería que te consigue un proveedor, no para el café" });
+        if (p.StockInfinito != req.Activo)
+        {
+            p.StockInfinito = req.Activo;
+            p.UpdatedAt = DateTime.UtcNow;
+            p.StockChangedAt = DateTime.UtcNow;   // si el envío falla, el respaldo lo reintenta
+            await _db.SaveChangesAsync();
+            await audit.LogAsync("CafeProducto", id.ToString(), req.Activo ? "INFINITO_ON" : "INFINITO_OFF",
+                $"{p.Sku} {p.Nombre}: stock infinito {(req.Activo ? "prendido" : "apagado")} (stock real {Math.Max(0, p.StockUnidades)})",
+                User?.Identity?.Name ?? User?.FindFirst("name")?.Value);
+            FireAndForgetPushMeli(id);
+        }
+        return Ok(new { stockInfinito = p.StockInfinito });
+    }
+
     [HttpGet("{id:int}/meli-preview")]
     public async Task<IActionResult> MeliPreview(int id)
     {

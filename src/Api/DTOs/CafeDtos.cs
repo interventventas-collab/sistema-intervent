@@ -214,6 +214,8 @@ public record CafeProductoDto(
     // StockFull = stock en deposito 'Full MeLi'. Null si no esta en ese deposito.
     int? StockPropio = null,
     int? StockFull = null,
+    // 2026-12-17: "∞" — MeLi ve siempre 100 y se puede vender sin tenerlo (lo consigue el proveedor).
+    bool StockInfinito = false,
     // 2026-06-10: multiplicador del OEM. Precio efectivo = OemPvpConIva × MultiplicadorOem.
     // Necesario para mostrar el precio real en el catálogo cuando hay OEM linkeado.
     decimal? MultiplicadorOem = null,

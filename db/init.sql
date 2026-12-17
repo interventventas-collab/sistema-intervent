@@ -9844,3 +9844,8 @@ BEGIN
     CREATE INDEX IX_CafeCrudoMov_Crudo ON Cafe_CrudoMovimientos(CrudoId, Id);
 END
 GO
+
+-- 2026-12-17: "∞" por producto (MeLi ve siempre 100; StockUnidades negativo = falta conseguir)
+IF COL_LENGTH('Cafe_Productos','StockInfinito') IS NULL
+    ALTER TABLE Cafe_Productos ADD StockInfinito BIT NOT NULL CONSTRAINT DF_CafeProductos_StockInfinito DEFAULT 0;
+GO

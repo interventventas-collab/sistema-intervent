@@ -185,6 +185,24 @@ public class CafeProducto
     /// Si pongo 2 → MeLi ve (stock-2), o sea quedan 2 reservadas para mí.</summary>
     public int? StockMinimoMeLi { get; set; }
 
+    /// <summary>2026-12-17 — "∞": el proveedor lo consigue al toque. MeLi ve siempre
+    /// <see cref="StockInfinitoPublicado"/> (o el real si es mayor) y se puede vender sin tenerlo.
+    /// En estos productos StockUnidades puede quedar NEGATIVO: es lo vendido que falta traer. En pantalla
+    /// NUNCA se muestra el negativo: se ve 0 y "conseguir N" (pedido del dueño). Solo OTROS, no café.</summary>
+    public bool StockInfinito { get; set; } = false;
+
+    public const int StockInfinitoPublicado = 100;
+
+    /// <summary>Unidades que se le ofrecen a MeLi de este producto, con la reserva ya restada.</summary>
+    public int UnidadesParaMeli(int stockDeposito)
+    {
+        var real = Math.Max(0, stockDeposito - (StockMinimoMeLi ?? 0));
+        return StockInfinito ? Math.Max(real, StockInfinitoPublicado) : real;
+    }
+
+    /// <summary>Stock que queda después de vender o ajustar. Con ∞ se guarda lo que falta conseguir; sin ∞, nunca baja de 0.</summary>
+    public int StockSinPerderFaltante(int resultado) => StockInfinito ? resultado : Math.Max(0, resultado);
+
     /// <summary>2026-09-02 — "Stock ideal": cuantas unidades queremos tener SIEMPRE de este
     /// producto en el deposito. Sirve para armar pedidos al proveedor: si StockUnidades queda
     /// por debajo, el producto aparece en la lista de faltantes con (StockIdeal - StockUnidades).

@@ -4314,8 +4314,7 @@ public class MeliItemService
                 else
                 {
                     var stockUnits9 = spd9?.StockUnidades ?? 0;
-                    var reservaUnits = cafe.StockMinimoMeLi ?? 0;
-                    stockToPush = Math.Max(0, stockUnits9 - reservaUnits);
+                    stockToPush = cafe.UnidadesParaMeli(stockUnits9);
                 }
                 payloadDict["available_quantity"] = stockToPush.Value;
             }

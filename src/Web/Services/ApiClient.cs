@@ -1897,6 +1897,11 @@ public partial class ApiClient
     public async Task<CafeProductoDto?> UpdateCafeProductoAsync(int id, UpdateCafeProductoRequest request)
         => await PutAsync<CafeProductoDto>($"/api/cafe/productos/{id}", request);
 
+    public record StockInfinitoResp(bool StockInfinito);
+    /// <summary>2026-12-17: prende o apaga el ∞ de un producto. Null = no se pudo.</summary>
+    public async Task<bool?> PonerStockInfinitoAsync(int id, bool activo)
+        => (await PutAsync<StockInfinitoResp>($"/api/cafe/productos/{id}/stock-infinito", new { activo }))?.StockInfinito;
+
     public async Task<bool> DeleteCafeProductoAsync(int id)
         => await DeleteAsync($"/api/cafe/productos/{id}");
 

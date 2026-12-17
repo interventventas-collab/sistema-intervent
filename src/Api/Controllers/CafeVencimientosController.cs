@@ -164,7 +164,7 @@ public class CafeVencimientosController : ControllerBase
         var (apMeli, apPropias) = await DepositoTareasController.ApartadosDeAsync(_db, _reservas, prod.Id);
         var apartados = apMeli + apPropias;
         var antes = prod.StockUnidades;
-        var despues = Math.Max(0, req.Contado - apartados);
+        var despues = prod.StockSinPerderFaltante(req.Contado - apartados);
         if (!req.Confirmado && DepositoTareasController.Nivel(antes, despues) == "MUCHA")
             return Ok(new { confirmar = true, stockAntes = antes, stockDespues = despues, apartados });
         var quien = Operador();
