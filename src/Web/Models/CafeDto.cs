@@ -276,6 +276,8 @@ public class CafeProductoDto
     /// StockFull = lo que hay en 'Full MeLi'. Si son null, ese depósito no aplica.</summary>
     public int? StockPropio { get; set; }
     public int? StockFull { get; set; }
+    /// <summary>2026-12-17: "∞" — MeLi ve siempre 100 y se vende sin tenerlo.</summary>
+    public bool StockInfinito { get; set; }
     public string? Notas { get; set; }
     public bool IsActive { get; set; }
     public decimal IvaPct { get; set; } = 21m;

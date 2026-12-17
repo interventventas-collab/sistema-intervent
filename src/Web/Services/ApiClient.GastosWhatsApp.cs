@@ -12,7 +12,8 @@ public partial class ApiClient
         string? Concepto = null, int? CajaId = null, string? CajaNombre = null,
         string? SugConcepto = null, int? SugCajaId = null,
         int? ProveedorId = null, string? ProveedorNombre = null, string? Origen = null, int? SugProveedorId = null,
-        bool ProveedorCtaCte = false);
+        bool ProveedorCtaCte = false,
+        string? Duda = null, string? Aviso = null, string? TambienEn = null, GastoWaProveedorDto? SugProveedor = null);
     /// <summary>01/12/2026 (Gastos.com): proveedor con cuántas veces se usó y si tiene cuenta corriente.</summary>
     public record GastoWaProveedorDto(int Id, string Nombre, int Usos, bool CuentaCorriente);
     // 30/11/2026: aprobar con concepto + caja, y suma del mes por concepto.
@@ -21,7 +22,8 @@ public partial class ApiClient
     public record GastoWaResumenItemDto(int Id, string Texto, decimal Importe, DateTime CreatedAt, string? Quien);
     public record GastoWaResumenConceptoDto(string Concepto, decimal Total, int Cantidad, List<GastoWaResumenItemDto> Items);
     public record GastoWaResumenDto(int Anio, int Mes, decimal Total, decimal TotalMesAnterior,
-        List<GastoWaResumenConceptoDto> Conceptos, int PendientesCant, decimal PendientesTotal);
+        List<GastoWaResumenConceptoDto> Conceptos, int PendientesCant, decimal PendientesTotal,
+        List<GastoWaResumenConceptoDto>? Proveedores = null);
     /// <summary>28/11/2026: comprobantes de más (reenvíos, "Responder" con "gas"). El primero sigue en MediaUrl.</summary>
     public record GastoWaAdjuntoDto(string MediaUrl, string? MediaFilename);
     public record GastoWaPersonaDto(string Nombre, string Numero);

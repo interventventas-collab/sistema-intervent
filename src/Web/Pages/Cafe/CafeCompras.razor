@@ -688,7 +688,7 @@
     // ── Helpers de display ──
     /// <summary>UX: stock siempre en kg para CAFE / unidades para OTROS — nunca gramos.</summary>
     private static string StockText(CafeProductoDto p)
-        => p.Categoria == "CAFE" ? FormatGramos(p.StockGramos) : $"{p.StockUnidades} u.";
+        => p.Categoria == "CAFE" ? FormatGramos(p.StockGramos) : StockVista.Unidades(p.StockUnidades);
 
     private static string FormatGramos(decimal g)
         => $"{(g / 1000m).ToString("N2", System.Globalization.CultureInfo.GetCultureInfo("es-AR"))} kg";

@@ -358,6 +358,7 @@ public class AppDbContext : DbContext
     public DbSet<GastoWhatsAppComentario> GastosWhatsAppComentarios => Set<GastoWhatsAppComentario>();
     public DbSet<GastoWhatsAppAdjunto> GastosWhatsAppAdjuntos => Set<GastoWhatsAppAdjunto>();
     public DbSet<WhatsAppMensajeCargado> WhatsAppMensajesCargados => Set<WhatsAppMensajeCargado>();
+    public DbSet<GastoProveedorApodo> GastosProveedorApodos => Set<GastoProveedorApodo>();
     public DbSet<GastoGrupoMensaje> GastosGrupoMensajes => Set<GastoGrupoMensaje>();
     public DbSet<ShellCarga> ShellCargas => Set<ShellCarga>();
     public DbSet<FlotaVehiculo> FlotaVehiculos => Set<FlotaVehiculo>();

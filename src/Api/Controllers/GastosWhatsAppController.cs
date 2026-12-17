@@ -30,7 +30,9 @@ public partial class GastosWhatsAppController : ControllerBase
         string? Concepto = null, int? CajaId = null, string? CajaNombre = null,
         string? SugConcepto = null, int? SugCajaId = null,
         int? ProveedorId = null, string? ProveedorNombre = null, string? Origen = null, int? SugProveedorId = null,
-        bool ProveedorCtaCte = false);
+        bool ProveedorCtaCte = false,
+        // 17/12/2026: Duda = hay que confirmarlo; Aviso = revisar antes de aprobar; TambienEn = llegó por los dos lados.
+        string? Duda = null, string? Aviso = null, string? TambienEn = null, ProveedorOpcionDto? SugProveedor = null);
     /// <summary>28/11/2026: comprobantes de más (el primero sigue en MediaUrl).</summary>
     public record AdjuntoDto(string MediaUrl, string? MediaFilename);
 
@@ -53,6 +55,15 @@ public partial class GastosWhatsAppController : ControllerBase
             .OrderBy(a => a.Id).ToListAsync();
         var nombres = await NombresAsync();
         var sug = await SugerenciasAsync(gs);
+        var pend = gs.Where(g => g.Estado == "PENDIENTE").Select(g => g.Id).ToList();
+        var sinBajar = (await _db.GastosGrupoMensajes.AsNoTracking().Where(m => m.GastoId != null && pend.Contains(m.GastoId.Value) && (m.SinFoto || m.Documento != null))
+            .Select(m => new { m.GastoId, m.Documento }).ToListAsync()).GroupBy(m => m.GastoId!.Value).ToDictionary(x => x.Key, x => x.First().Documento);
+        string? AvisoDe(GastoWhatsApp g)
+        {
+            if (g.Estado != "PENDIENTE") return null;
+            if (g.Importe is not null && GastoWhatsAppService.LeerImportes(g.Texto).Where(v => v >= 100).Distinct().Count() > 1) return "Hay más de un número: revisá el importe";
+            return sinBajar.TryGetValue(g.Id, out var doc) ? (doc is null ? "Tiene una foto que no se pudo bajar: miralo en el grupo" : $"Tiene un archivo ({doc}) que no se baja: miralo en el grupo") : null;
+        }
         return gs.Select(g => new GastoDto(g.Id, g.Numero,
             nombres.TryGetValue(GastoWhatsAppService.Clave(g.Numero), out var n) ? n : g.NombrePerfil,
             g.Texto, g.MediaUrl, g.MediaFilename, g.Importe, g.Medio, g.Estado, g.PagoId, g.PagoNumero, g.MotivoRechazo,
@@ -63,7 +74,9 @@ public partial class GastosWhatsAppController : ControllerBase
             sug.Concepto.GetValueOrDefault(g.Id), sug.Caja.TryGetValue(g.Id, out var sc) ? sc : null,
             g.ProveedorId, g.ProveedorId is int pv && sug.Proveedores.TryGetValue(pv, out var pn) ? pn.Nombre : null, g.Origen,
             sug.Proveedor.TryGetValue(g.Id, out var sp) ? sp : null,
-            g.ProveedorId is int pv2 && sug.Proveedores.TryGetValue(pv2, out var pn2) && pn2.CuentaCorriente))
+            g.ProveedorId is int pv2 && sug.Proveedores.TryGetValue(pv2, out var pn2) && pn2.CuentaCorriente,
+            g.Duda, AvisoDe(g), g.TambienEn,
+            sug.Proveedor.TryGetValue(g.Id, out var sp3) && sug.Proveedores.TryGetValue(sp3, out var pn3) ? new ProveedorOpcionDto(sp3, pn3.Nombre, 0, pn3.CuentaCorriente) : null))
             .ToList();
     }
 
@@ -73,7 +86,8 @@ public partial class GastosWhatsAppController : ControllerBase
     {
         var q = _db.GastosWhatsApp.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(estado)) q = q.Where(g => g.Estado == estado);
-        var gs = await q.OrderByDescending(g => g.Id).Take(Math.Clamp(take, 1, 1000)).ToListAsync();
+        // Los que faltan aprobar van siempre, por viejos que sean.
+        var gs = await q.OrderByDescending(g => g.Estado == "PENDIENTE").ThenByDescending(g => g.CreatedAt).ThenByDescending(g => g.Id).Take(Math.Clamp(take, 1, 1000)).ToListAsync();
         return Ok(await ArmarAsync(gs));
     }
 
@@ -109,10 +123,12 @@ public partial class GastosWhatsAppController : ControllerBase
         if (g is null) return NotFound();
         var pago = await _db.CafePagosProveedor.AsNoTracking().FirstOrDefaultAsync(p => p.Id == r.PagoId);
         if (pago is null) return BadRequest(new { message = "No encontré el pago" });
+        g.Duda = null;
         g.Estado = "APLICADO"; g.PagoId = pago.Id; g.PagoNumero = pago.Numero; g.MotivoRechazo = null;
         g.ResueltoPor = Quien(); g.ResueltoAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         await ReaccionarAsync(g, GastoWhatsAppService.EmojiCargado);
+        await Grupo.ReaccionarGastoAsync(_db, g.Id);
         return Ok();
     }
 

@@ -9,6 +9,14 @@
 
 <style>
     .cli-pick-row:hover { background: #f0f9ff; }
+    /* 17/12/2026: botón ∞ (stock infinito) del listado y de la ficha */
+    .stk-inf { width: 38px; height: 28px; border-radius: 7px; border: 1px solid #cbd5e1; background: #fff; color: #94a3b8;
+        font-size: 1.25rem; line-height: 1; padding: 0 0 2px; cursor: pointer; flex: none; }
+    .stk-inf.on { background: #10b981; border-color: #10b981; color: #fff; }
+    .stk-inf:disabled { opacity: .5; cursor: default; }
+    .stk-inf-fila { display: flex; justify-content: flex-end; align-items: center; gap: 0.5rem; }
+    .stk-inf-nota { font-size: 0.7rem; color: #6b7280; font-weight: 500; white-space: nowrap; }
+    .stk-inf-falta { font-size: 0.74rem; color: #dc2626; font-weight: 600; white-space: nowrap; }
     /* 27/11/2026: con 2000+ productos en pantalla, cada letra del buscador hacía que el navegador
        recalculara la tabla entera (~90 ms por letra, más en compus lentas). Esto le avisa que lo
        de adentro de la tabla no afecta al resto de la página: baja a ~15 ms. No recorta nada. */
@@ -67,6 +75,12 @@
                     <span style="background:#9ca3af; color:white; padding:0.05rem 0.4rem; border-radius:10px; font-size:0.72rem;">@cantViejos</span>
                 </label>
             }
+            @{ var cantInfinitos = (productos ?? new()).Count(x => x.StockInfinito); }
+            <label class="filtro-infinitos" style="display:flex; align-items:center; gap:0.3rem; padding:0.35rem 0.7rem; border-radius:6px; border:1px solid @(soloInfinitos ? "#10b981" : "#d1d5db"); background:white; cursor:pointer; font-size:0.85rem; font-weight:600; color:#374151;"
+                   title="Mostrar solo los productos con stock infinito (MeLi siempre muestra 100)">
+                <input type="checkbox" @bind="soloInfinitos" />
+                ∞ Solo infinitos (@cantInfinitos)
+            </label>
             @if (cantInactivos > 0)
             {
                 <label class="filtro-ver-inactivos" style="display:flex; align-items:center; gap:0.3rem; padding:0.35rem 0.7rem; border-radius:6px; border:1px solid #d1d5db; background:@(verInactivos ? "#f3f4f6" : "white"); cursor:pointer; font-size:0.85rem; font-weight:600; color:#374151;"
@@ -585,7 +599,23 @@
                                         @* 2026-06-02: si hay desglose por deposito, mostrar Propio como principal
                                            y Full como chip secundario abajo. Si no hay desglose, fallback al total. *@
                                         var stockMostrar = p.StockPropio ?? p.StockUnidades;
-                                        <span title="Stock en depósito 9 de Abril">@stockMostrar u.</span>
+                                        var faltaConseguir = StockVista.AConseguir(stockMostrar);
+                                        <div class="stk-inf-fila">
+                                            <div>
+                                                <span title="Stock real en depósito 9 de Abril">@Math.Max(0, stockMostrar) u.</span>
+                                                @if (faltaConseguir > 0)
+                                                {
+                                                    <div class="stk-inf-falta" title="Ya está vendido y no lo tenés: hay que traerlo. Se borra solo al cargar lo que llega.">conseguir @faltaConseguir</div>
+                                                }
+                                                @if (p.StockInfinito)
+                                                {
+                                                    <div class="stk-inf-nota">MeLi muestra @Math.Max(100, stockMostrar - (p.StockMinimoMeLi ?? 0))</div>
+                                                }
+                                            </div>
+                                            <button type="button" class="stk-inf @(p.StockInfinito ? "on" : "")" disabled="@infinitoGuardando.Contains(p.Id)"
+                                                    @onclick="() => AlternarInfinito(capturado.Id)"
+                                                    title="@(p.StockInfinito ? "Stock infinito prendido. Tocá para apagarlo." : "Prender stock infinito: MeLi muestra siempre 100")">∞</button>
+                                        </div>
                                         @if (p.StockFull.HasValue && p.StockFull.Value > 0)
                                         {
                                             <div style="font-size:0.7rem; color:#7c3aed; font-weight:600; margin-top:2px;"
@@ -1350,7 +1380,11 @@
                                 </div>
                             </div>
                             <div style="margin-top:0.6rem; padding:0.4rem 0.6rem; background:#fffbeb; border:1px dashed #d97706; border-radius:6px; font-size:0.78rem; color:#78350f;">
-                                @if (stockDetail.reservaAplicada == 0)
+                                @if (stockDetail.stockInfinito)
+                                {
+                                    <span>∞ Stock infinito: MeLi muestra siempre 100 (o tu stock real, si es mayor).</span>
+                                }
+                                else if (stockDetail.reservaAplicada == 0)
                                 {
                                     <span>ℹ️ MeLi ve los <b>@stockDetail.stockSistema</b> reales (sin reserva).</span>
                                 }
@@ -1377,7 +1411,24 @@
                     <div class="form-group">
                         <label class="form-label">Stock (unidades)</label>
                         <input class="form-input" type="number" step="1" min="0" @bind="formStockUnidades" />
+                        @if (stockOriginalForm < 0)
+                        {
+                            <small class="stk-inf-falta">conseguir @(-stockOriginalForm) (ya están vendidos). Si cambiás el número de arriba, este aviso se borra.</small>
+                        }
                     </div>
+                    @if (isEditing && productos?.FirstOrDefault(x => x.Id == editingId && !x.EsCompuestoFake) is { } pInf && !pInf.StockArmable.HasValue)
+                    {
+                        <div class="form-group" style="display:flex; align-items:center; gap:0.7rem;">
+                            <button type="button" class="stk-inf @(pInf.StockInfinito ? "on" : "")" disabled="@infinitoGuardando.Contains(pInf.Id)"
+                                    @onclick="() => AlternarInfinito(pInf.Id)">∞</button>
+                            <div>
+                                <div style="font-weight:600; font-size:0.88rem;">Stock infinito @(pInf.StockInfinito ? "prendido" : "apagado")</div>
+                                <small style="color:#6b7280; font-size:0.74rem;">@(pInf.StockInfinito
+                                    ? "MeLi muestra siempre 100 y se puede vender aunque no haya. Se guarda al tocarlo."
+                                    : "Para lo que el proveedor te da al toque. Se guarda al tocarlo.")</small>
+                            </div>
+                        </div>
+                    }
                     @* 2026-09-02: stock ideal — cuanto queremos tener siempre. Es SOLO para armar
                        pedidos (pantalla /stock/ideal), no toca lo que ve MeLi. *@
                     <div class="form-group">
@@ -2161,6 +2212,27 @@
     // 26/10/2026: ocultos por defecto (pedido del dueño).
     private bool verViejos = false;
     private bool verInactivos = false;
+    private bool soloInfinitos = false;
+    private readonly HashSet<int> infinitoGuardando = new();
+
+    /// <summary>2026-12-17: prende/apaga el ∞ (listado y ficha). Se guarda en el momento.</summary>
+    private async Task AlternarInfinito(int id)
+    {
+        var p = productos?.FirstOrDefault(x => x.Id == id && !x.EsCompuestoFake);
+        if (p is null || !infinitoGuardando.Add(id)) return;
+        try
+        {
+            var r = await Api.PonerStockInfinitoAsync(id, !p.StockInfinito);
+            if (r is null) { ToastService.Error("No se pudo cambiar el ∞"); return; }
+            p.StockInfinito = r.Value;
+            ToastService.Success(r.Value
+                ? $"∞ prendido: MeLi muestra {Math.Max(100, p.StockPropio ?? p.StockUnidades)}"
+                : "∞ apagado: MeLi vuelve a mostrar tu stock real");
+            if (showForm && editingId == id) await LoadStockDetail(id);
+        }
+        catch { ToastService.Error("No se pudo cambiar el ∞"); }
+        finally { infinitoGuardando.Remove(id); }
+    }
     private static bool EsViejo(CafeProductoDto p) => (p.Sku ?? "").Contains("-SUELTO-VIEJO", StringComparison.OrdinalIgnoreCase);
 
     // 2026-09-02: precios de 1/2 y 1/4 kg debajo del precio por kilo (solo CAFE). Pedido de Osmar:
@@ -2486,6 +2558,7 @@
     private bool oemSearchOpen;
     private decimal formStockGramos;
     private int formStockUnidades;
+    private int stockOriginalForm;   // el guardado: puede ser negativo (falta conseguir) y en el form se ve 0
     // 2026-05-25: stock mínimo de reserva para MeLi (override por producto). Null = usar default global.
     private int? formStockMinimoMeli;
     // 2026-09-02: stock ideal (cuanto queremos tener siempre). Null = no se controla ese producto.
@@ -2536,6 +2609,8 @@
                 q = q.Where(p => !EsViejo(p));
             if (!verInactivos)
                 q = q.Where(p => p.IsActive || EsViejo(p));
+            if (soloInfinitos)
+                q = q.Where(p => p.StockInfinito);
             // 2026-06-15: filtro solo con reserva (ventas MeLi pendientes de despacho)
             if (soloConReserva)
                 q = q.Where(p => reservasPorProducto.TryGetValue(p.Id, out var r) && r > 0);
@@ -3207,7 +3282,7 @@
         formPrecioBultoOtroFuturo = null;
         formOemId = 0; oemSearch = ""; oemSearchOpen = false;
         // Producto NUEVO: arranca con 1 reservado (default razonable de seguridad). El usuario puede borrarlo si no quiere reserva.
-        formStockGramos = 0; formStockUnidades = 0; formStockMinimoMeli = 1; formStockIdeal = null; formStockPiso = null;
+        formStockGramos = 0; formStockUnidades = 0; stockOriginalForm = 0; formStockMinimoMeli = 1; formStockIdeal = null; formStockPiso = null;
         formStockKg = 0;
         formNotas = ""; formIsActive = true;
         formError = null; showForm = true;
@@ -3217,7 +3292,7 @@
     private StockDetailDto? stockDetail;
     private record StockDetailDto(int stockSistema, int stockFull, int stockReal,
         int reservaAplicada, string reservaSource, int publicadoMeLi,
-        int? stockArmable = null, string? armableSource = null);
+        int? stockArmable = null, string? armableSource = null, bool stockInfinito = false, int aConseguir = 0);
 
     private async Task LoadStockDetail(int productoId)
     {
@@ -3387,7 +3462,7 @@
             })
             .ToList() ?? new();
         formOemId = p.OemId ?? 0; oemSearch = ""; oemSearchOpen = false;
-        formStockGramos = p.StockGramos; formStockUnidades = p.StockUnidades;
+        formStockGramos = p.StockGramos; formStockUnidades = Math.Max(0, p.StockUnidades); stockOriginalForm = p.StockUnidades;
         formStockMinimoMeli = p.StockMinimoMeLi;
         formStockIdeal = p.StockIdeal;
         formStockPiso = p.StockPiso;
@@ -3472,7 +3547,7 @@
             }).ToList() ?? new();
         formOemId = p.OemId ?? 0; oemSearch = ""; oemSearchOpen = false;
         // Producto NUEVO: stock arranca en 0, reserva 1 (default seguro).
-        formStockGramos = 0; formStockUnidades = 0; formStockMinimoMeli = 1; formStockIdeal = null; formStockPiso = null;
+        formStockGramos = 0; formStockUnidades = 0; stockOriginalForm = 0; formStockMinimoMeli = 1; formStockIdeal = null; formStockPiso = null;
         formStockKg = 0;
         formNotas = p.Notas ?? "";
         formIsActive = true;
@@ -3603,7 +3678,8 @@
                     UxB = uxBFinal, ClearUxB = clearUxB,
                     OemId = oemIdFinal, ClearOemId = clearOemId,
                     StockGramos = stockGramosFinal,
-                    StockUnidades = formCategoria == "OTROS" ? formStockUnidades : 0,
+                    StockUnidades = formCategoria != "OTROS" ? 0
+                        : stockOriginalForm < 0 && formStockUnidades == 0 ? stockOriginalForm : formStockUnidades,
                     StockMinimoMeLi = formStockMinimoMeli,
                     ClearStockMinimoMeLi = !formStockMinimoMeli.HasValue,
                     StockIdeal = formStockIdeal,

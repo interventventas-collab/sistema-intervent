@@ -2412,7 +2412,7 @@ public class CafeVentasController : ControllerBase
                     if (compProd is null) continue;
                     var totalDescontar = (int)Math.Ceiling(cantPorUnidadShell * unidadesADescontar);
                     var antes = compProd.StockUnidades;
-                    compProd.StockUnidades = Math.Max(0, compProd.StockUnidades - totalDescontar);
+                    compProd.StockUnidades = compProd.StockSinPerderFaltante(compProd.StockUnidades - totalDescontar);
                     compProd.UpdatedAt = DateTime.UtcNow;
                     compProd.StockChangedAt = DateTime.UtcNow;
                     await _stockLogger.LogAsync(compId, "VENTA_NUESTRA_COMP", antes, compProd.StockUnidades,
@@ -2428,7 +2428,7 @@ public class CafeVentasController : ControllerBase
                 // Producto físico normal — decrementa stock propio.
                 var unidadesADescontar = UnidadesRealesStock(prod, it.Formato, it.Cantidad);
                 var antes = prod.StockUnidades;
-                prod.StockUnidades = Math.Max(0, prod.StockUnidades - unidadesADescontar);
+                prod.StockUnidades = prod.StockSinPerderFaltante(prod.StockUnidades - unidadesADescontar);
                 await _stockLogger.LogAsync(prod.Id, "VENTA_NUESTRA", antes, prod.StockUnidades,
                     comentario: $"Venta #{venta.Numero} · {it.Cantidad}x{it.Formato} · -{unidadesADescontar}u",
                     saveChanges: false);
@@ -2942,7 +2942,7 @@ public class CafeVentasController : ControllerBase
                 if (compProd is null) continue;
                 var cant = (int)Math.Ceiling(cantPorUnidad * unidadesShell);
                 var antesC = compProd.StockUnidades;
-                compProd.StockUnidades = Math.Max(0, compProd.StockUnidades - cant);
+                compProd.StockUnidades = compProd.StockSinPerderFaltante(compProd.StockUnidades - cant);
                 compProd.UpdatedAt = DateTime.UtcNow;
                 compProd.StockChangedAt = DateTime.UtcNow;
                 await _stockLogger.LogAsync(compId, "VENTA_NUESTRA_COMP", antesC, compProd.StockUnidades,
@@ -2957,7 +2957,7 @@ public class CafeVentasController : ControllerBase
         {
             var unidades = UnidadesRealesStock(prod, formato, cantidad);
             var antes = prod.StockUnidades;
-            prod.StockUnidades = Math.Max(0, prod.StockUnidades - unidades);
+            prod.StockUnidades = prod.StockSinPerderFaltante(prod.StockUnidades - unidades);
             await _stockLogger.LogAsync(prod.Id, "VENTA_NUESTRA", antes, prod.StockUnidades,
                 comentario: $"{comentario} · {cantidad}x{formato} · -{unidades}u", saveChanges: false);
         }
@@ -3983,14 +3983,14 @@ public class CafeVentasController : ControllerBase
         var prodIdsCotizar = items.Where(i => !i.EsConceptoLibre && i.ProductoId > 0)
             .Select(i => i.ProductoId).Distinct().ToList();
         var shellComps = await LoadShellComponentsAsync(prodIdsCotizar);
-        Dictionary<int, (int stockUnidades, int reserva)> compStocksCotizar = new();
+        Dictionary<int, (int stockUnidades, int reserva, bool infinito)> compStocksCotizar = new();
         if (shellComps.Count > 0)
         {
             var allCompProdIds = shellComps.Values.SelectMany(l => l.Select(c => c.compProductoId)).Distinct().ToList();
             compStocksCotizar = await _db.CafeProductos.AsNoTracking()
                 .Where(p => allCompProdIds.Contains(p.Id))
-                .Select(p => new { p.Id, p.StockUnidades, Reserva = p.StockMinimoMeLi ?? 0 })
-                .ToDictionaryAsync(p => p.Id, p => (p.StockUnidades, p.Reserva));
+                .Select(p => new { p.Id, p.StockUnidades, Reserva = p.StockMinimoMeLi ?? 0, p.StockInfinito })
+                .ToDictionaryAsync(p => p.Id, p => (p.StockUnidades, p.Reserva, p.StockInfinito));
         }
 
         // ─────────────────────────────────────────────────────────────────────────────
@@ -4227,6 +4227,7 @@ public class CafeVentasController : ControllerBase
             // linkeado a publicación MeLi via componentes), calcular armable desde los componentes.
             // Si es producto físico normal, usar StockUnidades directo.
             bool esShell = shellComps.ContainsKey(prod.Id);
+            bool algunaParteInfinita = false, todasLasPartesInfinitas = false;
             int stockUnidadesDisponibleEfectivo = prod.StockUnidades;
             // 2026-06-18: si estamos editando una venta, sumar lo que ESA venta ya tenía reservado
             // para no contar la propia venta como conflicto.
@@ -4238,19 +4239,23 @@ public class CafeVentasController : ControllerBase
                 foreach (var (compId, cantPorUnidad) in shellComps[prod.Id])
                 {
                     if (!compStocksCotizar.TryGetValue(compId, out var cs)) { armable = 0; break; }
+                    if (cs.infinito) { algunaParteInfinita = true; continue; }   // 2026-12-17: esa parte se consigue, no limita
                     int dispComp = Math.Max(0, cs.stockUnidades - cs.reserva);
                     int armableEsteComp = cantPorUnidad > 0 ? (int)(dispComp / cantPorUnidad) : 0;
                     if (armableEsteComp < armable) armable = armableEsteComp;
                 }
+                todasLasPartesInfinitas = algunaParteInfinita && armable == int.MaxValue;
                 stockUnidadesDisponibleEfectivo = armable == int.MaxValue ? 0 : armable;
             }
+            else if (prod.StockInfinito) stockUnidadesDisponibleEfectivo = Math.Max(0, stockUnidadesDisponibleEfectivo);
 
             // 2026-06-18: stock café disponible efectivo, sumando lo reservado por la propia venta si se está editando.
             decimal stockGramosDisponibleEfectivo = prod.StockGramos;
             if (esCafe && reservaPropiaGramosPorProd.TryGetValue(prod.Id, out var reservaGramos))
                 stockGramosDisponibleEfectivo += reservaGramos;
 
-            var stockOk = esCafe ? gramosNecesarios <= stockGramosDisponibleEfectivo + 0.001m : unidadesNecesarias <= stockUnidadesDisponibleEfectivo;
+            var stockOk = esCafe ? gramosNecesarios <= stockGramosDisponibleEfectivo + 0.001m : unidadesNecesarias <= stockUnidadesDisponibleEfectivo
+                || (!esShell && prod.StockInfinito) || todasLasPartesInfinitas;   // 2026-12-17: ∞ = se vende igual y queda "conseguir N"
             string? aviso = null;
             if (!stockOk)
             {

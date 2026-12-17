@@ -26,6 +26,11 @@ public static class GastoWhatsAppService
     public const string KeyTelefonos = "gasto.telefonos";
     /// <summary>"0" = apagadas. Sin fila = prendidas.</summary>
     public const string KeyReacciones = "gasto.reacciones";
+    /// <summary>17/12/2026: "1" = los "gas" de la línea fija ya no entran solos (se usa solo el grupo). No se pierden:
+    /// quedan en "Sin cargar". Las redirigidas ("red") siguen igual.</summary>
+    public const string KeyFijoApagado = "gasto.fijo_apagado";
+    public static async Task<bool> FijoApagadoAsync(AppDbContext db)
+        => (await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == KeyFijoApagado))?.Value == "1";
     /// <summary>Firma de las reacciones que pone el sistema (👀 llegó · ✅ cargado) en WhatsApp_TwilioReacciones.</summary>
     public const string FirmaSistema = "Sistema";
     public const string EmojiRecibido = "👀";
@@ -182,6 +187,12 @@ public static class GastoWhatsAppService
             return false;
         }
 
+        if (tipo == "GASTO" && msg.LineaPhoneId == LineaFijo && await FijoApagadoAsync(db))
+        {
+            log.LogInformation("[#gasto] la línea fija está apagada para gastos: el mensaje {Id} queda en 'Sin cargar'", msg.Id);
+            return false;
+        }
+
         var ahora = DateTime.UtcNow;
         // Lo último que mandó este número por esta línea (para "antes" y "después").
         var previos = await db.WhatsAppTwilioMensajes.AsNoTracking()
@@ -202,7 +213,9 @@ public static class GastoWhatsAppService
             if (tipoPrev == "GASTO")
             {
                 var g = await db.GastosWhatsApp.FirstOrDefaultAsync(x => x.MensajeId == ultimoDisparo.Id && x.Estado == "PENDIENTE");
+                var sinImporte = g?.Importe is null;
                 pegado = g is not null && await PegarAGastoAsync(db, g, msg);
+                if (pegado && sinImporte && await GastosGrupoService.YaVinoDelGrupoAsync(db, g!) is { } otro) g!.Duda = GastosGrupoService.Repetido(otro);
                 if (pegado) { Marcar(db, msg.Id, "GASTO", g!.Id, null); log.LogInformation("[#gasto] mensaje {Msg} pegado al gasto {Id}", msg.Id, g!.Id); }
             }
             else
@@ -257,6 +270,17 @@ public static class GastoWhatsAppService
             foreach (var f in fuentes) await PegarAGastoAsync(db, gasto, f);
             gasto.Importe = LeerImporte(gasto.Texto);
             gasto.Medio = LeerMedio(gasto.Texto);
+            if (await GastosGrupoService.YaVinoDelGrupoAsync(db, gasto) is { } delGrupo)
+            {
+                // El mismo gasto ya entró por el grupo: queda uno solo, con los comprobantes de los dos.
+                var fotos = new List<string?> { gasto.MediaUrl };
+                fotos.AddRange(db.GastosWhatsAppAdjuntos.Local.Where(a => a.GastoId == gasto.Id).Select(a => a.MediaUrl));
+                db.GastosWhatsAppAdjuntos.RemoveRange(db.GastosWhatsAppAdjuntos.Local.Where(a => a.GastoId == gasto.Id).ToList());
+                db.GastosWhatsApp.Remove(gasto);
+                delGrupo.TambienEn = "FIJO"; delGrupo.MensajeId = msg.Id; delGrupo.Numero = msg.Numero;
+                await GastosGrupoService.PegarFotosAsync(db, delGrupo, fotos.Where(u => !string.IsNullOrEmpty(u)).Select(u => u!));
+                gasto = delGrupo;
+            }
             Marcar(db, msg.Id, "GASTO", gasto.Id, null);
             foreach (var f in fuentes) Marcar(db, f.Id, "GASTO", gasto.Id, null);
             await db.SaveChangesAsync();

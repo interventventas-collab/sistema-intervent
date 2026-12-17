@@ -39,7 +39,7 @@ public partial class GastosWhatsAppController
         // 01/12/2026: va ANTES de "service" (cafeteras): luz, gas, agua, internet, teléfono.
         (@"servicios|edesur|edenor|metrogas|naturgy|camuzzi|aysa|\bluz\b|\bagua\b|internet|telefon|telecentro|fibertel|movistar|\bclaro\b|\bpersonal\b|abono", "Servicios"),
         (@"service|repar|arregl|tecnic|plomer|electric|gasista|pulid|caldera|presostato|sensor|mantenim|cafetera", "Service cafeteras"),
-        (@"comida|almuerz|cena|pizza|empanad|sandwich|sanguch|asado|milanes|gaseosa|\bcoca\b|galletit|medialun|panaderia|desayun|vianda", "Comida"),
+        (@"comida|supermercado|hamburgues|almuerz|cena|pizza|empanad|sandwich|sanguch|asado|milanes|gaseosa|\bcoca\b|galletit|medialun|panaderia|desayun|vianda", "Comida"),
         (@"flete|logistic|envio|cadete|\bmoto\b|uber|remis|taxi|peaje|estacionam", "Fletes y logística"),
         (@"limpiez|lavandin|detergent|trapo|escoba|desinfect", "Limpieza"),
         (@"librer|resma|papel|tinta|toner|birome|fotocop", "Librería y oficina"),
@@ -49,6 +49,7 @@ public partial class GastosWhatsAppController
     {
         "total", "semana", "anterior", "lista", "para", "retirar", "pago", "pague", "gasto", "gastos",
         "pesos", "efectivo", "transferencia", "mercado", "hoy", "ayer", "anteayer", "con", "del", "los", "las",
+        "parte", "cash", "diferencia", "especial", "comprobante", "grupo",   // 17/12/2026: no dicen de quién ni de qué es
     };
 
     private static string SinAcentos(string s)
@@ -74,6 +75,10 @@ public partial class GastosWhatsAppController
         "fabrica", "compania", "logistica", "trading", "global", "group", "store", "envases",
     };
 
+    /// <summary>El teléfono, o el nombre si vino del grupo o se cargó a mano (ahí no hay teléfono).</summary>
+    private static string DeQuien(string? numero, string? nombre)
+        => Services.GastoWhatsAppService.Clave(numero) is { Length: > 0 } c ? c : "n:" + (nombre ?? "");
+
     private async Task<Sugs> SugerenciasAsync(List<GastoWhatsApp> gs)
     {
         var cajas = await _db.CafeCajas.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c);
@@ -85,7 +90,7 @@ public partial class GastosWhatsAppController
 
         // Lo ya aprobado enseña: palabra → concepto (cuántas veces) y número → última caja.
         var hechos = await _db.GastosWhatsApp.AsNoTracking().Where(g => g.Estado == "APROBADO" && g.Concepto != null)
-            .OrderByDescending(g => g.Id).Take(2000).Select(g => new { g.Texto, g.Concepto, g.Numero, g.CajaId, g.ProveedorId }).ToListAsync();
+            .OrderByDescending(g => g.Id).Take(2000).Select(g => new { g.Texto, g.Concepto, g.Numero, g.NombrePerfil, g.CajaId, g.ProveedorId }).ToListAsync();
         var aprendido = new Dictionary<string, Dictionary<string, int>>();
         var aprendidoProv = new Dictionary<string, Dictionary<int, int>>();
         foreach (var h in hechos)
@@ -103,9 +108,12 @@ public partial class GastosWhatsAppController
         var porNombre = new Dictionary<string, int>();
         foreach (var pv in provs.Where(p => p.IsActive).OrderBy(p => p.Id))
             foreach (var w in Regex.Matches(SinAcentos(pv.Nombre), @"[a-zñ]{5,}").Select(m => m.Value))
-                if (!GenericasProv.Contains(w) && !NoCuentan.Contains(w)) porNombre.TryAdd(w, pv.Id);
+                // 17/12/2026: "ferreteria" o "gomeria" dicen el rubro, no a quién: si no, cualquier ferretería iba a la misma.
+                if (!GenericasProv.Contains(w) && !NoCuentan.Contains(w) && !Palabras.Any(p => Regex.IsMatch(w, p.Regex))) porNombre.TryAdd(w, pv.Id);
+        var apodos = (await _db.GastosProveedorApodos.AsNoTracking().ToListAsync()).Where(a => res.Proveedores.ContainsKey(a.ProveedorId))
+            .OrderByDescending(a => a.Apodo.Length).ToList();
         var ultimaCaja = new Dictionary<string, int>();
-        foreach (var h in hechos) if (h.CajaId is int c) ultimaCaja.TryAdd(Services.GastoWhatsAppService.Clave(h.Numero), c);
+        foreach (var h in hechos) if (h.CajaId is int c) ultimaCaja.TryAdd(DeQuien(h.Numero, h.NombrePerfil), c);
 
         var activas = cajas.Values.Where(c => c.IsActive).OrderBy(c => c.Orden).ThenBy(c => c.Id).ToList();
         int? Primera(Func<CafeCaja, bool> f) => activas.FirstOrDefault(f)?.Id;
@@ -123,11 +131,19 @@ public partial class GastosWhatsAppController
                 var t = SinAcentos(g.Texto);
                 con = Palabras.FirstOrDefault(p => Regex.IsMatch(t, p.Regex)).Concepto;
             }
-            // Proveedor: lo aprendido gana; si no, el nombre del proveedor escrito en el texto.
-            var votosP = new Dictionary<int, int>();
-            foreach (var w in PalabrasDe(g.Texto))
-                if (aprendidoProv.TryGetValue(w, out var dp)) foreach (var kv in dp) votosP[kv.Key] = votosP.GetValueOrDefault(kv.Key) + kv.Value;
-            int? prov = votosP.Count > 0 ? votosP.OrderByDescending(kv => kv.Value).First().Key : null;
+            // Proveedor: 1) el apodo que le pusieron; 2) lo aprendido, si esa palabra casi siempre fue de ese proveedor;
+            // 3) su nombre escrito en el texto.
+            var limpio = " " + Regex.Replace(SinAcentos(g.Texto), @"[^a-zñ0-9]+", " ") + " ";
+            int? prov = apodos.FirstOrDefault(a => limpio.Contains(" " + a.Apodo + " "))?.ProveedorId;
+            if (prov is null)
+            {
+                var votosP = new Dictionary<int, int>();
+                foreach (var w in PalabrasDe(g.Texto))
+                    if (aprendidoProv.TryGetValue(w, out var dp))
+                        foreach (var kv in dp)
+                            if (kv.Value >= 0.6 * aprendido[w].Values.Sum()) votosP[kv.Key] = votosP.GetValueOrDefault(kv.Key) + kv.Value;
+                if (votosP.Count > 0) prov = votosP.OrderByDescending(kv => kv.Value).First().Key;
+            }
             if (prov is null)
                 foreach (var w in PalabrasDe(g.Texto))
                     if (porNombre.TryGetValue(w, out var pid)) { prov = pid; break; }
@@ -145,7 +161,7 @@ public partial class GastosWhatsAppController
                 "TRANSFERENCIA" => Primera(c => c.Tipo == "BANCO"),
                 _ => null
             };
-            if (caja is null && ultimaCaja.TryGetValue(Services.GastoWhatsAppService.Clave(g.Numero), out var uc) && cajas.TryGetValue(uc, out var ucj) && ucj.IsActive) caja = uc;
+            if (caja is null && ultimaCaja.TryGetValue(DeQuien(g.Numero, g.NombrePerfil), out var uc) && cajas.TryGetValue(uc, out var ucj) && ucj.IsActive) caja = uc;
             caja ??= efectivo;
             if (caja is int cj) res.Caja[g.Id] = cj;
         }
@@ -248,8 +264,10 @@ public partial class GastosWhatsAppController
             g.Estado = "APROBADO"; g.Concepto = concepto; g.CajaId = caja.Id; g.CajaMovimientoId = null;
             g.ProveedorId = prov.Id; g.PagoId = pagoId; g.PagoNumero = numero;
             g.Importe = imp; g.MotivoRechazo = null; g.ResueltoPor = Quien(); g.ResueltoAt = DateTime.UtcNow;
+            g.Duda = null;
             await _db.SaveChangesAsync();
             await ReaccionarAsync(g, Services.GastoWhatsAppService.EmojiCargado);
+            await Grupo.ReaccionarGastoAsync(_db, g.Id);
             return Ok(new { pago = numero });
         }
 
@@ -263,13 +281,25 @@ public partial class GastosWhatsAppController
             Motivo = motivo.Length > 300 ? motivo[..300] : motivo,
             CargadoPor = Quien(),
         };
-        _db.CafeCajaMovimientos.Add(mov);
-        await _db.SaveChangesAsync();
-
-        g.Estado = "APROBADO"; g.Concepto = concepto; g.CajaId = caja.Id; g.CajaMovimientoId = mov.Id; g.ProveedorId = prov?.Id;
-        g.Importe = imp; g.MotivoRechazo = null; g.ResueltoPor = Quien(); g.ResueltoAt = DateTime.UtcNow;
-        await _db.SaveChangesAsync();
+        // Todo o nada, y solo uno gana: si dos personas lo aprueban a la vez, la caja sale una sola vez.
+        var ganado = false; var quien = Quien();
+        await _db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            _db.ChangeTracker.Clear(); ganado = false; mov.Id = 0;
+            await using var tx = await _db.Database.BeginTransactionAsync();
+            _db.CafeCajaMovimientos.Add(mov);
+            await _db.SaveChangesAsync();
+            ganado = await _db.GastosWhatsApp.Where(x => x.Id == id && x.Estado == "PENDIENTE").ExecuteUpdateAsync(u => u
+                .SetProperty(x => x.Estado, "APROBADO").SetProperty(x => x.Concepto, concepto).SetProperty(x => x.CajaId, (int?)caja.Id)
+                .SetProperty(x => x.CajaMovimientoId, (int?)mov.Id).SetProperty(x => x.ProveedorId, prov == null ? null : (int?)prov.Id)
+                .SetProperty(x => x.Importe, (decimal?)imp).SetProperty(x => x.MotivoRechazo, (string?)null).SetProperty(x => x.Duda, (string?)null)
+                .SetProperty(x => x.ResueltoPor, quien).SetProperty(x => x.ResueltoAt, (DateTime?)DateTime.UtcNow)) == 1;
+            if (ganado) await tx.CommitAsync();
+        });
+        _db.ChangeTracker.Clear();
+        if (!ganado) return BadRequest(new { message = "Este gasto ya no está pendiente" });
         await ReaccionarAsync(g, Services.GastoWhatsAppService.EmojiCargado);
+        await Grupo.ReaccionarGastoAsync(_db, id);
         return Ok(new { pago = (string?)null });
     }
 
@@ -305,6 +335,33 @@ public partial class GastosWhatsAppController
             .Select(x => new ProveedorOpcionDto(x.p.Id, x.p.Nombre, x.u, x.p.CuentaCorriente)).ToList();
         return Ok(res);
     }
+
+    // ---------- Apodos (17/12/2026): "dlk" = Dulkre ----------
+    public record ApodoDto(int Id, string Apodo, int ProveedorId, string Proveedor);
+    [HttpGet("apodos")]
+    public async Task<IActionResult> Apodos()
+        => Ok(await (from a in _db.GastosProveedorApodos.AsNoTracking()
+                     join p in _db.CafeProveedores.AsNoTracking() on a.ProveedorId equals p.Id
+                     orderby p.Nombre, a.Apodo
+                     select new ApodoDto(a.Id, a.Apodo, p.Id, p.Nombre)).ToListAsync());
+
+    public record ApodoRequest(string Apodo, int ProveedorId);
+    [HttpPost("apodos")]
+    public async Task<IActionResult> GuardarApodo([FromBody] ApodoRequest r)
+    {
+        var t = Regex.Replace(SinAcentos(r.Apodo ?? ""), @"[^a-zñ0-9]+", " ").Trim();
+        if (t.Length is < 2 or > 40 || !t.Any(char.IsLetter)) return BadRequest(new { message = "El apodo tiene que tener entre 2 y 40 letras" });
+        if (NoCuentan.Contains(t) || Services.GastoWhatsAppService.PalabrasProhibidas.Contains(t)) return BadRequest(new { message = $"\"{t}\" es muy común: aparecería en cualquier gasto" });
+        if (!await _db.CafeProveedores.AnyAsync(p => p.Id == r.ProveedorId)) return BadRequest(new { message = "No encontré ese proveedor" });
+        var a = await _db.GastosProveedorApodos.FirstOrDefaultAsync(x => x.Apodo == t);
+        if (a is null) _db.GastosProveedorApodos.Add(a = new GastoProveedorApodo { Apodo = t });
+        a.ProveedorId = r.ProveedorId; a.Usuario = Quien(); a.CreatedAt = DateTime.UtcNow;   // si ya era de otro, pasa a este
+        await _db.SaveChangesAsync();
+        return Ok();
+    }
+    [HttpDelete("apodos/{id:int}")]
+    public async Task<IActionResult> SacarApodo(int id)
+    { await _db.GastosProveedorApodos.Where(a => a.Id == id).ExecuteDeleteAsync(); return Ok(); }
 
     // ---------- Cargar un gasto a mano desde la compu (01/12/2026) ----------
     public record ManualRequest(string Texto, decimal Importe, string? Fecha, string? MediaUrl, string? MediaFilename);
@@ -381,7 +438,8 @@ public partial class GastosWhatsAppController
     public record ResumenItemDto(int Id, string Texto, decimal Importe, DateTime CreatedAt, string? Quien);
     public record ResumenConceptoDto(string Concepto, decimal Total, int Cantidad, List<ResumenItemDto> Items);
     public record ResumenDto(int Anio, int Mes, decimal Total, decimal TotalMesAnterior,
-        List<ResumenConceptoDto> Conceptos, int PendientesCant, decimal PendientesTotal);
+        List<ResumenConceptoDto> Conceptos, int PendientesCant, decimal PendientesTotal,
+        List<ResumenConceptoDto>? Proveedores = null);
 
     /// <summary>Suma del mes por concepto (solo APROBADO, por el día en que llegó el mensaje, hora argentina).</summary>
     [HttpGet("resumen")]
@@ -408,11 +466,14 @@ public partial class GastosWhatsAppController
             var c = g.Concepto ?? "Sin concepto";
             return !c.Contains('›') && g.ProveedorId is int pv && provN.TryGetValue(pv, out var pn) ? $"{c} › {pn}" : c;
         }
-        var conceptos = gs.GroupBy(Clave)
+        List<ResumenConceptoDto> Sumar(IEnumerable<GastoWhatsApp> lista, Func<GastoWhatsApp, string> por) => lista.GroupBy(por)
             .Select(x => new ResumenConceptoDto(x.Key, x.Sum(g => g.Importe ?? 0), x.Count(),
                 x.OrderByDescending(g => g.CreatedAt).Select(g => new ResumenItemDto(g.Id, g.Texto, g.Importe ?? 0, g.CreatedAt,
                     nombres.TryGetValue(Services.GastoWhatsAppService.Clave(g.Numero), out var n) ? n : g.NombrePerfil)).ToList()))
             .OrderByDescending(c => c.Total).ToList();
-        return Ok(new ResumenDto(a, m, conceptos.Sum(c => c.Total), anterior, conceptos, pend.Count, pend.Sum()));
+        var conceptos = Sumar(gs, Clave);
+        // 17/12/2026: todo lo de un proveedor junto, sea cual sea el concepto.
+        var porProveedor = Sumar(gs.Where(g => g.ProveedorId is int p && provN.ContainsKey(p)), g => provN[g.ProveedorId!.Value]);
+        return Ok(new ResumenDto(a, m, conceptos.Sum(c => c.Total), anterior, conceptos, pend.Count, pend.Sum(), porProveedor));
     }
 }

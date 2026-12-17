@@ -766,9 +766,8 @@ public class MeliStockPushService
                 var unidadesPorBulto = string.Equals(c.Formato, "BULTO", StringComparison.OrdinalIgnoreCase)
                     && prod.UxB.HasValue && prod.UxB.Value > 0 ? prod.UxB.Value : 1;
                 var unidadesNecesariasPorUnidad = c.Cantidad * unidadesPorBulto;
-                // Aplicar reserva (StockMinimoMeLi) al producto BASE antes de dividir.
-                var reservaUnits = prod.StockMinimoMeLi ?? 0;
-                var stockUnidadesDisponibles = Math.Max(0, s9.Item1 - reservaUnits);
+                // Aplicar reserva (StockMinimoMeLi) al producto BASE antes de dividir. Con ∞ cuenta como 100.
+                var stockUnidadesDisponibles = prod.UnidadesParaMeli(s9.Item1);
                 disp = unidadesNecesariasPorUnidad > 0
                     ? (int)Math.Floor(stockUnidadesDisponibles / unidadesNecesariasPorUnidad)
                     : 0;
@@ -803,8 +802,7 @@ public class MeliStockPushService
         }
         else
         {
-            var disp = Math.Max(0, s9.Item1 - reservaUnits);
-            return disp < 0 ? 0 : disp;
+            return prod.UnidadesParaMeli(s9.Item1);
         }
     }
 

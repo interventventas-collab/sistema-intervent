@@ -2828,7 +2828,7 @@
                                 var prodIdTop2 = t.ProductoId;
                                 var fmtTop2 = t.Formato;
                                 var nombreTop2 = t.Nombre;
-                                var stockTxtTop2 = t.Categoria == "CAFE" ? FormatGramos(t.StockGramos) : $"{t.StockUnidades} u.";
+                                var stockTxtTop2 = t.Categoria == "CAFE" ? FormatGramos(t.StockGramos) : StockVista.Unidades(t.StockUnidades);
                                 var stockColorTop2 = (t.Categoria == "CAFE" ? t.StockGramos : t.StockUnidades) <= 0 ? "#dc2626" : "#15803d";
                                 var enCarritoTop2 = ContarEnCarrito(prodIdTop2, fmtTop2);
                                 var isHl3 = topIdx2 == topListHighlight;
@@ -2993,7 +2993,7 @@
                                             @* 2026-06-01: shells muestran armable *@
                                             <span style="font-size: 0.72rem; color: #6b7280;">· stock: @(pSel.Categoria == "CAFE"
                                                 ? FormatGramos(pSel.StockGramos)
-                                                : (pSel.StockArmable.HasValue ? $"{pSel.StockArmable.Value} u. 🧩" : pSel.StockUnidades + " u."))</span>
+                                                : (pSel.StockArmable.HasValue ? $"{pSel.StockArmable.Value} u. 🧩" : StockVista.Unidades(pSel.StockUnidades)))</span>
                                         }
                                     </div>
                                     <button class="btn btn-secondary" type="button" @onclick="ClearProducto" title="Quitar producto">×</button>
@@ -3034,7 +3034,7 @@
                                                     ? FormatGramos(p.StockGramos)
                                                     : (p.StockArmable.HasValue
                                                         ? $"{p.StockArmable.Value} u. 🧩"
-                                                        : $"{p.StockUnidades} u.");
+                                                        : StockVista.Unidades(p.StockUnidades));
                                                 <div class="cli-pick-row" @onclick="() => SelectProducto(pId)"
                                                      style="@($"padding: 0.4rem 0.6rem; cursor: pointer; border-bottom: 1px solid #f3f4f6; font-size: 0.85rem; background: {(isHl ? "#dbeafe" : "transparent")};")">
                                                     <span style="font-family: monospace; color: #1d4ed8; font-weight: 700; margin-right: 0.5rem;">@(p.Sku ?? "—")</span>
@@ -3494,7 +3494,7 @@
                                                                         <div class="nv-tapa-op" style="padding:0.45rem 0.75rem; border-top:1px solid #f3f4f6; display:flex; justify-content:space-between; gap:0.5rem; cursor:pointer;"
                                                                              @onclick="() => SumarTapa(i, tid)">
                                                                             <span><span style="font-family:monospace; font-size:0.7rem; color:#1d4ed8; font-weight:700; margin-right:0.4rem;">@tp.Sku</span><b style="font-size:0.82rem;">@tp.Nombre</b></span>
-                                                                            <span style="color:#6b7280; font-size:0.75rem; white-space:nowrap;">stock @tp.StockUnidades.ToString("N0", new System.Globalization.CultureInfo("es-AR"))</span>
+                                                                            <span style="color:#6b7280; font-size:0.75rem; white-space:nowrap;">stock @Math.Max(0, tp.StockUnidades).ToString("N0", new System.Globalization.CultureInfo("es-AR"))</span>
                                                                         </div>
                                                                     }
                                                                 </div>
@@ -4234,7 +4234,7 @@
                             <div class="nv-top-sep">Resto de lo que compró · de más a menos</div>
                         }
                         posTop++;
-                        var stockTxt = t.Categoria == "CAFE" ? FormatGramos(t.StockGramos) : $"{t.StockUnidades} u.";
+                        var stockTxt = t.Categoria == "CAFE" ? FormatGramos(t.StockGramos) : StockVista.Unidades(t.StockUnidades);
                         var sinStock = (t.Categoria == "CAFE" ? t.StockGramos : t.StockUnidades) <= 0;
                         var prodId = t.ProductoId;
                         var fmt = t.Formato;
@@ -12932,7 +12932,7 @@
             var ya = ContarEnCarrito(t.ProductoId, t.Formato);
             <div class="nvx-topb-r @(i == nvTopHl ? "nvx-top-on" : "")" @onclick="() => NvElegirTop(t)">
                 <span><b>@t.Nombre</b> <small>@(string.IsNullOrEmpty(t.Sku) ? "" : t.Sku + " · ")@FormatoLabel(t.Formato)</small>@if (ya > 0) { <i>✓ @ya en la venta</i> }</span>
-                <small>stock @(t.Categoria == "CAFE" ? FormatGramos(t.StockGramos) : $"{t.StockUnidades} u.") · compró @t.TimesOrdered @(t.TimesOrdered == 1 ? "vez" : "veces")</small>
+                <small>stock @(t.Categoria == "CAFE" ? FormatGramos(t.StockGramos) : StockVista.Unidades(t.StockUnidades)) · compró @t.TimesOrdered @(t.TimesOrdered == 1 ? "vez" : "veces")</small>
                 @{ var cambio = t.UltimoPrecio is decimal up0 && Math.Abs(up0 - t.PrecioReferencia) >= 0.5m; }
                 <small class="nvx-topb-p" title="Lo que pagó la última vez que lo llevó (con el descuento del renglón)">@if (t.UltimoPrecio is decimal up) { if (cambio) { <b>pagó $@FormatMoney(up)</b> } else { <text>pagó igual</text> } }@(t.UltimoPrecio is not null && t.UltimoPrecioFecha is DateTime uf ? $" · {uf:dd/MM}" : "")</small>
                 <b>$@FormatMoney(t.PrecioReferencia)</b>

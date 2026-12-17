@@ -489,7 +489,7 @@ public class DepositoTareasController : ControllerBase
         if (prod is null) return NotFound();
 
         var antes = prod.StockUnidades;
-        var despues = Math.Max(0, antes + (contado - alContar));
+        var despues = prod.StockSinPerderFaltante(antes + (contado - alContar));
         prod.StockUnidades = despues;
         prod.UpdatedAt = DateTime.UtcNow;
         if (antes != despues)
@@ -750,7 +750,7 @@ public class DepositoTareasController : ControllerBase
                     var apartados = apMeli + apPropias;
                     if (apartados > 0) it.Valor = apartados.ToString();
                     stockAntes = prod.StockUnidades;
-                    stockDespues = Math.Max(0, c - apartados);
+                    stockDespues = prod.StockSinPerderFaltante(c - apartados);
                     if (stockAntes != stockDespues)
                     {
                         prod.StockUnidades = stockDespues.Value;

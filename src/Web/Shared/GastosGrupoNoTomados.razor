@@ -1,0 +1,31 @@
+@inject ApiClient Api
+@inject ToastService ToastService
+
+@* 17/12/2026 — Lo que se escribió en el grupo y no parecía un gasto (sin importe ni foto). *@
+@if (lista is null) { <p class="gw-sub">Cargando…</p> }
+else if (lista.Count == 0) { <p class="gw-sub" style="padding:0.6rem 0;">Nada por acá.</p> }
+else
+{
+    <div class="gw-sub">Mensajes del grupo que no se tomaron como gasto, porque no dicen un importe ni tienen foto. Si alguno lo es, pasalo.</div>
+    @foreach (var m in lista)
+    {
+        <div class="gw-row" @key="m.Id">
+            <div></div>
+            <div><div style="white-space:pre-line; word-break:break-word;">@m.Texto</div><div class="gw-meta">@m.Quien · @m.Cuando.ToArTime().ToString("dd/MM HH:mm")</div></div>
+            <button class="gw-btn" @onclick="() => EsGasto(m.Id)">Es un gasto</button>
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public EventCallback OnCambio { get; set; }
+    private List<ApiClient.GrupoCharlaDto>? lista;
+    protected override async Task OnInitializedAsync() => lista = await Api.GetGrupoNoTomadosAsync();
+    private async Task EsGasto(int id)
+    {
+        var err = await Api.GrupoEsGastoAsync(id);
+        if (err is not null) ToastService.Error(err); else ToastService.Success("Pasó a \"Para aprobar\"");
+        lista = await Api.GetGrupoNoTomadosAsync();
+        await OnCambio.InvokeAsync();
+    }
+}

@@ -103,5 +103,5 @@
     // Igual que la pantalla Stock: el café va en kilos, lo demás en unidades.
     private static decimal Cantidad(StockProductoDto p) => p.Categoria == "CAFE" ? p.StockGramos : p.StockUnidades;
     private static string CantidadTexto(StockProductoDto p) =>
-        p.Categoria == "CAFE" ? $"{(p.StockGramos / 1000m).ToString("N2", Ar)} kg" : $"{p.StockUnidades} u.";
+        p.Categoria == "CAFE" ? $"{(p.StockGramos / 1000m).ToString("N2", Ar)} kg" : StockVista.Unidades(p.StockUnidades);
 }
