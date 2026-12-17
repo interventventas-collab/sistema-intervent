@@ -275,15 +275,27 @@ async function subir(page) {
   return false;
 }
 
+// 17/12/2026: WhatsApp no tiene cargada toda la charla. Si quedo muy arriba (por ej. buscando un mensaje viejo),
+// el final de lo cargado NO es el ultimo mensaje: hay que seguir bajando hasta que no aparezca nada mas nuevo.
 async function irAlFinal(page) {
-  await page.evaluate(() => {
-    let el = document.querySelector('#main [data-id]');
-    while (el && el.id !== 'main') {
-      if (el.scrollHeight > el.clientHeight + 20 && /(auto|scroll)/.test(getComputedStyle(el).overflowY)) { el.scrollTop = el.scrollHeight; return; }
-      el = el.parentElement;
-    }
-  }).catch(() => {});
-  await sleep(600);
+  let antes = '';
+  for (let i = 0; i < 40; i++) {
+    const r = await page.evaluate(() => {
+      let el = document.querySelector('#main [data-id]');
+      while (el && el.id !== 'main') {
+        if (el.scrollHeight > el.clientHeight + 20 && /(auto|scroll)/.test(getComputedStyle(el).overflowY)) {
+          el.scrollTop = el.scrollHeight;
+          const filas = el.querySelectorAll('[data-id]');
+          return `${el.scrollHeight}|${filas.length ? filas[filas.length - 1].getAttribute('data-id') : ''}`;
+        }
+        el = el.parentElement;
+      }
+      return 'sin';
+    }).catch(() => 'sin');
+    await sleep(i === 0 ? 600 : 800);
+    if (r === 'sin' || r === antes) return;
+    antes = r;
+  }
 }
 
 /** Lee el grupo desde `desde` (Date). `conocidos`: ids ya leidos, no se les vuelve a bajar la foto. */
