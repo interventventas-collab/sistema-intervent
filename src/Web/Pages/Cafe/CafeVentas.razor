@@ -584,6 +584,7 @@
     .nvx-emi-p:hover, .nvx-emi-p.nvx-sel, .nvx-emi-p:focus-within { border-color: #2563eb; background: #eff6ff; }
     .nvx-emi-p > span { overflow: hidden; text-overflow: ellipsis; } .nvx-emi-p > i { font-style: normal; font-size: 0.55rem; color: #374151; }
     .nvx-emi-e { flex: 1 1 0; } .nvx-emi-e > select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+    .nvx-emi-fija { font-size: 0.8rem; color: #6b7280; white-space: nowrap; overflow: hidden; } .nvx-emi-fija > b { color: #111827; }
     .nvx-emi-fondo { position: fixed; inset: 0; z-index: 1; }
     .nvx-emi-pop { position: absolute; right: 0; bottom: 34px; z-index: 2; width: 300px; box-sizing: border-box; background: #fff; border: 1.5px solid #2563eb; border-radius: 12px; box-shadow: 0 14px 36px rgba(15,23,42,0.25); padding: 6px; }
     .nvx-emi-pop > button { display: block; width: 100%; text-align: left; border: none; background: none; border-radius: 7px; padding: 7px 10px; font: inherit; font-size: 0.86rem; color: #111827; cursor: pointer; } .nvx-emi-pop > button:hover { background: #f3f4f6; } .nvx-emi-pop > button.on { background: #eff6ff; color: #1d4ed8; font-weight: 700; }
@@ -6404,6 +6405,9 @@
         ? ArcaAccountLabel(a0).Split(" — ")[0].Trim() : "Elegí la empresa";
     private string NvEmisorTitulo => arcaAccounts.FirstOrDefault(a => a.Id == formArcaAccountId) is { } a0
         ? "Emite: " + ArcaAccountLabel(a0) : "Con qué empresa facturás";
+    // Cotización X, presupuesto y venta rápida no eligen empresa: siempre se imprimen con la del negocio (Configuración).
+    private string NvEmpresaNegocio => !string.IsNullOrWhiteSpace(settings?.NegocioRazonSocial) ? settings!.NegocioRazonSocial!.Trim()
+        : (settings?.NegocioNombre ?? "").Trim();
     private string NvConceptoTxt => formConcepto switch { 2 => "Servicios", 3 => "Ambos", _ => "Productos" };
     private string NvConceptoTitulo => formConcepto == 1 ? "Qué facturás: productos, servicios o ambos"
         : $"{NvConceptoTxt} · prestación del {formConceptoServDesde:dd/MM/yyyy} al {formConceptoServHasta:dd/MM/yyyy}";
@@ -6444,6 +6448,14 @@
                     </div>
                 }
             </div>
+        }
+        else
+        {
+            var nvEmp = formTipoComprobante is "FA" or "FB" or "FC" ? NvEmisorNombre : NvEmpresaNegocio;
+            if (nvEmp.Length > 0)
+            {
+                <div class="nvx-emi"><span id="nv-empresa" class="nvx-emi-fija" title="@($"Empresa que sale en el comprobante: {nvEmp}. Para facturar con otra, elegí Factura en Comprobante.")">Empresa: <b>@nvEmp</b></span></div>
+            }
         }
     </div>;
 
