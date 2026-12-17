@@ -9798,3 +9798,35 @@ GO
 IF COL_LENGTH('Cafe_CobranzasComprobantes','NosLoQuedamos') IS NULL
     ALTER TABLE Cafe_CobranzasComprobantes ADD NosLoQuedamos BIT NOT NULL CONSTRAINT DF_CafeCobComps_NosLoQuedamos DEFAULT 0;
 GO
+
+-- 16/12/2026: bolsas de café crudo (solapa Crudo de /cafe/stock-cafe) y su historial.
+-- ⚠ En PROD correr a mano ANTES de publicar la API.
+IF OBJECT_ID('Cafe_Crudos','U') IS NULL
+BEGIN
+    CREATE TABLE Cafe_Crudos (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        Nombre NVARCHAR(30) NOT NULL,
+        KgBolsa DECIMAL(6,2) NOT NULL CONSTRAINT DF_CafeCrudos_Kg DEFAULT 60,
+        Bolsas DECIMAL(9,2) NOT NULL CONSTRAINT DF_CafeCrudos_Bolsas DEFAULT 0,
+        IsActive BIT NOT NULL CONSTRAINT DF_CafeCrudos_Activo DEFAULT 1,
+        CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_CafeCrudos_Created DEFAULT SYSUTCDATETIME(),
+        UltimoMovimientoAt DATETIME2 NULL
+    );
+    CREATE UNIQUE INDEX UX_CafeCrudos_Nombre ON Cafe_Crudos(Nombre);
+END
+GO
+IF OBJECT_ID('Cafe_CrudoMovimientos','U') IS NULL
+BEGIN
+    CREATE TABLE Cafe_CrudoMovimientos (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        CrudoId INT NOT NULL CONSTRAINT FK_CafeCrudoMov_Crudo REFERENCES Cafe_Crudos(Id),
+        Tipo NVARCHAR(12) NOT NULL,   -- COMPRA | TUESTE | CORRECCION
+        Antes DECIMAL(9,2) NOT NULL,
+        Despues DECIMAL(9,2) NOT NULL,
+        Grupo UNIQUEIDENTIFIER NOT NULL,
+        Usuario NVARCHAR(100) NULL,
+        CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_CafeCrudoMov_Created DEFAULT SYSUTCDATETIME()
+    );
+    CREATE INDEX IX_CafeCrudoMov_Crudo ON Cafe_CrudoMovimientos(CrudoId, Id);
+END
+GO

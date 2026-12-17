@@ -391,6 +391,8 @@ public class AppDbContext : DbContext
     public DbSet<TostaderoCafeListo> TostaderoCafeListos => Set<TostaderoCafeListo>();
     public DbSet<TelefonoMensaje> TelefonoMensajes => Set<TelefonoMensaje>();
     public DbSet<MeliDevolucion> MeliDevoluciones => Set<MeliDevolucion>();   // 2026-12-02: Vuelven al depósito
+    public DbSet<CafeCrudo> CafeCrudos => Set<CafeCrudo>();   // 2026-12-16: bolsas de café crudo
+    public DbSet<CafeCrudoMovimiento> CafeCrudoMovimientos => Set<CafeCrudoMovimiento>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
