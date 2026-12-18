@@ -24,7 +24,7 @@
     .cp-btn.rechazar { background: white; color: #b91c1c; border: 1px solid #fca5a5; }
     .cp-btn.rechazar:hover { background: #fee2e2; }
     .cp-tag { display: inline-block; padding: 0.1rem 0.4rem; background: #fef3c7; color: #92400e; border-radius: 4px; font-size: 0.7rem; font-weight: 700; margin-left: 0.3rem; }
-    .cp-tabs { display: flex; gap: 0.3rem; margin-bottom: 0.8rem; justify-content: center; }
+    .cp-tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.8rem; justify-content: center; }
     .cp-tab { padding: 0.4rem 0.8rem; border: 1px solid #d1d5db; background: white; border-radius: 5px; cursor: pointer; font-weight: 600; font-size: 0.85rem; }
     .cp-tab.activo { background: #1d4ed8; color: white; border-color: #1d4ed8; }
     .cp-tab-banco { margin-left: 0.8rem; border-color: #111827; }
@@ -57,6 +57,8 @@
 
     <div class="cp-tabs">
         <button class="cp-tab @(tab == "PENDIENTE" ? "activo" : "")" @onclick='() => CambiarTab("PENDIENTE")'>🟡 Pendientes (@countPendientes)</button>
+        @* 18/12/2026: las redirigidas (grupo de WhatsApp Web + línea fija) en su propia lista. *@
+        <button class="cp-tab @(tab == "REDI" ? "activo" : "")" @onclick='() => CambiarTab("REDI")'>Redirigidas (@countRedi)</button>
         <button class="cp-tab @(tab == "APROBADA" ? "activo" : "")" @onclick='() => CambiarTab("APROBADA")'>✅ Aprobadas</button>
         <button class="cp-tab @(tab == "RECHAZADA" ? "activo" : "")" @onclick='() => CambiarTab("RECHAZADA")'>❌ Rechazadas</button>
         @* 2026-09-26: transferencias y e-cheqs que entraron y nadie cargó (lo de "Plata que entró"),
@@ -72,6 +74,10 @@
     @if (tab == "GASTOS" && esAdmin)
     {
         <GastosComPanel OnPendientes="n => countGastos = n" />
+    }
+    else if (tab == "REDI")
+    {
+        <RedirigidasPanel @ref="rediPanel" EsAdmin="esAdmin" OnPendientes="n => countRedi = n" OnRechazar="PedirRechazarRedi" />
     }
     else if (tab == "BANCO")
     {
@@ -189,63 +195,8 @@
                     </div>
                     <div class="cp-importe">$@r.Importe.ToString("N2")</div>
                 </div>
-                @if (r.Estado == "PENDIENTE")
-                {
-                    <div class="cp-actions">
-                        <button class="cp-btn aprobar" @onclick="() => IrACobrarRedi(r)" title="Te abre la Nueva cobranza con el cliente, el importe y el redirigido ya cargados — vos elegís la factura">💰 Procesar cobranza →</button>
-                        <button class="cp-btn rechazar" @onclick="() => PedirRechazarRedi(r)">✗ Rechazar</button>
-                    </div>
-                    @if (rediEligiendo == r.Id)
-                    {
-                        <div style="margin-top:0.5rem; position:relative; max-width:560px;">
-                            @* 28/09/2026: mismo buscador que el chat ("¿A nombre de quién?"): nombre, razón social,
-                               dirección de ENTREGA (todas), teléfono, CUIT, sin tildes. Antes solo miraba el nombre. *@
-                            <input class="form-input" placeholder="¿De qué cliente es? Nombre, dirección, teléfono o CUIT" @bind="rediBusq" @bind:event="oninput" @bind:after="BuscarClientesRedi" />
-                            @if (rediBuscando || rediResultados.Count > 0 || (rediBusq ?? "").Trim().Length >= 2)
-                            {
-                                <div style="position:absolute; z-index:20; background:#fff; border:1px solid #e5e7eb; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.08); width:100%; max-height:320px; overflow-y:auto;">
-                                    @if (rediBuscando && rediResultados.Count == 0)
-                                    {
-                                        <div style="padding:0.4rem 0.6rem; color:#9ca3af; font-size:0.85rem;">Buscando…</div>
-                                    }
-                                    else if (rediResultados.Count == 0)
-                                    {
-                                        <div style="padding:0.4rem 0.6rem; color:#9ca3af; font-size:0.85rem;">Sin resultados. Probá con otro dato.</div>
-                                    }
-                                    @foreach (var cli in rediResultados)
-                                    {
-                                        var cc = cli;
-                                        var dirCli = DomicilioTexto.Elegir(cli.Direccion, cli.Localidad, cli.DomicilioEntrega, cli.LocalidadEntrega);
-                                        var locCli = DomicilioTexto.Puntos(dirCli.Localidad, cli.Ciudad, cli.Cp);
-                                        <div style="padding:0.4rem 0.6rem; cursor:pointer; border-bottom:1px solid #f3f4f6; font-size:0.85rem; color:#111827;"
-                                             @onclick="() => ElegirClienteRedi(r, cc.Id)">
-                                            <div>
-                                                <span style="color:#6b7280;">#@(!string.IsNullOrEmpty(cli.CodigoInterno) ? cli.CodigoInterno : (!string.IsNullOrEmpty(cli.Codigo) ? cli.Codigo : "—"))</span>
-                                                <strong>@cli.Nombre</strong><ClienteRS Nombre="@cli.Nombre" RazonSocial="@cli.RazonSocial" />
-                                                @if (!string.IsNullOrEmpty(cli.Tipo)) { <span style="color:#6b7280;"> · @cli.Tipo</span> }
-                                                @if (!string.IsNullOrEmpty(cli.Cuit)) { <span style="color:#6b7280;"> · @cli.Cuit</span> }
-                                                @if (!string.IsNullOrEmpty(cli.Telefono)) { <span style="color:#6b7280;"> · 📞 @cli.Telefono</span> }
-                                            </div>
-                                            @if (dirCli.Direccion.Length > 0 || locCli.Length > 0)
-                                            {
-                                                <div style="color:#4b5563; font-size:0.8rem;">
-                                                    @if (dirCli.Direccion.Length > 0) { <span>📍 @dirCli.Direccion</span> }
-                                                    @if (dirCli.Direccion.Length > 0 && locCli.Length > 0) { <span> · </span> }
-                                                    @if (locCli.Length > 0) { <span>@locCli</span> }
-                                                </div>
-                                            }
-                                            @if (!string.IsNullOrEmpty(cli.DireccionEntrega) && DomicilioTexto.Limpiar(cli.DireccionEntrega) != dirCli.Direccion)
-                                            {
-                                                <div style="color:#15803d; font-size:0.8rem;">🚚 @DomicilioTexto.Limpiar(cli.DireccionEntrega)</div>
-                                            }
-                                        </div>
-                                    }
-                                </div>
-                            }
-                        </div>
-                    }
-                }
-                else if (r.Estado == "APROBADA")
+                @* Las pendientes están en la pestaña Redirigidas (RedirigidasPanel). *@
+                @if (r.Estado == "APROBADA")
                 {
                     <div class="cp-nota-recibo">Volcada en la cobranza @(r.CobranzaNumero ?? "—")@(string.IsNullOrEmpty(r.RevisadaPor) ? "" : $" por {r.RevisadaPor}").</div>
                 }
@@ -440,11 +391,8 @@
     private int countBanco;
     // 2026-09-26: redirigidas por WhatsApp
     private List<RediPendienteDto> listaRedi = new();
-    private int? rediEligiendo;
-    private string rediBusq = "";
-    private List<ApiClient.TwClienteBuscarDto> rediResultados = new();
-    private bool rediBuscando;
-    private int rediBusqSeq;
+    private int countRedi;
+    private RedirigidasPanel? rediPanel;
     private List<PlataItemDto> banco = new();
     private bool loadingBanco;
     // Rechazar con doble confirmación (modal)
@@ -478,6 +426,7 @@
         await Recargar();
         // 16/12/2026: ?tab=banco&elegir=... — "elegir cliente" de la ventana 🏦 Banco Galicia cae directo en su renglón.
         if (Navigation.Uri.Contains("tab=banco", StringComparison.OrdinalIgnoreCase)) await CambiarTab("BANCO");
+        if (Navigation.Uri.Contains("tab=redi", StringComparison.OrdinalIgnoreCase)) tab = "REDI";
     }
 
     private async Task Recargar()
@@ -494,7 +443,7 @@
             if (filtroHasta.HasValue) alq = alq.Where(a => a.CreatedAt < filtroHasta.Value.Date.AddDays(1)).ToList();
             listaAlq = alq;
             // 2026-09-26: las redirigidas por WhatsApp no tienen repartidor: si se filtra por uno, no van.
-            var redi = repId.HasValue ? new List<RediPendienteDto>() : await Api.GetRediPendientesAsync(tab);
+            var redi = repId.HasValue || tab == "PENDIENTE" ? new List<RediPendienteDto>() : await Api.GetRediPendientesAsync(tab);
             if (filtroDesde.HasValue) redi = redi.Where(x => x.CreatedAt >= filtroDesde.Value.Date).ToList();
             if (filtroHasta.HasValue) redi = redi.Where(x => x.CreatedAt < filtroHasta.Value.Date.AddDays(1)).ToList();
             listaRedi = redi;
@@ -503,7 +452,8 @@
                 .Concat(listaRedi.Select(r => new Fila(null, null, r)))
                 .OrderByDescending(x => x.CreatedAt).ToList();
             var countRep = await Api.GetCountCobranzasPendientesAsync() + await Api.GetCountAlqCobranzasPendientesAsync();
-            countPendientes = countRep + await Api.GetCountRediPendientesAsync();
+            countPendientes = countRep;
+            countRedi = await Api.GetCountRediPendientesAsync();
             // El resumen de "Plata que entró" cuenta repartidores + banco: lo del banco es la resta.
             var res = await Api.GetPlataResumenAsync();
             countBanco = Math.Max(0, (res?.PorVolcar ?? 0) - countRep);
@@ -516,6 +466,7 @@
     {
         tab = t;
         if (t == "GASTOS") return;
+        if (t == "REDI") return;   // se carga sola
         if (t == "BANCO") { await CargarBanco(); return; }
         await Recargar();
     }
@@ -615,44 +566,9 @@
     }
 
     // ─── 2026-09-26: redirigidas por WhatsApp ───
-    private async Task IrACobrarRedi(RediPendienteDto r)
-    {
-        if (r.ClienteId is int cli)
-        {
-            Navigation.NavigateTo($"/cafe/tesoreria/cobranzas?cliente={cli}&rediPendienteId={r.Id}");
-            return;
-        }
-        // El cliente vino escrito con palabras: primero se elige el de verdad.
-        rediEligiendo = rediEligiendo == r.Id ? null : r.Id;
-        rediBusq = r.ClienteTexto ?? "";   // en la versión simple viene vacío: se busca leyendo el mensaje
-        rediResultados = new();
-        await BuscarClientesRedi();
-    }
-
-    private void ElegirClienteRedi(RediPendienteDto r, int clienteId)
-        => Navigation.NavigateTo($"/cafe/tesoreria/cobranzas?cliente={clienteId}&rediPendienteId={r.Id}");
-
-    /// <summary>Busca en el servidor, como el chat. Si se sigue escribiendo, la respuesta vieja se descarta.</summary>
-    private async Task BuscarClientesRedi()
-    {
-        var q = (rediBusq ?? "").Trim();
-        var seq = ++rediBusqSeq;
-        if (q.Length < 2) { rediResultados = new(); rediBuscando = false; return; }
-        await Task.Delay(250);
-        if (seq != rediBusqSeq) return;
-        rediBuscando = true;
-        StateHasChanged();
-        List<ApiClient.TwClienteBuscarDto> res;
-        try { res = await Api.BuscarTwClientesAsync(q, 10); }
-        catch { res = new(); }
-        if (seq != rediBusqSeq) return;
-        rediResultados = res;
-        rediBuscando = false;
-    }
-
     private void PedirRechazarRedi(RediPendienteDto r)
     {
-        rechazarTarget = new RechazoTarget(false, r.Id, r.Importe, r.ClienteNombre ?? $"«{r.ClienteTexto}»", $"redirigida de {r.EnviadoPor}", EsRedi: true);
+        rechazarTarget = new RechazoTarget(false, r.Id, r.Importe, r.ClienteNombre ?? $"«{r.ClienteTexto ?? r.Mensaje}»", $"redirigida de {r.EnviadoPor}", EsRedi: true);
         rechazarMotivo = "";
     }
 
@@ -712,7 +628,11 @@
                 ? await Api.RechazarAlqCobranzaAsync(rechazarTarget.Id, rechazarMotivo, Operator.Current)
                 : await Api.RechazarCobranzaPendienteAsync(rechazarTarget.Id,
                     new RechazarCobranzaPendienteRequest { Motivo = rechazarMotivo, Operador = Operator.Current });
-            if (ok) { ToastService.Info("Rechazada"); rechazarTarget = null; await Recargar(); }
+            if (ok)
+            {
+                ToastService.Info("Rechazada"); rechazarTarget = null;
+                if (tab == "REDI" && rediPanel is not null) await rediPanel.Recargar(); else await Recargar();
+            }
             else ToastService.Error("No se pudo rechazar");
         }
         catch (Exception ex) { ToastService.Error("Error: " + ex.Message); }

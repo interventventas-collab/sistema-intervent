@@ -1,0 +1,54 @@
+@inject ApiClient Api
+@inject ToastService ToastService
+
+@* 18/12/2026 — Qué grupos de WhatsApp Web se leen y si son de gastos o de redirigidas. Va en el ⚙ de Gastos.com y en el de
+   Redirigidas: es la misma configuración. Solo admin. *@
+@if (d is null) { <div style="color:#6b7280;">Cargando…</div> }
+else
+{
+    <b>👥 Grupos de WhatsApp que se leen</b>
+    @foreach (var (g, redi) in Todos)
+    {
+        <div @key="g" style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap; margin-top:0.4rem;">
+            <span style="flex:1; min-width:170px; overflow-wrap:anywhere;">@g</span>
+            <select class="form-input" style="width:auto;" value="@(redi ? "R" : "G")" @onchange='e => Cambiar(g, e.Value?.ToString() == "R")'>
+                <option value="G">Son gastos</option><option value="R">Son redirigidas</option>
+            </select>
+            <button style="border:0; background:none; color:#6b7280; text-decoration:underline; cursor:pointer; font-size:0.82rem;" @onclick="() => Guardar(Todos.Where(x => x.Nombre != g))">sacar</button>
+        </div>
+    }
+    <div style="display:flex; gap:0.4rem; flex-wrap:wrap; margin-top:0.5rem;">
+        <input class="form-input" style="flex:1; min-width:170px;" placeholder="Nombre igual que en WhatsApp" maxlength="120" @bind="nuevo" @bind:event="oninput" />
+        <select class="form-input" style="width:auto;" @bind="nuevoTipo"><option value="G">Son gastos</option><option value="R">Son redirigidas</option></select>
+        <button class="btn btn-secondary" disabled="@string.IsNullOrWhiteSpace(nuevo)" @onclick="Agregar">Agregar</button>
+    </div>
+    <label style="display:flex; gap:0.4rem; align-items:center; margin-top:0.5rem;"><input type="checkbox" checked="@d.Auto" @onchange="e => Mandar(auto: e.Value is true)" /> Leerlos solos cada 1 hora, de 8 a 21</label>
+    <label style="display:flex; gap:0.4rem; align-items:center; margin-top:0.3rem;"><input type="checkbox" checked="@d.Reaccionar" @onchange="e => Mandar(reaccionar: e.Value is true)" /> Poner ✅ en el grupo</label>
+    <div style="color:#6b7280; font-size:0.82rem; margin-top:0.2rem;">A los gastos, cuando entran. A las redirigidas, cuando la cobranza queda cargada. No hace falta escribir "gas" ni "red", y nunca se escriben mensajes.</div>
+}
+
+@code {
+    [Parameter] public EventCallback OnCambio { get; set; }
+    private ApiClient.GrupoEstadoDto? d;
+    private string nuevo = "", nuevoTipo = "G";
+    private List<(string Nombre, bool Redi)> Todos => d!.Grupos.Select(g => (g, false)).Concat((d.GruposRedi ?? new()).Select(g => (g, true))).ToList();
+
+    protected override async Task OnInitializedAsync() => d = await Api.GetGastosGrupoAsync();
+    private async Task<bool> Mandar(List<string>? grupos = null, bool? reaccionar = null, bool? auto = null, List<string>? gruposRedi = null)
+    {
+        var err = await Api.GuardarGastosGrupoConfigAsync(grupos, reaccionar, auto, null, gruposRedi);
+        if (err is not null) ToastService.Error(err); else ToastService.Success("Guardado");
+        d = await Api.GetGastosGrupoAsync() ?? d;
+        await OnCambio.InvokeAsync();
+        return err is null;
+    }
+    private Task<bool> Guardar(IEnumerable<(string Nombre, bool Redi)> l)
+    { var x = l.ToList(); return Mandar(grupos: x.Where(g => !g.Redi).Select(g => g.Nombre).ToList(), gruposRedi: x.Where(g => g.Redi).Select(g => g.Nombre).ToList()); }
+    private Task Cambiar(string g, bool redi) => Guardar(Todos.Select(x => x.Nombre == g ? (g, redi) : x));
+    private async Task Agregar()
+    {
+        var n = nuevo.Trim();
+        if (Todos.Any(x => x.Nombre == n)) { ToastService.Error("Ese grupo ya está en la lista"); return; }
+        if (await Guardar(Todos.Append((n, nuevoTipo == "R")))) nuevo = "";
+    }
+}

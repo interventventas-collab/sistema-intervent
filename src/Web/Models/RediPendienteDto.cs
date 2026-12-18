@@ -28,6 +28,12 @@ public class RediPendienteDto
     public List<RediAdjuntoDto> Adjuntos { get; set; } = new();
     /// <summary>2026-09-26: lo que escribieron por WhatsApp (quién la mandó, a quién le llegó).</summary>
     public string? Mensaje { get; set; }
+    /// <summary>18/12/2026: GRUPO = la trajo el robot del grupo de WhatsApp Web; null = línea fija.</summary>
+    public string? Origen { get; set; }
+    public string? Duda { get; set; }
+    /// <summary>La duda es por repetida: se puede contestar "es la misma".</summary>
+    public bool SePuedeUnir { get; set; }
+    public string? PagadorNombre { get; set; }
 
     /// <summary>Cómo se lee "quién la recibe" en una línea.</summary>
     public string RecibeLeible => RecibeTipo switch

@@ -899,7 +899,13 @@ public class CafeCobranzasController : ControllerBase
             _db.ChangeTracker.Clear();   // por si la estrategia reintenta después de un corte
             await using var tx = await _db.Database.BeginTransactionAsync();
             var r = await CrearCore(req);
-            if (r is OkObjectResult) await tx.CommitAsync();
+            if (r is OkObjectResult)
+            {
+                await tx.CommitAsync();
+                // 18/12/2026: ✅ en el grupo de WhatsApp Web, recién con la cobranza grabada. Si falla, la cobranza queda igual.
+                if (req.RediPendienteId is int rid)
+                    try { await HttpContext.RequestServices.GetRequiredService<GastosGrupoService>().ReaccionarRediAsync(_db, rid); } catch { }
+            }
             else _db.ChangeTracker.Clear();
             return r;
         });

@@ -6,7 +6,7 @@ namespace Web.Services;
 public partial class ApiClient
 {
     public record GrupoEstadoDto(List<string> Grupos, bool Reaccionar, bool Auto, bool FijoApagado, bool Leyendo, string? Aviso, bool AvisoEsError,
-        DateTime? LeidoAt, DateTime? ProximaAt, int ReaccionesPendientes, int ReaccionesFalladas, string? ReaccionError);
+        DateTime? LeidoAt, DateTime? ProximaAt, int ReaccionesPendientes, int ReaccionesFalladas, string? ReaccionError, List<string>? GruposRedi = null);
     public record GrupoCharlaDto(int Id, string Texto, string Quien, DateTime Cuando);
     public record GastoApodoDto(int Id, string Apodo, int ProveedorId, string Proveedor);
     private record GrupoLeyendoDto(bool Leyendo);
@@ -17,8 +17,8 @@ public partial class ApiClient
     public async Task<bool?> GastosGrupoLeyendoAsync()
     { try { return (await GetAsync<GrupoLeyendoDto>($"{GwBase}/grupo/estado"))?.Leyendo; } catch { return null; } }
     public Task<string?> TraerGastosGrupoAsync() => GwEnviarMsg(HttpMethod.Post, $"{GwBase}/grupo/traer", new { });
-    public Task<string?> GuardarGastosGrupoConfigAsync(List<string>? grupos = null, bool? reaccionar = null, bool? auto = null, bool? fijoApagado = null)
-        => GwEnviarMsg(HttpMethod.Put, $"{GwBase}/grupo/config", new { Grupos = grupos, Reaccionar = reaccionar, Auto = auto, FijoApagado = fijoApagado });
+    public Task<string?> GuardarGastosGrupoConfigAsync(List<string>? grupos = null, bool? reaccionar = null, bool? auto = null, bool? fijoApagado = null, List<string>? gruposRedi = null)
+        => GwEnviarMsg(HttpMethod.Put, $"{GwBase}/grupo/config", new { Grupos = grupos, Reaccionar = reaccionar, Auto = auto, FijoApagado = fijoApagado, GruposRedi = gruposRedi });
     public Task<string?> ReaccionesGrupoAsync(bool olvidar) => GwEnviarMsg(HttpMethod.Post, $"{GwBase}/grupo/reacciones?olvidar={(olvidar ? "true" : "false")}", new { });
     public async Task<List<GrupoCharlaDto>> GetGrupoNoTomadosAsync()
     { try { return await GetAsync<List<GrupoCharlaDto>>($"{GwBase}/grupo/no-tomados") ?? new(); } catch { return new(); } }

@@ -9849,3 +9849,13 @@ GO
 IF COL_LENGTH('Cafe_Productos','StockInfinito') IS NULL
     ALTER TABLE Cafe_Productos ADD StockInfinito BIT NOT NULL CONSTRAINT DF_CafeProductos_StockInfinito DEFAULT 0;
 GO
+
+-- 18/12/2026: redirigidas leídas del grupo de WhatsApp Web (Voladoras): lo que dice el comprobante, dudas y repetidas.
+-- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente.
+IF COL_LENGTH('Cafe_RedirigidasPendientes','Origen') IS NULL
+    ALTER TABLE Cafe_RedirigidasPendientes ADD Origen NVARCHAR(10) NULL, Duda NVARCHAR(250) NULL, RepetidaDeId INT NULL,
+        PosibleCobranzaId INT NULL, Operacion NVARCHAR(40) NULL, PagadorNombre NVARCHAR(120) NULL, PagadorCuit NVARCHAR(11) NULL;
+GO
+IF COL_LENGTH('Gastos_GrupoMensajes','RediId') IS NULL
+    ALTER TABLE Gastos_GrupoMensajes ADD RediId INT NULL;
+GO

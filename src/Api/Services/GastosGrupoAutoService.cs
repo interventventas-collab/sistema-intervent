@@ -59,7 +59,7 @@ public class GastosGrupoAutoService : BackgroundService
         using (var scope = _scopes.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            if (!await PrendidaAsync(db, _env) || (await GastosGrupoService.GruposAsync(db)).Count == 0) return;
+            if (!await PrendidaAsync(db, _env) || ((await GastosGrupoService.GruposAsync(db)).Count == 0 && (await GastosGrupoService.GruposRediAsync(db)).Count == 0)) return;
             var s = await db.AppSettings.FirstOrDefaultAsync(x => x.Key == KeyVuelta, stop);
             if (DateTime.TryParse(s?.Value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var u) && u >= hora) { _intentos = 0; return; }
             if (!_grupo.Traer()) return;

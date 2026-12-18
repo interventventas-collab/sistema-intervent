@@ -1386,6 +1386,20 @@ app.post('/whatsapp/grupo/leer', async (req, res) => {
   });
 });
 
+// 18/12/2026 — POST /ocr body: { base64 } -> { texto }. Lee el texto de una foto (comprobantes de las redirigidas) con
+// tesseract, que corre en este mismo contenedor: la foto no sale del servidor. No usa la pantalla de WhatsApp.
+app.post('/ocr', (req, res) => {
+  const { base64 } = req.body || {};
+  if (!base64) return res.status(400).json({ error: 'base64 requerido' });
+  const p = require('child_process').execFile('tesseract', ['-', '-', '-l', 'spa', '--psm', '3'],
+    { timeout: 25000, maxBuffer: 1024 * 1024, env: { ...process.env, OMP_THREAD_LIMIT: '1' } }, (err, out) => {
+      if (err) { console.warn('[ocr]', err.message.split('\n')[0]); return res.status(500).json({ error: 'No se pudo leer la foto' }); }
+      return res.json({ texto: out });
+    });
+  p.stdin.on('error', () => {});
+  p.stdin.end(Buffer.from(base64, 'base64'));
+});
+
 app.post('/whatsapp/grupo/reaccionar', async (req, res) => {
   const { nombre, ids, emoji } = req.body || {};
   if (!nombre || !Array.isArray(ids) || ids.length === 0) return res.status(400).json({ error: 'nombre e ids requeridos' });

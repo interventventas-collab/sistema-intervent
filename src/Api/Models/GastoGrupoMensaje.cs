@@ -27,6 +27,8 @@ public class GastoGrupoMensaje
     /// <summary>NUEVO (recién leído) / VOLCADO (entró a Gastos.com) / CHARLA (no parece un gasto) / DESCARTADO</summary>
     [MaxLength(12)] public string Estado { get; set; } = "NUEVO";
     public int? GastoId { get; set; }
+    /// <summary>18/12/2026: si el grupo es de redirigidas, la redirigida que se armó con este mensaje.</summary>
+    public int? RediId { get; set; }
     /// <summary>Foto: null = la une el sistema sola; 0 = va suelta; otro = Id del mensaje al que la pegaron a mano.</summary>
     public int? UnidoA { get; set; }
     /// <summary>null = no lleva / PENDIENTE / OK / FALLO</summary>

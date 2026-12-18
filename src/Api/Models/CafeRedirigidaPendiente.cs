@@ -48,6 +48,20 @@ public class CafeRedirigidaPendiente
     /// <summary>01/12/2026: mensaje de WhatsApp ("red ...") que la armó, para reaccionarle 👀/✅ y marcarlo en el chat.</summary>
     public int? MensajeWaId { get; set; }
 
+    // 18/12/2026: las que llegan por el grupo de WhatsApp Web (ver RedirigidasGrupoService).
+    /// <summary>null = línea fija / asistente; GRUPO = grupo de WhatsApp Web.</summary>
+    [MaxLength(10)] public string? Origen { get; set; }
+    /// <summary>Aviso para que la miren antes de cargarla (repetida, ya cargada, no coincide…).</summary>
+    [MaxLength(250)] public string? Duda { get; set; }
+    /// <summary>La otra redirigida de la que parece repetida.</summary>
+    public int? RepetidaDeId { get; set; }
+    /// <summary>La cobranza en la que parece que ya se cargó.</summary>
+    public int? PosibleCobranzaId { get; set; }
+    /// <summary>Lo que se leyó de la foto del comprobante.</summary>
+    [MaxLength(40)] public string? Operacion { get; set; }
+    [MaxLength(120)] public string? PagadorNombre { get; set; }
+    [MaxLength(11)] public string? PagadorCuit { get; set; }
+
     public int? CobranzaCreadaId { get; set; }
     [MaxLength(200)] public string? RechazadaMotivo { get; set; }
     [MaxLength(120)] public string? RevisadaPor { get; set; }
