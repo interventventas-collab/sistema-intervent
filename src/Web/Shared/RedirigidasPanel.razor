@@ -1,0 +1,307 @@
+@inject ApiClient Api
+@inject ToastService ToastService
+@inject OperatorService Operator
+@inject NavigationManager Navigation
+@using Web.Models
+@implements IDisposable
+
+@* 18/12/2026 — pedido del dueño: las redirigidas en su propia lista, con las del grupo de WhatsApp Web "Voladoras…".
+   Maqueta aprobada: scratchpad/Voladoras_redirigidas_PROPUESTA.png
+   El importe se lee de la foto; el cliente y a quién le llegó se proponen y se pueden cambiar. "Cargar cobranza" abre la
+   cobranza de siempre, precargada: no se descuenta nada hasta guardarla, y ahí se le pone el ✅ en el grupo. *@
+
+<style>
+    .rd { background:#fff; border-radius:10px; padding:0.9rem 1.1rem 1.1rem; box-shadow:0 1px 4px rgba(0,0,0,.07); font-size:0.9rem; }
+    .rd-top { display:flex; justify-content:space-between; align-items:center; gap:0.6rem; flex-wrap:wrap; }
+    .rd-g { color:#6b7280; font-size:0.8rem; }
+    .rd-w { color:#b45309; font-size:0.8rem; margin-top:0.1rem; }
+    .rd-b { border:1px solid #d1d5db; background:#fff; border-radius:6px; padding:0.38rem 0.7rem; font-size:0.85rem; cursor:pointer; white-space:nowrap; color:#374151; }
+    .rd-b.ok { background:#16a34a; border-color:#16a34a; color:#fff; font-weight:600; }
+    .rd-b:disabled { opacity:.5; cursor:default; }
+    .rd-lk { border:0; background:none; color:inherit; text-decoration:underline; cursor:pointer; font-size:inherit; padding:0; }
+    .rd-h, .rd-r { display:grid; grid-template-columns:46px minmax(0,1fr) 205px 180px 125px 132px 58px; gap:0.7rem; align-items:center; }
+    .rd-h { color:#6b7280; font-size:0.8rem; padding:0.7rem 0 0.2rem; }
+    .rd-r { padding:0.6rem 0; border-bottom:1px solid #f0f1f4; }
+    .rd-t { font-weight:600; white-space:pre-line; overflow-wrap:anywhere; }
+    .rd-f { width:44px; height:44px; object-fit:cover; object-position:top; border:1px solid #d1d5db; border-radius:6px; cursor:zoom-in; display:block; }
+    .rd-s { width:100%; border:1px solid #d1d5db; border-radius:6px; padding:0.38rem 0.5rem; font-size:0.85rem; background:#fff; text-align:left; cursor:pointer; color:#111827; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .rd-s.falta { color:#9ca3af; }
+    .rd-i { text-align:right; font-weight:700; font-size:1.02rem; font-variant-numeric:tabular-nums; border:0; background:none; cursor:pointer; padding:0; width:100%; color:#111827; }
+    .rd-in { width:100%; border:2px solid #d97706; border-radius:6px; padding:0.32rem 0.45rem; text-align:right; font-size:0.85rem; }
+    .rd-op { position:absolute; z-index:20; right:0; top:100%; width:min(460px, 88vw); max-height:320px; overflow-y:auto; background:#fff; border:1px solid #e5e7eb; border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.12); }
+    .rd-op div { padding:0.4rem 0.6rem; border-bottom:1px solid #f3f4f6; font-size:0.85rem; cursor:pointer; }
+    .rd-zoom { position:fixed; inset:0; background:rgba(0,0,0,.75); display:flex; align-items:center; justify-content:center; z-index:3000; cursor:zoom-out; }
+    .rd-zoom img { max-width:94vw; max-height:92vh; border-radius:8px; }
+    .rd-l { display:none; }
+    @@media (max-width: 1000px) {
+        .rd-h { display:none; }
+        .rd-r { grid-template-columns:46px minmax(0,1fr); align-items:start; }
+        .rd-r > div:nth-child(n+3) { grid-column:2; }
+        .rd-l { display:block; color:#6b7280; font-size:0.75rem; margin-bottom:0.1rem; }
+        .rd-i { text-align:left; } .rd-op { left:0; right:auto; }
+    }
+</style>
+
+<div class="rd">
+    <div class="rd-top">
+        <div class="rd-g">El cliente le pagó directo a un proveedor o a un empleado.</div>
+        @if (grupo is { Grupos.Count: > 0 })
+        {
+            <div class="rd-top">
+                <span class="rd-g" title="@string.Join(" · ", grupo.Grupos)">
+                    @(leyendo ? "Leyendo el grupo…" : grupo.LeidoAt is DateTime l ? $"Grupo leído {Cuando(l)}" : "Grupo sin leer todavía")@(leyendo ? "" : grupo.ProximaAt is DateTime p ? $" · próxima {Cuando(p)}" : " · lectura automática apagada")
+                </span>
+                <button class="rd-b" disabled="@leyendo" @onclick="Traer">@(leyendo ? "Leyendo…" : "↻ Traer ahora")</button>
+                @if (EsAdmin) { <button class="rd-b" title="Grupos que se leen" @onclick="() => config = !config">⚙</button> }
+            </div>
+        }
+        else if (EsAdmin) { <button class="rd-b" title="Grupos que se leen" @onclick="() => config = !config">⚙</button> }
+    </div>
+    @if (config) { <div style="border:1px solid #e5e7eb; border-radius:10px; padding:0.8rem 1rem; margin-top:0.7rem;"><GruposQueSeLeen OnCambio="CargarGrupo" /></div> }
+
+    @if (lista is null) { <p class="rd-g">Cargando…</p> }
+    else if (lista.Count == 0) { <p class="rd-g" style="text-align:center; padding:1.6rem 0;">No hay redirigidas para cargar.</p> }
+    else
+    {
+        <div class="rd-h"><div></div><div>Lo que mandaron</div><div>Cliente que pagó</div><div>A quién le llegó</div><div style="text-align:right;">Importe</div><div></div><div></div></div>
+        @foreach (var r in lista)
+        {
+            var foto = r.Adjuntos.FirstOrDefault(a => a.EsImagen);
+            <div class="rd-r" @key="r.Id">
+                <div>@if (foto is not null) { <img class="rd-f" src="@foto.Url" title="Ver grande" @onclick="() => zoom = foto.Url" /> }</div>
+                <div>
+                    <div class="rd-t">@(string.IsNullOrWhiteSpace(r.Mensaje) ? (r.ClienteTexto ?? "Solo mandaron la foto") : r.Mensaje)</div>
+                    <div class="rd-g">@(r.EnviadoPor ?? "—") · @Cuando(r.CreatedAt) · @(r.Origen == "GRUPO" ? "grupo" : "línea fija")</div>
+                    @if (!string.IsNullOrEmpty(r.PagadorNombre)) { <div class="rd-g">Transfirió @r.PagadorNombre</div> }
+                    @foreach (var a in r.Adjuntos.Where(x => !x.EsImagen)) { <div class="rd-g"><a href="@a.Url" target="_blank">📎 @a.NombreOriginal</a></div> }
+                    @foreach (var a in r.Adjuntos.Where(x => x.EsImagen).Skip(1)) { <button class="rd-lk rd-g" @onclick="() => zoom = a.Url">otra foto</button> }
+                    @if (!string.IsNullOrEmpty(r.Duda))
+                    {
+                        <div class="rd-w">@r.Duda ·
+                            @if (r.SePuedeUnir) { <button class="rd-lk" disabled="@ocupado" @onclick="() => Hacer(Api.RediEsLaMismaAsync(r.Id, Operator.Current), NoQuedaRepetida)">es la misma</button> <text> · </text> }
+                            <button class="rd-lk" disabled="@ocupado" @onclick="() => Hacer(Api.RediSinDudaAsync(r.Id), null)">@(r.SePuedeUnir ? "es otra" : "está bien")</button>
+                        </div>
+                    }
+                    else if (Falta(r) is { } f) { <div class="rd-w">@f</div> }
+                </div>
+                <div style="position:relative;">
+                    <span class="rd-l">Cliente que pagó</span>
+                    @if (eligiendo == r.Id)
+                    {
+                        <input class="rd-s" style="cursor:text;" placeholder="Nombre, dirección, teléfono o CUIT" @bind="busq" @bind:event="oninput" @bind:after="Buscar" />
+                        <div class="rd-op">
+                            @foreach (var c in resultados)
+                            {
+                                <div @onclick="() => ElegirCliente(r, c.Id)"><b>@c.Nombre</b><ClienteRS Nombre="@c.Nombre" RazonSocial="@c.RazonSocial" /><br /><span class="rd-g">@Direccion(c)</span></div>
+                            }
+                            @if (resultados.Count == 0) { <div class="rd-g" style="cursor:default;">@(buscando ? "Buscando…" : (busq ?? "").Trim().Length < 2 ? "Escribí para buscar" : "Sin resultados. Probá con otro dato.")</div> }
+                            <div class="rd-g" @onclick="() => eligiendo = null">Cerrar</div>
+                        </div>
+                    }
+                    else { <button class="rd-s @(r.ClienteId is null ? "falta" : "")" title="@r.ClienteNombre" @onclick="() => AbrirCliente(r)">@(r.ClienteNombre ?? "elegir cliente")</button> }
+                </div>
+                <div>
+                    <span class="rd-l">A quién le llegó</span>
+                    <select class="rd-s @(ClaveRecibe(r) == "" ? "falta" : "")" value="@ClaveRecibe(r)" @onchange="e => ElegirRecibe(r, e.Value?.ToString())">
+                        <option value="">@(string.IsNullOrEmpty(r.RecibeTexto) ? "elegir" : $"elegir ({r.RecibeTexto})")</option>
+                        <optgroup label="Proveedores">@foreach (var p in provs) { <option value="@($"P{p.Id}")">@p.Nombre</option> }</optgroup>
+                        <optgroup label="Empleados">@foreach (var d in emps) { <option value="@($"E{d.EmpleadoId}")">@d.Nombre</option> }</optgroup>
+                        <option value="V">A nadie · queda en la privada</option>
+                    </select>
+                </div>
+                <div>
+                    <span class="rd-l">Importe</span>
+                    @if (r.Importe <= 0 || editaImporte == r.Id)
+                    {
+                        <input class="rd-in" placeholder="importe" inputmode="decimal" value="@(r.Importe > 0 ? r.Importe.ToString("0.##", Ar) : "")" @onchange="e => PonerImporte(r, e.Value?.ToString())" />
+                    }
+                    else { <button class="rd-i" title="Tocá para corregirlo" @onclick="() => editaImporte = r.Id">$@r.Importe.ToString(r.Importe % 1 == 0 ? "N0" : "N2", Ar)</button> }
+                </div>
+                <div><button class="rd-b @(Lista(r) ? "ok" : "")" style="width:100%;" disabled="@ocupado" @onclick="() => Cargar(r)">Cargar cobranza</button></div>
+                <div><button class="rd-lk rd-g" title="No va: la saca de la lista. Queda en Rechazadas y se puede restaurar" @onclick="() => OnRechazar.InvokeAsync(r)">rechazar</button></div>
+            </div>
+        }
+        <div class="rd-g" style="margin-top:0.6rem;">"Cargar cobranza" abre la cobranza de siempre, ya completa y con la foto. No se descuenta nada hasta que la guardás@(grupo is { Grupos.Count: > 0 } ? "; ahí se le pone el ✅ en el grupo" : "").</div>
+    }
+
+    @if (charla.Count > 0)
+    {
+        <div style="margin-top:0.9rem;">
+            <button class="rd-lk rd-g" @onclick="() => verCharla = !verCharla">Mensajes del grupo que no se tomaron (@charla.Count)</button>
+            @if (verCharla)
+            {
+                @foreach (var m in charla)
+                {
+                    <div @key="m.Id" style="display:flex; justify-content:space-between; gap:0.6rem; align-items:center; padding:0.4rem 0; border-bottom:1px solid #f0f1f4;">
+                        <div style="overflow-wrap:anywhere;">@m.Texto <span class="rd-g">· @m.Quien · @Cuando(m.Cuando)</span></div>
+                        <button class="rd-b" disabled="@ocupado" @onclick="() => Hacer(Api.MensajeEsRedirigidaAsync(m.Id), null)">Es una redirigida</button>
+                    </div>
+                }
+            }
+        </div>
+    }
+</div>
+
+@if (zoom is not null) { <div class="rd-zoom" @onclick="() => zoom = null"><img src="@zoom" /></div> }
+
+@code {
+    [Parameter] public bool EsAdmin { get; set; }
+    [Parameter] public EventCallback<int> OnPendientes { get; set; }
+    [Parameter] public EventCallback<RediPendienteDto> OnRechazar { get; set; }
+
+    private const string NoQuedaRepetida = "Listo, quedó una sola";
+    private static readonly System.Globalization.CultureInfo Ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
+    private List<RediPendienteDto>? lista;
+    private List<CafeProveedorRedirDto> provs = new();
+    private List<CafeDestinatarioDto> emps = new();
+    private List<ApiClient.GrupoCharlaDto> charla = new();
+    private ApiClient.RediGrupoEstadoDto? grupo;
+    private bool leyendo, ocupado, config, verCharla, buscando;
+    private string? zoom, busq;
+    private int? eligiendo, editaImporte;
+    private int seq;
+    private List<ApiClient.TwClienteBuscarDto> resultados = new();
+    private readonly CancellationTokenSource fin = new();
+    public void Dispose() => fin.Cancel();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var p = Api.GetCafeProveedoresRedirigidoAsync(); var d = Api.GetCafeDestinatariosAsync();
+        await Task.WhenAll(Recargar(), CargarGrupo());
+        try { provs = await p; } catch { }
+        try { emps = await d ?? new(); } catch { }
+        if (grupo?.Leyendo == true) _ = Esperar(false);
+        _ = Mirar();
+    }
+
+    public async Task Recargar()
+    {
+        try { lista = await Api.GetRediPendientesAsync("PENDIENTE"); } catch { lista ??= new(); }
+        charla = await Api.GetRediNoTomadosAsync();
+        await OnPendientes.InvokeAsync(lista.Count);
+        StateHasChanged();
+    }
+    private async Task CargarGrupo() => grupo = await Api.GetRediGrupoAsync() ?? grupo;
+
+    private async Task Mirar()
+    {
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(60_000, fin.Token);
+                if (leyendo) continue;
+                var antes = grupo?.LeidoAt;
+                await CargarGrupo();
+                if (grupo?.Leyendo == true) await Esperar(false);
+                else if (grupo?.LeidoAt != antes && eligiendo is null && editaImporte is null) await Recargar();
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task Traer()
+    {
+        leyendo = true;
+        if (await Api.TraerRediGrupoAsync() is { } err) { leyendo = false; ToastService.Error(err); return; }
+        await Esperar(true);
+    }
+    private async Task Esperar(bool avisar)
+    {
+        leyendo = true; StateHasChanged();
+        try
+        {
+            for (var i = 0; i < 400; i++)
+            {
+                await Task.Delay(2000, fin.Token);
+                if (await Api.GetRediGrupoAsync() is { } g && !g.Leyendo) { grupo = g; break; }
+            }
+        }
+        catch (OperationCanceledException) { return; }
+        leyendo = false;
+        if (avisar && grupo?.Aviso is { } a) { if (grupo.AvisoEsError) ToastService.Error(a); else ToastService.Success(a); }
+        await Recargar();
+    }
+
+    private async Task<bool> Hacer(Task<string?> t, string? ok)
+    {
+        ocupado = true;
+        try
+        {
+            if (await t is { } err) { ToastService.Error(err); return false; }
+            if (ok is not null) ToastService.Success(ok);
+            await Recargar();
+            return true;
+        }
+        finally { ocupado = false; }
+    }
+
+    private static string ClaveRecibe(RediPendienteDto r) => r.RecibeTipo switch { "PROVEEDOR" => $"P{r.ProveedorId}", "EMPLEADO" => $"E{r.EmpleadoId}", "PRIVADA" => "V", _ => "" };
+    private static bool Lista(RediPendienteDto r) => r.ClienteId is not null && ClaveRecibe(r) != "" && r.Importe > 0 && string.IsNullOrEmpty(r.Duda);
+    private static string? Falta(RediPendienteDto r)
+    {
+        if (r.Importe <= 0) return r.Adjuntos.Count > 0 ? "No pude leer el importe: mirá la foto" : "No dice el importe y no hay foto";
+        var c = r.ClienteId is null; var q = ClaveRecibe(r) == "";
+        return c && q ? "Falta elegir el cliente y a quién le llegó" : c ? "Falta elegir el cliente" : q ? "Falta elegir a quién le llegó" : null;
+    }
+
+    private async Task AbrirCliente(RediPendienteDto r)
+    {
+        eligiendo = r.Id; resultados = new();
+        busq = r.ClienteNombre is null ? r.ClienteTexto ?? "" : "";
+        await Buscar();
+    }
+    /// <summary>Busca en el servidor, como el chat. Si se sigue escribiendo, la respuesta vieja se descarta.</summary>
+    private async Task Buscar()
+    {
+        var q = (busq ?? "").Trim(); var s = ++seq;
+        if (q.Length < 2) { resultados = new(); buscando = false; return; }
+        buscando = true;
+        await Task.Delay(250);
+        if (s != seq) return;
+        List<ApiClient.TwClienteBuscarDto> res;
+        try { res = await Api.BuscarTwClientesAsync(q, 10); } catch { res = new(); }
+        if (s != seq) return;
+        resultados = res; buscando = false;
+    }
+    private static string Direccion(ApiClient.TwClienteBuscarDto c)
+    {
+        var d = DomicilioTexto.Elegir(c.Direccion, c.Localidad, c.DomicilioEntrega, c.LocalidadEntrega);
+        return string.Join(" · ", new[] { d.Direccion, DomicilioTexto.Puntos(d.Localidad, c.Ciudad, c.Cp), c.Cuit ?? "" }.Where(x => !string.IsNullOrWhiteSpace(x)));
+    }
+    private async Task ElegirCliente(RediPendienteDto r, int clienteId) { eligiendo = null; await Hacer(Api.GuardarRediDatosAsync(r.Id, clienteId: clienteId), null); }
+    private async Task ElegirRecibe(RediPendienteDto r, string? v)
+    {
+        if (string.IsNullOrEmpty(v)) { await Recargar(); return; }
+        var id = v.Length > 1 ? int.Parse(v[1..]) : 0;
+        await Hacer(v[0] switch
+        {
+            'P' => Api.GuardarRediDatosAsync(r.Id, recibeTipo: "PROVEEDOR", proveedorId: id),
+            'E' => Api.GuardarRediDatosAsync(r.Id, recibeTipo: "EMPLEADO", empleadoId: id),
+            _ => Api.GuardarRediDatosAsync(r.Id, recibeTipo: "PRIVADA"),
+        }, null);
+    }
+    private async Task PonerImporte(RediPendienteDto r, string? texto)
+    {
+        var t = (texto ?? "").Replace("$", "").Replace(" ", "");
+        // "180.000" son miles; "180000,50" y "1500.5" llevan centavos.
+        if (System.Text.RegularExpressions.Regex.IsMatch(t, @"^\d+\.\d{1,2}$")) t = t.Replace('.', ',');
+        if (!decimal.TryParse(t.Replace(".", ""), System.Globalization.NumberStyles.AllowDecimalPoint, Ar, out var v) || v <= 0) { ToastService.Error("Revisá el importe"); return; }
+        if (await Hacer(Api.GuardarRediDatosAsync(r.Id, importe: v), null)) editaImporte = null;
+    }
+
+    private async Task Cargar(RediPendienteDto r)
+    {
+        if (r.Importe <= 0) { ToastService.Error("Primero poné el importe"); return; }
+        if (r.ClienteId is int c) { Navigation.NavigateTo($"/cafe/tesoreria/cobranzas?cliente={c}&rediPendienteId={r.Id}"); return; }
+        ToastService.Info("Elegí el cliente que pagó");
+        await AbrirCliente(r);
+    }
+
+    private static string Cuando(DateTime utc)
+    {
+        var x = utc.ToArTime(); var hoy = FechaPalabras.HoyAr;
+        return (x.Date == hoy ? "" : x.Date == hoy.AddDays(-1) ? "ayer " : x.Date == hoy.AddDays(1) ? "mañana " : x.ToString("dd/MM") + " ") + x.ToString("HH:mm");
+    }
+}

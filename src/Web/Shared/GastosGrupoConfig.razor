@@ -8,15 +8,7 @@
     {
         <div class="gw-conf2">
             <div>
-                <b>👥 Grupo de WhatsApp</b>
-                @foreach (var g in d.Grupos) { <div>@g <button class="gw-lk" @onclick="() => Guardar(grupos: d.Grupos.Where(x => x != g).ToList())">sacar</button></div> }
-                <div class="gw-comin">
-                    <input class="form-input" placeholder="Nombre igual que en WhatsApp" maxlength="120" @bind="nuevo" @bind:event="oninput" />
-                    <button class="gw-btn" disabled="@string.IsNullOrWhiteSpace(nuevo)" @onclick="Agregar">Agregar</button>
-                </div>
-                <label><input type="checkbox" checked="@d.Auto" @onchange="e => Guardar(auto: e.Value is true)" /> Leerlo solo cada 1 hora, de 8 a 21</label>
-                <label><input type="checkbox" checked="@d.Reaccionar" @onchange="e => Guardar(reaccionar: e.Value is true)" /> Poner ✅ en el grupo cuando el gasto entra</label>
-                <div class="gw-sub">En el grupo no hace falta escribir "gas". Nunca se escriben mensajes.</div>
+                <GruposQueSeLeen OnCambio="OnCambio" />
                 <b style="display:block; margin-top:0.9rem;">☎ Línea fija (11 2081-2933)</b>
                 <label><input type="checkbox" checked="@(!d.FijoApagado)" @onchange="e => Guardar(fijoApagado: e.Value is not true)" /> Los "gas" de la línea fija también entran</label>
                 <div class="gw-sub">Si lo apagás, los que manden ahí no se pierden: quedan en Más → Sin cargar. Las redirigidas ("red") siguen igual.</div>
@@ -35,17 +27,15 @@
     [Parameter] public EventCallback OnCambio { get; set; }
     private ApiClient.GrupoEstadoDto? d;
     private List<ApiClient.GastoApodoDto> apodos = new();
-    private string nuevo = "";
 
     protected override async Task OnInitializedAsync() { d = await Api.GetGastosGrupoAsync(); apodos = await Api.GetGastoApodosAsync(); }
-    private async Task Guardar(List<string>? grupos = null, bool? reaccionar = null, bool? auto = null, bool? fijoApagado = null)
+    private async Task Guardar(bool? fijoApagado = null)
     {
-        var err = await Api.GuardarGastosGrupoConfigAsync(grupos, reaccionar, auto, fijoApagado);
+        var err = await Api.GuardarGastosGrupoConfigAsync(fijoApagado: fijoApagado);
         if (err is not null) ToastService.Error(err); else ToastService.Success("Guardado");
         d = await Api.GetGastosGrupoAsync() ?? d;
         await OnCambio.InvokeAsync();
     }
-    private async Task Agregar() { var n = nuevo.Trim(); nuevo = ""; await Guardar(grupos: d!.Grupos.Append(n).Distinct().ToList()); }
     private async Task Sacar(int id)
     {
         var err = await Api.SacarGastoApodoAsync(id);

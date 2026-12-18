@@ -23,6 +23,9 @@ namespace Api.Services;
 public class GastosGrupoService
 {
     public const string KeyGrupos = "gasto.grupos";
+    /// <summary>18/12/2026: grupos cuyos mensajes son REDIRIGIDAS (ver RedirigidasGrupoService), no gastos.</summary>
+    public const string KeyGruposRedi = "gasto.grupos_redi";
+    public static readonly string[] GruposRediDefault = { "Voladoras varias a proveedores y varios" };
     public const string KeyReaccionar = "gasto.grupo_reacciones";
     /// <summary>Lectura cada 1 hora: "1" / "0". Sin fila: prendida en producción, apagada en la versión de prueba
     /// (para que la de prueba no ande tocando el grupo de verdad).</summary>
@@ -55,6 +58,29 @@ public class GastosGrupoService
         var v = (await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == KeyGrupos))?.Value;
         if (v is null) return GruposDefault.ToList();
         try { return JsonSerializer.Deserialize<List<string>>(v) ?? new(); } catch { return new(); }
+    }
+
+    public static async Task<List<string>> GruposRediAsync(AppDbContext db)
+    {
+        var v = (await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == KeyGruposRedi))?.Value;
+        if (v is null) return GruposRediDefault.ToList();
+        try { return JsonSerializer.Deserialize<List<string>>(v) ?? new(); } catch { return new(); }
+    }
+
+    /// <summary>Lee el texto de una foto con el lector del robot (corre en este servidor: el comprobante no sale de acá).
+    /// null si no se pudo: la redirigida entra igual, sin importe.</summary>
+    private async Task<string?> LeerFotoAsync(string url)
+    {
+        try
+        {
+            var path = Path.Combine(UploadsDir, Path.GetFileName(url));
+            if (!File.Exists(path)) return null;
+            using var robot = Robot();
+            robot.Timeout = TimeSpan.FromSeconds(40);
+            var r = await robot.PostAsJsonAsync("/ocr", new { base64 = Convert.ToBase64String(await File.ReadAllBytesAsync(path)) });
+            return r.IsSuccessStatusCode ? (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("texto").GetString() : null;
+        }
+        catch (Exception ex) { _log.LogWarning(ex, "[redi grupo] leer foto"); return null; }
     }
 
     /// <summary>Arranca la lectura. false si ya había una en curso.</summary>
@@ -96,7 +122,8 @@ public class GastosGrupoService
     {
         using var scope = _scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var grupos = await GruposAsync(db);
+        var deRedi = await GruposRediAsync(db);
+        var grupos = (await GruposAsync(db)).Concat(deRedi).Distinct().ToList();
         if (grupos.Count == 0) { Aviso = "Agregá el nombre del grupo"; AvisoEsError = true; return; }
         var partes = new List<string>(); var error = false; var nuevos = 0;
         foreach (var g in grupos)
@@ -111,7 +138,8 @@ public class GastosGrupoService
             }
         }
         // Lo que se haya podido leer entra igual, aunque un grupo haya fallado.
-        var e = await EntrarAsync(db);
+        var e = await EntrarAsync(db, deRedi);
+        var redis = await RedirigidasGrupoService.EntrarAsync(db, deRedi, LeerFotoAsync);
         if (!error)
         {
             LeidoAt = DateTime.UtcNow;
@@ -121,7 +149,8 @@ public class GastosGrupoService
             await db.SaveChangesAsync();
         }
         if (e.Entraron > 0) partes.Insert(0, e.Entraron == 1 ? "Entró 1 gasto" : $"Entraron {e.Entraron} gastos");
-        else if (!error) partes.Insert(0, "No hay gastos nuevos");
+        if (redis > 0) partes.Insert(0, redis == 1 ? "Entró 1 redirigida" : $"Entraron {redis} redirigidas");
+        if (e.Entraron == 0 && redis == 0 && !error) partes.Insert(0, "No hay nada nuevo");
         if (e.Juntados > 0) partes.Add(e.Juntados == 1 ? "1 ya había llegado por la línea fija" : $"{e.Juntados} ya habían llegado por la línea fija");
         if (e.Esperan > 0) partes.Add("hay una foto recién mandada sin texto: entra en la próxima lectura");
         Aviso = string.Join(" · ", partes);
@@ -160,6 +189,7 @@ public class GastosGrupoService
                     v.Fotos = await GuardarFotosAsync(db, m); v.SinFoto = false;
                     if (v.GastoId is int gid && await db.GastosWhatsApp.FirstOrDefaultAsync(g => g.Id == gid) is { } gasto)
                         await PegarFotosAsync(db, gasto, FotosDe(v));
+                    if (v.RediId is int rid) await RedirigidasGrupoService.CompletarFotoAsync(db, rid, FotosDe(v), LeerFotoAsync);
                 }
                 continue;
             }
@@ -243,12 +273,13 @@ public class GastosGrupoService
     }
 
     /// <summary>Pasa a "Para aprobar" todo lo leído y todavía no pasado. Uno por uno: si algo falla, lo demás ya quedó.</summary>
-    public static async Task<Entrada> EntrarAsync(AppDbContext db)
+    public static async Task<Entrada> EntrarAsync(AppDbContext db, List<string>? menos = null)
     {
+        menos ??= await GruposRediAsync(db);
         await GastoWhatsAppService.RefrescarPalabrasAsync(db);
         var reaccionar = (await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == KeyReaccionar))?.Value != "0";
         var ahora = DateTime.UtcNow;
-        var nuevos = await db.GastosGrupoMensajes.Where(m => m.Estado == "NUEVO").ToListAsync();
+        var nuevos = await db.GastosGrupoMensajes.Where(m => m.Estado == "NUEVO" && !menos.Contains(m.Grupo)).ToListAsync();
         if (nuevos.Count == 0) return new(0, 0, 0);
 
         // Foto suelta que llegó después de la lectura anterior: su texto ya es un gasto. Se pega si es el más cercano.
@@ -340,6 +371,20 @@ public class GastosGrupoService
         var ms = await db.GastosGrupoMensajes.Where(m => m.GastoId == gastoId && m.Reaccion == null && m.Cuando >= desde).ToListAsync();
         if (ms.Count == 0 || await db.GastosGrupoMensajes.AnyAsync(m => m.GastoId == gastoId && m.Reaccion != null)) return;
         (ms.FirstOrDefault(m => m.Texto != "") ?? ms[0]).Reaccion = "PENDIENTE";
+        await db.SaveChangesAsync();
+        MandarReacciones();
+    }
+
+    /// <summary>18/12/2026: ✅ a la redirigida del grupo cuando su cobranza ya quedó cargada.</summary>
+    public async Task ReaccionarRediAsync(AppDbContext db, int rediId)
+    {
+        if ((await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == KeyReaccionar))?.Value == "0") return;
+        var ms = await db.GastosGrupoMensajes.Where(m => m.RediId == rediId).OrderBy(m => m.Cuando).ToListAsync();
+        if (ms.Count == 0 || ms.Any(m => m.Reaccion != null)) return;
+        // El que dice de quién es; si no hay, el primero. Más viejo que 10 días no se toca: habría que subir mucho la charla.
+        var m = ms.FirstOrDefault(x => RedirigidasGrupoService.Partir(x.Texto).Recibe is not null) ?? ms[0];
+        if (m.Cuando < DateTime.UtcNow.AddDays(-10)) return;
+        m.Reaccion = "PENDIENTE";
         await db.SaveChangesAsync();
         MandarReacciones();
     }

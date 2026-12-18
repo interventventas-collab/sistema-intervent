@@ -15,7 +15,7 @@ public partial class GastosWhatsAppController
     private GastosGrupoService Grupo => HttpContext.RequestServices.GetRequiredService<GastosGrupoService>();
 
     public record GrupoEstadoDto(List<string> Grupos, bool Reaccionar, bool Auto, bool FijoApagado, bool Leyendo, string? Aviso, bool AvisoEsError,
-        DateTime? LeidoAt, DateTime? ProximaAt, int ReaccionesPendientes, int ReaccionesFalladas, string? ReaccionError);
+        DateTime? LeidoAt, DateTime? ProximaAt, int ReaccionesPendientes, int ReaccionesFalladas, string? ReaccionError, List<string>? GruposRedi = null);
 
     [HttpGet("grupo")]
     public async Task<IActionResult> GrupoVer([FromServices] IHostEnvironment env)
@@ -30,7 +30,7 @@ public partial class GastosWhatsAppController
         return Ok(new GrupoEstadoDto(await GastosGrupoService.GruposAsync(_db), sets.GetValueOrDefault(GastosGrupoService.KeyReaccionar) != "0", auto,
             await GastoWhatsAppService.FijoApagadoAsync(_db), s.Leyendo, s.Aviso, s.AvisoEsError, leido,
             auto ? GastosGrupoAutoService.Proxima(DateTime.UtcNow) : null,
-            await _db.GastosGrupoMensajes.CountAsync(m => m.Reaccion == "PENDIENTE"), fallo.Count, fallo.FirstOrDefault()));
+            await _db.GastosGrupoMensajes.CountAsync(m => m.Reaccion == "PENDIENTE"), fallo.Count, fallo.FirstOrDefault(), await GastosGrupoService.GruposRediAsync(_db)));
     }
 
     [HttpGet("grupo/estado")]
@@ -39,13 +39,17 @@ public partial class GastosWhatsAppController
     [HttpPost("grupo/traer")]
     public IActionResult GrupoTraer() { Grupo.Traer(); return Ok(); }   // si ya estaba leyendo, la pantalla espera a esa
 
-    public record GrupoConfigRequest(List<string>? Grupos, bool? Reaccionar, bool? Auto = null, bool? FijoApagado = null);
+    public record GrupoConfigRequest(List<string>? Grupos, bool? Reaccionar, bool? Auto = null, bool? FijoApagado = null, List<string>? GruposRedi = null);
     [HttpPut("grupo/config")]
     public async Task<IActionResult> GrupoConfig([FromBody] GrupoConfigRequest r)
     {
-        if (r.Grupos is not null)
-            await GuardarSettingAsync(GastosGrupoService.KeyGrupos, JsonSerializer.Serialize(
-                r.Grupos.Select(g => (g ?? "").Trim()).Where(g => g.Length is > 0 and <= 120).Distinct().ToList()));
+        static List<string> Limpios(List<string> l) => l.Select(g => (g ?? "").Trim()).Where(g => g.Length is > 0 and <= 120).Distinct().ToList();
+        // Un grupo es de gastos o de redirigidas, nunca de los dos.
+        if (r.Grupos is not null && Limpios(r.Grupos).Intersect(r.GruposRedi is { } gr ? Limpios(gr) : await GastosGrupoService.GruposRediAsync(_db)).Any()
+            || r.Grupos is null && r.GruposRedi is not null && Limpios(r.GruposRedi).Intersect(await GastosGrupoService.GruposAsync(_db)).Any())
+            return BadRequest(new { message = "Ese grupo ya está en la lista" });
+        if (r.Grupos is not null) await GuardarSettingAsync(GastosGrupoService.KeyGrupos, JsonSerializer.Serialize(Limpios(r.Grupos)));
+        if (r.GruposRedi is not null) await GuardarSettingAsync(GastosGrupoService.KeyGruposRedi, JsonSerializer.Serialize(Limpios(r.GruposRedi)));
         if (r.Reaccionar is bool b) await GuardarSettingAsync(GastosGrupoService.KeyReaccionar, b ? "1" : "0");
         if (r.Auto is bool a) await GuardarSettingAsync(GastosGrupoService.KeyAuto, a ? "1" : "0");
         if (r.FijoApagado is bool f) await GuardarSettingAsync(GastoWhatsAppService.KeyFijoApagado, f ? "1" : "0");
@@ -57,9 +61,12 @@ public partial class GastosWhatsAppController
     public record GrupoCharlaDto(int Id, string Texto, string Quien, DateTime Cuando);
     [HttpGet("grupo/no-tomados")]
     public async Task<IActionResult> GrupoNoTomados()
-        => Ok((await _db.GastosGrupoMensajes.AsNoTracking().Where(m => m.Estado == "CHARLA" || m.Estado == "DESCARTADO")
+    {
+        var redi = await GastosGrupoService.GruposRediAsync(_db);
+        return Ok((await _db.GastosGrupoMensajes.AsNoTracking().Where(m => (m.Estado == "CHARLA" || m.Estado == "DESCARTADO") && !redi.Contains(m.Grupo))
                 .OrderByDescending(m => m.Cuando).Take(60).ToListAsync())
             .Select(m => new GrupoCharlaDto(m.Id, m.Texto == "" ? "(foto)" : m.Texto, m.Mio ? "Esta línea" : m.Autor ?? "?", m.Cuando)).ToList());
+    }
 
     [HttpPost("grupo/{id:int}/es-gasto")]
     public async Task<IActionResult> GrupoEsGasto(int id)
