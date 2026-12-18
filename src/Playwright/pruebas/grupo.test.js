@@ -36,6 +36,14 @@ const { armarPagina, GRUPO } = require('./wa-simulado');
   x = await reaccionarGrupo(page, { nombre: GRUPO, ids: ['A041'] }, { pausa });
   assert.strictEqual(x[0].detalle, 'ya-estaba', 'no saca la reaccion al repetir');
   assert.deepStrictEqual(await page.evaluate(() => window.reacciones), { A041: '✅', A040: '✅' });
+  // Como en WhatsApp real: si la charla quedo muy arriba, lo nuevo no esta cargado hasta que se baja.
+  await page.evaluate(() => {
+    const sc = document.querySelector('#sc'), todas = Array.from(document.querySelectorAll('#filas > div'));
+    const nuevas = todas.slice(-6); nuevas.forEach((n) => n.remove()); sc.scrollTop = 0;
+    sc.addEventListener('scroll', function f() { if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 5 && nuevas.length) { setTimeout(() => nuevas.splice(0, 2).forEach((n) => document.querySelector('#filas').append(n)), 300); } });
+  });
+  x = await reaccionarGrupo(page, { nombre: GRUPO, ids: ['A052'] }, { pausa });
+  assert.strictEqual(x[0].detalle, 'ok', 'baja hasta lo ultimo aunque no este cargado');
   // Como en WhatsApp real: barrita de emojis con un "+" sin nombre.
   await page.evaluate(() => {
     const f = document.querySelector('#flota');
