@@ -10,8 +10,8 @@
             <div>
                 <GruposQueSeLeen OnCambio="OnCambio" />
                 <b style="display:block; margin-top:0.9rem;">☎ Línea fija (11 2081-2933)</b>
-                <label><input type="checkbox" checked="@(!d.FijoApagado)" @onchange="e => Guardar(fijoApagado: e.Value is not true)" /> Los "gas" de la línea fija también entran</label>
-                <div class="gw-sub">Si lo apagás, los que manden ahí no se pierden: quedan en Más → Sin cargar. Las redirigidas ("red") siguen igual.</div>
+                <label><input type="checkbox" checked="@(!d.FijoApagado)" @onchange="e => Guardar(fijoApagado: e.Value is not true)" /> Los "gas" y "red" de la línea fija también entran</label>
+                <div class="gw-sub">Si lo apagás, los que manden ahí no se pierden: quedan en Más → Sin cargar.</div>
             </div>
             <div>
                 <b>🏷 Apodos de proveedores</b>

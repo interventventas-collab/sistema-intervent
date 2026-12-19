@@ -468,7 +468,7 @@
         }
     };
 
-    private static string Emoji(string? c)
+    internal static string Emoji(string? c)
     {
         var g = SinAcento(GrupoDe(c ?? "")).ToLowerInvariant();
         if (g.StartsWith("mantenimiento veh")) return "🚗";
