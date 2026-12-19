@@ -205,7 +205,7 @@ public class CafeRedirigidasPendientesController : ControllerBase
         }
         p.Estado = "RECHAZADA"; p.RechazadaMotivo = $"Repetida de la del {o.CreatedAt.AddHours(-3):dd/MM}"; p.Duda = null;
         p.RevisadaPor = quien; p.RevisadaAt = p.UpdatedAt = DateTime.UtcNow;
-        // Sus mensajes pasan a la que queda, así el ✅ llega igual.
+        // Sus mensajes pasan a la que queda, así el 💰 llega igual.
         foreach (var m in await _db.GastosGrupoMensajes.Where(m => m.RediId == id).ToListAsync()) m.RediId = oid;
         await _db.SaveChangesAsync();
         await _audit.LogAsync("CafeRedirigidaPendiente", id.ToString(), "RECHAZAR", $"Repetida de la redirigida {oid}");

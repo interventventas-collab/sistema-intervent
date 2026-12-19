@@ -25,6 +25,15 @@ public partial class ApiClient
     public Task<string?> GrupoEsGastoAsync(int id) => GwEnviarMsg(HttpMethod.Post, $"{GwBase}/grupo/{id}/es-gasto", new { });
 
     public Task<string?> ConfirmarGastoAsync(int id) => GwEnviarMsg(HttpMethod.Post, $"{GwBase}/{id}/confirmar", new { });
+    // 19/12/2026: "Ya está cargado". Tipo: GASTO / PAGO / CAJA.
+    public record GastoAsociableDto(string Tipo, int Id, string Titulo, string? Texto, decimal Importe, DateTime Fecha);
+    public async Task<Dictionary<int, GastoAsociableDto>> GetGastosSugeridosAsync()
+        => await GetAsync<Dictionary<int, GastoAsociableDto>>($"{GwBase}/asociables/sugeridos") ?? new();
+    public async Task<List<GastoAsociableDto>> GetGastoAsociablesAsync(int id, string? q, decimal? importe)
+        => await GetAsync<List<GastoAsociableDto>>($"{GwBase}/{id}/asociables?q={Uri.EscapeDataString(q?.Trim() ?? "")}"
+            + (importe is decimal i ? "&importe=" + i.ToString(System.Globalization.CultureInfo.InvariantCulture) : "")) ?? new();
+    public Task<string?> AsociarGastoAsync(int id, string? tipo, int? a) => GwEnviarMsg(HttpMethod.Post, $"{GwBase}/{id}/asociar", new { Tipo = tipo, Id = a });
+    public Task<string?> GastoNoEsRepetidoAsync(int id) => GwEnviarMsg(HttpMethod.Post, $"{GwBase}/{id}/no-es-repetido", new { });
     public Task<string?> UnirGastoAsync(int id, int a) => GwEnviarMsg(HttpMethod.Post, $"{GwBase}/{id}/unir", new { A = a });
     public Task<string?> SoltarFotoGastoAsync(int id, string url) => GwEnviarMsg(HttpMethod.Post, $"{GwBase}/{id}/soltar-foto", new { Url = url });
 

@@ -17,7 +17,7 @@ namespace Api.Services;
 ///   · 17/12/2026: lo leído entra DIRECTO a "Para aprobar" (EntrarAsync), sin la palabra "gas" y sin volcar a mano.
 ///     Cada 1 hora solo (GastosGrupoAutoService) o con "Traer ahora".
 ///     Maqueta: scratchpad/Gastos_una_sola_lista_PROPUESTA.png
-///   · Una reacción ✅ por gasto cuando entró sin dudas, de a una. NUNCA escribe mensajes en el grupo.
+///   · Una reacción 💰 por gasto recién cuando se APRUEBA (19/12/2026; antes, al entrar), de a una. NUNCA escribe mensajes en el grupo.
 /// Corre de fondo (leer con fotos tarda) y de a una tarea: la pantalla de WhatsApp Web es una sola.
 /// </summary>
 public class GastosGrupoService
@@ -26,6 +26,8 @@ public class GastosGrupoService
     /// <summary>18/12/2026: grupos cuyos mensajes son REDIRIGIDAS (ver RedirigidasGrupoService), no gastos.</summary>
     public const string KeyGruposRedi = "gasto.grupos_redi";
     public static readonly string[] GruposRediDefault = { "Voladoras varias a proveedores y varios" };
+    /// <summary>19/12/2026: lo que pone el sistema en los grupos. Antes era ✅, que también lo pone la gente.</summary>
+    public const string EmojiCargado = "💰";
     public const string KeyReaccionar = "gasto.grupo_reacciones";
     /// <summary>Lectura cada 1 hora: "1" / "0". Sin fila: prendida en producción, apagada en la versión de prueba
     /// (para que la de prueba no ande tocando el grupo de verdad).</summary>
@@ -259,7 +261,7 @@ public class GastosGrupoService
     {
         var t = Regex.Replace(o.Texto, @"\s+", " ");
         var por = o.Origen switch { "MANUAL" => "cargado a mano", "GRUPO" => "del grupo", _ => "de la línea fija" };
-        var est = o.Estado switch { "APROBADO" => ", ya aprobado", "APLICADO" => ", ya pagado", "PENDIENTE" => "", _ => ", ignorado" };
+        var est = o.Estado switch { "APROBADO" => ", ya aprobado", "APLICADO" => ", ya pagado", "ASOCIADO" => ", ya estaba cargado", "PENDIENTE" => "", _ => ", ignorado" };
         return $"Puede ser el mismo que \"{Recortar(t, 60)}\" ({por} el {o.CreatedAt.AddHours(-3):dd/MM}{est})";
     }
 
@@ -342,8 +344,9 @@ public class GastosGrupoService
             else g.TambienEn = "GRUPO";
             await PegarFotosAsync(db, g, fotos);
             foreach (var x in msgs) { x.Estado = "VOLCADO"; x.GastoId = g.Id; }
-            // A lo de hace días no se le pone el ✅ solo: sería un montón de golpe.
-            if (reaccionar && duda is null && (mismo is not null || f.Importe is not null) && m.Cuando > ahora.AddDays(-2)) m.Reaccion = "PENDIENTE";
+            // 19/12/2026: la 💰 va al aprobarlo. Acá solo si ya estaba aprobado (había llegado por la línea fija).
+            // A lo de hace días no se le pone sola: sería un montón de golpe.
+            if (reaccionar && mismo is { Estado: "APROBADO" or "APLICADO" or "ASOCIADO" } && m.Cuando > ahora.AddDays(-2)) m.Reaccion = "PENDIENTE";
             await db.SaveChangesAsync();
             if (mismo is null) entraron++; else juntados++;
         }
@@ -363,11 +366,11 @@ public class GastosGrupoService
         return mismo;
     }
 
-    /// <summary>✅ a los mensajes del grupo de un gasto que tenía dudas y ya se resolvió (confirmado o aprobado).</summary>
+    /// <summary>💰 a los mensajes del grupo de un gasto recién cuando queda aprobado o pagado. Más viejo que 10 días no se toca.</summary>
     public async Task ReaccionarGastoAsync(AppDbContext db, int gastoId)
     {
         if ((await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == KeyReaccionar))?.Value == "0") return;
-        var desde = DateTime.UtcNow.AddDays(-7);
+        var desde = DateTime.UtcNow.AddDays(-10);
         var ms = await db.GastosGrupoMensajes.Where(m => m.GastoId == gastoId && m.Reaccion == null && m.Cuando >= desde).ToListAsync();
         if (ms.Count == 0 || await db.GastosGrupoMensajes.AnyAsync(m => m.GastoId == gastoId && m.Reaccion != null)) return;
         (ms.FirstOrDefault(m => m.Texto != "") ?? ms[0]).Reaccion = "PENDIENTE";
@@ -375,7 +378,7 @@ public class GastosGrupoService
         MandarReacciones();
     }
 
-    /// <summary>18/12/2026: ✅ a la redirigida del grupo cuando su cobranza ya quedó cargada.</summary>
+    /// <summary>18/12/2026: 💰 a la redirigida del grupo cuando su cobranza ya quedó cargada.</summary>
     public async Task ReaccionarRediAsync(AppDbContext db, int rediId)
     {
         if ((await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == KeyReaccionar))?.Value == "0") return;
@@ -389,7 +392,7 @@ public class GastosGrupoService
         MandarReacciones();
     }
 
-    /// <summary>Manda de fondo las reacciones ✅ que estén PENDIENTE. Si falla, el gasto queda cargado igual.</summary>
+    /// <summary>Manda de fondo las reacciones 💰 que estén PENDIENTE. Si falla, el gasto queda cargado igual.</summary>
     public void MandarReacciones() => _ = Task.Run(async () =>
     {
         await _turno.WaitAsync();
@@ -404,7 +407,7 @@ public class GastosGrupoService
                 try
                 {
                     using var robot = Robot();
-                    var r = await robot.PostAsJsonAsync("/whatsapp/grupo/reaccionar", new { nombre = tanda[0].Grupo, ids = tanda.Select(m => m.Clave), emoji = "✅" });
+                    var r = await robot.PostAsJsonAsync("/whatsapp/grupo/reaccionar", new { nombre = tanda[0].Grupo, ids = tanda.Select(m => m.Clave), emoji = EmojiCargado });
                     if (r.IsSuccessStatusCode) res = (await r.Content.ReadFromJsonAsync<RReacciones>())?.Resultados ?? new();
                     else error = await ErrorDeAsync(r);
                 }

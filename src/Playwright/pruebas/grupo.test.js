@@ -35,7 +35,11 @@ const { armarPagina, GRUPO } = require('./wa-simulado');
   assert.deepStrictEqual(x.map((y) => y.ok), [true, true, false]);
   x = await reaccionarGrupo(page, { nombre: GRUPO, ids: ['A041'] }, { pausa });
   assert.strictEqual(x[0].detalle, 'ya-estaba', 'no saca la reaccion al repetir');
-  assert.deepStrictEqual(await page.evaluate(() => window.reacciones), { A041: '✅', A040: '✅' });
+  assert.deepStrictEqual(await page.evaluate(() => window.reacciones), { A041: '💰', A040: '💰' });
+  // Con otro emoji tambien anda, y pisa al anterior.
+  x = await reaccionarGrupo(page, { nombre: GRUPO, ids: ['A040'], emoji: '✅' }, { pausa });
+  assert.strictEqual(x[0].detalle, 'ok');
+  assert.strictEqual(await page.evaluate(() => window.reacciones.A040), '✅');
   // Como en WhatsApp real: si la charla quedo muy arriba, lo nuevo no esta cargado hasta que se baja.
   await page.evaluate(() => {
     const sc = document.querySelector('#sc'), todas = Array.from(document.querySelectorAll('#filas > div'));

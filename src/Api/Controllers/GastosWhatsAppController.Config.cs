@@ -166,6 +166,7 @@ public partial class GastosWhatsAppController
                     "PENDIENTE" => "para aprobar",
                     "APROBADO" => "aprobado" + (string.IsNullOrEmpty(g.Concepto) ? "" : " · " + g.Concepto),
                     "APLICADO" => "pago " + g.PagoNumero,
+                    "ASOCIADO" => "ya estaba cargado",
                     _ => "ignorado",
                 };
                 leyenda = esPalabra ? $"Gasto N°{gid} · {est}" : $"pegado al gasto N°{gid} · {est}";

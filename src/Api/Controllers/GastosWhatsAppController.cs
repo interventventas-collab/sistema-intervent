@@ -32,7 +32,8 @@ public partial class GastosWhatsAppController : ControllerBase
         int? ProveedorId = null, string? ProveedorNombre = null, string? Origen = null, int? SugProveedorId = null,
         bool ProveedorCtaCte = false,
         // 17/12/2026: Duda = hay que confirmarlo; Aviso = revisar antes de aprobar; TambienEn = llegó por los dos lados.
-        string? Duda = null, string? Aviso = null, string? TambienEn = null, ProveedorOpcionDto? SugProveedor = null);
+        string? Duda = null, string? Aviso = null, string? TambienEn = null, ProveedorOpcionDto? SugProveedor = null,
+        string? AsociadoDetalle = null, bool NoEsRepetido = false);
     /// <summary>28/11/2026: comprobantes de más (el primero sigue en MediaUrl).</summary>
     public record AdjuntoDto(string MediaUrl, string? MediaFilename);
 
@@ -76,7 +77,8 @@ public partial class GastosWhatsAppController : ControllerBase
             sug.Proveedor.TryGetValue(g.Id, out var sp) ? sp : null,
             g.ProveedorId is int pv2 && sug.Proveedores.TryGetValue(pv2, out var pn2) && pn2.CuentaCorriente,
             g.Duda, AvisoDe(g), g.TambienEn,
-            sug.Proveedor.TryGetValue(g.Id, out var sp3) && sug.Proveedores.TryGetValue(sp3, out var pn3) ? new ProveedorOpcionDto(sp3, pn3.Nombre, 0, pn3.CuentaCorriente) : null))
+            sug.Proveedor.TryGetValue(g.Id, out var sp3) && sug.Proveedores.TryGetValue(sp3, out var pn3) ? new ProveedorOpcionDto(sp3, pn3.Nombre, 0, pn3.CuentaCorriente) : null,
+            g.AsociadoDetalle, g.NoEsRepetido))
             .ToList();
     }
 
@@ -84,6 +86,7 @@ public partial class GastosWhatsAppController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> Lista([FromQuery] string? estado = null, [FromQuery] int take = 300)
     {
+        await SoltarHuerfanosAsync();
         var q = _db.GastosWhatsApp.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(estado)) q = q.Where(g => g.Estado == estado);
         // Los que faltan aprobar van siempre, por viejos que sean.
@@ -164,6 +167,7 @@ public partial class GastosWhatsAppController : ControllerBase
     {
         var g = await _db.GastosWhatsApp.FirstOrDefaultAsync(x => x.Id == id);
         if (g is null) return NotFound();
+        await DesasociarAsync(g);
         await AnularMovimientoCajaAsync(g);
         g.Estado = "PENDIENTE"; g.PagoId = null; g.PagoNumero = null; g.MotivoRechazo = null;
         g.ResueltoPor = null; g.ResueltoAt = null;
