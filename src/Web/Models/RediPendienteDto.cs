@@ -34,6 +34,9 @@ public class RediPendienteDto
     /// <summary>La duda es por repetida: se puede contestar "es la misma".</summary>
     public bool SePuedeUnir { get; set; }
     public string? PagadorNombre { get; set; }
+    /// <summary>Tiene cliente, importe y a quién le llegó, y no hay duda de que esté repetida.</summary>
+    public bool CompletaParaCargar => ClienteId is not null && Importe > 0 && string.IsNullOrEmpty(Duda)
+        && (RecibeTipo == "PRIVADA" || (RecibeTipo == "PROVEEDOR" && ProveedorId is not null) || (RecibeTipo == "EMPLEADO" && EmpleadoId is not null));
 
     /// <summary>Cómo se lee "quién la recibe" en una línea.</summary>
     public string RecibeLeible => RecibeTipo switch

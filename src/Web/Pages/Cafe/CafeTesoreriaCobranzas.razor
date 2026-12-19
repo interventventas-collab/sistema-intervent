@@ -414,15 +414,60 @@
     </div>
 </div>
 
+@* 18/12/2026: redirigidas una atrás de la otra. Maqueta aprobada: scratchpad/Redirigidas_seguidas_PROPUESTA.png *@
+@if (rediFin)
+{
+    <div class="modal-overlay">
+        <div class="modal-card" style="max-width:560px; width:90vw; text-align:center; padding:2rem 1.4rem;">
+            <div style="font-size:1.25rem; font-weight:700;">✓ Listo: cargaste @(RediHechas.Count == 1 ? "1 redirigida" : $"{RediHechas.Count} redirigidas") por $@RediHechas.Sum(x => x.Importe).ToString("N0")</div>
+            <p style="color:#4b5563; margin:0.6rem 0 1.2rem;">@RediFinTexto</p>
+            <button class="btn btn-primary" @onclick="VolverARedirigidas">Volver a Redirigidas</button>
+        </div>
+    </div>
+}
+
 @if (showNueva)
 {
     <div class="modal-overlay" @onclick="CloseNueva">
-        <div class="modal-card" @onclick:stopPropagation="true" style="max-width: 900px; width:90vw; max-height: 90vh; overflow-y:auto;">
+        <div class="modal-card" @key="rediVuelta" @onclick:stopPropagation="true" style="max-width: @(HayCola ? "1150px" : "900px"); width:90vw; max-height: 90vh; overflow-y:auto;">
             <div class="modal-header">
-                <h4 style="margin:0;">📥 Nueva cobranza</h4>
+                <h4 style="margin:0;">@(HayCola ? $"📥 Cobranza de redirigida · {rediPos + 1} de {rediCola.Count}" : "📥 Nueva cobranza")</h4>
                 <button class="btn-close" @onclick="CloseNueva">&times;</button>
             </div>
+            @if (HayCola)
+            {
+                <style>
+                    .rq-bar { height:5px; background:#eef0f3; } .rq-bar i { display:block; height:5px; background:#16a34a; }
+                    .rq-g { display:grid; grid-template-columns:240px minmax(0,1fr); }
+                    .rq-c { background:#f8fafc; border-right:1px solid #e5e7eb; padding:0.7rem; }
+                    .rq { display:flex; gap:0.6rem; padding:0.55rem; border-radius:10px; align-items:center; font-size:0.85rem; overflow-wrap:anywhere; }
+                    .rq small { display:block; color:#6b7280; font-size:0.78rem; }
+                    .rq-n { width:24px; height:24px; border-radius:50%; background:#e5e7eb; display:flex; align-items:center; justify-content:center; font-size:0.78rem; font-weight:700; flex:none; }
+                    .rq.on { background:#fff; box-shadow:0 0 0 2px #111827; } .rq.on .rq-n { background:#111827; color:#fff; }
+                    .rq.ya { opacity:.65; } .rq.hecha .rq-n { background:#16a34a; color:#fff; }
+                    @@media (max-width: 900px) { .rq-g { display:block; } .rq-c { display:none; } }
+                </style>
+                <div class="rq-bar"><i style="width:@(rediPos * 100 / rediCola.Count)%"></i></div>
+            }
+            <div class="@(HayCola ? "rq-g" : "")" style="@(rediCambiando ? "opacity:.5; pointer-events:none;" : "")">
+            @if (HayCola)
+            {
+                <div class="rq-c">
+                    @for (var i = 0; i < rediCola.Count; i++)
+                    {
+                        var q = rediCola[i];
+                        <div class="rq @(i == rediPos ? "on" : i < rediPos ? "ya" : "") @(q.Estado == "HECHA" ? "hecha" : "")">
+                            <span class="rq-n">@(q.Estado == "HECHA" ? "✓" : q.Estado != "" ? "–" : (i + 1).ToString())</span>
+                            <div><b>@q.Nombre</b><small>$@q.Importe.ToString("N0") · @(q.Estado == "SALTEADA" ? "salteada" : q.Estado == "FUERA" ? "ya no estaba pendiente" : q.Recibe)</small></div>
+                        </div>
+                    }
+                </div>
+            }
             <div class="modal-body">
+                @if (HayCola && rediUltima is not null)
+                {
+                    <div style="background:#ecfdf5; color:#166534; border-radius:9px; padding:0.55rem 0.8rem; font-size:0.85rem; margin-bottom:0.7rem;">✓ Guardada la de @rediUltima.Nombre por $@rediUltima.Importe.ToString("N0")</div>
+                }
 
                 @* --- Cliente (buscador filtrable) --- *@
                 <div class="form-group" style="position: relative;">
@@ -1382,11 +1427,23 @@
                 }
 
             </div>
+            </div>
             <div class="modal-footer">
-                <button class="btn btn-secondary" @onclick="CloseNueva" disabled="@guardando">Cancelar</button>
-                <button class="btn btn-primary" @onclick="GuardarCobranza" disabled="@(!CuadraTotal || !HayItemsImputados || guardando)">
-                    @(guardando ? "..." : "Guardar cobranza")
-                </button>
+                @if (rediCola.Count > 0)
+                {
+                    var noGuarda = !CuadraTotal || !HayItemsImputados || guardando || rediCambiando;
+                    @if (HayCola) { <button class="btn btn-secondary" style="margin-right:auto;" title="No se carga: queda en la lista de Redirigidas" @onclick="SaltearRedi" disabled="@(guardando || rediCambiando)">Saltear esta</button> }
+                    else { <button class="btn btn-secondary" @onclick="CloseNueva" disabled="@(guardando || rediCambiando)">Cancelar</button> }
+                    <button class="btn @(HayProxima ? "btn-secondary" : "btn-primary")" @onclick="() => GuardarRedi(false)" disabled="@noGuarda">@(!HayProxima && (guardando || rediCambiando) ? "Guardando…" : HayCola && !HayProxima ? "✓ Guardar y terminar" : "Guardar y volver a la lista")</button>
+                    @if (HayProxima) { <button class="btn btn-primary" @onclick="() => GuardarRedi(true)" disabled="@noGuarda">@(guardando ? "Guardando…" : rediCambiando ? "Abriendo la próxima…" : "✓ Guardar y seguir con la próxima")</button> }
+                }
+                else
+                {
+                    <button class="btn btn-secondary" @onclick="CloseNueva" disabled="@guardando">Cancelar</button>
+                    <button class="btn btn-primary" @onclick="GuardarCobranza" disabled="@(!CuadraTotal || !HayItemsImputados || guardando)">
+                        @(guardando ? "..." : "Guardar cobranza")
+                    </button>
+                }
             </div>
         </div>
     </div>
@@ -2444,6 +2501,95 @@
         foreach (var m in maquinasPend) maqImput[m.ComodatoId] = new MaquinaImput();
     }
     private RediPendienteDto? rediOrigen;
+
+    // ── 18/12/2026: cargar varias redirigidas seguidas ──
+    // La fila = la que se abrió + las demás que están completas (las repetidas o sin datos no entran).
+    // Nada se guarda solo: cada una se revisa y se confirma.
+    private sealed class RediEnCola
+    {
+        public int Id; public int ClienteId; public string Nombre = ""; public string Recibe = ""; public decimal Importe;
+        /// <summary>"" | HECHA | SALTEADA | FUERA (otro la cargó o la rechazó mientras tanto)</summary>
+        public string Estado = "";
+    }
+    private List<RediEnCola> rediCola = new();
+    private RediEnCola? rediUltima;
+    private int rediPos, rediVuelta;
+    private bool rediCambiando, rediFin, rediGuardada;
+    private string RediFinTexto = "";
+    private bool HayCola => rediCola.Count > 1;
+    private bool HayProxima => rediPos + 1 < rediCola.Count;
+    private List<RediEnCola> RediHechas => rediCola.Where(x => x.Estado == "HECHA").ToList();
+
+    private async Task ArmarColaRediAsync()
+    {
+        if (rediOrigen is not { } act) return;
+        static RediEnCola Item(RediPendienteDto r) => new()
+        {
+            Id = r.Id, ClienteId = r.ClienteId ?? 0, Nombre = r.ClienteNombre ?? r.ClienteTexto ?? "", Importe = r.Importe,
+            Recibe = r.ProveedorNombre ?? r.EmpleadoNombre ?? (r.RecibeTipo == "PRIVADA" ? "queda en la privada" : r.RecibeTexto ?? "")
+        };
+        var cola = new List<RediEnCola> { Item(act) };
+        try { cola.AddRange((await Api.GetRediPendientesAsync("PENDIENTE")).Where(r => r.Id != act.Id && r.CompletaParaCargar).Select(Item)); }
+        catch { /* sin la fila se carga esta sola */ }
+        rediPos = 0; rediUltima = null; rediCola = cola;
+    }
+
+    private async Task GuardarRedi(bool seguir)
+    {
+        // Entre que se guarda una y se abre la otra, un segundo clic no puede volver a guardar.
+        if (guardando || rediCambiando || rediPos >= rediCola.Count) return;
+        rediCambiando = true; rediGuardada = false;
+        try
+        {
+            var item = rediCola[rediPos];
+            var importe = TotalMedios;
+            var nombre = clientes?.FirstOrDefault(x => x.Id == selClienteId)?.Nombre;
+            await GuardarCobranza();
+            if (!rediGuardada) return;   // faltaba algo o falló: queda abierta tal cual
+            item.Estado = "HECHA"; item.Importe = importe; item.Nombre = nombre ?? item.Nombre; rediUltima = item;
+            // En la última de la fila también pasa por acá: muestra el resumen de lo cargado.
+            if (seguir || (HayCola && !HayProxima)) await AbrirProximaRediAsync(); else VolverARedirigidas();
+        }
+        finally { rediCambiando = false; }
+    }
+
+    private async Task SaltearRedi()
+    {
+        if (guardando || rediCambiando) return;
+        rediCambiando = true;
+        try { rediCola[rediPos].Estado = "SALTEADA"; rediUltima = null; await AbrirProximaRediAsync(); }
+        finally { rediCambiando = false; }
+    }
+
+    private async Task AbrirProximaRediAsync()
+    {
+        while (++rediPos < rediCola.Count)
+        {
+            var q = rediCola[rediPos];
+            StateHasChanged();
+            ShowNueva();
+            adjRetencionFile = null; adjTransferenciaFile = null;
+            // La dirección acompaña, así si se recarga la página se abre la que se estaba viendo.
+            Navigation.NavigateTo($"/cafe/tesoreria/cobranzas?cliente={q.ClienteId}&rediPendienteId={q.Id}", replace: true);
+            await SelectCliente(q.ClienteId);
+            await PrecargarDesdeRediAsync(q.Id);
+            if (rediOrigen is null) { q.Estado = "FUERA"; continue; }
+            RecalcularTotal();
+            rediVuelta++;   // ventana nueva: arranca de arriba y sin el archivo elegido en la anterior
+            return;
+        }
+        if (RediHechas.Count == 0) { VolverARedirigidas(); return; }
+        var quedan = 0;
+        try { quedan = (await Api.GetRediPendientesAsync("PENDIENTE")).Count; } catch { }
+        RediFinTexto = quedan == 0 ? "No queda ninguna pendiente." : quedan == 1 ? "Te queda 1 en la lista para revisar." : $"Te quedan {quedan} en la lista para revisar.";
+        showNueva = false; rediFin = true;
+    }
+
+    private void VolverARedirigidas()
+    {
+        showNueva = false; rediFin = false; rediOrigen = null; rediCola = new();
+        Navigation.NavigateTo("/cafe/cobranzas-pendientes?tab=redi");
+    }
     private AlqCobranzaPendienteDto? alqPendienteOrigen;
     // 2026-06-06: abre el modal de Nueva Cobranza vacío (atajo desde topbar)
     [Parameter, SupplyParameterFromQuery(Name = "nueva")] public int? PreNueva { get; set; }
@@ -2748,6 +2894,7 @@
             if (PreRediPendienteId.HasValue && PreRediPendienteId.Value > 0)
                 await PrecargarDesdeRediAsync(PreRediPendienteId.Value);
             RecalcularTotal();
+            await ArmarColaRediAsync();
         }
     }
 
@@ -3108,7 +3255,8 @@
 
     private void CloseNueva()
     {
-        if (guardando) return;
+        if (guardando || rediCambiando) return;
+        if (rediCola.Count > 0) { VolverARedirigidas(); return; }   // vino de Redirigidas: vuelve ahí
         showNueva = false;
         volverAReservas = false;
         volverAMaquina = null;
@@ -3670,6 +3818,7 @@
             }
             // La redirigida ya quedó enganchada del lado del servidor al crear la cobranza.
             rediOrigen = null;
+            rediGuardada = true;
             // 2026-06-25: subir adjuntos pendientes (comprobante de retencion / transferencia)
             await SubirAdjuntoPendienteAsync(r.Id, adjRetencionFile, "RETENCION");
             await SubirAdjuntoPendienteAsync(r.Id, adjTransferenciaFile, "TRANSFERENCIA");
@@ -3696,6 +3845,12 @@
             }
             enviarPorEmail = false;
             enviarPorWhatsapp = false;
+            if (rediCola.Count > 0)   // 18/12/2026: sigue GuardarRedi (la próxima o la lista)
+            {
+                facturasProv.Clear();
+                try { provRedir = await Api.GetCafeProveedoresRedirigidoAsync(); } catch { }
+                return;
+            }
             showNueva = false;
             if (volverAGalicia) { volverAGalicia = false; Navigation.NavigateTo(PlataAcciones.VentanaGalicia); return; }
             if (volverAReservas) { volverAReservas = false; Navigation.NavigateTo("/alquileres/reservas"); return; }

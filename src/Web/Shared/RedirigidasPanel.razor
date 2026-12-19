@@ -63,6 +63,14 @@
     else if (lista.Count == 0) { <p class="rd-g" style="text-align:center; padding:1.6rem 0;">No hay redirigidas para cargar.</p> }
     else
     {
+        var listas = lista.Where(x => x.CompletaParaCargar).ToList();
+        @if (listas.Count > 1)
+        {
+            <div class="rd-top" style="margin-top:0.8rem;">
+                <div class="rd-g">@listas.Count listas para cargar@(lista.Count > listas.Count ? $" · {lista.Count - listas.Count} para revisar (repetidas o sin datos)" : "")</div>
+                <button class="rd-b ok" disabled="@ocupado" title="Se abren de a una: revisás, guardás y aparece la próxima" @onclick="() => Cargar(listas[0])">▶ Cargar las @listas.Count seguidas · $@listas.Sum(x => x.Importe).ToString("N0", Ar)</button>
+            </div>
+        }
         <div class="rd-h"><div></div><div>Lo que mandaron</div><div>Cliente que pagó</div><div>A quién le llegó</div><div style="text-align:right;">Importe</div><div></div><div></div></div>
         @foreach (var r in lista)
         {
@@ -102,7 +110,8 @@
                 </div>
                 <div>
                     <span class="rd-l">A quién le llegó</span>
-                    <select class="rd-s @(ClaveRecibe(r) == "" ? "falta" : "")" value="@ClaveRecibe(r)" @onchange="e => ElegirRecibe(r, e.Value?.ToString())">
+                    @* @key: si los proveedores llegan después que la lista, se redibuja; si no, quedaba en "elegir" con uno ya puesto. *@
+                    <select @key="@($"{provs.Count}-{emps.Count}")" class="rd-s @(ClaveRecibe(r) == "" ? "falta" : "")" value="@ClaveRecibe(r)" @onchange="e => ElegirRecibe(r, e.Value?.ToString())">
                         <option value="">@(string.IsNullOrEmpty(r.RecibeTexto) ? "elegir" : $"elegir ({r.RecibeTexto})")</option>
                         <optgroup label="Proveedores">@foreach (var p in provs) { <option value="@($"P{p.Id}")">@p.Nombre</option> }</optgroup>
                         <optgroup label="Empleados">@foreach (var d in emps) { <option value="@($"E{d.EmpleadoId}")">@d.Nombre</option> }</optgroup>
@@ -117,7 +126,7 @@
                     }
                     else { <button class="rd-i" title="Tocá para corregirlo" @onclick="() => editaImporte = r.Id">$@r.Importe.ToString(r.Importe % 1 == 0 ? "N0" : "N2", Ar)</button> }
                 </div>
-                <div><button class="rd-b @(Lista(r) ? "ok" : "")" style="width:100%;" disabled="@ocupado" @onclick="() => Cargar(r)">Cargar cobranza</button></div>
+                <div><button class="rd-b @(r.CompletaParaCargar ? "ok" : "")" style="width:100%;" disabled="@ocupado" @onclick="() => Cargar(r)">Cargar cobranza</button></div>
                 <div><button class="rd-lk rd-g" title="No va: la saca de la lista. Queda en Rechazadas y se puede restaurar" @onclick="() => OnRechazar.InvokeAsync(r)">rechazar</button></div>
             </div>
         }
@@ -238,7 +247,6 @@
     }
 
     private static string ClaveRecibe(RediPendienteDto r) => r.RecibeTipo switch { "PROVEEDOR" => $"P{r.ProveedorId}", "EMPLEADO" => $"E{r.EmpleadoId}", "PRIVADA" => "V", _ => "" };
-    private static bool Lista(RediPendienteDto r) => r.ClienteId is not null && ClaveRecibe(r) != "" && r.Importe > 0 && string.IsNullOrEmpty(r.Duda);
     private static string? Falta(RediPendienteDto r)
     {
         if (r.Importe <= 0) return r.Adjuntos.Count > 0 ? "No pude leer el importe: mirá la foto" : "No dice el importe y no hay foto";
