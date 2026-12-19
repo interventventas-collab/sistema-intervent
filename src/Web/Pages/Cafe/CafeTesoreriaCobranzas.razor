@@ -1259,6 +1259,10 @@
                                             </p>
                                         }
                                     }
+                                    @if (SobraSueldo(idx) is > 0.01m and var sobraS)
+                                    {
+                                        <SobranteSueldo Total="m.Importe" Sobra="sobraS" Otras="OtrasDe(idx)" Valor="@SobranteDe(idx)" ValorChanged="v => m.RedirigidoSobrante = v" />
+                                    }
                                     @* 24/10/2026: comentario de la redirigida. Se guarda en la Referencia del medio (donde
                                        ya anotaban "GF", "miguel"…) y ahora se ve en el listado de cobranzas. *@
                                     <div style="font-size:0.78rem; color:#6b7280; margin:0.6rem 0 0.25rem;">
@@ -2710,6 +2714,8 @@
         public bool EsRedirigido => TipoCaja == "V_PRIVADO";
         public int RedirigidoEmpleadoId { get; set; }
         public string? RedirigidoDestino { get; set; }
+        /// <summary>19/12/2026: qué hacer con lo que pasa de lo que se le debe de sueldo ("otros" | "a_cuenta").</summary>
+        public string? RedirigidoSobrante { get; set; }
         // 09/09/2026: el destinatario también puede ser un PROVEEDOR.
         public int RedirigidoProveedorId { get; set; }
         /// <summary>17/09/2026: contra qué documento de su cuenta corriente (factura de AFIP o
@@ -3499,9 +3505,22 @@
     /// <summary>Contra qué cuenta se imputa: sólo se pregunta a quien cobra sueldo Y por entrega.</summary>
     private void ElegirDeDonde(int idx, string destino) => formMedios[idx].RedirigidoDestino = destino;
 
+    // ─── 19/12/2026: si la redirigida pasa de lo que se le debe de sueldo, se pregunta qué hacer con lo que sobra ───
+    private bool VaAlSueldo(int idx) => formMedios[idx] is { EsRedirigido: true, RedirigidoEmpleadoId: > 0, RedirigidoDestino: DestinoSueldo };
+    /// <summary>Si en el mismo recibo hay otra forma de cobro para el mismo empleado, esa va primero.</summary>
+    private decimal AntesAlMismo(int idx) => Enumerable.Range(0, idx)
+        .Where(i => VaAlSueldo(i) && formMedios[i].RedirigidoEmpleadoId == formMedios[idx].RedirigidoEmpleadoId).Sum(i => formMedios[i].Importe);
+    private CafeDestinatarioDto? DestDe(int idx) => destinatarios.FirstOrDefault(d => d.EmpleadoId == formMedios[idx].RedirigidoEmpleadoId);
+    private decimal SobraSueldo(int idx) => !VaAlSueldo(idx) || DestDe(idx) is not { } d ? 0m
+        : Math.Max(0m, formMedios[idx].Importe - Math.Max(0m, d.DeudaSueldo - AntesAlMismo(idx)));
+    private List<SobranteSueldo.Otra> OtrasDe(int idx) => (DestDe(idx)?.OtrasDeudas ?? new()).Select(o => SobranteSueldo.De(o.Tipo, o.Mes, o.Debe)).ToList();
+    private string SobranteDe(int idx) => formMedios[idx].RedirigidoSobrante is { } s && (s != "otros" || OtrasDe(idx).Count > 0) ? s
+        : OtrasDe(idx).Count > 0 ? "otros" : "a_cuenta";
+
     private void ElegirDestinatario(int idx, CafeDestinatarioDto d)
     {
         var m = formMedios[idx];
+        m.RedirigidoSobrante = null;
         m.RedirigidoEmpleadoId = d.EmpleadoId;
         m.RedirigidoProveedorId = 0;    // es uno o el otro
         m.RedirigidoDestino = d.TieneViajes ? null : DestinoSueldo;
@@ -3775,7 +3794,7 @@
         if (creditoAplicado > 0m)
             comps.Add(new ApiClient.CrearComprobanteItemRequest(null, -creditoAplicado));
 
-        var medios = formMedios.Select(m => new ApiClient.CrearMedioItemRequest(
+        var medios = formMedios.Select((m, i) => new ApiClient.CrearMedioItemRequest(
             m.CajaId, m.Importe, m.Referencia,
             m.EsCheque ? new ApiClient.CrearChequeItemRequest(
                 m.ChequeNumero, m.ChequeBanco, m.ChequeEmisor, m.Importe,
@@ -3786,7 +3805,8 @@
             null,
             m.EsRedirigido && m.RedirigidoProveedorId > 0 && !string.IsNullOrEmpty(m.RedirigidoDocClave) ? m.RedirigidoDocClave : null,
             m.EsDolares ? m.ImporteUsd : null,
-            m.EsDolares ? dolarDelDia : null
+            m.EsDolares ? dolarDelDia : null,
+            SobraSueldo(i) > 0.01m ? SobranteDe(i) : null
         )).ToList();
 
         guardando = true;

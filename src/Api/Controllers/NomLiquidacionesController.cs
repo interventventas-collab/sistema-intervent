@@ -102,7 +102,8 @@ public class NomLiquidacionesController : ControllerBase
     [HttpGet("pagos-lista")]
     public async Task<IActionResult> PagosLista([FromQuery] DateTime? desde, [FromQuery] DateTime? hasta, [FromQuery] int take = 500)
     {
-        var q = _db.NomPagos.AsNoTracking().AsQueryable();
+        // 19/12/2026: usar plata a cuenta no es plata que sale: se lista el día que la recibió (abajo), no cuando se usa.
+        var q = _db.NomPagos.AsNoTracking().Where(p => p.ACuentaId == null);
         if (desde.HasValue) q = q.Where(p => p.FechaPago >= desde.Value.Date);
         if (hasta.HasValue) { var h = hasta.Value.Date.AddDays(1); q = q.Where(p => p.FechaPago < h); }
         var pagos = await q.OrderByDescending(p => p.FechaPago).ThenByDescending(p => p.Id).Take(Math.Clamp(take, 1, 2000))
@@ -133,6 +134,18 @@ public class NomLiquidacionesController : ControllerBase
                 p.Concepto, p.Metodo, p.CajaId.HasValue && cajas.TryGetValue(p.CajaId.Value, out var cn) ? cn : null,
                 p.Monto, p.Detalle, arch);
         }).ToList();
+        var qa = _db.NomACuentas.AsNoTracking().AsQueryable();
+        if (desde.HasValue) qa = qa.Where(a => a.Fecha >= desde.Value.Date);
+        if (hasta.HasValue) qa = qa.Where(a => a.Fecha <= hasta.Value.Date);
+        var creditos = await (from a in qa join e in _db.NomEmpleados on a.EmpleadoId equals e.Id select new { a, e.Nombre }).ToListAsync();
+        if (creditos.Count > 0)
+        {
+            var nombresCaja = await _db.CafeCajas.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Nombre);
+            // Id en negativo y liquidación 0: no es un pago de la liquidación, la pantalla no ofrece editarlo.
+            res.AddRange(creditos.Select(x => new NomPagoListaDto(-x.a.Id, 0, x.a.EmpleadoId, x.Nombre, x.a.Fecha.Year, x.a.Fecha.Month, x.a.Fecha,
+                "a_cuenta", x.a.Metodo, x.a.CajaId is int cj ? nombresCaja.GetValueOrDefault(cj) : null, x.a.Monto, x.a.Detalle, new())));
+            res = res.OrderByDescending(r => r.FechaPago).ThenByDescending(r => r.Id).ToList();
+        }
         return Ok(res);
     }
 
@@ -318,6 +331,15 @@ public class NomLiquidacionesController : ControllerBase
         var concepto = (req.Concepto ?? "sueldo").Trim().ToLowerInvariant();
         if (!conceptosValidos.Contains(concepto)) concepto = "otro";
 
+        // 19/12/2026: el tope es lo que falta del SUELDO, no el total del mes (Germán: $237.500 de más en el sueldo
+        // mientras el aguinaldo seguía debiéndose entero). Lo que sobra se reparte desde "Pagarle" (pagos/repartido).
+        if (liq.Anio * 100 + liq.Mes >= 202611 && !NomExtrasController.Tipos.Contains(concepto))
+        {
+            var faltaSueldo = (await Services.SueldoReparto.DeudasAsync(_db, liq.EmpleadoId)).Where(d => d.LiquidacionId == liq.Id && d.Tipo == "sueldo").Sum(d => d.Debe);
+            if (req.Monto > faltaSueldo + 0.01m)
+                return BadRequest(new { error = $"Al sueldo le faltan ${faltaSueldo:N2}. Actualizá la página y cargalo desde \"Pagarle\" para repartir lo que sobra" });
+        }
+
         var pago = new NomPago
         {
             LiquidacionId = req.LiquidacionId,
@@ -378,6 +400,9 @@ public class NomLiquidacionesController : ControllerBase
         var liq = await _db.NomLiquidaciones.Include(l => l.Pagos).Include(l => l.Extras).FirstOrDefaultAsync(l => l.Id == pago.LiquidacionId);
         if (liq is null) return BadRequest(new { error = "Liquidacion del pago no encontrada" });
         if (liq.Estado == "anulada") return BadRequest(new { error = "No se puede editar un pago de una liquidacion anulada" });
+
+        if (pago.ACuentaId != null)
+            return BadRequest(new { error = "Este pago usa plata que tenía a cuenta: no se edita. Si está mal, borralo y la plata vuelve a quedar a cuenta." });
 
         // ── Aplicar cambios (solo los campos que vienen seteados) ──
         if (!string.IsNullOrWhiteSpace(req.FechaPagoStr) || req.FechaPago.HasValue)
@@ -624,6 +649,27 @@ public class NomLiquidacionesController : ControllerBase
         var conceptosValidos = new HashSet<string> { "sueldo", "comision_cafe", "horas_extra", "bono", "adelanto", "aguinaldo", "feriado", "plus", "otro" };
         var concepto = (req.Concepto ?? "sueldo").Trim().ToLowerInvariant();
         if (!conceptosValidos.Contains(concepto)) concepto = "otro";
+
+        // 19/12/2026: si paga más de lo que falta de ese concepto, el resto va a lo demás que se le debe (primero lo de ese mes).
+        if (liq.Anio * 100 + liq.Mes >= 202611)
+        {
+            var tipo = NomExtrasController.Tipos.Contains(concepto) ? concepto : "sueldo";
+            return await _db.Database.CreateExecutionStrategy().ExecuteAsync<IActionResult>(async () =>
+            {
+                _db.ChangeTracker.Clear();
+                await using var tx = await _db.Database.BeginTransactionAsync();
+                var det = string.Join(" · ", new[] { req.Detalle?.Trim(), req.Notas?.Trim() }.Where(t => !string.IsNullOrEmpty(t)));
+                var (error, _, _) = await Services.SueldoReparto.RepartirAsync(_db, new Services.SueldoReparto.Plata
+                {
+                    EmpleadoId = liq.EmpleadoId, Monto = req.Monto, Metodo = req.Metodo.Trim().ToLowerInvariant(),
+                    Fecha = ParseFechaPago(req.FechaPagoStr, req.FechaPago), CajaId = req.CajaId, Quien = User?.Identity?.Name,
+                    Detalle = det == "" ? null : det.Length > 500 ? det[..500] : det
+                }, d => d.LiquidacionId == liq.Id && d.Tipo == tipo, Services.SueldoReparto.Otros);
+                if (error is not null) return BadRequest(new { error });
+                await tx.CommitAsync();
+                return Ok(new { ok = true });
+            });
+        }
 
         var pago = new NomPago
         {

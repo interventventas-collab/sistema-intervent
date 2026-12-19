@@ -413,7 +413,15 @@ public class SueldoMesEmpleadoDto
     public string? Puesto { get; set; }
     public int? LiquidacionId { get; set; }
     public List<SueldoMesConceptoDto> Conceptos { get; set; } = new();
+    /// <summary>19/12/2026: "Lo que ya recibió" y lo que tiene a cuenta.</summary>
+    public List<MovSueldoDto> Movimientos { get; set; } = new();
+    public List<ACuentaEmpleadoDto> ACuenta { get; set; } = new();
 }
+public record MovParteDto(string Tipo, int Mes, decimal Monto);
+public record MovSueldoDto(DateTime Fecha, string Metodo, string? Detalle, decimal Monto, decimal Total, List<MovParteDto> Partes);
+public record ACuentaEmpleadoDto(int Id, DateTime Fecha, decimal Monto, decimal Queda, string? Detalle, bool SePuedeBorrar);
+public record DeudaEmpleadoDto(int Anio, int Mes, string Tipo, decimal Debe);
+public record DeudasEmpleadoDto(List<DeudaEmpleadoDto> Deudas, decimal ACuenta);
 public class SueldoFechaDto
 {
     public int Id { get; set; }

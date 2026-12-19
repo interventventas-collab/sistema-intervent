@@ -10,7 +10,7 @@
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.6rem;">
     <div class="form-group" style="margin: 0;">
         <label class="form-label">Empleado</label>
-        <select class="form-input" @bind="empleadoId" @bind:after="Recargar" disabled="@BloquearEmpleado">
+        <select class="form-input" @bind="empleadoId" @bind:after="CambioEmpleado" disabled="@BloquearEmpleado">
             <option value="0">— Elegí —</option>
             @foreach (var e in empleados)
             {
@@ -19,8 +19,8 @@
         </select>
     </div>
     <div class="form-group" style="margin: 0;">
-        <label class="form-label">Concepto</label>
-        <select class="form-input" @bind="concepto" @bind:after="Recargar">
+        <label class="form-label">@(Descuento ? "Descontárselo de" : "Concepto")</label>
+        <select class="form-input" @bind="concepto" @bind:after="CambioConcepto">
             @foreach (var c in Conceptos)
             {
                 <option value="@c.Cod">@c.Nombre</option>
@@ -60,17 +60,18 @@
             <span>@NombreConcepto(concepto) de @Meses[MesConsulta - 1].ToLower(): </span>
             @if (cargado > 0.01m)
             {
-                <span>cargado $@F(cargado) · pagado $@F(cargado - debe) · </span>
-                <b style="color: @(debe > 0.01m ? "#b91c1c" : "#047857");">@(debe > 0.01m ? $"le debés ${F(debe)}" : "pagado")</b>
+                <span>le corresponde $@F(cargado) · ya recibió $@F(cargado - debe) · </span>
+                <b style="color: @(debe > 0.01m ? "#b91c1c" : "#047857");">@(debe > 0.01m ? $"falta ${F(debe)}" : "está pagado")</b>
                 @if (debe > 0.01m)
                 {
-                    <button type="button" class="btn btn-secondary" style="font-size: 0.75rem; padding: 0.15rem 0.5rem; margin-left: 0.4rem;" @onclick="() => montoTxt = MontoInput.Formato(debe)">Pagar todo</button>
+                    @if (!Descuento) { <button type="button" class="btn btn-secondary" style="font-size: 0.75rem; padding: 0.15rem 0.5rem; margin-left: 0.4rem;" @onclick="() => montoTxt = MontoInput.Formato(debe)">Pagar todo</button> }
                 }
             }
             else
             {
-                <span style="color: #6b7280;">no hay nada cargado. @(concepto == "sueldo" ? "Se crea la liquidación del mes con el sueldo de la ficha." : "Se carga con el importe que pongas.")</span>
+                <span style="color: #6b7280;">no hay nada cargado. @(Descuento ? "" : concepto == "sueldo" ? "Se crea la liquidación del mes con el sueldo de la ficha." : "Se carga con el importe que pongas.")</span>
             }
+            @if (aCuenta > 0.01m) { <span style="color: #047857;"> · tiene $@F(aCuenta) a cuenta</span> }
         }
     </div>
 }
@@ -84,6 +85,8 @@
         <label class="form-label">Fecha</label>
         <input class="form-input" type="date" @bind="fecha" />
     </div>
+    @if (!Descuento)
+    {
     <div class="form-group" style="margin: 0;">
         <label class="form-label">Método</label>
         <select class="form-input" @bind="metodo" @bind:after="() => cajaId = CajaSegunMetodo(metodo)">
@@ -105,16 +108,27 @@
             }
         </select>
     </div>
+    }
 </div>
 <div class="form-group" style="margin: 0.6rem 0 0;">
-    <label class="form-label">Detalle (opcional)</label>
-    <input class="form-input" @bind="detalle" @bind:event="oninput" placeholder="Ej: adelanto, feriado del 10/11, descarga del sábado..." />
+    <label class="form-label">@(Descuento ? "Qué se le descuenta" : "Detalle (opcional)")</label>
+    <input class="form-input" maxlength="450" @bind="detalle" @bind:event="oninput" placeholder="@(Descuento ? "Ej: compra en MercadoLibre, 2 barras y 1 sombrilla" : "Ej: adelanto, feriado del 10/11, descarga del sábado...")" />
 </div>
+@if (Descuento)
+{
+    <div style="font-size: 0.8rem; color: #6b7280; margin-top: 0.4rem;">Es una compra para el empleado que ya pagó el negocio: baja lo que le debés y no mueve ninguna caja.</div>
+}
+@if (!cargando && Sobra > 0.01m)
+{
+    <SobranteSueldo Total="Monto" Sobra="Sobra" Completa="@($"Completa {SobranteSueldo.NombreConcepto(concepto)}")" Otras="Otras"
+                    NuevoTexto="@(!Descuento && concepto != "sueldo" ? $"Es un pago más de {NombreConcepto(concepto).ToLower()}" : null)"
+                    Valor="@Sobrante" ValorChanged="v => sobrante = v" />
+}
 
 @* 30/11/2026: comprobante del pago (queda pegado a ESTE pago) y, si es sueldo, la nómina del mes
    (queda en la liquidación del empleado). Se suben después de registrar el pago. *@
-<AdjuntoElegir Titulo="Comprobante de pago" Ayuda="Transferencia, recibo firmado, foto… PDF o imagen" @bind-Archivo="comprobante" />
-@if (concepto == "sueldo")
+<AdjuntoElegir Titulo="@(Descuento ? "Comprobante de la compra" : "Comprobante de pago")" Ayuda="Transferencia, recibo firmado, foto… PDF o imagen" @bind-Archivo="comprobante" />
+@if (concepto == "sueldo" && !Descuento)
 {
     <AdjuntoElegir Titulo="Nómina / recibo de sueldo"
                    Ayuda="@($"Queda pegada a este pago, en la liquidación {(NombreEmpleado == "" ? "del empleado" : "de " + NombreEmpleado)} · {Meses[mes - 1].ToLower()} {anio}")"
@@ -126,7 +140,7 @@
     <div class="form-error" style="margin-top: 0.5rem;">@error</div>
 }
 <button class="btn btn-primary" type="button" style="width: 100%; margin-top: 0.7rem; padding: 0.55rem; font-weight: 700;" disabled="@guardando" @onclick="Registrar">
-    @(guardando ? "Registrando..." : Monto > 0 ? $"✓ Registrar pago de ${F(Monto)}" : "✓ Registrar pago")
+    @(guardando ? "Registrando..." : (Descuento ? "✓ Descontar" : "✓ Registrar pago") + (Monto > 0 ? $"{(Descuento ? "" : " de")} ${F(Monto)}" : ""))
 </button>
 
 @code {
@@ -137,6 +151,8 @@
     /// <summary>16/11: para abrir el pago ya armado desde el aviso 💰 de Equipo hoy.</summary>
     [Parameter] public string? ConceptoInicial { get; set; }
     [Parameter] public decimal MontoInicial { get; set; }
+    /// <summary>19/12/2026: "− Descontarle una compra": cuenta como recibido y no sale de ninguna caja.</summary>
+    [Parameter] public bool Descuento { get; set; }
     /// <summary>Se llama después de registrar el pago, con el concepto pagado.</summary>
     [Parameter] public EventCallback<string> OnPagado { get; set; }
 
@@ -163,6 +179,23 @@
     private NomLiquidacionDto? liq;
     private List<NomExtraDto> extras = new();
     private decimal cargado, debe;
+    // 19/12/2026: lo que sobra del concepto va a otra deuda o queda a cuenta.
+    private List<DeudaEmpleadoDto> deudas = new();
+    private decimal aCuenta;
+    private string? sobrante;
+    private bool conceptoElegido;
+    /// <summary>Sin nada cargado, un pago de horas extras/plus/etc. carga el renglón y lo paga (como siempre).</summary>
+    private bool CargaRenglon => !Descuento && concepto != "sueldo" && cargado <= 0.01m;
+    private bool CreaSueldo => !Descuento && concepto == "sueldo" && liq is null;
+    private decimal SueldoFicha => empleados.FirstOrDefault(e => e.Id == empleadoId)?.SueldoBase ?? 0m;
+    private decimal Sobra => empleadoId <= 0 || CargaRenglon ? 0m : Math.Max(0m, Math.Round(Monto, 2) - (CreaSueldo ? SueldoFicha : debe));
+    private List<SobranteSueldo.Otra> Otras => deudas.Where(d => !(d.Tipo == concepto && d.Anio == anio && d.Mes == MesConsulta))
+        .OrderBy(d => debe > 0.01m && d.Anio == anio && d.Mes == MesConsulta ? 0 : 1)
+        .Select(d => SobranteSueldo.De(d.Tipo, d.Mes, d.Debe)).ToList();
+    private string Sobrante => sobrante == "nuevo" && (Descuento || concepto == "sueldo") || sobrante == "otros" && Otras.Count == 0 || sobrante is null
+        ? (Otras.Count > 0 ? "otros" : "a_cuenta") : sobrante;
+    private async Task CambioEmpleado() { conceptoElegido = false; sobrante = null; await Recargar(); }
+    private async Task CambioConcepto() { conceptoElegido = true; sobrante = null; await Recargar(); }
     private ArchivoElegido? comprobante, nomina;
     private string NombreEmpleado => empleados.FirstOrDefault(e => e.Id == empleadoId)?.Nombre ?? "";
 
@@ -194,11 +227,19 @@
 
     private async Task Recargar()
     {
-        error = null; liq = null; extras = new(); cargado = 0; debe = 0;
+        error = null; liq = null; extras = new(); cargado = 0; debe = 0; deudas = new(); aCuenta = 0;
         if (empleadoId <= 0) return;
         cargando = true;
         try
         {
+            var dd = await Api.GetDeudasEmpleadoAsync(empleadoId);
+            deudas = dd?.Deudas ?? new(); aCuenta = dd?.ACuenta ?? 0m;
+            // Descuento: propone el primer concepto que se le deba (primero el de este mes).
+            if (Descuento && !conceptoElegido && deudas.Count > 0)
+            {
+                var d = deudas.FirstOrDefault(x => x.Anio == anio && x.Mes == mes) ?? deudas[^1];
+                concepto = d.Tipo; anio = d.Anio; mes = d.Mes;
+            }
             if (concepto == "sueldo")
             {
                 liq = (await Api.GetNomLiquidacionesAsync(anio, mes))?.FirstOrDefault(l => l.EmpleadoId == empleadoId && l.Estado != "anulada");
@@ -233,28 +274,32 @@
         if (empleadoId <= 0) { error = "Elegí el empleado"; return; }
         var monto = Math.Round(Monto, 2);
         if (monto <= 0) { error = "Poné el importe"; return; }
+        if (cargando || guardando) return;
+        if (Descuento && string.IsNullOrWhiteSpace(detalle)) { error = "Poné qué se le descuenta"; return; }
         guardando = true;
         var fechaStr = fecha.ToString("yyyy-MM-dd");
         int? caja = cajaId > 0 ? cajaId : null;
         var det = string.IsNullOrWhiteSpace(detalle) ? null : detalle.Trim();
         try
         {
-            if (concepto == "sueldo")
+            if (Descuento || concepto == "sueldo" || (!CargaRenglon && !(Sobra > 0.01m && Sobrante == "nuevo")))
             {
-                if (liq is null)
+                if (CreaSueldo)
                 {
                     liq = await Api.CreateNomLiquidacionAsync(new CreateNomLiquidacionRequest { EmpleadoId = empleadoId, Anio = anio, Mes = mes });
                     if (liq is null) { error = "No se pudo crear la liquidación del mes"; return; }
                 }
-                var antes = liq.Pagos.Select(x => x.Id).ToHashSet();
-                var r = await Api.AddNomPagoAsync(new CreateNomPagoRequest
+                var r = await Api.PagoRepartidoAsync(new
                 {
-                    LiquidacionId = liq.Id, FechaPagoStr = fechaStr, Metodo = metodo, Monto = monto,
-                    Concepto = "sueldo", Detalle = det, CajaId = caja
+                    EmpleadoId = empleadoId, Anio = anio, Mes = MesConsulta, Concepto = concepto, Monto = monto, Metodo = metodo,
+                    FechaPagoStr = fechaStr, CajaId = caja, Detalle = det, Descuento,
+                    Sobrante = Sobra > 0.01m ? Sobrante : null
                 });
-                if (r is null) { error = "No se pudo registrar el pago"; return; }
-                var nuevoPagoId = r.Pagos.Where(x => !antes.Contains(x.Id)).Select(x => (int?)x.Id).Max();
-                await SubirPapeles(r.Id, nuevoPagoId);
+                if (r is null) { error = "No se pudo registrar"; return; }
+                // Si todo quedó a cuenta no hay pago: los papeles van a la liquidación del mes, si existe.
+                if (r.PagoId > 0) await SubirPapeles(r.LiquidacionId, r.PagoId);
+                else if (liq is not null) await SubirPapeles(liq.Id, null);
+                else if (comprobante is not null || nomina is not null) ToastService.Warning("Quedó a cuenta, pero el comprobante no se guardó: subilo cuando cargues el sueldo del mes.");
             }
             else
             {
@@ -282,8 +327,8 @@
                 if (primero is not null && primero.PagoId > 0) await SubirPapeles(primero.LiquidacionId, primero.PagoId);
             }
             var emp = empleados.FirstOrDefault(e => e.Id == empleadoId)?.Nombre ?? "";
-            ToastService.Success($"Pago de {NombreConcepto(concepto).ToLower()} a {emp}: ${F(monto)} ✓");
-            montoTxt = ""; detalle = ""; comprobante = null; nomina = null;
+            ToastService.Success(Descuento ? $"Descontado a {emp}: ${F(monto)} ✓" : $"Pago de {NombreConcepto(concepto).ToLower()} a {emp}: ${F(monto)} ✓");
+            montoTxt = ""; detalle = ""; comprobante = null; nomina = null; sobrante = null;
             await Recargar();
             await OnPagado.InvokeAsync(concepto);
         }

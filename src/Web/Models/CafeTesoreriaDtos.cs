@@ -50,6 +50,8 @@ public class CafeArqueoResultDto
     public decimal Diferencia { get; set; }
 }
 
+public record CafeOtraDeudaDto(string Tipo, int Mes, decimal Debe);
+
 // A quién se le puede redirigir una cobranza (05/09/2026).
 public class CafeDestinatarioDto
 {
@@ -60,7 +62,8 @@ public class CafeDestinatarioDto
     public int? ViajesEmpleadoId { get; set; }
     public decimal DeudaViajes { get; set; }
     public decimal DeudaSueldo { get; set; }
-    public int? LiquidacionId { get; set; }
+    /// <summary>19/12/2026: lo que se le debe además del sueldo (aguinaldo, horas extras…).</summary>
+    public List<CafeOtraDeudaDto> OtrasDeudas { get; set; } = new();
 }
 
 // Aviso que manda el repartidor desde su celu (05/09/2026).

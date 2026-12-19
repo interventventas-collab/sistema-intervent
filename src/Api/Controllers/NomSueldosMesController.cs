@@ -19,7 +19,7 @@ namespace Api.Controllers;
 [ApiController]
 [Route("api/nominas")]
 [Authorize]
-public class NomSueldosMesController : ControllerBase
+public partial class NomSueldosMesController : ControllerBase
 {
     private readonly AppDbContext _db;
     public NomSueldosMesController(AppDbContext db) { _db = db; }
@@ -29,7 +29,8 @@ public class NomSueldosMesController : ControllerBase
 
     public record SueldoMesConceptoDto(string Tipo, decimal Cargado, decimal Pagado, decimal Debe, string? Info,
         DateTime? ProximaFecha, decimal ProximaMonto, DateTime? UltimoPago, bool SinFecha);
-    public record SueldoMesEmpleadoDto(int EmpleadoId, string Nombre, string? Puesto, int? LiquidacionId, List<SueldoMesConceptoDto> Conceptos);
+    public record SueldoMesEmpleadoDto(int EmpleadoId, string Nombre, string? Puesto, int? LiquidacionId, List<SueldoMesConceptoDto> Conceptos,
+        List<MovSueldoDto> Movimientos, List<ACuentaDto> ACuenta);
     public record SueldoFechaDto(int Id, int LiquidacionId, DateTime Fecha, decimal Monto, decimal Falta);
     public record ProximoPagoDto(int EmpleadoId, string Nombre, string Tipo, DateTime Fecha, decimal Monto, int Anio, int Mes, int LiquidacionId);
     public class SueldoFechaRequest { public string? FechaStr { get; set; } public decimal Monto { get; set; } }
@@ -115,6 +116,16 @@ public class NomSueldosMesController : ControllerBase
         foreach (var tipo in NomExtrasController.Tipos)
             foreach (var kv in await NomExtrasController.PagadoPorExtraAsync(_db, liqIds, tipo)) pagadoPorExtra[kv.Key] = kv.Value;
 
+        // 19/12/2026: "Lo que ya recibió" (una plata repartida = un solo renglón) y lo que tiene a cuenta.
+        var grupos = pagos.Where(p => p.Grupo != null).Select(p => p.Grupo).Distinct().ToList();
+        var deGrupos = await _db.NomPagos.AsNoTracking().Where(p => p.Grupo != null && grupos.Contains(p.Grupo)).ToListAsync();
+        var liqsGrupo = deGrupos.Select(p => p.LiquidacionId).Distinct().ToList();
+        var mesDeLiq = await _db.NomLiquidaciones.Where(l => liqsGrupo.Contains(l.Id)).ToDictionaryAsync(l => l.Id, l => l.Mes);
+        foreach (var l in liqs) mesDeLiq[l.Id] = l.Mes;
+        var creditos = await _db.NomACuentas.AsNoTracking().OrderBy(a => a.Fecha).ThenBy(a => a.Id).ToListAsync();
+        var usado = await _db.NomPagos.Where(p => p.ACuentaId != null).GroupBy(p => p.ACuentaId!.Value)
+            .Select(g => new { g.Key, T = g.Sum(p => p.Monto) }).ToDictionaryAsync(x => x.Key, x => x.T);
+
         var res = new List<SueldoMesEmpleadoDto>();
         foreach (var e in emps)
         {
@@ -158,7 +169,11 @@ public class NomSueldosMesController : ControllerBase
                 }
             }
             if (liq is null && !e.IsActive) continue;
-            res.Add(new SueldoMesEmpleadoDto(e.Id, e.Nombre, e.Puesto, liq?.Id, conceptos));
+            res.Add(new SueldoMesEmpleadoDto(e.Id, e.Nombre, e.Puesto, liq?.Id, conceptos,
+                liq is null ? new() : Movimientos(liq.Id, pagos, deGrupos, creditos, mesDeLiq),
+                creditos.Where(c => c.EmpleadoId == e.Id && c.Monto - usado.GetValueOrDefault(c.Id) > 0.01m)
+                    .Select(c => new ACuentaDto(c.Id, c.Fecha, c.Monto, c.Monto - usado.GetValueOrDefault(c.Id), c.Detalle,
+                        c.CobranzaMedioId == null && !usado.ContainsKey(c.Id))).ToList()));
         }
         return res;
     }

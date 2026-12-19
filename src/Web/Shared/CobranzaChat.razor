@@ -132,6 +132,10 @@
                         <div class="cobch-sub cobch-pad">Se le descuenta del sueldo@(Movil ? "" : SaldoPersona.Detalle(de.Nombre, de.DeudaSueldo))</div>
                     }
                 }
+                @if (PreguntaSobrante)
+                {
+                    <SobranteSueldo Total="Importe" Sobra="SobraSueldo" Otras="OtrasDeudas" Valor="@(sobrante ?? (SobraSueldo > 0 ? SobranteAuto : null))" ValorChanged="v => sobrante = v" />
+                }
                 @if (proveedorId > 0)
                 {
                     var facts = facturasProv.TryGetValue(proveedorId, out var ff) ? ff : new();
@@ -345,6 +349,14 @@
     /// <summary>17/09/2026: documento de la cuenta corriente del proveedor ("" = a cuenta).</summary>
     private string docClave = "";
     private string? destino;
+    // 19/12/2026: lo que pasa de lo que se le debe de sueldo. Con huella no llegan los importes: ahí se
+    // pregunta recién cuando la API avisa que sobra (SueldoReparto.FaltaElegir), sin mostrar cuánto.
+    private string? sobrante;
+    private bool apiPideSobrante;
+    private decimal SobraSueldo => Movil || empleadoId <= 0 || destino != DestinoSueldo || EmpleadoElegido is not { } d ? 0m : Math.Max(0m, Importe - d.DeudaSueldo);
+    private bool PreguntaSobrante => empleadoId > 0 && destino == DestinoSueldo && (SobraSueldo > 0.01m || apiPideSobrante);
+    private List<SobranteSueldo.Otra> OtrasDeudas => Movil ? new() : (EmpleadoElegido?.OtrasDeudas ?? new()).Select(o => SobranteSueldo.De(o.Tipo, o.Mes, o.Debe)).ToList();
+    private string SobranteAuto => OtrasDeudas.Count > 0 ? "otros" : "a_cuenta";
 
     private List<ComprobantePendienteDto> pendientes = new();
     private readonly HashSet<int> excluidas = new();
@@ -438,6 +450,7 @@
         empleadoId = d.EmpleadoId;
         proveedorId = 0;
         docClave = "";
+        sobrante = null; apiPideSobrante = false;
         destino = d.TieneViajes ? null : DestinoSueldo;
     }
 
@@ -523,7 +536,8 @@
             esRedir ? destino : null,
             esRedir && proveedorId > 0 ? proveedorId : null,
             null,
-            esRedir && proveedorId > 0 && docClave != "" ? docClave : null);
+            esRedir && proveedorId > 0 && docClave != "" ? docClave : null,
+            RedirigidoSobrante: esRedir && PreguntaSobrante ? sobrante ?? (SobraSueldo > 0.01m ? SobranteAuto : null) : null);
 
         guardando = true;
         try
@@ -559,14 +573,18 @@
 
             // Queda listo para otro pago del mismo cliente: con lo que debe AHORA.
             Importe = 0; excluidas.Clear(); verTodas = false; mandarRecibo = false;
-            empleadoId = 0; proveedorId = 0; docClave = ""; destino = null;
+            empleadoId = 0; proveedorId = 0; docClave = ""; destino = null; sobrante = null; apiPideSobrante = false;
             try { pendientes = await Api.GetComprobantesPendientesAsync(cid) ?? new(); } catch { }
             await CargarSaldoAsync(cid);
             try { destinatarios = await Api.GetCafeDestinatariosAsync() ?? destinatarios; } catch { }
             if (!string.IsNullOrEmpty(MediaUrl)) await OnQuitarFoto.InvokeAsync();
             await OnCreada.InvokeAsync();
         }
-        catch (Exception ex) { Toast.Error(ex.Message); }
+        catch (Exception ex)
+        {
+            if (ex.Message.Contains("lo que sobra")) apiPideSobrante = true;
+            Toast.Error(ex.Message);
+        }
         finally { guardando = false; }
     }
 

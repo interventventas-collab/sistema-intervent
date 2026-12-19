@@ -142,6 +142,13 @@ public class NomPago
     /// <summary>2026-11-11: si el pago es de un extra (Nom_Extras), cuál. NULL = pago de la liquidación.</summary>
     public int? ExtraId { get; set; }
 
+    /// <summary>19/12/2026: une las partes de una misma plata repartida entre varios conceptos.</summary>
+    public Guid? Grupo { get; set; }
+    /// <summary>19/12/2026: si vino de una cobranza redirigida, el medio (para deshacer todas las partes al anularla).</summary>
+    public int? CobranzaMedioId { get; set; }
+    /// <summary>19/12/2026: este pago usa plata que el empleado tenía a cuenta (Nom_ACuenta). No sale de ninguna caja.</summary>
+    public int? ACuentaId { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 

@@ -9864,3 +9864,28 @@ GO
 IF COL_LENGTH('Gastos_GrupoMensajes','RediId') IS NULL
     ALTER TABLE Gastos_GrupoMensajes ADD RediId INT NULL;
 GO
+
+-- 19/12/2026: sueldos — plata a cuenta de un empleado y pagos repartidos entre conceptos.
+-- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente.
+IF COL_LENGTH('Nom_Pagos','Grupo') IS NULL
+    ALTER TABLE Nom_Pagos ADD Grupo UNIQUEIDENTIFIER NULL, CobranzaMedioId INT NULL, ACuentaId INT NULL;
+GO
+IF OBJECT_ID('Nom_ACuenta','U') IS NULL
+BEGIN
+    CREATE TABLE Nom_ACuenta (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        EmpleadoId INT NOT NULL CONSTRAINT FK_NomACuenta_Emp REFERENCES Nom_Empleados(Id),
+        Fecha DATE NOT NULL,
+        Monto DECIMAL(18,2) NOT NULL,
+        Metodo NVARCHAR(50) NOT NULL,
+        Detalle NVARCHAR(500) NULL,
+        CajaId INT NULL,
+        CajaMovimientoId INT NULL,
+        Grupo UNIQUEIDENTIFIER NULL,
+        CobranzaMedioId INT NULL,
+        CargadoPor NVARCHAR(120) NULL,
+        CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_NomACuenta_Created DEFAULT SYSUTCDATETIME()
+    );
+    CREATE INDEX IX_NomACuenta_Emp ON Nom_ACuenta(EmpleadoId);
+END
+GO
