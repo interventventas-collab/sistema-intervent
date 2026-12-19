@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @inject ApiClient Api
 @inject ToastService ToastService
+@inject IJSRuntime JS
 
 @* 2026-11-02: almanaque de vacaciones. Un renglón por empleado y una columna por día del mes.
    16/11/2026: el dueño NO quiere que el sistema calcule los días que le tocan ("lo vemos con la contadora,
@@ -28,13 +29,13 @@
     .vac-tabla .we { background: #fafafa; }
     .vac-tabla .fer { background: repeating-linear-gradient(45deg, #efefef 0 4px, #fafafa 4px 8px); }
     .vac-tabla td.sel { background: #dbeafe; }
-    .vac-bar { height: 20px; background: #475569; margin-left: -1px; cursor: pointer; }
+    .vac-bar { height: 20px; background: var(--c, #475569); margin-left: -1px; cursor: pointer; }
     .vac-bar.ini { border-radius: 5px 0 0 5px; margin-left: 2px; }
     .vac-bar.fin { border-radius: 0 5px 5px 0; margin-right: 2px; }
     .vac-bar.ini.fin { border-radius: 5px; }
-    .vac-bar.pedida { background: #fff; border-top: 2px dashed #475569; border-bottom: 2px dashed #475569; height: 16px; }
-    .vac-bar.pedida.ini { border-left: 2px dashed #475569; }
-    .vac-bar.pedida.fin { border-right: 2px dashed #475569; }
+    .vac-bar.pedida { background: #fff; border-top: 2px dashed var(--c, #475569); border-bottom: 2px dashed var(--c, #475569); height: 16px; }
+    .vac-bar.pedida.ini { border-left: 2px dashed var(--c, #475569); }
+    .vac-bar.pedida.fin { border-right: 2px dashed var(--c, #475569); }
     .vac-bar.editando { outline: 2px solid #2563eb; }
     .vac-pend { font-size: 12px; color: #2563eb; }
     .vac-pend button { background: none; border: 0; color: #2563eb; text-decoration: underline; padding: 0; cursor: pointer; font-size: 12px; }
@@ -42,8 +43,33 @@
     .vac-ley { color: #6b7280; font-size: 12px; margin-top: 10px; }
     .vac-ley i { display: inline-block; width: 22px; height: 10px; vertical-align: middle; margin: 0 4px 0 12px; }
     .vac-ley i:first-child { margin-left: 0; }
-    .vac-anio-celda { text-align: center; cursor: pointer; color: #374151; }
-    .vac-anio-celda:hover { background: #f3f4f6; }
+    .vt { --nom: 150px; --tot: 92px; }
+    .vt-r { display: flex; min-height: 50px; border-bottom: 1px solid #e5e7eb; }
+    .vt-n { width: var(--nom); flex: none; display: flex; flex-direction: column; justify-content: center; font-weight: 600; font-size: 15px; color: #111827; }
+    .vt-n u { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 9px; text-decoration: none; }
+    .vt-q { width: var(--tot); flex: none; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; font-weight: 700; }
+    .vt-t { flex: 1; position: relative; }
+    .vt-t > i { position: absolute; top: 0; bottom: 0; }
+    .vt-we { background: #f3f4f6; }
+    .vt-fe { background: #fde68a; }
+    .vt-t > .vt-ml { width: 1px; background: #9ca3af; }
+    .vt-t > .vt-hoy { width: 2px; background: #dc2626; }
+    .vt-h { min-height: 32px; border: 0; }
+    .vt-h button { position: absolute; top: 0; bottom: 0; border: 0; border-left: 1px solid #9ca3af; background: none; padding: 0 0 0 9px; text-align: left; font-weight: 700; font-size: 15px; color: #111827; cursor: pointer; white-space: nowrap; overflow: hidden; }
+    .vt-h button:hover { text-decoration: underline; }
+    .vt-s { min-height: 26px; border-bottom-color: #9ca3af; }
+    .vt-s .vt-n, .vt-s .vt-q, .vt-s span { font-size: 12px; font-weight: 400; color: #6b7280; }
+    .vt-s .vt-t span { position: absolute; top: 5px; padding-left: 2px; }
+    .vt-bar { position: absolute; top: calc(50% - 16px); height: 32px; border-radius: 6px; background: var(--c); color: #fff; cursor: pointer; container-type: inline-size; }
+    .vt-bar.pedida { background: #fff; color: var(--c); border: 2px dashed var(--c); }
+    .vt-bar.editando { outline: 2px solid #111827; outline-offset: 1px; }
+    .vt-bar span { position: absolute; top: 0; bottom: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: center; white-space: nowrap; font-size: 13px; font-weight: 700; }
+    /* Si la barra es angosta, las fechas van al costado. */
+    @@container (max-width: 76px) { .vt-bar .corto { left: 100%; right: auto; margin-left: 3px; padding: 0 3px; top: 5px; bottom: 5px; background: #fff; color: #111827; } .vt-bar .corto.izq { left: auto; right: 100%; margin: 0 3px 0 0; } }
+    @@container (max-width: 112px) { .vt-bar .largo { left: 100%; right: auto; margin-left: 3px; padding: 0 3px; top: 5px; bottom: 5px; background: #fff; color: #111827; } .vt-bar .largo.izq { left: auto; right: 100%; margin: 0 3px 0 0; } }
+    .vt-nada { position: absolute; left: 10px; top: calc(50% - 10px); line-height: 20px; padding: 0 6px; background: #fff; color: #6b7280; font-size: 13px; }
+    .vac-botones { display: flex; gap: 8px; flex-wrap: wrap; }
+    .vac-botones .btn.on, .vac-botones .btn.on:hover:not(:disabled) { background: #1f2937 !important; color: #fff !important; border-color: #1f2937 !important; }
     .vac-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; align-items: end; }
     .vac-form label { font-size: 12px; color: #6b7280; display: block; margin-bottom: 4px; }
     .vac-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -66,12 +92,18 @@
         {
             <div class="vac-mes">
                 <button @onclick="() => MoverAnio(-1)" title="Año anterior">‹</button>
-                <span>Vacaciones @periodoVista</span>
+                <span>Temporada @periodoVista – @(periodoVista + 1)</span>
                 <button @onclick="() => MoverAnio(1)" title="Año siguiente">›</button>
             </div>
         }
-        <div style="display: flex; gap: 8px;">
-            <button class="btn btn-secondary" @onclick="CambiarVista">@(vista == "mes" ? "Ver todo el año" : "Ver por mes")</button>
+        <div class="vac-botones">
+            <button class="btn btn-secondary @(vista == "anio" ? "on" : "")" @onclick='() => VerVista("anio")'>Temporada completa</button>
+            <button class="btn btn-secondary @(vista == "mes" ? "on" : "")" @onclick='() => VerVista("mes")'>Por mes</button>
+            @if (vista == "anio" && datos is not null && datos.Empleados.Count > 0)
+            {
+                <button class="btn btn-secondary" disabled="@bajando" @onclick='() => Descargar("png")'>Descargar imagen</button>
+                <button class="btn btn-secondary" disabled="@bajando" @onclick='() => Descargar("pdf")'>Descargar PDF</button>
+            }
             <button class="btn btn-primary" @onclick="NuevaVacacion">+ Cargar vacaciones</button>
         </div>
     </div>
@@ -128,7 +160,7 @@
                                         var ini = vv.Desde.Date == f || d == 1;
                                         var fin = vv.Hasta.Date == f || d == dias;
                                         <td class="d @ClaseDia(f)" title="@TituloVacacion(emp, vv)">
-                                            <div class="vac-bar @vv.Estado @(ini ? "ini" : "") @(fin ? "fin" : "") @(editandoId == vv.Id ? "editando" : "")"
+                                            <div class="vac-bar @vv.Estado @(ini ? "ini" : "") @(fin ? "fin" : "") @(editandoId == vv.Id ? "editando" : "")" style="--c: @ColorDe(emp.Id)"
                                                  @onclick="() => Editar(vv)"></div>
                                         </td>
                                     }
@@ -144,12 +176,12 @@
                     </tbody>
                 </table>
             </div>
-            @foreach (var a in Alertas())
+            @foreach (var a in Alertas(new DateTime(anio, mes, 1), new DateTime(anio, mes, dias)))
             {
                 <div class="vac-alerta">⚠ @a</div>
             }
             <div class="vac-ley">
-                <i style="background: #475569; border-radius: 3px;"></i>aprobadas
+                <i style="background: #475569; border-radius: 3px;"></i>aprobadas (cada empleado con su color)
                 <i style="border: 2px dashed #475569; height: 6px;"></i>pedidas, falta que las apruebes
                 <i class="fer" style="background: repeating-linear-gradient(45deg, #efefef 0 4px, #fafafa 4px 8px); border: 1px solid #e5e7eb;"></i>feriado
                 · Para cargar: tocá el primer día en el renglón del empleado y arrastrá hasta el último. Tocá una barra para cambiarla.
@@ -157,43 +189,76 @@
         }
         else
         {
+            var t = ArmarTemporada();
             <div class="vac-wrap">
-                <table class="vac-tabla">
-                    <thead>
-                        <tr>
-                            <th style="text-align: left; padding-left: 8px;">Empleado</th>
-                            <th class="n">Ya<br />tomó</th>
-                            @foreach (var (a, m) in MesesTemporada())
+                <div class="vt" style="min-width: @(Math.Max(900, 250 + t.Meses.Count * 190))px;">
+                    <div class="vt-r vt-h">
+                        <div class="vt-n"></div>
+                        <div class="vt-t">
+                            @foreach (var m in t.Meses)
                             {
-                                <th class="d">@NombreMes(m)[..3]<br />@(a % 100)</th>
+                                var mm = m;
+                                <button style="left: @Pct(mm.Off, t.Dias); width: @Pct(mm.Dias, t.Dias);" title="Ver @mm.Texto día por día" @onclick="() => IrAMes(mm.Anio, mm.Mes)">@mm.Texto</button>
                             }
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var emp in datos.Empleados)
-                        {
-                            var tomo = DiasDe(emp.Id, periodoVista, "aprobada");
-                            <tr>
-                                <td class="vac-nom">
-                                    <b>@PrimerNombre(emp.Nombre)</b>
-                                    <div class="vac-muted">@Capitalizar(emp.Puesto) · desde @DesdeTexto(emp.FechaIngreso)</div>
-                                </td>
-                                <td class="vac-num"><b>@tomo</b></td>
-                                @foreach (var (a, m) in MesesTemporada())
+                        </div>
+                        <div class="vt-q"></div>
+                    </div>
+                    <div class="vt-r vt-s">
+                        <div class="vt-n">Empleado</div>
+                        <div class="vt-t">
+                            @foreach (var l in t.Lunes)
+                            {
+                                <span style="left: @Pct(l.Off, t.Dias);">@l.Dia</span>
+                            }
+                        </div>
+                        <div class="vt-q">Total</div>
+                    </div>
+                    @foreach (var fila in t.Filas)
+                    {
+                        <div class="vt-r" @key="fila.Empleado.Id">
+                            <div class="vt-n" title="@Capitalizar(fila.Empleado.Puesto) · desde @DesdeTexto(fila.Empleado.FechaIngreso)">
+                                <div><u style="background: @fila.Color"></u>@fila.Nombre</div>
+                                @foreach (var b in fila.Barras.Where(x => x.Pedida))
                                 {
-                                    var aa = a; var mm = m;
-                                    var (ap, pe) = DiasEnMes(emp.Id, aa, mm);
-                                    <td class="d vac-anio-celda" @onclick="() => IrAMes(aa, mm)" title="Ver @NombreMes(mm) @aa">
-                                        @if (ap > 0) { <b>@ap</b> }
-                                        @if (pe > 0) { <span class="vac-muted"> @(ap > 0 ? "+" : "")@pe días pedidos</span> }
-                                    </td>
+                                    var pv = b.Vacacion;
+                                    <div class="vac-pend">pidió @pv.Desde.ToString("dd/MM") · <button @onclick="() => Aprobar(pv)">aprobar</button></div>
                                 }
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+                            </div>
+                            <div class="vt-t">
+                                @foreach (var o in t.Findes) { <i class="vt-we" style="left: @Pct(o, t.Dias); width: @Pct(1, t.Dias);"></i> }
+                                @foreach (var fe in t.Feriados) { <i class="vt-fe" title="@fe.Nombre" style="left: @Pct(fe.Off, t.Dias); width: @Pct(1, t.Dias);"></i> }
+                                @foreach (var m in t.Meses) { <i class="vt-ml" style="left: @Pct(m.Off, t.Dias);"></i> }
+                                @if (t.Hoy is not null) { <i class="vt-hoy" title="Hoy" style="left: @Pct(t.Hoy.Value + 0.5, t.Dias);"></i> }
+                                @if (fila.Barras.Count == 0) { <div class="vt-nada">Sin vacaciones cargadas</div> }
+                                @foreach (var b in fila.Barras)
+                                {
+                                    var bb = b;
+                                    <div class="vt-bar @(bb.Pedida ? "pedida" : "") @(editandoId == bb.Vacacion.Id ? "editando" : "")"
+                                         style="--c: @fila.Color; left: @Pct(bb.Off, t.Dias); width: @Pct(bb.Dias, t.Dias);"
+                                         title="@TituloVacacion(fila.Empleado, bb.Vacacion)" @onclick="() => Editar(bb.Vacacion)">
+                                        <span class="@(bb.Texto.Length > 12 ? "largo" : "corto") @(bb.Off + bb.Dias > t.Dias * 0.85 ? "izq" : "")">@bb.Texto</span>
+                                    </div>
+                                }
+                            </div>
+                            <div class="vt-q">
+                                @fila.Total
+                                @if (fila.Pedidos > 0) { <span class="vac-muted">+@fila.Pedidos pedidos</span> }
+                            </div>
+                        </div>
+                    }
+                </div>
             </div>
-            <div class="vac-ley">Vacaciones @periodoVista: van de mayo @periodoVista a abril @(periodoVista + 1). En cada mes, los días que se toma cada uno. Tocá un mes para verlo en el almanaque.</div>
+            @foreach (var a in Alertas(t.Desde, t.Desde.AddDays(t.Dias - 1)))
+            {
+                <div class="vac-alerta">⚠ @a</div>
+            }
+            <div class="vac-ley">
+                <i class="vt-we" style="border: 1px solid #d1d5db;"></i>fin de semana
+                @if (t.Feriados.Count > 0) { <i class="vt-fe"></i><text>feriado</text> }
+                @if (t.Hoy is not null) { <i style="background: #dc2626; width: 3px; height: 14px;"></i><text>hoy</text> }
+                @if (t.Filas.Any(f => f.Pedidos > 0)) { <i style="border: 2px dashed #475569; height: 12px;"></i><text>pedidas, falta que las apruebes</text> }
+                · Los números de arriba son los lunes. Tocá una barra para cambiarla, o un mes para verlo día por día.
+            </div>
         }
     </div>
 </div>
@@ -275,7 +340,7 @@
     private int anioCargado;
     private int anio;
     private int mes;
-    private string vista = "mes";
+    private string vista = "anio"; // "anio" = temporada completa (19/12/2026: es la que abre) · "mes" = día por día
     private int periodoVista; // en "todo el año": de qué año son las vacaciones (mayo a abril)
 
     private FormVac? form;
@@ -301,7 +366,7 @@
     {
         // El "hoy" lo da la API en hora argentina (el navegador puede estar en otro país).
         await Cargar(DateTime.Today.Year);
-        if (datos is not null) { anio = datos.Hoy.Year; mes = datos.Hoy.Month; if (anio != anioCargado) await Cargar(anio); }
+        if (datos is not null) { anio = datos.Hoy.Year; mes = datos.Hoy.Month; periodoVista = PeriodoDe(datos.Hoy); if (anio != anioCargado) await Cargar(anio); }
     }
 
     private async Task Cargar(int anioPedido)
@@ -337,15 +402,21 @@
         if (periodoVista != anioCargado) await Cargar(periodoVista);
     }
 
-    private async Task CambiarVista()
+    private async Task VerVista(string cual)
     {
-        if (vista == "mes")
+        if (vista == cual) return;
+        vista = cual;
+        if (cual == "anio")
         {
-            vista = "anio";
             periodoVista = PeriodoDe(new DateTime(anio, mes, 1));
             if (periodoVista != anioCargado) await Cargar(periodoVista);
         }
-        else vista = "mes";
+        else
+        {
+            // Si estaba mirando otra temporada, el mes arranca en esa.
+            if (PeriodoDe(new DateTime(anio, mes, 1)) != periodoVista) { anio = periodoVista; mes = 12; }
+            await AsegurarAnio();
+        }
     }
 
     private async Task IrAMes(int a, int m)
@@ -354,14 +425,108 @@
         await AsegurarAnio();
     }
 
-    // Los 12 meses de unas vacaciones: mayo del año a abril del siguiente.
-    private IEnumerable<(int anio, int mes)> MesesTemporada()
+    // ───── Temporada completa ─────
+
+    private record MesT(int Anio, int Mes, string Texto, int Off, int Dias);
+    private record BarraT(ApiClient.VacacionDto Vacacion, int Off, int Dias, string Texto, bool Pedida);
+    private record FilaT(ApiClient.EmpleadoVacDto Empleado, string Nombre, string Color, string Total, int Pedidos, List<BarraT> Barras);
+    private record TemporadaT(DateTime Desde, int Dias, List<MesT> Meses, List<(int Off, int Dia)> Lunes, List<int> Findes,
+        List<(int Off, string Nombre)> Feriados, int? Hoy, List<FilaT> Filas);
+
+    private bool bajando;
+
+    private static readonly string[] Colores = { "#2563eb", "#15803d", "#7c3aed", "#be185d", "#0f766e", "#c2410c", "#92600a", "#1f2937", "#b91c1c", "#4d7c0f", "#a21caf", "#0369a1" };
+
+    // Siempre el mismo color para el mismo empleado (por orden de alta).
+    private string ColorDe(int empId)
+        => Colores[Math.Max(0, datos!.Empleados.Select(e => e.Id).OrderBy(x => x).ToList().IndexOf(empId)) % Colores.Length];
+
+    private static string Pct(double parte, int total)
+        => (parte / total * 100).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    private static string FechasTexto(DateTime a, DateTime b)
     {
-        for (var i = 0; i < 12; i++)
+        string M(DateTime f) => Meses[f.Month][..3].ToLower();
+        if (a.Date == b.Date) return $"{a.Day} {M(a)}";
+        return a.Month == b.Month && a.Year == b.Year ? $"{a.Day} al {b.Day} {M(b)}" : $"{a.Day} {M(a)} al {b.Day} {M(b)}";
+    }
+
+    // La temporada va de mayo a abril; se muestran de diciembre a marzo, y más meses solo si alguien tiene días ahí.
+    private TemporadaT ArmarTemporada()
+    {
+        var tope1 = new DateTime(periodoVista, 5, 1);
+        var tope2 = new DateTime(periodoVista + 1, 4, 30);
+        var activos = datos!.Empleados.Select(e => e.Id).ToHashSet();
+        var vacs = datos.Vacaciones.Where(v => activos.Contains(v.EmpleadoId) && v.Desde.Date <= tope2 && v.Hasta.Date >= tope1)
+                                   .OrderBy(v => v.Desde).ToList();
+        DateTime desde = new(periodoVista, 12, 1), hasta = new(periodoVista + 1, 3, 31);
+        foreach (var v in vacs)
         {
-            var f = new DateTime(periodoVista, 5, 1).AddMonths(i);
-            yield return (f.Year, f.Month);
+            if (v.Desde.Date < desde) desde = v.Desde.Date < tope1 ? tope1 : new DateTime(v.Desde.Year, v.Desde.Month, 1);
+            if (v.Hasta.Date > hasta) hasta = tope2;
         }
+        var dias = (hasta - desde).Days + 1;
+        int Off(DateTime f) => (f.Date - desde).Days;
+
+        var meses = new List<MesT>();
+        for (var f = desde; f <= hasta; f = f.AddMonths(1))
+            meses.Add(new MesT(f.Year, f.Month, $"{NombreMes(f.Month)} {f.Year}", Off(f), DateTime.DaysInMonth(f.Year, f.Month)));
+
+        var todos = Enumerable.Range(0, dias).ToList();
+        var lunes = todos.Where(o => desde.AddDays(o).DayOfWeek == DayOfWeek.Monday).Select(o => (o, desde.AddDays(o).Day)).ToList();
+        var findes = todos.Where(o => desde.AddDays(o).DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday).ToList();
+        var feriados = datos.Feriados.Where(x => x.Fecha.Date >= desde && x.Fecha.Date <= hasta).Select(x => (Off(x.Fecha), x.Descripcion)).ToList();
+        int? hoy = datos.Hoy.Date >= desde && datos.Hoy.Date <= hasta ? Off(datos.Hoy) : null;
+
+        var filas = datos.Empleados.Select(e =>
+        {
+            var suyas = vacs.Where(v => v.EmpleadoId == e.Id).ToList();
+            var barras = suyas.Select(v =>
+            {
+                var a = v.Desde.Date < desde ? desde : v.Desde.Date;
+                var b = v.Hasta.Date > hasta ? hasta : v.Hasta.Date;
+                return new BarraT(v, Off(a), (b - a).Days + 1, FechasTexto(v.Desde, v.Hasta), v.Estado == "pedida");
+            }).ToList();
+            var aprobados = suyas.Where(v => v.Estado != "pedida").Sum(Dias);
+            var pedidos = suyas.Where(v => v.Estado == "pedida").Sum(Dias);
+            var total = aprobados == 0 ? "—" : aprobados == 1 ? "1 día" : $"{aprobados} días";
+            return new FilaT(e, PrimerNombre(e.Nombre), barras.Count == 0 ? "#9ca3af" : ColorDe(e.Id), total, pedidos, barras);
+        })
+        .OrderBy(x => x.Barras.Count == 0 ? int.MaxValue : x.Barras[0].Off).ThenBy(x => x.Nombre).ToList();
+
+        return new TemporadaT(desde, dias, meses, lunes, findes, feriados, hoy, filas);
+    }
+
+    private async Task Descargar(string tipo)
+    {
+        if (datos is null || bajando) return;
+        bajando = true;
+        try
+        {
+            var t = ArmarTemporada();
+            var ultimo = t.Meses[^1];
+            var dibujo = new
+            {
+                titulo = "Vacaciones del equipo",
+                subtitulo = $"{t.Meses[0].Texto} a {ultimo.Texto.ToLower()}",
+                actualizado = $"Actualizado al {datos.Hoy:dd/MM/yyyy}",
+                dias = t.Dias,
+                meses = t.Meses.Select(m => new { texto = m.Texto, corto = $"{m.Texto[..3]} {m.Anio % 100}", off = m.Off }),
+                lunes = t.Lunes.Select(l => new { off = l.Off, dia = l.Dia }),
+                findes = t.Findes,
+                feriados = t.Feriados.Select(x => x.Off),
+                filas = t.Filas.Select(f => new
+                {
+                    nombre = f.Nombre,
+                    color = f.Color,
+                    total = f.Total,
+                    barras = f.Barras.Select(b => new { off = b.Off, dias = b.Dias, texto = b.Texto, pedida = b.Pedida })
+                })
+            };
+            await JS.InvokeVoidAsync("vacacionesDescargar", dibujo, tipo, $"Vacaciones {periodoVista}-{periodoVista + 1}.{tipo}");
+        }
+        catch (Exception ex) { ToastService.Error("No se pudo descargar: " + ex.Message); }
+        finally { bajando = false; }
     }
 
     // ───── Cuentas ─────
@@ -404,28 +569,14 @@
         return datos!.Vacaciones.Where(v => v.EmpleadoId == empId && v.Estado == "pedida" && v.Desde.Date <= fin && v.Hasta.Date >= ini).ToList();
     }
 
-    private (int aprobadas, int pedidas) DiasEnMes(int empId, int a, int m)
-    {
-        var ini = new DateTime(a, m, 1);
-        var fin = ini.AddMonths(1).AddDays(-1);
-        int ap = 0, pe = 0;
-        foreach (var v in datos!.Vacaciones.Where(v => v.EmpleadoId == empId && v.Desde.Date <= fin && v.Hasta.Date >= ini))
-        {
-            var d = ((v.Hasta.Date < fin ? v.Hasta.Date : fin) - (v.Desde.Date > ini ? v.Desde.Date : ini)).Days + 1;
-            if (v.Estado == "pedida") pe += d; else ap += d;
-        }
-        return (ap, pe);
-    }
-
     // Aviso en rojo cuando 2 o más del mismo puesto están afuera el mismo día (aprobadas o pedidas).
-    private List<string> Alertas()
+    private List<string> Alertas(DateTime ini, DateTime fin)
     {
         var res = new List<string>();
         var porPuesto = datos!.Empleados
             .Where(e => !string.IsNullOrWhiteSpace(e.Puesto))
             .GroupBy(e => e.Puesto!.Trim().ToLowerInvariant())
             .Where(g => g.Count() >= 2);
-        var dias = DateTime.DaysInMonth(anio, mes);
         foreach (var g in porPuesto)
         {
             string? claveAnterior = null;
@@ -434,12 +585,11 @@
             void Cerrar()
             {
                 if (claveAnterior is null) return;
-                var cuando = tramoDesde == tramoHasta ? $"El {tramoDesde:dd/MM}" : $"Del {tramoDesde:dd} al {tramoHasta:dd/MM}";
+                var cuando = tramoDesde == tramoHasta ? $"El {tramoDesde:dd/MM}" : $"Del {tramoDesde:dd/MM} al {tramoHasta:dd/MM}";
                 res.Add($"{cuando} faltan {nombres.Count} de {g.Count()} {Plural(g.Key)} ({UnirNombres(nombres)})");
             }
-            for (var d = 1; d <= dias; d++)
+            for (var f = ini; f <= fin; f = f.AddDays(1))
             {
-                var f = new DateTime(anio, mes, d);
                 var afuera = g.Where(e => VacacionDelDia(e.Id, f) is not null).Select(e => PrimerNombre(e.Nombre)).ToList();
                 var clave = afuera.Count >= 2 ? string.Join("|", afuera) : null;
                 if (clave != claveAnterior)
