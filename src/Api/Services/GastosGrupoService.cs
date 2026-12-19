@@ -17,7 +17,7 @@ namespace Api.Services;
 ///   · 17/12/2026: lo leído entra DIRECTO a "Para aprobar" (EntrarAsync), sin la palabra "gas" y sin volcar a mano.
 ///     Cada 1 hora solo (GastosGrupoAutoService) o con "Traer ahora".
 ///     Maqueta: scratchpad/Gastos_una_sola_lista_PROPUESTA.png
-///   · Una reacción 💰 por gasto cuando entró sin dudas, de a una. NUNCA escribe mensajes en el grupo.
+///   · Una reacción 💰 por gasto recién cuando se APRUEBA (19/12/2026; antes, al entrar), de a una. NUNCA escribe mensajes en el grupo.
 /// Corre de fondo (leer con fotos tarda) y de a una tarea: la pantalla de WhatsApp Web es una sola.
 /// </summary>
 public class GastosGrupoService
@@ -344,8 +344,9 @@ public class GastosGrupoService
             else g.TambienEn = "GRUPO";
             await PegarFotosAsync(db, g, fotos);
             foreach (var x in msgs) { x.Estado = "VOLCADO"; x.GastoId = g.Id; }
-            // A lo de hace días no se le pone el 💰 solo: sería un montón de golpe.
-            if (reaccionar && duda is null && (mismo is not null || f.Importe is not null) && m.Cuando > ahora.AddDays(-2)) m.Reaccion = "PENDIENTE";
+            // 19/12/2026: la 💰 va al aprobarlo. Acá solo si ya estaba aprobado (había llegado por la línea fija).
+            // A lo de hace días no se le pone sola: sería un montón de golpe.
+            if (reaccionar && mismo is { Estado: "APROBADO" or "APLICADO" } && m.Cuando > ahora.AddDays(-2)) m.Reaccion = "PENDIENTE";
             await db.SaveChangesAsync();
             if (mismo is null) entraron++; else juntados++;
         }
@@ -365,11 +366,11 @@ public class GastosGrupoService
         return mismo;
     }
 
-    /// <summary>💰 a los mensajes del grupo de un gasto que tenía dudas y ya se resolvió (confirmado o aprobado).</summary>
+    /// <summary>💰 a los mensajes del grupo de un gasto recién cuando queda aprobado o pagado. Más viejo que 10 días no se toca.</summary>
     public async Task ReaccionarGastoAsync(AppDbContext db, int gastoId)
     {
         if ((await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == KeyReaccionar))?.Value == "0") return;
-        var desde = DateTime.UtcNow.AddDays(-7);
+        var desde = DateTime.UtcNow.AddDays(-10);
         var ms = await db.GastosGrupoMensajes.Where(m => m.GastoId == gastoId && m.Reaccion == null && m.Cuando >= desde).ToListAsync();
         if (ms.Count == 0 || await db.GastosGrupoMensajes.AnyAsync(m => m.GastoId == gastoId && m.Reaccion != null)) return;
         (ms.FirstOrDefault(m => m.Texto != "") ?? ms[0]).Reaccion = "PENDIENTE";

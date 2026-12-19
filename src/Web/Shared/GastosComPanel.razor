@@ -88,7 +88,7 @@
         @if (grupo is { AvisoEsError: true, Aviso: string ga }) { <div style="color:#b45309; font-size:0.85rem; margin-top:0.4rem;">Grupo: @ga</div> }
         @if (grupo is { ReaccionesFalladas: > 0 })
         {
-            <div style="color:#b45309; font-size:0.85rem; margin-top:0.4rem;">No se pudo poner la 💰 en @grupo.ReaccionesFalladas (@grupo.ReaccionError). Los gastos entraron igual.
+            <div style="color:#b45309; font-size:0.85rem; margin-top:0.4rem;">No se pudo poner la 💰 en @grupo.ReaccionesFalladas (@grupo.ReaccionError). Los gastos quedaron cargados igual.
                 <button class="gw-lk" @onclick="() => Reacciones(false)">reintentar</button> <button class="gw-lk" @onclick="() => Reacciones(true)">dejarlo así</button></div>
         }
 

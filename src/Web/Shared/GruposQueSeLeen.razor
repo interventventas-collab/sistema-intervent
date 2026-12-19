@@ -24,7 +24,7 @@ else
     </div>
     <label style="display:flex; gap:0.4rem; align-items:center; margin-top:0.5rem;"><input type="checkbox" checked="@d.Auto" @onchange="e => Mandar(auto: e.Value is true)" /> Leerlos solos cada 1 hora, de 8 a 21</label>
     <label style="display:flex; gap:0.4rem; align-items:center; margin-top:0.3rem;"><input type="checkbox" checked="@d.Reaccionar" @onchange="e => Mandar(reaccionar: e.Value is true)" /> Poner 💰 en el grupo</label>
-    <div style="color:#6b7280; font-size:0.82rem; margin-top:0.2rem;">A los gastos, cuando entran. A las redirigidas, cuando la cobranza queda cargada. No hace falta escribir "gas" ni "red", y nunca se escriben mensajes.</div>
+    <div style="color:#6b7280; font-size:0.82rem; margin-top:0.2rem;">A los gastos, cuando se aprueban. A las redirigidas, cuando la cobranza queda cargada. No hace falta escribir "gas" ni "red", y nunca se escriben mensajes.</div>
 }
 
 @code {

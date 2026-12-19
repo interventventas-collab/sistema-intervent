@@ -99,7 +99,6 @@ public partial class GastosWhatsAppController
         if (g is null) return BadRequest(new { message = "Ese gasto ya no está para aprobar" });
         g.Duda = null;
         await _db.SaveChangesAsync();
-        if (g.Importe is not null) await Grupo.ReaccionarGastoAsync(_db, g.Id);
         return Ok();
     }
 
