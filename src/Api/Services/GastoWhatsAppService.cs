@@ -26,8 +26,8 @@ public static class GastoWhatsAppService
     public const string KeyTelefonos = "gasto.telefonos";
     /// <summary>"0" = apagadas. Sin fila = prendidas.</summary>
     public const string KeyReacciones = "gasto.reacciones";
-    /// <summary>17/12/2026: "1" = los "gas" de la línea fija ya no entran solos (se usa solo el grupo). No se pierden:
-    /// quedan en "Sin cargar". Las redirigidas ("red") siguen igual.</summary>
+    /// <summary>17/12/2026: "1" = los "gas" y (18/12) los "red" de la línea fija ya no entran solos (se usan los grupos). No se pierden:
+    /// quedan en "Sin cargar".</summary>
     public const string KeyFijoApagado = "gasto.fijo_apagado";
     public static async Task<bool> FijoApagadoAsync(AppDbContext db)
         => (await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == KeyFijoApagado))?.Value == "1";
@@ -187,9 +187,9 @@ public static class GastoWhatsAppService
             return false;
         }
 
-        if (tipo == "GASTO" && msg.LineaPhoneId == LineaFijo && await FijoApagadoAsync(db))
+        if (tipo is not null && msg.LineaPhoneId == LineaFijo && await FijoApagadoAsync(db))
         {
-            log.LogInformation("[#gasto] la línea fija está apagada para gastos: el mensaje {Id} queda en 'Sin cargar'", msg.Id);
+            log.LogInformation("[#gasto] la línea fija está apagada: el mensaje {Id} queda en 'Sin cargar'", msg.Id);
             return false;
         }
 

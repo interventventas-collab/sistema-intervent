@@ -195,13 +195,13 @@ public partial class GastosWhatsAppController
         await GastoWhatsAppService.RefrescarPalabrasAsync(_db);
         var (hab, _) = await GastoWhatsAppService.HabilitadosAsync(_db);
         var desde = DateTime.UtcNow.AddDays(-DiasSinCargar);
-        var fijoApagado = await GastoWhatsAppService.FijoApagadoAsync(_db);   // 17/12/2026: los "gas" que no entraron solos se ven acá
+        var fijoApagado = await GastoWhatsAppService.FijoApagadoAsync(_db);   // 17/12/2026: los "gas" y "red" que no entraron solos se ven acá
         var q = _db.WhatsAppTwilioMensajes.AsNoTracking().Where(m => m.Direccion == "INCOMING" && m.LineaPhoneId == GastoWhatsAppService.LineaFijo
             && m.CreatedAt >= desde && m.AnuladoAt == null);
         if (numero is not null) q = q.Where(m => m.Numero == numero);
         var msgs = (await q.OrderByDescending(m => m.Id).Take(2000).ToListAsync())
             .Where(m => hab.Contains(GastoWhatsAppService.Clave(m.Numero)))
-            .Where(m => GastoWhatsAppService.Disparo(m.Cuerpo, m.LineaPhoneId) is not { } d || (fijoApagado && d == "GASTO"))
+            .Where(m => GastoWhatsAppService.Disparo(m.Cuerpo, m.LineaPhoneId) is null || fijoApagado)
             .Where(m => !string.IsNullOrEmpty(m.MediaUrl) || (!string.IsNullOrWhiteSpace(m.Cuerpo) && !m.Cuerpo!.StartsWith("[") && HayImporte.IsMatch(m.Cuerpo)))
             .ToList();
         if (msgs.Count == 0) return msgs;
