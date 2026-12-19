@@ -9128,6 +9128,11 @@ GO
 IF COL_LENGTH('Gastos_WhatsApp','Duda') IS NULL
     ALTER TABLE Gastos_WhatsApp ADD Duda NVARCHAR(200) NULL, TambienEn NVARCHAR(10) NULL;
 GO
+-- 19/12/2026: "Ya está cargado" (gasto asociado a otro que ya estaba). ⚠ En PROD correr a mano ANTES de publicar la API.
+IF COL_LENGTH('Gastos_WhatsApp','AsociadoTipo') IS NULL
+    ALTER TABLE Gastos_WhatsApp ADD AsociadoTipo NVARCHAR(10) NULL, AsociadoId INT NULL, AsociadoDetalle NVARCHAR(200) NULL,
+        NoEsRepetido BIT NOT NULL CONSTRAINT DF_GastosWa_NoEsRepetido DEFAULT 0;
+GO
 IF OBJECT_ID('Gastos_ProveedorApodos','U') IS NULL
 CREATE TABLE Gastos_ProveedorApodos (
     Id INT IDENTITY(1,1) PRIMARY KEY,

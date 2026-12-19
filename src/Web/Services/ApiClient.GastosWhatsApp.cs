@@ -13,7 +13,8 @@ public partial class ApiClient
         string? SugConcepto = null, int? SugCajaId = null,
         int? ProveedorId = null, string? ProveedorNombre = null, string? Origen = null, int? SugProveedorId = null,
         bool ProveedorCtaCte = false,
-        string? Duda = null, string? Aviso = null, string? TambienEn = null, GastoWaProveedorDto? SugProveedor = null);
+        string? Duda = null, string? Aviso = null, string? TambienEn = null, GastoWaProveedorDto? SugProveedor = null,
+        string? AsociadoDetalle = null, bool NoEsRepetido = false);
     /// <summary>01/12/2026 (Gastos.com): proveedor con cuántas veces se usó y si tiene cuenta corriente.</summary>
     public record GastoWaProveedorDto(int Id, string Nombre, int Usos, bool CuentaCorriente);
     // 30/11/2026: aprobar con concepto + caja, y suma del mes por concepto.

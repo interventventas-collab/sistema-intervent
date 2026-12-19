@@ -139,7 +139,7 @@
         }
 
         <div class="gw-grid">
-        <div>
+        <div style="min-width:0;">
         @if (filtro == "SUELTOS")
         {
             <GastosSinCargar OnCuantos="n => sueltos = n" OnCargado="Cargar" />
@@ -165,13 +165,14 @@
             @foreach (var g in Filtrados)
             {
                 <div class="gw-row">
-                    <div class="gw-est" title="@TituloEstado(g)">@(g.Estado == "APLICADO" ? "✅" : g.Estado == "APROBADO" ? "✔️" : EsIgnorado(g) ? "🙈" : "🕓")</div>
+                    <div class="gw-est" title="@TituloEstado(g)">@(g.Estado == "APLICADO" ? "✅" : g.Estado == "APROBADO" ? "✔️" : g.Estado == "ASOCIADO" ? "🔗" : EsIgnorado(g) ? "🙈" : "🕓")</div>
                     <div>
                         <div class="gw-txt" style="white-space:pre-line; @(EsIgnorado(g) ? "color:#9ca3af;" : "")">@g.Texto</div>
                         <div class="gw-meta">
                             @(g.Quien ?? g.Numero) · @Cuando(g.CreatedAt) · @(g.Origen == "MANUAL" ? "cargado a mano" : g.TambienEn is not null ? "grupo y línea fija" : g.Origen == "GRUPO" ? "del grupo" : "línea fija")@(g.Medio is null ? "" : " · " + MedioLindo(g.Medio))
                             @if (g.Estado == "APLICADO") { <span> · pago <b>@g.PagoNumero</b> · @g.ResueltoPor @(g.ResueltoAt is DateTime ra ? Cuando(ra) : "")</span> }
                             @if (g.Estado == "APROBADO") { <span class="gw-ok"> · ✓ aprobado · <b>@Emoji(g.Concepto) @g.Concepto@(g.ProveedorNombre is null ? "" : " · " + g.ProveedorNombre)</b>@(g.PagoNumero is null ? "" : $" · descontado de la cuenta corriente (pago {g.PagoNumero})") · salió de @(g.CajaNombre ?? "caja") · @g.ResueltoPor</span> }
+                            @if (g.Estado == "ASOCIADO") { <span> · ya estaba cargado: <b>@g.AsociadoDetalle</b> · lo asoció @g.ResueltoPor</span> }
                             @if (EsIgnorado(g)) { <span> · ignorado por @g.ResueltoPor@(string.IsNullOrEmpty(g.MotivoRechazo) ? "" : ": " + g.MotivoRechazo)</span> }
                         </div>
                         @if (!string.IsNullOrEmpty(g.MediaUrl))
@@ -235,6 +236,7 @@
                     </div>
                     <div class="gw-der">
                         <div class="gw-imp">@(g.Importe is decimal i ? P0(i) : "")</div>
+                        @if (g.Estado == "ASOCIADO") { <div class="gw-meta">no suma</div> }
                         <div class="gw-acc">
                             <button class="gw-btn" @onclick="() => { comentando = g.Id; comTexto = string.Empty; }" title="Dejar un comentario">💬</button>
                             @if (g.Estado == "PENDIENTE")
@@ -246,7 +248,7 @@
                                 <button class="gw-btn" @onclick="() => { cambiando = g.Id; conceptoSel[g.Id] = g.Concepto; verTodos.Add(g.Id); }" title="Cambiar el concepto (la caja no se toca)">Cambiar concepto</button>
                                 <button class="gw-btn" @onclick="() => Desaprobar(g)" title="Vuelve a 'Para aprobar' y anula la salida de la caja">↩ Deshacer</button>
                             }
-                            else if (EsIgnorado(g))
+                            else if (EsIgnorado(g) || g.Estado == "ASOCIADO")
                             {
                                 <button class="gw-btn" @onclick="() => Reabrir(g)" title="Volver a pendiente">↩ Deshacer</button>
                             }
@@ -349,7 +351,7 @@
     private bool sonido = true;
 
     private static readonly (string, string)[] Tabs = { ("PENDIENTE", "Para aprobar"), ("APROBADO", "Aprobados"), ("IGNORADO", "Ignorados") };
-    private static readonly (string, string)[] TabsMas = { ("APLICADO", "Con pago a proveedor"), ("SUELTOS", "Sin cargar (línea fija)"), ("NOTOMADOS", "No tomados del grupo"), ("", "Todos") };
+    private static readonly (string, string)[] TabsMas = { ("APLICADO", "Con pago a proveedor"), ("ASOCIADO", "Ya estaban cargados"), ("SUELTOS", "Sin cargar (línea fija)"), ("NOTOMADOS", "No tomados del grupo"), ("", "Todos") };
 
     // 30/11/2026: aprobar con concepto + caja, y resumen del mes.
     private ApiClient.GastoWaOpcionesDto? opciones;
@@ -544,7 +546,7 @@
     private static bool EsImagen(ApiClient.GastoWaDto g) => EsImagenArchivo(g.MediaFilename, g.MediaUrl);
     private static bool EsImagenArchivo(string? nombre, string? url) => GastosParaAprobar.EsImagen(nombre, url);
     private static string MedioLindo(string m) => m switch { "EFECTIVO" => "efectivo", "TRANSFERENCIA" => "transferencia", "MERCADOPAGO" => "Mercado Pago", _ => m.ToLowerInvariant() };
-    private static string TituloEstado(ApiClient.GastoWaDto g) => g.Estado switch { "APLICADO" => "Aplicado a un pago", "APROBADO" => "Aprobado (salió de la caja)", "IGNORADO" or "RECHAZADO" => "Ignorado", _ => "Para cargar" };
+    private static string TituloEstado(ApiClient.GastoWaDto g) => g.Estado switch { "APLICADO" => "Aplicado a un pago", "APROBADO" => "Aprobado (salió de la caja)", "IGNORADO" or "RECHAZADO" => "Ignorado", "ASOCIADO" => "Ya estaba cargado por otro lado: no suma", _ => "Para cargar" };
     private static string P0(decimal v) => "$" + v.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("es-AR"));
     private static string Cuando(DateTime utc)
     {

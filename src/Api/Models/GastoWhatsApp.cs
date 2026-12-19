@@ -51,6 +51,13 @@ public class GastoWhatsApp
     [MaxLength(200)] public string? Duda { get; set; }
     /// <summary>17/12/2026: el mismo gasto llegó también por el otro lado: "GRUPO" o "FIJO".</summary>
     [MaxLength(10)] public string? TambienEn { get; set; }
+    /// <summary>19/12/2026: Estado ASOCIADO = ya estaba cargado por otro lado, no suma ni toca la caja. A qué quedó atado:
+    /// "GASTO" / "PAGO" (Cafe_PagosProveedor) / "CAJA" (Cafe_CajaMovimientos) / null = no se indicó cuál.</summary>
+    [MaxLength(10)] public string? AsociadoTipo { get; set; }
+    public int? AsociadoId { get; set; }
+    [MaxLength(200)] public string? AsociadoDetalle { get; set; }
+    /// <summary>19/12/2026: contestaron "No, es otro gasto": no se vuelve a preguntar.</summary>
+    public bool NoEsRepetido { get; set; }
 }
 
 /// <summary>17/12/2026: cómo le dicen a un proveedor en los mensajes ("dlk" = Dulkre).</summary>

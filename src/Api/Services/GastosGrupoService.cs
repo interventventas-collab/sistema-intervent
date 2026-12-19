@@ -261,7 +261,7 @@ public class GastosGrupoService
     {
         var t = Regex.Replace(o.Texto, @"\s+", " ");
         var por = o.Origen switch { "MANUAL" => "cargado a mano", "GRUPO" => "del grupo", _ => "de la línea fija" };
-        var est = o.Estado switch { "APROBADO" => ", ya aprobado", "APLICADO" => ", ya pagado", "PENDIENTE" => "", _ => ", ignorado" };
+        var est = o.Estado switch { "APROBADO" => ", ya aprobado", "APLICADO" => ", ya pagado", "ASOCIADO" => ", ya estaba cargado", "PENDIENTE" => "", _ => ", ignorado" };
         return $"Puede ser el mismo que \"{Recortar(t, 60)}\" ({por} el {o.CreatedAt.AddHours(-3):dd/MM}{est})";
     }
 
@@ -346,7 +346,7 @@ public class GastosGrupoService
             foreach (var x in msgs) { x.Estado = "VOLCADO"; x.GastoId = g.Id; }
             // 19/12/2026: la 💰 va al aprobarlo. Acá solo si ya estaba aprobado (había llegado por la línea fija).
             // A lo de hace días no se le pone sola: sería un montón de golpe.
-            if (reaccionar && mismo is { Estado: "APROBADO" or "APLICADO" } && m.Cuando > ahora.AddDays(-2)) m.Reaccion = "PENDIENTE";
+            if (reaccionar && mismo is { Estado: "APROBADO" or "APLICADO" or "ASOCIADO" } && m.Cuando > ahora.AddDays(-2)) m.Reaccion = "PENDIENTE";
             await db.SaveChangesAsync();
             if (mismo is null) entraron++; else juntados++;
         }
