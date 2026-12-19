@@ -1054,6 +1054,11 @@ public partial class ApiClient
     /// <summary>30/11/2026: igual que PagarNomExtraAsync pero devuelve el Id del pago creado (para colgarle el comprobante).</summary>
     public record PagoExtraResultDto(bool Ok, int PagoId, int LiquidacionId);
     public async Task<PagoExtraResultDto?> PagarNomExtraConIdAsync(int id, object req) => await PostAsync<PagoExtraResultDto>($"/api/nominas/extras/{id}/pagar", req);
+    // 19/12/2026: pagos repartidos entre conceptos, descuentos y plata a cuenta.
+    public async Task<DeudasEmpleadoDto?> GetDeudasEmpleadoAsync(int empleadoId) => await GetAsync<DeudasEmpleadoDto>($"/api/nominas/empleados/{empleadoId}/deudas");
+    public async Task<PagoExtraResultDto?> PagoRepartidoAsync(object req) => await PostAsync<PagoExtraResultDto>("/api/nominas/pagos/repartido", req);
+    public async Task UsarACuentaAsync(int empleadoId, int anio, int mes) => await PostAsync<object>("/api/nominas/a-cuenta/usar", new { EmpleadoId = empleadoId, Anio = anio, Mes = mes });
+    public async Task BorrarACuentaAsync(int id) => await DeleteWithBodyAsync<object>($"/api/nominas/a-cuenta/{id}");
     public async Task CrearNomFeriadoAsync(object req) => await PostAsync<object>("/api/nominas/feriados", req);
     public async Task BorrarNomFeriadoAsync(int id) => await DeleteWithBodyAsync<object>($"/api/nominas/feriados/{id}");
 
@@ -8118,7 +8123,9 @@ public partial class ApiClient
         // 17/09/2026: el documento de su cuenta corriente ("AFIP:..." / "DEU:..."). null = a cuenta.
         string? RedirigidoDocClave = null,
         // 2026-10-06: caja "Dólares (efectivo)": USD que entraron y el dólar del día.
-        decimal? ImporteUsd = null, decimal? CotizacionUsd = null);
+        decimal? ImporteUsd = null, decimal? CotizacionUsd = null,
+        // 19/12/2026: si supera lo que se le debe de sueldo: "otros" o "a_cuenta".
+        string? RedirigidoSobrante = null);
 
     // ─── 09/09/2026: AVISO IMPORTANTE PARA DEPÓSITO ───────────────────────────────────────
     public class AvisoDepDto

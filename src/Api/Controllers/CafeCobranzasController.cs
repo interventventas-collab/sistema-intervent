@@ -197,7 +197,9 @@ public class CafeCobranzasController : ControllerBase
         string? RedirigidoDocClave = null,
         // 2026-10-06: caja "Dólares (efectivo)" (tipo EFECTIVO_USD): los USD que entraron y el dólar del día.
         // Importe (pesos) lo recalcula el servidor = ImporteUsd × CotizacionUsd.
-        decimal? ImporteUsd = null, decimal? CotizacionUsd = null);
+        decimal? ImporteUsd = null, decimal? CotizacionUsd = null,
+        // 19/12/2026: si es más de lo que se le debe de sueldo: "otros" (otra cosa que se le deba) o "a_cuenta".
+        string? RedirigidoSobrante = null);
 
     public record CrearChequeItem(
         string Numero, string Banco, string? Emisor, decimal Importe,
@@ -1197,7 +1199,7 @@ public class CafeCobranzasController : ControllerBase
                 await _db.SaveChangesAsync();   // necesito el Id del medio
                 var (error, pagoId, movId) = await RedirigirAsync(
                     medio, caja, med.RedirigidoEmpleadoId.Value, med.RedirigidoDestino,
-                    cobranza.Fecha, cliente?.Nombre);
+                    cobranza.Fecha, cliente?.Nombre, med.RedirigidoSobrante);
                 if (error is not null) return BadRequest(new { error });
                 medio.RedirigidoEmpleadoId = med.RedirigidoEmpleadoId;
                 medio.RedirigidoDestino = med.RedirigidoDestino;
@@ -1834,7 +1836,9 @@ public class CafeCobranzasController : ControllerBase
 
     public record DestinatarioDto(
         int EmpleadoId, string Nombre, bool TieneViajes, int? ViajesEmpleadoId,
-        decimal DeudaViajes, decimal DeudaSueldo, int? LiquidacionId);
+        decimal DeudaViajes, decimal DeudaSueldo, List<OtraDeudaDto> OtrasDeudas);
+    /// <summary>19/12/2026: lo que se le debe además del sueldo (aguinaldo, horas extras…).</summary>
+    public record OtraDeudaDto(string Tipo, int Mes, decimal Debe);
 
     /// <summary>
     /// A quién se le puede redirigir una cobranza: los empleados activos. Los que además cobran
@@ -1864,24 +1868,17 @@ public class CafeCobranzasController : ControllerBase
                 deudaViajes = ganado + regs - pagado;
             }
 
-            // La liquidación más vieja que todavía debe plata: es contra la que se imputa.
-            var liq = await _db.NomLiquidaciones
-                .Where(l => l.EmpleadoId == e.Id && l.Estado != "anulada" && l.Estado != "pagado")
-                .OrderBy(l => l.Anio).ThenBy(l => l.Mes).FirstOrDefaultAsync();
-            decimal deudaSueldo = 0m;
-            if (liq is not null)
-            {
-                var pagadoLiq = await _db.NomPagos.Where(p => p.LiquidacionId == liq.Id).SumAsync(p => (decimal?)p.Monto) ?? 0m;
-                deudaSueldo = liq.NetoAPagar - pagadoLiq;
-            }
-
-            salida.Add(new DestinatarioDto(e.Id, e.Nombre, ficha is not null, ficha?.Id,
-                deudaViajes, deudaSueldo, liq?.Id));
+            // 19/12/2026: sólo el SUELDO (antes venía mezclado con el aguinaldo y las horas extras).
+            var deudas = await Services.SueldoReparto.DeudasAsync(_db, e.Id);
+            salida.Add(new DestinatarioDto(e.Id, e.Nombre, ficha is not null, ficha?.Id, deudaViajes,
+                deudas.Where(d => d.Tipo == "sueldo").Sum(d => d.Debe),
+                deudas.Where(d => d.Tipo != "sueldo").GroupBy(d => new { d.Tipo, d.Anio, d.Mes })
+                    .Select(g => new OtraDeudaDto(g.Key.Tipo, g.Key.Mes, g.Sum(d => d.Debe))).ToList()));
         }
         // 14/09/2026: con la huella del celu carga cobranzas cualquiera del equipo. Lo que se le debe
         // de sueldo y viajes a cada empleado NO es para que lo vea todo el mundo: va en cero.
         if (EsSesionDeHuella())
-            salida = salida.Select(d => d with { DeudaViajes = 0m, DeudaSueldo = 0m }).ToList();
+            salida = salida.Select(d => d with { DeudaViajes = 0m, DeudaSueldo = 0m, OtrasDeudas = new() }).ToList();
         return Ok(salida);
     }
 
@@ -1934,7 +1931,7 @@ public class CafeCobranzasController : ControllerBase
     /// </summary>
     private async Task<(string? error, int? pagoId, int? movId)> RedirigirAsync(
         CafeCobranzaMedio medio, Models.CafeCaja caja, int nomEmpleadoId, string? destino,
-        DateTime fecha, string? clienteNombre)
+        DateTime fecha, string? clienteNombre, string? sobrante)
     {
         var emp = await _db.NomEmpleados.FindAsync(nomEmpleadoId);
         if (emp is null) return ("El empleado al que se redirige no existe", null, null);
@@ -1969,31 +1966,18 @@ public class CafeCobranzasController : ControllerBase
         }
         else
         {
-            var liq = await _db.NomLiquidaciones
-                .Where(l => l.EmpleadoId == nomEmpleadoId && l.Estado != "anulada" && l.Estado != "pagado")
-                .OrderBy(l => l.Anio).ThenBy(l => l.Mes).FirstOrDefaultAsync();
-            if (liq is null) return ($"{emp.Nombre} no tiene ninguna liquidación cargada para imputarle esto", null, null);
-
-            var pagado = await _db.NomPagos.Where(p => p.LiquidacionId == liq.Id).SumAsync(p => (decimal?)p.Monto) ?? 0m;
-            var saldo = liq.NetoAPagar - pagado;
-            if (medio.Importe > saldo + 0.01m)
-                return ($"Le estás pasando más de lo que le debés de sueldo (queda ${saldo:N2}). " +
-                        $"Cargá el resto aparte o imputalo a los viajes.", null, null);
-
-            var pago = new Models.NomPago
+            // 19/12/2026: hasta lo que se le debe de SUELDO (del mes más viejo al más nuevo). Lo que sobra va a otra
+            // cosa que se le deba o queda a cuenta, según lo que eligió quien carga; sin elegir no se guarda.
+            var detalle = $"Cobranza redirigida{deQuien}";
+            var (error, pagos, _) = await Services.SueldoReparto.RepartirAsync(_db, new Services.SueldoReparto.Plata
             {
-                LiquidacionId = liq.Id,
-                FechaPago = fecha.Date,
-                Metodo = "redirigido",
-                Monto = medio.Importe,
-                Concepto = "sueldo",
-                Detalle = $"Cobranza redirigida{deQuien}",
-                CajaId = null   // no sale de ninguna caja: la plata nunca fue nuestra
-            };
-            _db.NomPagos.Add(pago);
-            if (pagado + medio.Importe >= liq.NetoAPagar - 0.01m) liq.Estado = "pagado";
-            await _db.SaveChangesAsync();
-            pagoId = pago.Id;
+                EmpleadoId = emp.Id, Monto = medio.Importe, Metodo = "redirigido", Fecha = fecha,
+                Detalle = detalle.Length > 500 ? detalle[..500] : detalle,
+                CajaId = null,   // no sale de ninguna caja: la plata nunca fue nuestra
+                CobranzaMedioId = medio.Id, Quien = QuienCarga()
+            }, d => d.Tipo == "sueldo", sobrante);
+            if (error is not null) return (error, null, null);
+            pagoId = pagos.FirstOrDefault()?.Id;
         }
 
         // La caja de paso tiene que quedar en cero: la cobranza la sube, este renglón la baja.
@@ -2080,6 +2064,12 @@ public class CafeCobranzasController : ControllerBase
     /// <summary>Deshace la redirección: al empleado le vuelve a quedar la deuda.</summary>
     private async Task DeshacerRedireccionAsync(CafeCobranzaMedio medio)
     {
+        // 19/12/2026: al sueldo. Puede tener varias partes (o estar toda a cuenta, sin pago): se van juntas.
+        if (medio.RedirigidoEmpleadoId is > 0 && !string.Equals(medio.RedirigidoDestino, "viajes", StringComparison.OrdinalIgnoreCase))
+        {
+            await Services.SueldoReparto.DeshacerRedirigidaAsync(_db, medio.Id, medio.RedirigidoPagoId);
+            medio.RedirigidoPagoId = null;
+        }
         if (medio.RedirigidoPagoId.HasValue)
         {
             // 09/09/2026: si fue a un PROVEEDOR, el pago se anula (no se borra) para que quede el

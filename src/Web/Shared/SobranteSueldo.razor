@@ -1,0 +1,68 @@
+@* 19/12/2026 — "Sobran $X: ¿qué hago?". Se usa al pagar, al descontar y al redirigir una cobranza a un empleado.
+   El mismo criterio está en la API (SueldoReparto): "otros" cubre lo demás que se le debe y, si aún sobra, queda a cuenta. *@
+<div style="border:1px solid #d1d5db; border-radius:8px; padding:0.6rem 0.75rem; margin-top:0.6rem; background:#fff; font-size:0.86rem;">
+    @if (Sobra > 0)
+    {
+        @if (Total - Sobra > 0.01m) { <div style="display:flex; justify-content:space-between;"><span>@Completa</span><span>$@F(Total - Sobra)</span></div> }
+        <div style="display:flex; justify-content:space-between; font-weight:700;"><span>Sobran</span><span>$@F(Sobra)</span></div>
+    }
+    else { <div style="font-weight:700;">Es más de lo que se le debe. ¿Qué hago con lo que sobra?</div> }
+    @if (Sobra <= 0 || Otras.Count > 0)
+    {
+        <label style="@Caja(Valor == "otros")"><input type="radio" name="@nombre" checked="@(Valor == "otros")" @onchange='() => Elegir("otros")' />
+            <span><b>@(Sobra > 0 ? "Usarlo en " + Donde : "Usarlo en otra cosa que se le deba")</b><br /><span style="color:#6b7280;">@DetalleOtros</span></span></label>
+    }
+    <label style="@Caja(Valor == "a_cuenta")"><input type="radio" name="@nombre" checked="@(Valor == "a_cuenta")" @onchange='() => Elegir("a_cuenta")' />
+        <span><b>Dejarlo a cuenta</b><br /><span style="color:#6b7280;">Queda anotado para descontarlo de lo próximo que le pagues</span></span></label>
+    @if (NuevoTexto is not null)
+    {
+        <label style="@Caja(Valor == "nuevo")"><input type="radio" name="@nombre" checked="@(Valor == "nuevo")" @onchange='() => Elegir("nuevo")' />
+            <span><b>@NuevoTexto</b><br /><span style="color:#6b7280;">Se suma a lo que le corresponde y queda pagado</span></span></label>
+    }
+</div>
+
+@code {
+    public record Otra(string Nombre, decimal Debe);
+    [Parameter] public decimal Total { get; set; }
+    /// <summary>0 = no se sabe cuánto (celular con huella: no se le muestran los importes).</summary>
+    [Parameter] public decimal Sobra { get; set; }
+    [Parameter] public string Completa { get; set; } = "Completa el sueldo";
+    /// <summary>Lo demás que se le debe, en el orden en que se va a cubrir.</summary>
+    [Parameter] public List<Otra> Otras { get; set; } = new();
+    [Parameter] public string? NuevoTexto { get; set; }
+    [Parameter] public string? Valor { get; set; }
+    [Parameter] public EventCallback<string?> ValorChanged { get; set; }
+
+    private readonly string nombre = "sob" + Guid.NewGuid().ToString("N")[..8];
+    private static string F(decimal v) => v.ToString("N0", new System.Globalization.CultureInfo("es-AR"));
+    private static string Caja(bool on) => $"display:flex; gap:0.5rem; align-items:flex-start; cursor:pointer; margin:0.45rem 0 0; padding:0.45rem 0.6rem; border-radius:7px; border:{(on ? "2px solid #1d4ed8" : "1px solid #d1d5db")};";
+    private Task Elegir(string v) => ValorChanged.InvokeAsync(v);
+
+    private List<(Otra O, decimal Usa)> Cubre
+    {
+        get
+        {
+            var resto = Sobra; var res = new List<(Otra, decimal)>();
+            foreach (var o in Otras) { if (resto <= 0.01m) break; var u = Math.Min(resto, o.Debe); res.Add((o, u)); resto -= u; }
+            return res;
+        }
+    }
+    private string Donde => string.Join(" y ", Cubre.Select(c => c.O.Nombre));
+    private string DetalleOtros
+    {
+        get
+        {
+            if (Sobra <= 0) return "Aguinaldo, horas extras… Si aún sobra, queda a cuenta";
+            var t = string.Join(" · ", Cubre.Select(c => $"{char.ToUpper(c.O.Nombre[0])}{c.O.Nombre[1..]}: le debés ${F(c.O.Debe)}, quedarían ${F(c.O.Debe - c.Usa)}"));
+            var queda = Sobra - Cubre.Sum(c => c.Usa);
+            return queda > 0.01m ? $"{t} · ${F(queda)} quedan a cuenta" : t;
+        }
+    }
+    public static string NombreConcepto(string tipo) => tipo switch
+    {
+        "sueldo" => "el sueldo", "horas_extra" => "las horas extras", "comision_cafe" => "la comisión", "feriado" => "el feriado",
+        "plus" => "el plus", "aguinaldo" => "el aguinaldo", _ => "otro concepto"
+    };
+    private static readonly string[] Meses = { "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre" };
+    public static Otra De(string tipo, int mes, decimal debe) => new($"{NombreConcepto(tipo)}{(tipo == "aguinaldo" ? "" : " de " + Meses[Math.Clamp(mes, 1, 12) - 1])}", debe);
+}

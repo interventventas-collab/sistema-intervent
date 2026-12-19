@@ -62,7 +62,7 @@
                             <td style="white-space:nowrap;">@fila.Fecha.ToString("dd/MM/yyyy")</td>
                             <td style="color:#6b7280;">@(fila.Prov is not null ? "Proveedor" : "Sueldo")</td>
                             <td>
-                                @if (fila.Nom is not null)
+                                @if (fila.Nom is { LiquidacionId: > 0 })
                                 {
                                     @* 01/12/2026: el nombre abre la liquidación de ese mes *@
                                     <a href="@($"/nominas/liquidaciones?anio={fila.Nom.Anio}&mes={fila.Nom.Mes}&liq={fila.Nom.LiquidacionId}")" style="color:inherit;" title="Abrir la liquidación">@fila.AQuien</a>
@@ -83,7 +83,7 @@
                                 {
                                     <span style="color:#b91c1c; margin-right:0.4rem;">sin comprobante</span>
                                 }
-                                @if (!fila.Anulado)
+                                @if (!fila.Anulado && fila.Nom is not { LiquidacionId: 0 })
                                 {
                                     if (subiendoFila == fila.Clave)
                                     {
@@ -124,7 +124,7 @@
                                 {
                                     <span style="font-size:0.75rem; color:#b91c1c;">ANULADO</span>
                                 }
-                                else if (fila.Nom is not null)
+                                else if (fila.Nom is { LiquidacionId: > 0 })
                                 {
                                     @* 01/12/2026: editar (pide la clave, en la liquidación) y borrar *@
                                     <a class="btn-icon" style="text-decoration:none;" title="Editar pago (en la liquidación, pide clave)"
@@ -689,7 +689,7 @@
         List<Papel> Papeles, PagoListDto? Prov, NomPagoListaDto? Nom);
 
     private static readonly string[] MesesCortos = { "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic" };
-    private static string ConceptoSueldo(NomPagoListaDto p) => (p.Concepto switch
+    private static string ConceptoSueldo(NomPagoListaDto p) => p.Concepto == "a_cuenta" ? "A cuenta" : (p.Concepto switch
     {
         "sueldo" => "Sueldo", "adelanto" => "Adelanto", "horas_extra" => "Horas extra", "comision_cafe" => "Comisión",
         "feriado" => "Feriado", "plus" => "Plus", "aguinaldo" => "Aguinaldo", "bono" => "Bono", _ => "Otro"

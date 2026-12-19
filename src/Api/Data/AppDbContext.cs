@@ -157,6 +157,7 @@ public class AppDbContext : DbContext
     public DbSet<NomPago> NomPagos => Set<NomPago>();
     public DbSet<NomExtra> NomExtras => Set<NomExtra>();
     public DbSet<NomSueldoFecha> NomSueldoFechas => Set<NomSueldoFecha>();
+    public DbSet<NomACuenta> NomACuentas => Set<NomACuenta>();
     public DbSet<NomNominaArchivo> NomNominaArchivos => Set<NomNominaArchivo>();
     public DbSet<CafePagoProveedorArchivo> CafePagoProveedorArchivos => Set<CafePagoProveedorArchivo>();  // 30/11/2026
     public DbSet<NomEmpleadoArchivo> NomEmpleadoArchivos => Set<NomEmpleadoArchivo>();

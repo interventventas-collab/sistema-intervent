@@ -7,6 +7,9 @@
 
 <style>
     .sm-bots { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; padding: 0.55rem 1rem; border-bottom: 1px solid #e5e7eb; }
+    .sm-bots { gap: 0.6rem 2rem; }
+    .sm-g > b { display: block; font-size: 0.82rem; margin-bottom: 0.3rem; } .sm-g > div { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .sm-btn.sm-pri { background: #1d4ed8; border-color: #1d4ed8; color: #fff; font-weight: 600; }
     .sm-bots .sm-btn { padding: 0.3rem 0.75rem; font-size: 0.85rem; }
     .sm-tot { padding: 0.8rem 1rem; font-size: 0.92rem; border-bottom: 1px solid #e5e7eb; }
     .sm-t { width: 100%; border-collapse: collapse; }
@@ -30,7 +33,7 @@
     .sv-bar { flex: 1; min-width: 80px; height: 7px; border-radius: 4px; background: #f3f4f6; border: 1px solid #e5e7eb; overflow: hidden; }
     .sv-bar i { display: block; height: 100%; background: #22c55e; }
     .sv-deb { font-weight: 700; color: #b91c1c; white-space: nowrap; font-size: 0.9rem; }
-    .sv-r { display: grid; grid-template-columns: minmax(130px,1.4fr) 110px 110px 110px 120px minmax(120px,1.2fr) 70px; align-items: center; padding: 0.3rem 0; border-top: 1px solid #f1f5f9; font-size: 0.86rem; color: #111827; }
+    .sv-r { display: grid; grid-template-columns: minmax(130px,1.4fr) 120px 120px 120px minmax(150px,1.2fr) 70px; align-items: center; padding: 0.3rem 0; border-top: 1px solid #f1f5f9; font-size: 0.86rem; color: #111827; }
     .sv-r .n { text-align: right; padding-right: 0.8rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .sv-r:not(.sv-h):hover { background: #f9fafb; }
     .sv-h { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.04em; color: #9ca3af; font-weight: 600; border-top: none; padding: 0.1rem 0; }
@@ -45,7 +48,16 @@
     .sv-p.pa { background: #dbeafe; color: #1e40af; }
     .sv-p.pe { background: #fef3c7; color: #92400e; }
     .sv-p.at { background: #fee2e2; color: #991b1b; }
-    @@media (max-width: 800px) { .sv-r { grid-template-columns: 1fr 1fr 1fr; row-gap: 0.15rem; } .sv-h { display: none; } }
+    .sv-tt { font-weight: 700; border-top-color: #9ca3af; }
+    .sv-ac { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.4rem 0; border-top: 1px solid #f1f5f9; font-size: 0.86rem; color: #047857; }
+    .sv-mov { background: #f9fafb; border-radius: 8px; padding: 0.4rem 0.7rem; margin: 0.2rem 0 0.4rem; font-size: 0.84rem; }
+    .sv-mov > div { display: grid; grid-template-columns: 48px minmax(0,1fr) auto; gap: 0.5rem; padding: 0.18rem 0; overflow-wrap: anywhere; }
+    .sv-l { display: none; }
+    @@media (max-width: 800px) {
+        .sv-r { grid-template-columns: 1fr 1fr 1fr; row-gap: 0.1rem; } .sv-h { display: none; }
+        .sv-r > span:first-child { grid-column: 1 / 3; font-weight: 600; } .sv-r > span:last-child { grid-column: 3; grid-row: 1; padding-right: 0; }
+        .sv-r > .sv-f { grid-column: 1 / -1; } .sv-r .n { padding-right: 0; } .sv-r > .sv-v { text-align: left; } .sv-l { display: block; color: #6b7280; font-size: 0.72rem; font-weight: 400; }
+    }
     .sm-btn { border: 1px solid #d1d5db; background: #fff; border-radius: 6px; padding: 0.15rem 0.6rem; font-size: 0.8rem; cursor: pointer; }
 </style>
 <div class="card">
@@ -75,20 +87,25 @@
             <button class="btn btn-secondary" style="background: #16a34a; color: white; border: none;" @onclick="OpenExportModal" title="Descargar Excel con resumen de liquidaciones">
                 📊 Excel
             </button>
-            <button class="btn btn-secondary" @onclick="() => showPagoEmp = true" title="Pagar sueldo, horas extras, feriado, comisión, plus o aguinaldo">💵 + Nuevo pago</button>
             <button class="btn btn-secondary" style="border:2px solid #93c5fd; color:#1d4ed8; font-weight:600;" @onclick="() => showProgramar = true" title="Anotar que a alguien le hay que pagar tal día (sale en Equipo hoy desde 7 días antes)">📅 Programar pago</button>
         </div>
     </div>
     @* 2026-11-16: todo en Sueldos. Cada concepto se carga desde acá y se abre en una ventana encima
        (antes eran 5 pantallas sueltas). Cada uno sigue siendo independiente. *@
     <div class="sm-bots">
-        <span class="sm-mut">Cargar:</span>
+        @* 19/12/2026: dos grupos. Una compra para descontar se había cargado con "+ Aguinaldo" y sumaba deuda. *@
+        <div class="sm-g"><b>Le corresponde más <span class="sm-mut">(suma)</span></b><div>
         <button class="sm-btn" @onclick="ShowCreate">+ Sueldo del mes</button>
         @foreach (var t in TiposVista.Where(t => t.Tipo != "sueldo"))
         {
             var tt = t.Tipo;
             <button class="sm-btn" @onclick="() => AbrirConcepto(tt)">+ @t.Nombre</button>
         }
+        </div></div>
+        <div class="sm-g"><b>Ya recibió <span class="sm-mut">(resta)</span></b><div>
+        <button class="sm-btn sm-pri" title="Pagar sueldo, horas extras, feriado, comisión, plus o aguinaldo" @onclick="() => { pagoEsDescuento = false; showPagoEmp = true; }">Pagarle</button>
+        <button class="sm-btn sm-pri" title="Una compra para el empleado que pagó el negocio" @onclick="() => { pagoEsDescuento = true; showPagoEmp = true; }">− Descontarle una compra</button>
+        </div></div>
     </div>
     @* ═══════════ Panel resumen pendiente por concepto ═══════════ *@
     @if (liqs is not null && liqs.Count > 0 && !VistaNueva)
@@ -161,7 +178,7 @@
             <div class="sm-tot">
                 @if (debeTotal > 0.01m)
                 {
-                    <span>Le debés en total <b class="sm-d">$@FormatMoney0(debeTotal)</b></span>
+                    <span>Falta pagar en total <b class="sm-d">$@FormatMoney0(debeTotal)</b></span>
                     @foreach (var t in porTipo) { <span class="sm-mut"> · @t.Nombre.ToLower() $@FormatMoney0(t.Debe)</span> }
                 }
                 else if (conDatos.Count > 0) { <span class="sm-ok">Está todo pagado este mes.</span> }
@@ -198,6 +215,7 @@
                             <div class="sv-hd"><span class="sv-nm">@e.Nombre</span>@if (!string.IsNullOrEmpty(e.Puesto)) { <span class="sm-mut">@e.Puesto.ToLower()</span> }
                                 <span class="sm-mut" style="flex:1">sin nada cargado este mes</span>
                                 <button class="sm-btn" @onclick="() => CrearPara(emp.EmpleadoId)">+ Cargar sueldo</button></div>
+                            @LineaACuenta(emp, 0m)
                         </div>
                         continue;
                     }
@@ -207,19 +225,17 @@
                         <div class="sv-hd">
                             <span class="sv-nm">@e.Nombre</span>@if (!string.IsNullOrEmpty(e.Puesto)) { <span class="sm-mut">@e.Puesto.ToLower()</span> }
                             <span class="sv-bar" title="Pagado $@FormatMoney0(pag) de $@FormatMoney0(car) (@pct%)"><i style="width:@(pct)%"></i></span>
-                            @if (deb > 0.01m) { <span class="sv-deb">debe $@FormatMoney0(deb)</span> } else { <span class="sv-p ok">✓ todo pagado</span> }
+                            @if (deb > 0.01m) { <span class="sv-deb">Falta pagarle $@FormatMoney0(deb)</span> } else { <span class="sv-p ok">✓ todo pagado</span> }
                         </div>
-                        <div class="sv-r sv-h"><span>Concepto</span><span class="n">Cargado</span><span class="n">Pagado</span><span class="n">Debe</span><span>Estado</span><span>Vence</span><span></span></div>
+                        <div class="sv-r sv-h"><span></span><span class="n">Le corresponde</span><span class="n">Ya recibió</span><span class="n">Falta</span><span>Cuándo</span><span></span></div>
                         @foreach (var c in e.Conceptos)
                         {
                             var cc = c;
-                            var est = EstadoConcepto(c);
                             <div class="sv-r">
-                                <span>@NombreTipo(c.Tipo)@if (!string.IsNullOrEmpty(c.Info)) { <span class="sm-mut"> · @c.Info</span> }</span>
-                                <span class="n">$@FormatMoney0(c.Cargado)</span>
-                                <span class="n">$@FormatMoney0(c.Pagado)</span>
-                                <span class="n @(c.Debe > 0.01m ? "sv-dn" : "sm-mut")">$@FormatMoney0(Math.Max(0, c.Debe))</span>
-                                <span><span class="sv-p @est.Clase">@est.Icono @est.Texto</span></span>
+                                <span>@NombreTipo(c.Tipo)@if (!string.IsNullOrEmpty(c.Info) && c.Tipo != "sueldo") { <span class="sm-mut"> · @c.Info</span> }</span>
+                                <span class="n sv-v"><i class="sv-l" style="font-style:normal">Le corresponde</i>$@FormatMoney0(c.Cargado)</span>
+                                <span class="n sv-v"><i class="sv-l" style="font-style:normal">Ya recibió</i>$@FormatMoney0(c.Pagado)</span>
+                                <span class="n sv-v"><i class="sv-l" style="font-style:normal">Falta</i>@if (c.Debe > 0.01m) { <span class="sv-dn">$@FormatMoney0(c.Debe)</span> } else { <span class="sm-ok">✓ pagado</span> }</span>
                                 <span class="sv-f">
                                     @if (c.Debe <= 0.01m)
                                     {
@@ -237,6 +253,29 @@
                                 </span>
                                 <span class="n"><a class="sm-a" @onclick="() => Entrar(emp, cc)">Entrar ›</a></span>
                             </div>
+                        }
+                        @if (e.Conceptos.Count > 1)
+                        {
+                            <div class="sv-r sv-tt"><span>Total</span>
+                                <span class="n sv-v">$@FormatMoney0(car)</span><span class="n sv-v">$@FormatMoney0(pag)</span>
+                                <span class="n sv-v @(deb > 0.01m ? "sv-dn" : "sm-ok")">@(deb > 0.01m ? "$" + FormatMoney0(deb) : "✓ pagado")</span><span class="sv-f"></span><span></span></div>
+                        }
+                        @LineaACuenta(emp, deb)
+                        @if (e.Movimientos.Count > 0)
+                        {
+                            var abiertoMov = movAbiertos.Contains(e.EmpleadoId);
+                            <div style="border-top:1px solid #f1f5f9; padding:0.3rem 0;"><a class="sm-a" @onclick="() => { if (!movAbiertos.Remove(emp.EmpleadoId)) movAbiertos.Add(emp.EmpleadoId); }">@(abiertoMov ? "Ocultar lo que ya recibió" : $"Ver lo que ya recibió ({e.Movimientos.Count})")</a></div>
+                            @if (abiertoMov)
+                            {
+                                <div class="sv-mov">
+                                    @foreach (var mv in e.Movimientos)
+                                    {
+                                        <div><span class="sm-mut">@mv.Fecha.ToString("dd/MM")</span>
+                                            <span>@TextoMov(mv)@if (mv.Partes.Count > 1) { <span class="sm-mut"> · @TextoPartes(mv)</span> }</span>
+                                            <span>$@FormatMoney0(mv.Monto)</span></div>
+                                    }
+                                </div>
+                            }
                         }
                     </div>
                 }
@@ -367,11 +406,11 @@
     <div class="modal-overlay" @onclick="() => showPagoEmp = false">
         <div class="modal-card" @onclick:stopPropagation="true" style="max-width: 760px; max-height: 92vh; overflow-y: auto;">
             <div class="modal-header">
-                <h3>💵 Nuevo pago a empleado</h3>
+                <h3>@(pagoEsDescuento ? "Descontarle una compra" : "Pagarle a un empleado")</h3>
                 <button class="btn-close" @onclick="() => showPagoEmp = false">&times;</button>
             </div>
             <div class="modal-body">
-                <PagoEmpleadoForm AnioInicial="filtroAnio" MesInicial="@(filtroMes == 0 ? DateTime.Today.Month : filtroMes)" OnPagado="@(async _ => await Load())" />
+                <PagoEmpleadoForm @key="pagoEsDescuento" Descuento="pagoEsDescuento" AnioInicial="filtroAnio" MesInicial="@(filtroMes == 0 ? DateTime.Today.Month : filtroMes)" OnPagado="@(async _ => await Load())" />
             </div>
         </div>
     </div>
@@ -1106,6 +1145,7 @@
                             <option value="cheque">Cheque</option>
                             <option value="v_privado">Redirigido (antes V)</option>
                             <option value="otro">Otro</option>
+                            @if (editingPagoMetodo is "redirigido" or "descuento") { <option value="@editingPagoMetodo">@MetodoLabel(editingPagoMetodo)</option> }
                         </select>
                     </div>
                 </div>
@@ -1175,7 +1215,7 @@
     private List<NomLiquidacionDto>? liqs;
     private List<NomEmpleadoDto>? empleados;
     private bool isLoading = true;
-    private bool showPagoEmp;
+    private bool showPagoEmp, pagoEsDescuento;
     private bool showProgramar, programoAlgo;
     private async Task CerrarProgramar() { showProgramar = false; if (programoAlgo) { programoAlgo = false; await Load(); } }
     // 2026-11-11 (2ª): sueldo SOLO (sin lo de los módulos) para la lista; lo demás va en "Otros conceptos".
@@ -1332,7 +1372,9 @@
         "transferencia" => "Transferencia",
         "billetera_virtual" => "📱 Billetera virtual",
         "cheque" => "Cheque",
-        "v_privado" => "Redirigido",
+        "v_privado" or "redirigido" => "Redirigido",
+        "descuento" => "Descuento",
+        "a_cuenta" => "Tenía a cuenta",
         "tarjeta_debito" => "Tarjeta de débito",
         "tarjeta_credito" => "Tarjeta de crédito",
         "mercadopago" => "MercadoPago",
@@ -1563,12 +1605,49 @@
     private bool VistaNueva => filtroMes != 0 && filtroAnio * 100 + filtroMes >= 202607 && string.IsNullOrEmpty(filtroEstado);
     private static readonly (string Tipo, string Nombre)[] TiposVista =
         { ("sueldo", "Sueldo"), ("horas_extra", "Horas extras"), ("comision_cafe", "Comisiones"), ("feriado", "Feriados"), ("plus", "Plus"), ("aguinaldo", "Aguinaldo") };
-    private static (string Clase, string Icono, string Texto) EstadoConcepto(SueldoMesConceptoDto c)
+    // ─── 19/12/2026: lo que ya recibió y lo que tiene a cuenta ───
+    private readonly HashSet<int> movAbiertos = new(), aCuentaDespues = new();
+    private bool usandoACuenta;
+    private static string TextoMov(MovSueldoDto m)
     {
-        if (c.Debe <= 0.01m) return ("ok", "✓", "Pagado");
-        if (c.ProximaFecha is { } f && Web.Services.FechaPalabras.Atrasado(f)) return ("at", "⚠", "Atrasado");
-        if (c.Pagado > 0.01m) return ("pa", "◐", "Parcial");
-        return ("pe", "⏳", "Pendiente");
+        if (m.Metodo == "a_cuenta") return m.Detalle ?? "Usó plata a cuenta";
+        var met = m.Metodo switch { "descuento" => "Descuento", "redirigido" => "", _ => MetodoLabel(m.Metodo) };
+        var det = m.Detalle?.Trim();
+        return string.Join(" · ", new[] { met, det }.Where(t => !string.IsNullOrEmpty(t)));
+    }
+    private string TextoPartes(MovSueldoDto m)
+        => (m.Total - m.Monto > 0.01m ? $"de ${FormatMoney0(m.Total)}: " : "") + string.Join(", ", m.Partes.Select(p => p.Tipo == "a_cuenta"
+            ? $"${FormatMoney0(p.Monto)} a cuenta" : $"${FormatMoney0(p.Monto)} a {NombreTipo(p.Tipo).ToLower()}{(p.Mes != filtroMes && p.Mes > 0 ? " de " + MesNombre(p.Mes).ToLower() : "")}"));
+    private RenderFragment LineaACuenta(SueldoMesEmpleadoDto e, decimal debe) => @<text>
+        @if (e.ACuenta.Sum(a => a.Queda) is > 0.01m and var tiene)
+        {
+            <div class="sv-ac">
+                <span title="@string.Join("\n", e.ACuenta.Select(a => $"{a.Fecha:dd/MM} ${FormatMoney0(a.Queda)} {a.Detalle}"))">Tiene a cuenta <b>$@FormatMoney0(tiene)</b>@if (debe > 0.01m) { <span> · para pagarle quedarían <b>$@FormatMoney0(Math.Max(0m, debe - tiene))</b></span> }</span>
+                @if (debe > 0.01m && !aCuentaDespues.Contains(e.EmpleadoId))
+                {
+                    <button class="sm-btn sm-pri" disabled="@usandoACuenta" @onclick="() => UsarACuenta(e)">Usar los $@FormatMoney0(Math.Min(tiene, debe))</button>
+                    <button class="sm-btn" @onclick="() => aCuentaDespues.Add(e.EmpleadoId)">Dejarlos a cuenta</button>
+                }
+                @foreach (var a in e.ACuenta.Where(a => a.SePuedeBorrar))
+                {
+                    <a class="sm-a" style="color:#6b7280;" title="Se cargó por error: la saca (si salió de una caja, vuelve)" @onclick="() => BorrarACuenta(e, a)">deshacer $@FormatMoney0(a.Monto)</a>
+                }
+            </div>
+        }
+    </text>;
+    private async Task UsarACuenta(SueldoMesEmpleadoDto e)
+    {
+        if (usandoACuenta) return;
+        usandoACuenta = true;
+        try { await Api.UsarACuentaAsync(e.EmpleadoId, filtroAnio, filtroMes); ToastService.Success($"Listo: se descontó de lo que le debés a {e.Nombre}"); await Load(); }
+        catch (Exception ex) { ToastService.Error(ex.Message); }
+        finally { usandoACuenta = false; }
+    }
+    private async Task BorrarACuenta(SueldoMesEmpleadoDto e, ACuentaEmpleadoDto a)
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", $"¿Sacar los ${FormatMoney0(a.Monto)} que {e.Nombre} tiene a cuenta? Si salieron de una caja, vuelven a la caja.")) return;
+        try { await Api.BorrarACuentaAsync(a.Id); ToastService.Success("Deshecho"); await Load(); }
+        catch (Exception ex) { ToastService.Error(ex.Message); }
     }
     private static string NombreTipo(string t) => TiposVista.FirstOrDefault(x => x.Tipo == t).Nombre ?? t;
     private static string CuandoTxt(DateTime f) => Web.Services.FechaPalabras.Cuando(f);
