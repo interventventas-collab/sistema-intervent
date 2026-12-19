@@ -394,6 +394,9 @@ const queSeVe = (page) => page.evaluate(() => JSON.stringify(Array.from(document
   .map((x) => [x.tagName, x.getAttribute('role'), x.getAttribute('aria-label'), x.dataset.icon, x.dataset.emoji, x.getAttribute('alt')].map((v) => (v || '').slice(0, 25)).join('|')))).catch(() => '');
 
 // Reacciona a UN mensaje. Devuelve 'ok' | 'ya-estaba' | motivo de la falla.
+// Que escribir en el buscador de emojis de WhatsApp para que aparezca cada uno (WhatsApp en castellano o en ingles).
+const PALABRAS = { '💰': ['dinero', 'bolsa', 'money'], '✅': ['marca', 'check', 'verificacion'] };
+
 async function reaccionarUno(page, id, emoji) {
   const fila = porId(page, id);
   for (let i = 0; i < 60 && !(await fila.count()); i++) if (!await subir(page)) break;
@@ -426,7 +429,7 @@ async function reaccionarUno(page, id, emoji) {
       await sleep(700);
       e = await buscarEmoji();
       const campo = page.locator(`input${FUERA}, [contenteditable="true"]${FUERA}`).locator('visible=true').first();
-      for (const palabra of ['marca', 'check', 'verificacion']) {
+      for (const palabra of PALABRAS[emoji] || []) {
         if (e || !await campo.count()) break;
         await campo.fill(palabra).catch(() => {});
         await sleep(900);
@@ -443,7 +446,7 @@ async function reaccionarUno(page, id, emoji) {
       await sleep(900);
       e = await buscarEmoji();
       const campo = page.locator(`input${FUERA}, [contenteditable="true"]${FUERA}`).locator('visible=true').first();
-      for (const palabra of ['marca', 'check', 'verificacion']) {
+      for (const palabra of PALABRAS[emoji] || []) {
         if (e || !await campo.count()) break;
         await campo.fill(palabra).catch(() => {});
         await sleep(900);
@@ -459,7 +462,7 @@ async function reaccionarUno(page, id, emoji) {
   return 'se tocó el emoji pero no se vio la reacción';
 }
 
-async function reaccionarGrupo(page, { nombre, ids, emoji = '✅' }, op = {}) {
+async function reaccionarGrupo(page, { nombre, ids, emoji = '💰' }, op = {}) {
   const latido = op.latido || (() => {});
   await abrirGrupo(page, nombre, op);
   await sleep(800);

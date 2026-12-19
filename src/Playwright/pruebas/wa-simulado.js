@@ -68,7 +68,7 @@ async function armarPagina(page) {
       const c = e.target.closest('#pane-side [title]'); if (c) return abrir(c.title);
       const d = e.target.closest('[data-baja]'); if (d) { const m = M.find((x) => x.id === d.dataset.baja); if (m.bajar !== 'nunca') setTimeout(() => { m.f = m.bajar; m.bajar = null; pintar(); }, 500); return; }
       const r = e.target.closest('[data-r]'); if (r) { para = r.dataset.r; flota.innerHTML = '<div id="pop"><button aria-label="👍">👍</button><button aria-label="Más reacciones"><span data-icon="plus">+</span></button></div>'; return; }
-      if (e.target.closest('[aria-label="Más reacciones"]')) { flota.innerHTML = '<div id="pop"><input type="text"><div id="res"></div></div>'; flota.querySelector('input').addEventListener('input', (ev) => { document.querySelector('#res').innerHTML = 'check'.startsWith(ev.target.value) ? '<span data-emoji="✅">✅</span>' : ''; }); return; }
+      if (e.target.closest('[aria-label="Más reacciones"]')) { flota.innerHTML = '<div id="pop"><input type="text"><div id="res"></div></div>'; flota.querySelector('input').addEventListener('input', (ev) => { document.querySelector('#res').innerHTML = ev.target.value === 'check' ? '<span data-emoji="✅">✅</span>' : ev.target.value === 'dinero' ? '<span data-emoji="🤑">🤑</span><span data-emoji="💸">💸</span><span data-emoji="💰">💰</span>' : ''; }); return; }
       const em = e.target.closest('[data-emoji]'); if (em) { const v = em.dataset.emoji; if (reacciones[para] === v) delete reacciones[para]; else reacciones[para] = v; flota.innerHTML = ''; pintar(); }
     });
   }, GRUPO);

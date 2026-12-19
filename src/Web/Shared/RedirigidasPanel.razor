@@ -8,7 +8,7 @@
 @* 18/12/2026 — pedido del dueño: las redirigidas en su propia lista, con las del grupo de WhatsApp Web "Voladoras…".
    Maqueta aprobada: scratchpad/Voladoras_redirigidas_PROPUESTA.png
    El importe se lee de la foto; el cliente y a quién le llegó se proponen y se pueden cambiar. "Cargar cobranza" abre la
-   cobranza de siempre, precargada: no se descuenta nada hasta guardarla, y ahí se le pone el ✅ en el grupo. *@
+   cobranza de siempre, precargada: no se descuenta nada hasta guardarla, y ahí se le pone la 💰 en el grupo. *@
 
 <style>
     .rd { background:#fff; border-radius:10px; padding:0.9rem 1.1rem 1.1rem; box-shadow:0 1px 4px rgba(0,0,0,.07); font-size:0.9rem; }
@@ -130,7 +130,7 @@
                 <div><button class="rd-lk rd-g" title="No va: la saca de la lista. Queda en Rechazadas y se puede restaurar" @onclick="() => OnRechazar.InvokeAsync(r)">rechazar</button></div>
             </div>
         }
-        <div class="rd-g" style="margin-top:0.6rem;">"Cargar cobranza" abre la cobranza de siempre, ya completa y con la foto. No se descuenta nada hasta que la guardás@(grupo is { Grupos.Count: > 0 } ? "; ahí se le pone el ✅ en el grupo" : "").</div>
+        <div class="rd-g" style="margin-top:0.6rem;">"Cargar cobranza" abre la cobranza de siempre, ya completa y con la foto. No se descuenta nada hasta que la guardás@(grupo is { Grupos.Count: > 0 } ? "; ahí se le pone la 💰 en el grupo" : "").</div>
     }
 
     @if (charla.Count > 0)

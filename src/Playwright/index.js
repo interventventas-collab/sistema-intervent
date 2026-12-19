@@ -1404,7 +1404,7 @@ app.post('/whatsapp/grupo/reaccionar', async (req, res) => {
   const { nombre, ids, emoji } = req.body || {};
   if (!nombre || !Array.isArray(ids) || ids.length === 0) return res.status(400).json({ error: 'nombre e ids requeridos' });
   await conGrupo('grupo/reaccionar', res, async (op) => {
-    const r = await reaccionarGrupo(state.page, { nombre, ids: ids.slice(0, 40), emoji: emoji || '✅' }, op);
+    const r = await reaccionarGrupo(state.page, { nombre, ids: ids.slice(0, 40), emoji: emoji || '💰' }, op);
     console.log(`[wa] grupo/reaccionar: ${JSON.stringify(r.map((x) => x.detalle))}`);
     return { resultados: r };
   });

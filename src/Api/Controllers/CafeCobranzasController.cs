@@ -902,7 +902,7 @@ public class CafeCobranzasController : ControllerBase
             if (r is OkObjectResult)
             {
                 await tx.CommitAsync();
-                // 18/12/2026: ✅ en el grupo de WhatsApp Web, recién con la cobranza grabada. Si falla, la cobranza queda igual.
+                // 18/12/2026: 💰 en el grupo de WhatsApp Web, recién con la cobranza grabada. Si falla, la cobranza queda igual.
                 if (req.RediPendienteId is int rid)
                     try { await HttpContext.RequestServices.GetRequiredService<GastosGrupoService>().ReaccionarRediAsync(_db, rid); } catch { }
             }
