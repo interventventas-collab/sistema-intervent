@@ -1406,6 +1406,7 @@ async function conCeluGrupos(op, res, hacer) {
   }
   if (celu.vinculando) return res.status(409).json({ error: 'Se está vinculando el celu de los grupos. Probá cuando termine' });
   celu.ocupado = true; celu.ocupadoAt = Date.now();
+  const recien = !(celu.page && !celu.page.isClosed());   // recien abierto: los chats tardan en cargar
   try {
     const page = await celuAbrir();
     const hasta = Date.now() + 60000;
@@ -1415,7 +1416,14 @@ async function conCeluGrupos(op, res, hacer) {
       return res.status(503).json({ error: 'El celu que lee los grupos se desconectó. Volvé a vincularlo en ⚙ → Grupos de WhatsApp' });
     }
     await cerrarCartelesBloqueantes(page);
-    return res.json(await hacer({ latido: () => { celu.ocupadoAt = Date.now(); }, cerrarCarteles: cerrarCartelesBloqueantes }, page));
+    const op2 = { latido: () => { celu.ocupadoAt = Date.now(); }, cerrarCarteles: cerrarCartelesBloqueantes };
+    for (let intento = 1; ; intento++) {
+      try { return res.json(await hacer(op2, page)); } catch (err) {
+        if (!recien || err.status !== 404 || intento > 3) throw err;
+        console.log(`[grupos] ${op}: todavía cargan los chats, pruebo de nuevo en 15 s`);
+        await sleep(15000); celu.ocupadoAt = Date.now();
+      }
+    }
   } catch (err) {
     console.error(`[grupos] ${op}:`, err.message || err);
     return res.status(err.status || 500).json({ error: err.status ? err.message : 'WhatsApp Web no respondió como se esperaba. Probá de nuevo' });
