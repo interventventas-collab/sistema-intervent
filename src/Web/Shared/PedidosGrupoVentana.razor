@@ -11,7 +11,7 @@
 @inject Microsoft.JSInterop.IJSRuntime JS
 @implements IDisposable
 
-<div class="pgo @(Grande ? "grande" : "") @(Modo == "venta" ? "venta" : "dep")">
+<div class="pgo @(Grande ? "grande" : "") @(PuedeMarcar ? "venta" : "dep")">
     <div class="pgo-sub">
         <div class="pgo-sub-l">
             <div class="pgo-grupo">@(estado?.Grupo ?? "Pedidos")</div>
@@ -70,7 +70,7 @@
                     {
                         <div class="pgo-ok">
                             ✅ Cargada@(p.VentaNumero is null ? "" : " · venta " + p.VentaNumero)@(string.IsNullOrEmpty(p.VentaCliente) ? "" : " · " + p.VentaCliente)@(string.IsNullOrEmpty(p.MarcadoPor) ? "" : " · " + p.MarcadoPor)
-                            @if (Modo == "venta")
+                            @if (PuedeMarcar)
                             {
                                 <span> · </span><button type="button" class="pgo-link" @onclick="() => Deshacer(p)" title="Me equivoqué: vuelve a sin cargar">deshacer</button>
                             }
@@ -87,13 +87,13 @@
                     else if (p.Estado == "NOPEDIDO")
                     {
                         <div class="pgo-gris">no es un pedido
-                            @if (Modo == "venta")
+                            @if (PuedeMarcar)
                             {
                                 <span> · </span><button type="button" class="pgo-link" @onclick="() => Deshacer(p)">deshacer</button>
                             }
                         </div>
                     }
-                    else if (Modo == "venta")
+                    else if (PuedeMarcar)
                     {
                         @if (cargando)
                         {
@@ -104,7 +104,10 @@
                         else
                         {
                             <div class="pgo-acc">
-                                <button type="button" class="pgo-b p" @onclick="() => OnCargar.InvokeAsync(p)" title="Marcar este pedido: al emitir esta venta queda cargado">✍ Cargar esta venta</button>
+                                @if (Modo == "venta")
+                                {
+                                    <button type="button" class="pgo-b p" @onclick="() => OnCargar.InvokeAsync(p)" title="Marcar este pedido: al emitir esta venta queda cargado">✍ Cargar esta venta</button>
+                                }
                                 <button type="button" class="pgo-b" @onclick="() => AbrirElegir(p)" title="Ya se cargó por otro lado: elegí la venta">🔗 Ya está cargada</button>
                                 <button type="button" class="pgo-link" @onclick="() => NoEsPedido(p)" title="Es charla, no un pedido: deja de contar como sin cargar">no es pedido</button>
                             </div>
@@ -200,6 +203,8 @@
 @code {
     /// <summary>"venta" (Nueva venta, con botones) o "deposito" (solo mirar).</summary>
     [Parameter] public string Modo { get; set; } = "deposito";
+    /// <summary>21/12/2026: "venta" y "oficina" (pastilla del Inicio) pueden marcar Ya está cargada / no es pedido; solo "venta" carga.</summary>
+    private bool PuedeMarcar => Modo is "venta" or "oficina";
     [Parameter] public bool Grande { get; set; }
     /// <summary>El pedido que se está cargando en la venta abierta (modo venta).</summary>
     [Parameter] public int? CargandoId { get; set; }
