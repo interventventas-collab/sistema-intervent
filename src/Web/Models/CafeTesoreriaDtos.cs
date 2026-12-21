@@ -457,6 +457,9 @@ public class MovimientoDisponibleDto
     public string? Concepto { get; set; }
     public int? VentaIdAsociada { get; set; }
     public string? VentaNumeroAsociada { get; set; }
+    /// <summary>Quien mando la plata y su CUIT, segun el banco (21/12/2026).</summary>
+    public string? NombreOrigen { get; set; }
+    public string? CuitOrigen { get; set; }
 }
 
 public class MarcarMovimientosUsadosRequest

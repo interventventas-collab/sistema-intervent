@@ -1044,6 +1044,10 @@
                                                 {
                                                     <span style="font-size:0.72rem; color:#16a34a; margin-left:0.3rem;">→ @mov.VentaNumeroAsociada</span>
                                                 }
+                                                @if (AvisoOtroCuit(mov) is { } otroCuit)
+                                                {
+                                                    <span style="display:block; font-size:0.75rem; color:#6b7280; margin-top:0.1rem;">@otroCuit</span>
+                                                }
                                             </span>
                                             <span style="font-weight:700; color:#16a34a;">$@mov.Importe.ToString("N2")</span>
                                         </label>
@@ -3315,6 +3319,10 @@
 
     private async Task OnClienteChange()
     {
+        // 21/12/2026: la transferencia ya tildada sigue tildada al cambiar de cliente. Antes se perdía
+        // la marca pero quedaba el importe: se guardaba la cobranza y la transferencia seguía pendiente
+        // (La Milagrosa, $665.500 del 14/12, abierta como Panadería La Milagrosa Asamblea).
+        var tildadas = movsBancoDisponibles.Where(m => movsBancoUsados.Contains(m.Id)).ToList();
         imputaciones = new();
         saldoCliente = null;
         incluirSucursales = false;
@@ -3339,6 +3347,7 @@
             try { movsBancoDisponibles = await Api.GetMovimientosAsociadosSinCobrarAsync(selClienteId,
                       selClienteId == PreClienteId ? PreMovimientoId : null) ?? new(); }
             catch { movsBancoDisponibles = new(); }
+            ConservarTildadas(tildadas);
             // 2026-06-03: cargar tambien los movimientos descartados para este cliente
             try { movsBancoDescartados = await Api.GetMovimientosDescartadosParaClienteAsync(selClienteId) ?? new(); }
             catch { movsBancoDescartados = new(); }
@@ -3632,6 +3641,35 @@
         m.RedirigidoDestino = DestinoPrivada;
     }
 
+    /// <summary>21/12/2026: vuelve a poner en la lista (y tildadas) las transferencias que ya estaban
+    /// elegidas como forma de cobro antes de cambiar de cliente. Su renglón en Formas de cobro nunca
+    /// se borró: sólo faltaba la marca, que es la que al guardar la saca de pendientes.</summary>
+    private void ConservarTildadas(List<MovimientoDisponibleDto> tildadas)
+    {
+        foreach (var t in tildadas)
+        {
+            if (!movsBancoDisponibles.Any(m => m.Id == t.Id)) movsBancoDisponibles.Insert(0, t);
+            movsBancoUsados.Add(t.Id);
+        }
+    }
+
+    /// <summary>21/12/2026: la transferencia viene de un CUIT que no es el del cliente elegido
+    /// (ni de una sucursal con su mismo CUIT). Sólo avisa: puede ser alguien que paga por otro.</summary>
+    private string? AvisoOtroCuit(MovimientoDisponibleDto mov)
+    {
+        var cuitMov = SoloDigitosCuit(mov.CuitOrigen);
+        if (cuitMov.Length < 10) return null;
+        var cli = clientes?.FirstOrDefault(x => x.Id == selClienteId);
+        var cuitCli = SoloDigitosCuit(cli?.Cuit);
+        if (cuitCli == cuitMov) return null;
+        var quien = string.IsNullOrWhiteSpace(mov.NombreOrigen) ? "Viene" : $"Viene de {mov.NombreOrigen.Trim()}";
+        var delCliente = cuitCli.Length >= 10 ? $"no es el CUIT de {cli?.Nombre} ({FormatoCuit(cuitCli)})" : $"{cli?.Nombre} no tiene CUIT cargado";
+        return $"{quien} · CUIT {FormatoCuit(cuitMov)} · {delCliente}";
+    }
+
+    private static string SoloDigitosCuit(string? c) => new string((c ?? "").Where(char.IsDigit).ToArray());
+    private static string FormatoCuit(string d) => d.Length == 11 ? $"{d[..2]}-{d[2..10]}-{d[10]}" : d;
+
     /// <summary>Tilda/destilda un movimiento del banco para usarlo como forma de cobro.
     /// Al tildar: agrega un medio nuevo con datos pre-rellenados. Al destildar: lo saca.</summary>
     private void ToggleMovimientoBanco(int movId, bool seleccionar)
@@ -3691,9 +3729,11 @@
             if (!ok) { ToastService.Error("No se pudo restaurar"); return; }
             movsBancoDescartados.RemoveAll(x => x.MovimientoId == movId);
             // Recargar la lista visible para que aparezca de vuelta (la fuente de verdad la tiene el backend).
+            var tildadas = movsBancoDisponibles.Where(m => movsBancoUsados.Contains(m.Id)).ToList();
             try { movsBancoDisponibles = await Api.GetMovimientosAsociadosSinCobrarAsync(selClienteId,
                       selClienteId == PreClienteId ? PreMovimientoId : null) ?? new(); }
             catch { /* ignore */ }
+            ConservarTildadas(tildadas);
             ToastService.Success("Movimiento restaurado");
             StateHasChanged();
         }
@@ -3859,8 +3899,13 @@
             // no se sugieran de nuevo en futuras cobranzas.
             if (movsBancoUsados.Count > 0)
             {
-                try { await Api.MarcarMovimientosUsadosAsync(movsBancoUsados.ToList(), r.Id); }
-                catch { /* no critico — si falla, queda como pendiente */ }
+                // 21/12/2026: si falla, avisar. Antes se callaba y la transferencia seguía pendiente
+                // aunque la cobranza ya estaba hecha (riesgo de cargarla dos veces).
+                var marcado = false;
+                try { marcado = await Api.MarcarMovimientosUsadosAsync(movsBancoUsados.ToList(), r.Id); }
+                catch { marcado = false; }
+                if (!marcado)
+                    ToastService.Error($"⚠️ La cobranza {r.Numero} se guardó, pero la transferencia del banco sigue figurando como pendiente. No la cargues de nuevo: avisá para marcarla.");
             }
             // Si vino desde una cobranza pendiente del repartidor, vincularla (queda APROBADA)
             if (pendienteOrigen is not null)

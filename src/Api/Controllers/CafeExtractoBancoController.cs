@@ -211,7 +211,8 @@ public class CafeExtractoBancoController : ControllerBase
     }
 
     public record MovimientoDisponibleDto(int Id, DateTime Fecha, string? Descripcion, decimal Importe,
-        string? Concepto, int? VentaIdAsociada, string? VentaNumeroAsociada);
+        string? Concepto, int? VentaIdAsociada, string? VentaNumeroAsociada,
+        string? NombreOrigen = null, string? CuitOrigen = null);
 
     /// <summary>Movimientos del extracto que ya estan asociados al cliente pero que NO se usaron
     /// todavia en una cobranza (CobranzaUsadaId IS NULL). Para sugerirlos como formas de cobro
@@ -261,8 +262,9 @@ public class CafeExtractoBancoController : ControllerBase
             string? ventaNumero = null;
             if (m.VentaIdAsociada.HasValue && clientesDict.TryGetValue(m.VentaIdAsociada.Value, out var v))
                 ventaNumero = v.Numero;
+            // 21/12/2026: quien mando la plata, para avisar en pantalla si es otro CUIT que el del cliente.
             return new MovimientoDisponibleDto(m.Id, m.Fecha, m.Descripcion, m.Creditos, m.Concepto,
-                m.VentaIdAsociada, ventaNumero);
+                m.VentaIdAsociada, ventaNumero, m.LeyendaAdicional1, m.LeyendaAdicional2);
         }).ToList();
         return Ok(result);
     }
