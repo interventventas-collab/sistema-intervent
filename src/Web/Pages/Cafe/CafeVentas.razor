@@ -56,6 +56,10 @@
         line-height: 1; display: flex; align-items: center; justify-content: center; }
     .nv-wa-float-btn:hover { background: rgba(255,255,255,0.34); }
     .nv-wa-float-body { flex: 1; min-height: 0; }
+    /* 21/12/2026: pastilla de "Pedidos Osmar" cuando la ventanita está cerrada. */
+    .nv-pgo-pill { position: fixed; right: 18px; bottom: 18px; z-index: 9050; border: none; border-radius: 999px;
+        background: #0b7a4b; color: #fff; font-weight: 800; font-size: 0.82rem; padding: 8px 14px; cursor: pointer;
+        box-shadow: 0 8px 22px rgba(0,0,0,0.25); }
     /* PinnedWaChat trae su propio marco; adentro del cajón lo dejamos a ras. */
     .nv-wa-float-body .pwa-card { height: 100%; min-height: 0; border: none; border-radius: 0; box-shadow: none; }
 
@@ -1813,7 +1817,35 @@
    PinnedWaChat (solo texto, refresco solo cada 12s). z-index 9050 = arriba de la venta
    (9000) pero abajo de los sub-modales de confirmación (9100+). Solo con el form abierto
    y no minimizado. *@
+@* 21/12/2026: en lugar del chat del cliente (la API no se está usando) va la ventanita del grupo de pedidos
+   "Imprimir pedidos de Osmar" (Shared/PedidosGrupoVentana). El chat del cliente queda apagado con MostrarChatCliente. *@
 @if (showForm && formModalMode != "MINIMIZADO")
+{
+    @if (pgoAbierto)
+    {
+        <div class="nv-wa-float @(pgoMinimizado ? "min" : "")">
+            <div class="nv-wa-float-bar">
+                <span class="nv-wa-float-title">📦 Pedidos de Osmar@(pgoSinCargar > 0 ? $" · {pgoSinCargar} sin cargar" : "")</span>
+                <div class="nv-wa-float-actions">
+                    <button type="button" class="nv-wa-float-btn" @onclick="() => pgoMinimizado = !pgoMinimizado"
+                            title="@(pgoMinimizado ? "Agrandar" : "Achicar")">@(pgoMinimizado ? "▢" : "—")</button>
+                    <button type="button" class="nv-wa-float-btn" @onclick="() => pgoAbierto = false" title="Cerrar (queda la pastilla abajo)">✕</button>
+                </div>
+            </div>
+            <div class="nv-wa-float-body" style="@(pgoMinimizado ? "display:none" : "")">
+                <PedidosGrupoVentana @ref="pgoRef" Modo="venta" CargandoId="pedidoGrupoId"
+                                     OnCargar="CargarPedidoGrupoAsync" OnSoltar="() => pedidoGrupoId = null"
+                                     OnSinCargar="n => pgoSinCargar = n" />
+            </div>
+        </div>
+    }
+    else
+    {
+        <button type="button" class="nv-pgo-pill" @onclick="() => { pgoAbierto = true; pgoMinimizado = false; }"
+                title="Ver los pedidos del grupo de WhatsApp">📦 Pedidos Osmar@(pgoSinCargar > 0 ? $" · {pgoSinCargar}" : "")</button>
+    }
+}
+@if (MostrarChatCliente && showForm && formModalMode != "MINIMIZADO")
 {
     @if (waChatAbierto && waChatConv is not null)
     {
@@ -11541,6 +11573,29 @@
     {
         waChatConv = null; waChatSugerida = null; waChatAbierto = false;
         waChatMinimizado = false; waChatClienteDetectado = 0; _waConvsCache = null;
+        pedidoGrupoId = null;
+    }
+
+    // ===== 21/12/2026: Pedidos de Osmar (grupo de WhatsApp) =====
+    /// <summary>El chat del cliente por la API queda apagado: no lo están usando. true para volver a mostrarlo.</summary>
+    private static bool MostrarChatCliente => false;
+    private bool pgoAbierto = true, pgoMinimizado;
+    private int pgoSinCargar;
+    private int? pedidoGrupoId;   // pedido del grupo que se está cargando en esta venta
+    private PedidosGrupoVentana? pgoRef;
+
+    private async Task CargarPedidoGrupoAsync(ApiClient.PedidoGrupoDto p)
+    {
+        // Editando una venta que ya existe: queda asociada en el acto.
+        if (editingVentaId is int vid)
+        {
+            var err = await Api.PedidoGrupoCargadaAsync(p.Id, vid);
+            if (err is not null) ToastService.Error(err);
+            else { ToastService.Success($"Pedido marcado con la venta {editingVentaNumero} · se pone 🧾 en el grupo"); if (pgoRef is not null) await pgoRef.Refrescar(); }
+            return;
+        }
+        pedidoGrupoId = p.Id;
+        ToastService.Info("Al emitir esta venta, el pedido queda cargado y se pone 🧾 en el grupo");
     }
 
     /// <summary>Numero del comprobante origen cuando se está duplicando (para mostrar "Duplicado de X" en el modal).</summary>
@@ -14286,6 +14341,15 @@
                     catch { /* la venta ya se creó, no romper si falla el vincular */ }
                     convirtiendoPreventaId = null;
                     lastPreventaQuery = null;
+                }
+
+                // 21/12/2026: pedido del grupo de Osmar que se estaba cargando → queda cargado y lleva 🧾 en el grupo.
+                if (pedidoGrupoId is int pgId)
+                {
+                    var pgErr = await Api.PedidoGrupoCargadaAsync(pgId, v.Id);
+                    if (pgErr is null) ToastService.Success("✓ Pedido de Osmar marcado como cargado · se pone 🧾 en el grupo");
+                    else ToastService.Error("La venta se emitió, pero no se pudo marcar el pedido: " + pgErr);
+                    pedidoGrupoId = null;
                 }
 
                 // Si veníamos de un pedido de WhatsApp, vincularlo y marcarlo como cargado
