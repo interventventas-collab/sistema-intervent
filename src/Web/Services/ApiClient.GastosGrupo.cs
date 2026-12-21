@@ -22,6 +22,15 @@ public partial class ApiClient
     public Task<string?> ReaccionesGrupoAsync(bool olvidar) => GwEnviarMsg(HttpMethod.Post, $"{GwBase}/grupo/reacciones?olvidar={(olvidar ? "true" : "false")}", new { });
     public async Task<List<GrupoCharlaDto>> GetGrupoNoTomadosAsync()
     { try { return await GetAsync<List<GrupoCharlaDto>>($"{GwBase}/grupo/no-tomados") ?? new(); } catch { return new(); } }
+    // 21/12/2026: celu aparte que lee los grupos.
+    public record CeluGruposDto(bool Activo, DateTime? VinculadoAt, bool Vinculando, string? Info, bool? Conectado);
+    public async Task<CeluGruposDto?> GetCeluGruposAsync()
+    { try { return await GetAsync<CeluGruposDto>($"{GwBase}/grupo/celu"); } catch { return null; } }
+    public Task<string?> VincularCeluGruposAsync() => GwEnviarMsg(HttpMethod.Post, $"{GwBase}/grupo/celu/vincular", new { });
+    public Task<string?> CancelarCeluGruposAsync() => GwEnviarMsg(HttpMethod.Post, $"{GwBase}/grupo/celu/cancelar", new { });
+    public Task<string?> DesvincularCeluGruposAsync() => GwEnviarMsg(HttpMethod.Post, $"{GwBase}/grupo/celu/desvincular", new { });
+    public string CeluGruposQrUrl => $"{GwBase}/grupo/celu/qr?t={DateTimeOffset.Now.ToUnixTimeMilliseconds()}";
+
     public Task<string?> GrupoEsGastoAsync(int id) => GwEnviarMsg(HttpMethod.Post, $"{GwBase}/grupo/{id}/es-gasto", new { });
 
     public Task<string?> ConfirmarGastoAsync(int id) => GwEnviarMsg(HttpMethod.Post, $"{GwBase}/{id}/confirmar", new { });
