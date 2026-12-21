@@ -317,7 +317,7 @@
     // Envuelve el contenido del globito con un tope de alto (scroll adentro): así, aunque el envío tenga
     // mucho texto (mensajes + moliendas + foto), la ventanita nunca se pasa de la pantalla y la X para
     // cerrar siempre queda a la vista.
-    function wrapIw(html) { return '<div class="mapeo-iw"' + (window.__mapeoIwNivel ? ' style="' + window.__mapeoIwEstilo() + '"' : '') + '>' + (html || '') + '</div>'; }
+    function wrapIw(html) { return '<div class="mapeo-iw"' + (window.__mapeoIwNivel ? ' style="' + window.__mapeoIwEstilo() + '"' : '') + '>' + (window.__mapeoIwBoton ? window.__mapeoIwBoton() : '') + (html || '') + '</div>'; }
 
 
     // ── Cartelito con las 3 primeras letras del repartidor, al lado del globito ──
