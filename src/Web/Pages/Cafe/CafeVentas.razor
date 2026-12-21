@@ -56,10 +56,6 @@
         line-height: 1; display: flex; align-items: center; justify-content: center; }
     .nv-wa-float-btn:hover { background: rgba(255,255,255,0.34); }
     .nv-wa-float-body { flex: 1; min-height: 0; }
-    /* 21/12/2026: pastilla de "Pedidos Osmar" cuando la ventanita está cerrada. */
-    .nv-pgo-pill { position: fixed; right: 18px; bottom: 18px; z-index: 9050; border: none; border-radius: 999px;
-        background: #0b7a4b; color: #fff; font-weight: 800; font-size: 0.82rem; padding: 8px 14px; cursor: pointer;
-        box-shadow: 0 8px 22px rgba(0,0,0,0.25); }
     /* PinnedWaChat trae su propio marco; adentro del cajón lo dejamos a ras. */
     .nv-wa-float-body .pwa-card { height: 100%; min-height: 0; border: none; border-radius: 0; box-shadow: none; }
 
@@ -1821,29 +1817,8 @@
    "Imprimir pedidos de Osmar" (Shared/PedidosGrupoVentana). El chat del cliente queda apagado con MostrarChatCliente. *@
 @if (showForm && formModalMode != "MINIMIZADO")
 {
-    @if (pgoAbierto)
-    {
-        <div class="nv-wa-float @(pgoMinimizado ? "min" : "")">
-            <div class="nv-wa-float-bar">
-                <span class="nv-wa-float-title">📦 Pedidos de Osmar@(pgoSinCargar > 0 ? $" · {pgoSinCargar} sin cargar" : "")</span>
-                <div class="nv-wa-float-actions">
-                    <button type="button" class="nv-wa-float-btn" @onclick="() => pgoMinimizado = !pgoMinimizado"
-                            title="@(pgoMinimizado ? "Agrandar" : "Achicar")">@(pgoMinimizado ? "▢" : "—")</button>
-                    <button type="button" class="nv-wa-float-btn" @onclick="() => pgoAbierto = false" title="Cerrar (queda la pastilla abajo)">✕</button>
-                </div>
-            </div>
-            <div class="nv-wa-float-body" style="@(pgoMinimizado ? "display:none" : "")">
-                <PedidosGrupoVentana @ref="pgoRef" Modo="venta" CargandoId="pedidoGrupoId"
-                                     OnCargar="CargarPedidoGrupoAsync" OnSoltar="() => pedidoGrupoId = null"
-                                     OnSinCargar="n => pgoSinCargar = n" />
-            </div>
-        </div>
-    }
-    else
-    {
-        <button type="button" class="nv-pgo-pill" @onclick="() => { pgoAbierto = true; pgoMinimizado = false; }"
-                title="Ver los pedidos del grupo de WhatsApp">📦 Pedidos Osmar@(pgoSinCargar > 0 ? $" · {pgoSinCargar}" : "")</button>
-    }
+    <PedidosGrupoFlotante @ref="pgoRef" Lugar="venta" Modo="venta" PuedeCerrar="true" CargandoId="pedidoGrupoId"
+                          OnCargar="CargarPedidoGrupoAsync" OnSoltar="() => pedidoGrupoId = null" />
 }
 @if (MostrarChatCliente && showForm && formModalMode != "MINIMIZADO")
 {
@@ -11579,10 +11554,8 @@
     // ===== 21/12/2026: Pedidos de Osmar (grupo de WhatsApp) =====
     /// <summary>El chat del cliente por la API queda apagado: no lo están usando. true para volver a mostrarlo.</summary>
     private static bool MostrarChatCliente => false;
-    private bool pgoAbierto = true, pgoMinimizado;
-    private int pgoSinCargar;
     private int? pedidoGrupoId;   // pedido del grupo que se está cargando en esta venta
-    private PedidosGrupoVentana? pgoRef;
+    private PedidosGrupoFlotante? pgoRef;
 
     private async Task CargarPedidoGrupoAsync(ApiClient.PedidoGrupoDto p)
     {
