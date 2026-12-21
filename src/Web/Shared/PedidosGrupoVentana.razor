@@ -19,7 +19,7 @@
         </div>
         <div class="pgo-sub-r">
             <label class="pgo-chk"><input type="checkbox" @bind="soloSinCargar" /> solo sin cargar</label>
-            <button type="button" class="pgo-ref" title="Leer el grupo ahora" @onclick="LeerYa" disabled="@(estado?.Activo != true)">↻</button>
+            <button type="button" class="pgo-ref" title="Traer mensajes ahora (sirve a cualquier hora, también de madrugada)" @onclick="LeerYa" disabled="@(estado?.Activo != true || estado?.Leyendo == true)">@(estado?.Leyendo == true ? "⏳ Trayendo…" : "⟳ Traer ahora")</button>
         </div>
     </div>
 
@@ -50,7 +50,12 @@
                     {
                         @foreach (var f in parte.Fotos)
                         {
-                            <a href="@f" target="_blank" title="Ver la foto grande"><img class="pgo-foto" src="@f" alt="foto del pedido" loading="lazy" /></a>
+                            var foto = f;
+                            <div class="pgo-fwrap @(Giro(foto) % 180 != 0 ? "de-costado" : "")">
+                                <img class="pgo-foto" src="@foto" alt="foto del pedido" loading="lazy" title="Tocá para verla grande"
+                                     style="transform:rotate(@(Giro(foto))deg)" @onclick="() => { verFoto = foto; zoom = 1; }" />
+                                <button type="button" class="pgo-girar" title="Girar la foto" @onclick="() => Girar(foto, 90)">⟳</button>
+                            </div>
                         }
                         @if (parte.SinFoto)
                         {
@@ -154,6 +159,22 @@
     <div class="pgo-pie">Solo para mirar y marcar · desde acá no se escribe al grupo</div>
 </div>
 
+@if (verFoto is not null)
+{
+    var vf = verFoto;
+    <div class="pgo-visor" @onclick="() => verFoto = null">
+        <img src="@vf" alt="foto del pedido" style="transform:rotate(@(Giro(vf))deg) scale(@(zoom.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)))" @onclick:stopPropagation="true" />
+    </div>
+    <div class="pgo-visor-bs">
+        <button type="button" @onclick="() => Girar(vf, -90)" title="Girar a la izquierda">⟲ Girar</button>
+        <button type="button" @onclick="() => Girar(vf, 90)" title="Girar a la derecha">Girar ⟳</button>
+        <button type="button" @onclick="() => zoom = Math.Max(0.5, zoom - 0.25)" title="Achicar">−</button>
+        <button type="button" @onclick="() => zoom = Math.Min(3, zoom + 0.25)" title="Agrandar">+</button>
+        <a href="@vf" target="_blank" title="Abrir la foto sola en otra pestaña">Abrir aparte</a>
+        <button type="button" @onclick="() => verFoto = null" title="Cerrar">✕ Cerrar</button>
+    </div>
+}
+
 <style>
     .pgo { display: flex; flex-direction: column; height: 100%; min-height: 0; background: #efeae2; font-size: 0.86rem; color: #111b21; }
     .pgo-sub { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #fff; padding: 7px 10px; border-bottom: 1px solid #ddd; flex: none; }
@@ -164,7 +185,18 @@
     .pgo-vivo.err { color: #b42318; }
     .pgo-sub-r { display: flex; align-items: center; gap: 6px; flex: none; }
     .pgo-chk { font-size: 0.74rem; color: #444; display: flex; align-items: center; gap: 3px; cursor: pointer; white-space: nowrap; }
-    .pgo-ref { border: 1px solid #ddd; background: #fff; border-radius: 6px; width: 26px; height: 24px; cursor: pointer; }
+    .pgo-ref { border: 1px solid #16a34a; background: #f0fdf4; color: #047857; font-weight: 700; font-size: 0.72rem; border-radius: 6px; padding: 0 8px; height: 24px; cursor: pointer; white-space: nowrap; }
+    .pgo-ref:disabled { opacity: 0.55; cursor: default; }
+    /* fotos: girar en el chat y visor grande con girar y zoom */
+    .pgo-fwrap { position: relative; display: inline-block; margin: 4px 0; }
+    .pgo-fwrap .pgo-foto { margin: 0; transition: transform .2s; }
+    .pgo-fwrap.de-costado { padding: 30px 0; }
+    .pgo-girar { position: absolute; right: 4px; top: 4px; width: 28px; height: 28px; border-radius: 50%; border: none; background: rgba(0,0,0,.55); color: #fff; font-size: 1rem; cursor: pointer; line-height: 1; }
+    .pgo-girar:hover { background: rgba(0,0,0,.8); }
+    .pgo-visor { position: fixed; inset: 0; z-index: 9950; background: rgba(0,0,0,.85); display: flex; align-items: center; justify-content: center; overflow: auto; }
+    .pgo-visor img { max-width: min(88vw, 88vh); max-height: min(88vw, 88vh); transition: transform .2s; border-radius: 6px; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+    .pgo-visor-bs { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; z-index: 9951; }
+    .pgo-visor-bs button, .pgo-visor-bs a { background: #fff; color: #111; border: none; border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 0.9rem; font-weight: 700; cursor: pointer; text-decoration: none; }
     .pgo-msgs { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 10px 14px; display: flex; flex-direction: column; gap: 9px; }
     .pgo-vacio { text-align: center; color: #667781; margin-top: 30px; }
     .pgo-dia { align-self: center; background: #fff; border-radius: 6px; padding: 2px 9px; font-size: 0.84em; color: #54656f; box-shadow: 0 1px 1px #0001; }
@@ -205,6 +237,12 @@
     [Parameter] public string Modo { get; set; } = "deposito";
     /// <summary>21/12/2026: "venta" y "oficina" (pastilla del Inicio) pueden marcar Ya está cargada / no es pedido; solo "venta" carga.</summary>
     private bool PuedeMarcar => Modo is "venta" or "oficina";
+    // Fotos: giro por foto (queda mientras la página está abierta, igual en todas las ventanitas) y visor grande.
+    private static readonly Dictionary<string, int> giros = new();
+    private static int Giro(string f) => giros.TryGetValue(f, out var g) ? g : 0;
+    private static void Girar(string f, int d) => giros[f] = ((Giro(f) + d) % 360 + 360) % 360;
+    private string? verFoto;
+    private double zoom = 1;
     [Parameter] public bool Grande { get; set; }
     /// <summary>El pedido que se está cargando en la venta abierta (modo venta).</summary>
     [Parameter] public int? CargandoId { get; set; }
