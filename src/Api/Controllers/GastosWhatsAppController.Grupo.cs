@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using System.Globalization;
 using System.Text.Json;
 using Api.Models;
@@ -153,5 +154,64 @@ public partial class GastosWhatsAppController
             .ExecuteUpdateAsync(s => s.SetProperty(m => m.Reaccion, olvidar ? "NO" : "PENDIENTE"));
         if (!olvidar) Grupo.MandarReacciones();
         return Ok();
+    }
+
+    // ---------- 21/12/2026: celu aparte que lee los grupos (ver src/Playwright/index.js, "CELU APARTE PARA LOS GRUPOS") ----------
+    // Vinculado = los grupos se leen y reciben la 💰 desde ese celu; el teléfono de la empresa sigue con todo lo demás.
+    public record CeluGruposDto(bool Activo, DateTime? VinculadoAt, bool Vinculando, string? Info, bool? Conectado);
+
+    private HttpClient RobotCelu()
+    {
+        var c = HttpContext.RequestServices.GetRequiredService<IHttpClientFactory>().CreateClient();
+        c.BaseAddress = new Uri(Environment.GetEnvironmentVariable("PLAYWRIGHT_URL") ?? "http://playwright:3001");
+        c.Timeout = TimeSpan.FromSeconds(90);
+        return c;
+    }
+
+    [HttpGet("grupo/celu")]
+    public async Task<IActionResult> CeluVer()
+    {
+        try { return Ok(await RobotCelu().GetFromJsonAsync<CeluGruposDto>("/whatsapp-grupos/status")); }
+        catch { return StatusCode(503, new { message = "El robot de WhatsApp no responde" }); }
+    }
+
+    [HttpPost("grupo/celu/vincular")]
+    public async Task<IActionResult> CeluVincular()
+    {
+        try
+        {
+            var r = await RobotCelu().PostAsync("/whatsapp-grupos/link", null);
+            if (r.IsSuccessStatusCode) return Ok();
+            var j = await r.Content.ReadFromJsonAsync<JsonElement>();
+            return BadRequest(new { message = j.TryGetProperty("error", out var e) ? e.GetString() : "No se pudo empezar" });
+        }
+        catch { return StatusCode(503, new { message = "El robot de WhatsApp no responde" }); }
+    }
+
+    [HttpGet("grupo/celu/qr")]
+    public async Task<IActionResult> CeluQr()
+    {
+        try
+        {
+            var r = await RobotCelu().GetAsync("/whatsapp-grupos/qr");
+            if (!r.IsSuccessStatusCode) return NotFound();
+            Response.Headers["Cache-Control"] = "no-cache, no-store, must-revalidate";
+            return File(await r.Content.ReadAsByteArrayAsync(), "image/png");
+        }
+        catch { return NotFound(); }
+    }
+
+    [HttpPost("grupo/celu/cancelar")]
+    public async Task<IActionResult> CeluCancelar()
+    {
+        try { await RobotCelu().PostAsync("/whatsapp-grupos/cancel-link", null); return Ok(); }
+        catch { return StatusCode(503, new { message = "El robot de WhatsApp no responde" }); }
+    }
+
+    [HttpPost("grupo/celu/desvincular")]
+    public async Task<IActionResult> CeluDesvincular()
+    {
+        try { var r = await RobotCelu().PostAsync("/whatsapp-grupos/unlink", null); return r.IsSuccessStatusCode ? Ok() : StatusCode(502, new { message = "No se pudo desvincular" }); }
+        catch { return StatusCode(503, new { message = "El robot de WhatsApp no responde" }); }
     }
 }

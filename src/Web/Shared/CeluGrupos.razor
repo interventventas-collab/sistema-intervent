@@ -1,0 +1,114 @@
+@implements IDisposable
+@inject ApiClient Api
+@inject ToastService ToastService
+
+@* 21/12/2026 — Qué celu lee los grupos. Si se vincula otro (el personal del dueño), los grupos se leen y reciben la 💰
+   desde ese celu; el teléfono de la empresa sigue con clientes, comprobantes y la ventana en vivo. Va arriba de
+   "Grupos de WhatsApp que se leen" (GruposQueSeLeen.razor). *@
+<div style="margin-bottom:0.8rem;">
+    <b>📱 Celu que lee los grupos</b>
+    @if (c is null) { <div style="color:#6b7280; font-size:0.85rem;">Cargando…</div> }
+    else if (c.Activo)
+    {
+        <div style="margin-top:0.25rem;">
+            Otro celu, vinculado el @(c.VinculadoAt?.ToArTime().ToString("dd/MM") ?? "—")
+            @if (c.Conectado == false) { <span style="color:#b91c1c;"> · se desconectó, volvé a vincularlo</span> }
+        </div>
+        <div style="color:#6b7280; font-size:0.82rem;">Lee los grupos y pone la 💰. El teléfono de la empresa ya no toca los grupos: sigue con clientes y comprobantes.</div>
+        <div style="display:flex; gap:0.8rem; margin-top:0.35rem; flex-wrap:wrap;">
+            <button class="btn btn-secondary btn-sm" disabled="@ocupado" @onclick="Vincular">Vincular de nuevo</button>
+            <button style="border:0; background:none; color:#6b7280; text-decoration:underline; cursor:pointer; font-size:0.82rem;" disabled="@ocupado" @onclick="Desvincular">volver al teléfono de la empresa</button>
+        </div>
+    }
+    else
+    {
+        <div style="margin-top:0.25rem;">El teléfono de la empresa</div>
+        <div style="color:#6b7280; font-size:0.82rem;">Podés vincular otro celu que esté en los grupos para que los lea él. La empresa sigue mandando todo lo de clientes.</div>
+        <button class="btn btn-secondary btn-sm" style="margin-top:0.35rem;" disabled="@ocupado" @onclick="Vincular">Vincular otro celu</button>
+    }
+</div>
+
+@if (qr)
+{
+    <div class="modal-overlay" @onclick="Cancelar">
+        <div class="modal-card" @onclick:stopPropagation="true" style="max-width:440px;">
+            <div class="modal-header">
+                <h3>Vincular el celu de los grupos</h3>
+                <button class="btn-close" @onclick="Cancelar">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p style="margin-bottom:0.8rem;">En <b>el celu que va a leer los grupos</b> (no el de la empresa): WhatsApp → <b>Dispositivos vinculados</b> → <b>Vincular dispositivo</b> → escaneá el código.</p>
+                <div style="display:flex; justify-content:center; padding:1rem; background:#f9fafb; border-radius:8px; min-height:240px; align-items:center;">
+                    @if (!qrVisto) { <span style="color:#6b7280;">Preparando el código…</span> }
+                    @if (qrUrl is not null)
+                    {
+                        <img src="@qrUrl" alt="Código para escanear" style="width:260px; max-width:100%; @(qrVisto ? "" : "display:none;")"
+                             @onload="() => qrVisto = true" @onerror="() => qrVisto = false" />
+                    }
+                </div>
+                <div style="text-align:center; margin-top:0.7rem; color:#6b7280; font-size:0.85rem;">@(c?.Info ?? "Esperando que lo escanees…") · tenés 2 minutos</div>
+            </div>
+            <div class="modal-footer"><button class="btn btn-secondary" @onclick="Cancelar">Cancelar</button></div>
+        </div>
+    </div>
+}
+
+@code {
+    private ApiClient.CeluGruposDto? c;
+    private bool ocupado, qr, qrVisto;
+    private int vuelta;
+    private string? qrUrl;
+    private DateTime? antes;
+    private System.Threading.Timer? timer;
+
+    protected override async Task OnInitializedAsync() => c = await Api.GetCeluGruposAsync();
+
+    private async Task Vincular()
+    {
+        ocupado = true; antes = c?.VinculadoAt;
+        var err = await Api.VincularCeluGruposAsync();
+        ocupado = false;
+        if (err is not null) { ToastService.Error(err); return; }
+        qr = true; qrUrl = null; qrVisto = false; vuelta = 0;
+        timer = new System.Threading.Timer(async _ => await InvokeAsync(Mirar), null, 2500, 2500);
+    }
+
+    private async Task Mirar()
+    {
+        if (!qr) return;
+        var n = await Api.GetCeluGruposAsync();
+        if (n is null) return;
+        c = n;
+        if (n.Activo && n.VinculadoAt != antes && !n.Vinculando)
+        {
+            Parar(); ToastService.Success("Listo: los grupos ahora se leen con ese celu");
+        }
+        else if (!n.Vinculando)
+        {
+            Parar(); ToastService.Error(n.Info ?? "No se terminó de vincular");
+        }
+        // WhatsApp cambia el código cada ~20 s: se vuelve a pedir cada 5 s (cada 2 vueltas), o enseguida si todavía no salió.
+        else if (!qrVisto || ++vuelta % 2 == 0) qrUrl = Api.CeluGruposQrUrl;
+        StateHasChanged();
+    }
+
+    private void Parar() { qr = false; timer?.Dispose(); timer = null; }
+
+    private async Task Cancelar()
+    {
+        Parar();
+        await Api.CancelarCeluGruposAsync();
+        c = await Api.GetCeluGruposAsync();
+    }
+
+    private async Task Desvincular()
+    {
+        ocupado = true;
+        var err = await Api.DesvincularCeluGruposAsync();
+        ocupado = false;
+        if (err is not null) ToastService.Error(err); else ToastService.Success("Los grupos se vuelven a leer con el teléfono de la empresa");
+        c = await Api.GetCeluGruposAsync();
+    }
+
+    public void Dispose() => timer?.Dispose();
+}

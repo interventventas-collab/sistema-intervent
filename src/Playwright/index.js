@@ -1351,7 +1351,82 @@ app.post('/whatsapp/messages/list', async (req, res) => {
 // Los pide una persona con un boton, pero la pantalla es una sola: si alguien la esta usando en
 // este momento se espera a que la suelte (20 s sin tocarla) hasta 1 minuto.
 // ============================================================
+// 21/12/2026 — CELU APARTE PARA LOS GRUPOS. Si se vinculó otro celu (el personal del dueño), los grupos se leen y
+// se les pone la 💰 con ESE celu, en un Chrome aparte con su propio perfil. El teléfono de la empresa sigue con todo lo
+// demás (clientes, comprobantes, ventana en vivo) y ya no toca los grupos. Si ese celu se desconecta NO se vuelve solo
+// al de la empresa: se avisa, para que la empresa no aparezca leyendo/reaccionando sin que nadie lo decida.
+// El Chrome de los grupos se abre solo cuando hace falta y se cierra a los 3 minutos sin uso (la máquina anda justa).
+// Los mensajes se reconocen por su código, que es el mismo lo lea el celu que lo lea: cambiar de celu no duplica nada.
+const GRUPOS_DIR = '/data/whatsapp-grupos';
+const GRUPOS_PERFIL = path.join(GRUPOS_DIR, 'perfil-chrome');
+const GRUPOS_MARCA = path.join(GRUPOS_DIR, 'vinculado.json');
+const celu = { context: null, page: null, ocupado: false, ocupadoAt: 0, vinculando: false, poll: null, info: null, cierre: null };
+const celuActivo = () => fs.existsSync(GRUPOS_MARCA);
+function celuMarca() { try { return JSON.parse(fs.readFileSync(GRUPOS_MARCA, 'utf8')); } catch { return {}; } }
+
+async function celuCerrar() {
+  if (celu.cierre) { clearTimeout(celu.cierre); celu.cierre = null; }
+  const c = celu.context; celu.context = null; celu.page = null;
+  if (c) await c.close().catch(() => {});
+}
+function celuCerrarEnUnRato() {
+  if (celu.cierre) clearTimeout(celu.cierre);
+  celu.cierre = setTimeout(() => {
+    if (celu.ocupado || celu.vinculando) return celuCerrarEnUnRato();
+    console.log('[grupos] cierro el Chrome del celu de los grupos (sin uso)');
+    celuCerrar();
+  }, 3 * 60 * 1000);
+}
+async function celuAbrir() {
+  if (celu.page && !celu.page.isClosed()) return celu.page;
+  await celuCerrar();
+  fs.mkdirSync(GRUPOS_PERFIL, { recursive: true });
+  celu.context = await chromium.launchPersistentContext(GRUPOS_PERFIL, {
+    headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-blink-features=AutomationControlled'],
+    userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+    viewport: { width: 1280, height: 800 },
+  });
+  celu.page = celu.context.pages()[0] || (await celu.context.newPage());
+  await celu.page.goto('https://web.whatsapp.com', { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await sleep(1500);
+  return celu.page;
+}
+function celuPararVinculo() {
+  if (celu.poll) { clearInterval(celu.poll); celu.poll = null; }
+  celu.vinculando = false;
+}
+
+// Lee/reacciona con el celu de los grupos. Tiene su propio candado: no espera a la ventana en vivo ni a la empresa.
+async function conCeluGrupos(op, res, hacer) {
+  const fin = Date.now() + 45000;
+  while (celu.ocupado && Date.now() - celu.ocupadoAt < 90000) {
+    if (Date.now() > fin) return res.status(429).json({ error: 'El celu de los grupos está ocupado con otra lectura. Probá en un ratito' });
+    await sleep(500);
+  }
+  if (celu.vinculando) return res.status(409).json({ error: 'Se está vinculando el celu de los grupos. Probá cuando termine' });
+  celu.ocupado = true; celu.ocupadoAt = Date.now();
+  try {
+    const page = await celuAbrir();
+    const hasta = Date.now() + 60000;
+    while (Date.now() < hasta && !await isLinkedOnPage(page)) { celu.ocupadoAt = Date.now(); await sleep(1000); }
+    if (!await isLinkedOnPage(page)) {
+      console.warn('[grupos] el celu de los grupos no está conectado');
+      return res.status(503).json({ error: 'El celu que lee los grupos se desconectó. Volvé a vincularlo en ⚙ → Grupos de WhatsApp' });
+    }
+    await cerrarCartelesBloqueantes(page);
+    return res.json(await hacer({ latido: () => { celu.ocupadoAt = Date.now(); }, cerrarCarteles: cerrarCartelesBloqueantes }, page));
+  } catch (err) {
+    console.error(`[grupos] ${op}:`, err.message || err);
+    return res.status(err.status || 500).json({ error: err.status ? err.message : 'WhatsApp Web no respondió como se esperaba. Probá de nuevo' });
+  } finally {
+    celu.ocupado = false;
+    celuCerrarEnUnRato();
+  }
+}
+
 async function conGrupo(op, res, hacer) {
+  if (celuActivo()) return conCeluGrupos(op, res, hacer);
   const limite = Date.now() + 60000;
   while (vivo.clientes.size > 0 && Date.now() - vivo.humanoAt < 20000) {
     if (Date.now() > limite) return res.status(409).json({ error: 'Alguien está usando la ventana de WhatsApp Web. Probá en un ratito' });
@@ -1366,7 +1441,7 @@ async function conGrupo(op, res, hacer) {
       if (!await ensureSessionAlive()) return res.status(503).json({ error: 'WhatsApp Web no está vinculado' });
     }
     // latido: el candado se suelta solo a los 90 s; leer muchas fotos puede tardar mas.
-    return res.json(await hacer({ latido: () => { waBusyAt = Date.now(); }, cerrarCarteles: cerrarCartelesBloqueantes }));
+    return res.json(await hacer({ latido: () => { waBusyAt = Date.now(); }, cerrarCarteles: cerrarCartelesBloqueantes }, state.page));
   } catch (err) {
     console.error(`[wa] ${op}:`, err.message || err);
     return res.status(err.status || 500).json({ error: err.status ? err.message : 'WhatsApp Web no respondió como se esperaba. Probá de nuevo' });
@@ -1375,12 +1450,92 @@ async function conGrupo(op, res, hacer) {
   }
 }
 
+// --- Vincular / desvincular el celu de los grupos (mismo QR que el de la empresa, pero otro Chrome) ---
+app.get('/whatsapp-grupos/status', async (req, res) => {
+  const m = celuMarca();
+  let conectado = null;
+  if (celu.page && !celu.page.isClosed() && !celu.vinculando) conectado = await isLinkedOnPage(celu.page).catch(() => null);
+  res.json({ activo: celuActivo(), vinculadoAt: m.at || null, vinculando: celu.vinculando, info: celu.info, conectado });
+});
+
+app.post('/whatsapp-grupos/link', async (req, res) => {
+  if (celu.vinculando) return res.json({ ok: true });
+  const fin = Date.now() + 30000;
+  while (celu.ocupado && Date.now() < fin) await sleep(500);
+  if (celu.ocupado) return res.status(429).json({ error: 'Se están leyendo los grupos. Probá en un ratito' });
+  try {
+    celu.vinculando = true; celu.info = 'Abriendo WhatsApp Web…';
+    // Empezar de cero: cerrar el Chrome y borrar su perfil (con Chrome vivo reescribe lo borrado). La marca se
+    // borra recién cuando el nuevo quede vinculado: si no escanea, los grupos siguen leyéndose como antes.
+    await celuCerrar();
+    try { fs.rmSync(GRUPOS_PERFIL, { recursive: true, force: true }); } catch {}
+    const page = await celuAbrir();
+    celu.info = null;
+    res.json({ ok: true });
+    const desde = Date.now();
+    celu.poll = setInterval(async () => {
+      try {
+        if (!celu.page || celu.page.isClosed()) { celuPararVinculo(); return; }
+        if (await isLinkedOnPage(page)) {
+          fs.writeFileSync(GRUPOS_MARCA, JSON.stringify({ at: new Date().toISOString() }));
+          celu.info = 'Vinculado'; celuPararVinculo(); celuCerrarEnUnRato();
+          console.log('[grupos] celu de los grupos vinculado');
+        } else if (Date.now() - desde > 2 * 60 * 1000) {
+          celu.info = 'Pasaron 2 minutos sin escanear'; celuPararVinculo();
+          await celuCerrar();
+          if (!celuActivo()) try { fs.rmSync(GRUPOS_PERFIL, { recursive: true, force: true }); } catch {}
+        }
+      } catch (err) { console.error('[grupos] vinculando:', err.message); }
+    }, 2000);
+  } catch (err) {
+    console.error('[grupos] link:', err.message);
+    celuPararVinculo();
+    if (!res.headersSent) res.status(500).json({ error: 'No se pudo abrir WhatsApp Web' });
+  }
+});
+
+app.get('/whatsapp-grupos/qr', async (req, res) => {
+  try {
+    if (!celu.vinculando || !celu.page || celu.page.isClosed()) return res.status(404).send('No se está vinculando');
+    // Solo el código: mientras WhatsApp lo prepara (o lo renueva) no hay nada que mostrar y la pantalla sigue esperando.
+    const t = await celu.page.$('div[data-ref] canvas, canvas[aria-label*="Scan" i], canvas[aria-label*="Escane" i]').catch(() => null);
+    if (!t || !await t.isVisible().catch(() => false)) return res.status(404).send('Preparando');
+    const buf = await (await t.evaluateHandle((c) => c.closest('div[data-ref]') || c)).asElement().screenshot({ type: 'png' });
+    res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.type('png').send(buf);
+  } catch (err) {
+    res.status(500).send('Error obteniendo QR');
+  }
+});
+
+app.post('/whatsapp-grupos/cancel-link', async (req, res) => {
+  const estaba = celu.vinculando;
+  celuPararVinculo(); celu.info = null;
+  if (estaba) {
+    await celuCerrar();
+    if (!celuActivo()) try { fs.rmSync(GRUPOS_PERFIL, { recursive: true, force: true }); } catch {}
+  }
+  res.json({ ok: true });
+});
+
+// Desvincular = los grupos vuelven a leerse con el teléfono de la empresa.
+app.post('/whatsapp-grupos/unlink', async (req, res) => {
+  const fin = Date.now() + 30000;
+  while (celu.ocupado && Date.now() < fin) await sleep(500);
+  celuPararVinculo(); celu.info = null;
+  await celuCerrar();
+  try { fs.rmSync(GRUPOS_MARCA, { force: true }); } catch {}
+  try { fs.rmSync(GRUPOS_PERFIL, { recursive: true, force: true }); } catch {}
+  console.log('[grupos] celu de los grupos desvinculado: vuelve el de la empresa');
+  res.json({ ok: true });
+});
+
 app.post('/whatsapp/grupo/leer', async (req, res) => {
   const { nombre, desde, conocidos } = req.body || {};
   const d = new Date(desde);
   if (!nombre || isNaN(d)) return res.status(400).json({ error: 'nombre y desde requeridos' });
-  await conGrupo('grupo/leer', res, async (op) => {
-    const r = await leerGrupo(state.page, { nombre, desde: d, conocidos: conocidos || [] }, op);
+  await conGrupo('grupo/leer', res, async (op, page) => {
+    const r = await leerGrupo(page, { nombre, desde: d, conocidos: conocidos || [] }, op);
     console.log(`[wa] grupo/leer: ${r.mensajes.length} mensajes, ${r.mensajes.reduce((a, m) => a + m.fotos.length, 0)} fotos, completo=${r.completo}`);
     return r;
   });
@@ -1403,8 +1558,8 @@ app.post('/ocr', (req, res) => {
 app.post('/whatsapp/grupo/reaccionar', async (req, res) => {
   const { nombre, ids, emoji } = req.body || {};
   if (!nombre || !Array.isArray(ids) || ids.length === 0) return res.status(400).json({ error: 'nombre e ids requeridos' });
-  await conGrupo('grupo/reaccionar', res, async (op) => {
-    const r = await reaccionarGrupo(state.page, { nombre, ids: ids.slice(0, 40), emoji: emoji || '💰' }, op);
+  await conGrupo('grupo/reaccionar', res, async (op, page) => {
+    const r = await reaccionarGrupo(page, { nombre, ids: ids.slice(0, 40), emoji: emoji || '💰' }, op);
     console.log(`[wa] grupo/reaccionar: ${JSON.stringify(r.map((x) => x.detalle))}`);
     return { resultados: r };
   });
@@ -4028,6 +4183,7 @@ wssVivo.on('connection', vivoConectar);
 // Cleanup
 process.on('SIGTERM', async () => {
   console.log('[wa] SIGTERM, cerrando...');
+  await celuCerrar();
   await closeBrowserSafely();
   process.exit(0);
 });
