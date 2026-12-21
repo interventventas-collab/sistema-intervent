@@ -107,6 +107,14 @@ function leerPantalla() {
     if (m[3]) { h = h % 12; if (m[3].toLowerCase() === 'p') h += 12; }
     return [h, +m[2]];
   };
+  // Orden de las fechas del celu que lee: si alguna tiene un numero mayor a 12 se sabe cual es el mes.
+  let ordenFechas = null;
+  for (const x of main.querySelectorAll('[data-pre-plain-text]')) {
+    const f = limpio(x.getAttribute('data-pre-plain-text')).match(/,\s*(\d{1,2})\/(\d{1,2})\/\d{2,4}\]/);
+    if (!f) continue;
+    if (+f[1] > 12) { ordenFechas = 'dm'; break; }
+    if (+f[2] > 12) { ordenFechas = 'md'; break; }
+  }
   const DIAS = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const dia = (s) => {
@@ -118,7 +126,22 @@ function leerPantalla() {
     const d = DIAS.indexOf(t);
     if (d >= 0) return menos(((base.getDay() - d + 7) % 7) || 7);
     let m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
-    if (m) return new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], +m[2] - 1, +m[1]);
+    if (m) {
+      // Un celu en castellano pone dia/mes; uno en ingles, mes/dia. Se usa el orden que se vio en la charla.
+      const y = +m[3] < 100 ? 2000 + +m[3] : +m[3];
+      const dm = new Date(y, +m[2] - 1, +m[1]), md = new Date(y, +m[1] - 1, +m[2]);
+      const ok = (x, a, b) => x.getMonth() === b - 1 && x.getDate() === a;
+      const vDm = ok(dm, +m[1], +m[2]), vMd = ok(md, +m[2], +m[1]);
+      if (vDm && !vMd) return dm;
+      if (vMd && !vDm) return md;
+      if (!vDm) return null;
+      if (ordenFechas === 'dm') return dm;
+      if (ordenFechas === 'md') return md;
+      // Sin pista: la que no queda en el futuro y esta mas cerca de hoy.
+      const fut = (x) => x > base;
+      if (fut(dm) !== fut(md)) return fut(dm) ? md : dm;
+      return Math.abs(base - dm) <= Math.abs(base - md) ? dm : md;
+    }
     m = t.match(/^(\d{1,2}) de ([a-z]+)(?: de (\d{4}))?$/);
     if (m && MESES.includes(m[2])) return new Date(m[3] ? +m[3] : base.getFullYear(), MESES.indexOf(m[2]), +m[1]);
     return null;
