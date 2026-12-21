@@ -57,7 +57,7 @@ public class PedidosGrupoController : ControllerBase
         return Ok();
     }
 
-    /// <summary>El pedido quedó cargado en esta venta: se anota y se le pone 🧾 en el grupo.</summary>
+    /// <summary>El pedido quedó cargado en esta venta: se anota y se le pone 💻 en el grupo.</summary>
     [HttpPost("{id:int}/cargada")]
     public async Task<IActionResult> Cargada(int id, [FromBody] MarcarRequest r)
     {
@@ -66,7 +66,7 @@ public class PedidosGrupoController : ControllerBase
         var v = await _db.CafeVentas.AsNoTracking().Where(x => x.Id == r.VentaId).Select(x => new { x.Id, x.Numero }).FirstOrDefaultAsync();
         if (v is null) return BadRequest(new { error = "No encontré esa venta" });
         m.Estado = "CARGADA"; m.VentaId = v.Id; m.MarcadoPor = Quien(); m.MarcadoAt = DateTime.UtcNow;
-        // El 🧾 se pone una sola vez y solo a lo reciente (más viejo habría que subir mucho la charla).
+        // El 💻 se pone una sola vez y solo a lo reciente (más viejo habría que subir mucho la charla).
         var reaccionar = m.Reaccion is null or "FALLO" && m.Cuando >= DateTime.UtcNow.AddDays(-10);
         if (reaccionar) { m.Reaccion = "PENDIENTE"; m.ReaccionDetalle = null; }
         await _db.SaveChangesAsync();
@@ -86,7 +86,7 @@ public class PedidosGrupoController : ControllerBase
         return Ok();
     }
 
-    /// <summary>Se equivocaron al marcar: vuelve a "sin cargar". El 🧾 que ya se puso en el grupo queda.</summary>
+    /// <summary>Se equivocaron al marcar: vuelve a "sin cargar". El 💻 que ya se puso en el grupo queda.</summary>
     [HttpPost("{id:int}/deshacer")]
     public async Task<IActionResult> Deshacer(int id)
     {
