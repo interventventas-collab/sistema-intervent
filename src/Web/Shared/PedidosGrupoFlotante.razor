@@ -4,12 +4,12 @@
 @using Web.Services
 @inject Microsoft.JSInterop.IJSRuntime JS
 
-@if (cerrado)
+@if (cerrado && !Oculta)
 {
     <button type="button" class="pgf-pill @Lugar" @onclick="Abrir" title="Ver los pedidos del grupo de WhatsApp">📦 Pedidos Osmar@(sinCargar > 0 ? $" · {sinCargar}" : "")</button>
 }
 @* Cerrada sigue montada (escondida) para que la pastilla tenga el número al día. *@
-    <div class="pgf @Lugar @(grande ? "grande" : "") @(min ? "min" : "")" style="@(cerrado ? "display:none" : "")">
+    <div class="pgf @Lugar @(grande ? "grande" : "") @(min ? "min" : "")" style="@(cerrado || Oculta ? "display:none" : "")">
         <div class="pgf-bar">
             <span class="pgf-title" @onclick="() => { if (min) CambiarMin(); }">📦 Pedidos de Osmar@(sinCargar > 0 ? $" · {sinCargar} sin cargar" : "")</span>
             <div class="pgf-acc">
@@ -48,10 +48,11 @@
     .pgf-pill { position: fixed; z-index: 9050; border: none; border-radius: 999px; background: #0b7a4b; color: #fff; font-weight: 800;
         font-size: 0.82rem; padding: 8px 14px; cursor: pointer; box-shadow: 0 8px 22px rgba(0,0,0,0.25); }
     /* Nueva venta: abajo a la derecha (donde estaba el chat del cliente). */
-    .pgf.venta, .pgf-pill.venta { right: 18px; bottom: 18px; }
-    .pgf.venta { max-height: calc(100vh - 400px); min-height: 240px; }
-    .pgf.venta.min { min-height: 0; }
-    .pgf.venta.grande { width: 560px; height: calc(100vh - 330px); max-height: none; }   /* sin tapar el Resumen / Emitir de arriba */
+    /* Nueva venta: a la derecha, ARRIBA del total y los botones de Emitir (que van abajo a la derecha). */
+    .pgf.venta, .pgf-pill.venta { right: 18px; bottom: 200px; }
+    .pgf.venta { height: min(470px, calc(100vh - 300px)); min-height: 200px; }
+    .pgf.venta.min { min-height: 0; height: auto; }
+    .pgf.venta.grande { width: 560px; height: calc(100vh - 290px); }
     /* Pantalla de armado: abajo, entre las tarjetas y la columna de la derecha. */
     .pgf.armado, .pgf-pill.armado { right: 392px; bottom: 14px; }
     .pgf.armado { width: 420px; max-height: calc(100vh - 170px); }
@@ -67,6 +68,8 @@
     [Parameter] public string Lugar { get; set; } = "venta";
     [Parameter] public bool PuedeCerrar { get; set; }
     [Parameter] public bool AvisarNuevos { get; set; }
+    /// <summary>Se esconde un rato (ej. mientras hay un panel abierto en la venta) sin perder lo que está mostrando.</summary>
+    [Parameter] public bool Oculta { get; set; }
     [Parameter] public int? CargandoId { get; set; }
     [Parameter] public EventCallback<ApiClient.PedidoGrupoDto> OnCargar { get; set; }
     [Parameter] public EventCallback OnSoltar { get; set; }

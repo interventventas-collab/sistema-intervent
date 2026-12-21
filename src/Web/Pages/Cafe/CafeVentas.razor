@@ -1817,7 +1817,8 @@
    "Imprimir pedidos de Osmar" (Shared/PedidosGrupoVentana). El chat del cliente queda apagado con MostrarChatCliente. *@
 @if (showForm && formModalMode != "MINIMIZADO")
 {
-    <PedidosGrupoFlotante @ref="pgoRef" Lugar="venta" Modo="venta" PuedeCerrar="true" CargandoId="pedidoGrupoId"
+    @* Mientras hay un panel abierto (cliente, entrega, notas…) se esconde: esos paneles flotan abajo y quedaban tapados. *@
+    <PedidosGrupoFlotante @ref="pgoRef" Lugar="venta" Modo="venta" PuedeCerrar="true" CargandoId="pedidoGrupoId" Oculta="@(nvNueva && nvPanel is not null)"
                           OnCargar="CargarPedidoGrupoAsync" OnSoltar="() => pedidoGrupoId = null" />
 }
 @if (MostrarChatCliente && showForm && formModalMode != "MINIMIZADO")
@@ -6080,7 +6081,7 @@
 @code {
 
     // ─── 2026-12-02: VERSIÓN NUEVA de Nueva venta (se prueba por computadora) ───
-    private bool nvNueva;            // versión nueva activa en ESTA computadora (localStorage "nv-version")
+    private bool nvNueva = true;     // versión nueva (21/12: la de todos; "vieja" solo si la eligen, localStorage "nv-version-2")
     private string? nvPanel;         // botón abierto: ent | cli | dep | env | maq | esp | map
     private bool nvBorrVer;          // versión nueva: lista de borradores del equipo desplegada
     /// <summary>Versión nueva con cliente elegido: la cabecera va resumida en una línea.</summary>
@@ -6215,15 +6216,20 @@
         nvPanel = null;
         if (nueva && addMode == "TOP") addMode = "PRODUCTO";   // la nueva no tiene esa pestaña
         if (nueva) formModalMode = "MAXIMIZADO";   // la nueva va a pantalla completa
-        try { await JS.InvokeVoidAsync("localStorage.setItem", "nv-version", nueva ? "nueva" : "vieja"); } catch { }
+        try { await JS.InvokeVoidAsync("localStorage.setItem", NvClaveVersion, nueva ? "nueva" : "vieja"); } catch { }
     }
+
+    private const string NvClaveVersion = "nv-version-2";
 
     private async Task NvLeerVersionAsync()
     {
         try
         {
-            var v = await JS.InvokeAsync<string?>("localStorage.getItem", "nv-version");
-            if ((v == "nueva") != nvNueva) { nvNueva = v == "nueva"; StateHasChanged(); }
+            // 21/12/2026: la nueva pasa a ser la de TODOS. Clave nueva para que arranquen con ella también las compus que
+            // habían elegido la de siempre; "Volver a la de siempre" sigue en el menú por un tiempo.
+            var v = await JS.InvokeAsync<string?>("localStorage.getItem", NvClaveVersion);
+            var nueva = v != "vieja";
+            if (nueva != nvNueva) { nvNueva = nueva; StateHasChanged(); }
         }
         catch { }
     }
@@ -14102,6 +14108,8 @@
             var c = clientes?.FirstOrDefault(x => x.Id == formClienteId);
             if (c is not null) return c.Nombre ?? c.RazonSocial ?? "(sin nombre)";
         }
+        // 21/12/2026: venta rápida con nombre escrito → ese nombre (antes decía siempre "Consumidor final").
+        if (modoVentaRapida && !string.IsNullOrWhiteSpace(vrNombre)) return vrNombre.Trim() + " · venta rápida";
         return "Consumidor final";
     }
 
