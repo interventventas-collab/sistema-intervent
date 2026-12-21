@@ -632,6 +632,9 @@ public class CobranzaListDto
     public decimal? CotizacionUsd { get; set; }
     /// <summary>30/11/2026: toda la cobranza fue en dólares → se muestra en USD, no en pesos.</summary>
     public bool SoloDolares { get; set; }
+    /// <summary>21/12/2026: cómo entró: QR | ALQUILER | REDI | BANCO | MANO, y su detalle en una línea.</summary>
+    public string? Origen { get; set; }
+    public string? OrigenDetalle { get; set; }
 }
 
 public class CobranzaComprobanteChip

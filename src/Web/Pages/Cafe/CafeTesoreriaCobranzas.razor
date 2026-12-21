@@ -154,6 +154,21 @@
                             @onclick="() => filtroQue = vSel">@txt</button>
                 }
             </div>
+            @* 21/12/2026: cómo entró cada cobranza (maqueta aprobada: scratchpad/Cobranzas_unificadas_PROPUESTA.png).
+               "Aprobadas en la bolsita" = todo lo que no se cargó a mano; es adonde lleva "Aprobadas" de la bolsita. *@
+            <div style="display:flex; flex-wrap:wrap; gap:0.35rem; align-items:center;">
+                <span style="font-size: 0.7rem; color: #6b7280; font-weight: 600; min-width: 70px;">¿Cómo entró?</span>
+                @foreach (var (val, txt) in OpcionesComoEntro)
+                {
+                    var vSel = val;
+                    var cant = val == "" ? 0 : ContarComo(val);
+                    if (val != "" && cant == 0 && filtroComo != val) continue;
+                    if (val == "QR") { <span style="color:#9ca3af; font-size:.8rem;">→</span> }
+                    if (val == "MANO") { <span style="color:#9ca3af; font-size:.8rem;">·</span> }
+                    <button class="btn @(filtroComo == vSel ? "btn-primary" : "btn-secondary")" style="padding:.2rem .6rem; font-size:.8rem;"
+                            @onclick="() => filtroComo = vSel">@txt @if (val != "") { <span style="opacity:.7;">@cant</span> }</button>
+                }
+            </div>
             @* 20/11/2026: quién la cobró en la calle (el repartidor del QR). *@
             <div style="display:flex; flex-wrap:wrap; gap:0.35rem; align-items:center;">
                 <span style="font-size: 0.7rem; color: #6b7280; font-weight: 600; min-width: 70px;">Repartidor</span>
@@ -215,13 +230,13 @@
                5 columnas: [Nº+Fecha] · [Cliente+Chips CAFE+Factura] · [Total+F.Pago+quién cargó/cobró] · [→ a quién se le pasó] · [Estado+Acciones] (orden nuevo 13/11/2026) *@
             <div style="display:flex; flex-direction:column; gap:.5rem;">
                 @* 13/11/2026: títulos de columna (maqueta aprobada por el dueño). *@
-                <div style="display:grid; grid-template-columns:130px minmax(0,1.3fr) 190px minmax(0,1fr) 150px; gap:.9rem; padding:0 1rem 0 calc(1rem + 4px); font-size:.66rem; font-weight:700; color:#9ca3af; text-transform:uppercase; letter-spacing:.05em;">
-                    <div>Recibo</div><div>Cliente</div><div style="text-align:right;">Cobrado</div><div>Se le pasó a</div><div></div>
+                <div style="display:grid; grid-template-columns:130px minmax(0,1.3fr) 160px minmax(0,1fr) minmax(0,.9fr) 150px; gap:.9rem; padding:0 1rem 0 calc(1rem + 4px); font-size:.66rem; font-weight:700; color:#9ca3af; text-transform:uppercase; letter-spacing:.05em;">
+                    <div>Recibo</div><div>Cliente</div><div style="text-align:right;">Cobrado</div><div>Cómo entró</div><div>Se le pasó a</div><div></div>
                 </div>
                 @foreach (var c in cobranzasFiltradas)
                 {
                     var esAnulada = c.Estado == "ANULADA";
-                    <div style="display:grid; grid-template-columns:130px minmax(0,1.3fr) 190px minmax(0,1fr) 150px; gap:.9rem; align-items:start; padding:.75rem 1rem; background:#fff; border:1px solid #e5e7eb; border-left:4px solid @(esAnulada ? "#dc2626" : "#16a34a"); border-radius:8px; box-shadow:0 1px 2px rgba(0,0,0,.03); @(esAnulada ? "opacity:.55;" : "")">
+                    <div style="display:grid; grid-template-columns:130px minmax(0,1.3fr) 160px minmax(0,1fr) minmax(0,.9fr) 150px; gap:.9rem; align-items:start; padding:.75rem 1rem; background:#fff; border:1px solid #e5e7eb; border-left:4px solid @(esAnulada ? "#dc2626" : "#16a34a"); border-radius:8px; box-shadow:0 1px 2px rgba(0,0,0,.03); @(esAnulada ? "opacity:.55;" : "")">
 
                         @* --- Col 1: número + fecha --- *@
                         <div>
@@ -311,46 +326,37 @@
                             {
                                 <div style="margin-top:.2rem; font-size:.7rem; color:#6b7280;">Ret: $@c.Retenciones.ToString("N2")</div>
                             }
-                        <div style="font-size:.72rem; display:flex; flex-direction:column; gap:.25rem; margin-top:.4rem; text-align:left;">
-                            @if (!string.IsNullOrWhiteSpace(c.RepartidorNombre))
+                        </div>
+
+                        @* --- Col 3b (21/12/2026): cómo entró y quién intervino. Texto plano, sin cajitas. --- *@
+                        <div style="font-size:.78rem; color:#4b5563; min-width:0; line-height:1.4;">
+                            <div style="font-weight:700; color:#111827;">@ComoEntroTitulo(c)</div>
+                            @if (c.Origen is "QR" or "ALQUILER")
                             {
-                                <div style="background:#fef3c7; border:1px solid #fde68a; border-radius:4px; padding:.25rem .4rem;" title="Cobrada en la calle por el repartidor">
-                                    <div style="color:#92400e; font-weight:600;">🚚 Cobró @c.RepartidorNombre</div>
-                                    @if (c.RepartidorCobroAt.HasValue)
+                                <div>
+                                    Cobró @(c.RepartidorNombre ?? "—")@(c.RepartidorCobroAt.HasValue ? " " + c.RepartidorCobroAt.Value.ToArTime().ToString("dd/MM HH:mm") : "")
+                                    @if (!string.IsNullOrWhiteSpace(c.AproboPorNombre))
                                     {
-                                        <div style="color:#78350f; font-size:.7rem;">@FormatearFechaHora(c.RepartidorCobroAt.Value)</div>
+                                        var deltaTxt = (c.RepartidorCobroAt.HasValue && c.AproboAt.HasValue) ? DeltaHoras(c.RepartidorCobroAt.Value, c.AproboAt.Value) : null;
+                                        <span> · aprobó @c.AproboPorNombre@(c.AproboAt.HasValue ? " " + c.AproboAt.Value.ToArTime().ToString("HH:mm") : "")@(string.IsNullOrWhiteSpace(deltaTxt) ? "" : " (" + deltaTxt + ")")</span>
                                     }
-                                </div>
-                                @if (!string.IsNullOrWhiteSpace(c.AproboPorNombre))
-                                {
-                                    var deltaTxt = (c.RepartidorCobroAt.HasValue && c.AproboAt.HasValue) ? DeltaHoras(c.RepartidorCobroAt.Value, c.AproboAt.Value) : null;
-                                    <div style="background:#dcfce7; border:1px solid #86efac; border-radius:4px; padding:.25rem .4rem;" title="Aprobada en el sistema por admin">
-                                        <div style="color:#166534; font-weight:600;">✓ Aprobó @c.AproboPorNombre</div>
-                                        @if (c.AproboAt.HasValue)
-                                        {
-                                            <div style="color:#14532d; font-size:.7rem;">
-                                                @FormatearFechaHora(c.AproboAt.Value)
-                                                @if (!string.IsNullOrWhiteSpace(deltaTxt))
-                                                {
-                                                    <span style="color:#065f46;"> · @deltaTxt</span>
-                                                }
-                                            </div>
-                                        }
-                                    </div>
-                                }
-                            }
-                            else if (!string.IsNullOrWhiteSpace(c.CargoPorNombre))
-                            {
-                                <div style="background:#e0e7ff; border:1px solid #c7d2fe; border-radius:4px; padding:.25rem .4rem;" title="Cargada manualmente desde el sistema">
-                                    <div style="color:#3730a3; font-weight:600;">✎ Cargó @c.CargoPorNombre</div>
-                                    <div style="color:#312e81; font-size:.7rem;">admin</div>
                                 </div>
                             }
                             else
                             {
-                                <div style="color:#9ca3af; font-style:italic;">— sin trazabilidad —</div>
+                                @if (!string.IsNullOrWhiteSpace(c.OrigenDetalle))
+                                {
+                                    <div style="overflow-wrap:anywhere;">@c.OrigenDetalle</div>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(c.CargoPorNombre))
+                                {
+                                    <div>Cargó @c.CargoPorNombre@(c.Origen == "MANO" ? " · no pasó por la bolsita" : "")</div>
+                                }
+                                else if (c.Origen == "MANO")
+                                {
+                                    <div style="color:#9ca3af; font-style:italic;">sin saber quién la cargó</div>
+                                }
                             }
-                        </div>
                         </div>
 
                         @* --- Col 4 (13/11/2026): a quién se le pasó la plata, al lado del monto, mismo tamaño que el cliente y en violeta --- *@
@@ -1913,6 +1919,25 @@
     private const string SinRepartidor = "\u0001sin";
     // 20/11/2026: "" = todos; si no, el nombre de quien la cargó (CargoPorNombre).
     private string filtroCargo = "";
+    // 21/12/2026: cómo entró. "" = todas; BOLSITA = todo lo que no se cargó a mano; si no, un CobranzaListDto.Origen.
+    private string filtroComo = "";
+    private static readonly (string, string)[] OpcionesComoEntro =
+    {
+        ("", "Todas"), ("BOLSITA", "Aprobadas en la bolsita"), ("QR", "🛵 QR del repartidor"), ("REDI", "💬 Redirigida por WhatsApp"),
+        ("ALQUILER", "🪑 Alquiler"), ("BANCO", "🏦 Transferencia del banco"), ("MANO", "✍ Cargada a mano"),
+    };
+    private static bool EntroComo(CobranzaListDto c, string como) =>
+        como == "BOLSITA" ? (c.Origen ?? "MANO") != "MANO" : (c.Origen ?? "MANO") == como;
+    private int ContarComo(string como) =>
+        (cobranzas ?? new()).Count(c => c.Estado != "ANULADA" && EntroComo(c, como));
+    private static string ComoEntroTitulo(CobranzaListDto c) => (c.Origen ?? "MANO") switch
+    {
+        "QR" => "🛵 QR del repartidor",
+        "ALQUILER" => "🪑 Alquiler (cobró el repartidor)",
+        "REDI" => "💬 Redirigida por WhatsApp",
+        "BANCO" => "🏦 Del banco",
+        _ => "✍ Cargada a mano",
+    };
     private List<(string Nombre, int Cant)> CargadoresPresentes() =>
         (cobranzas ?? new()).Where(c => c.Estado != "ANULADA" && !string.IsNullOrWhiteSpace(c.CargoPorNombre))
             .GroupBy(c => c.CargoPorNombre!.Trim(), StringComparer.OrdinalIgnoreCase)
@@ -1967,7 +1992,7 @@
         || filtroEstado != "VIGENTE"
         || filtroRetenciones != "TODOS"
         || filtroMontoMin.HasValue || filtroMontoMax.HasValue
-        || filtroTipo != "" || filtroQue != "" || filtroRep != "" || filtroCargo != "";
+        || filtroTipo != "" || filtroQue != "" || filtroRep != "" || filtroCargo != "" || filtroComo != "";
 
     private async Task LimpiarFiltros()
     {
@@ -1986,6 +2011,7 @@
         filtroQue = "";
         filtroRep = "";
         filtroCargo = "";
+        filtroComo = "";
         if (habiaBusqueda) await Load();
     }
 
@@ -2042,6 +2068,7 @@
         else if (filtroRep != "") q = q.Where(c => string.Equals(c.RepartidorNombre?.Trim(), filtroRep, StringComparison.OrdinalIgnoreCase));
 
         if (filtroCargo != "") q = q.Where(c => string.Equals(c.CargoPorNombre?.Trim(), filtroCargo, StringComparison.OrdinalIgnoreCase));
+        if (filtroComo != "") q = q.Where(c => EntroComo(c, filtroComo));
 
         return q.ToList();
     }
@@ -2083,6 +2110,7 @@
         if (filtroRedirA != "") p.Add("A quién fue: " + filtroRedirA);
         if (filtroRep != "") p.Add(filtroRep == SinRepartidor ? "Sin repartidor" : "Cobró " + filtroRep);
         if (filtroCargo != "") p.Add("Cargó " + filtroCargo);
+        if (filtroComo != "") p.Add("Cómo entró: " + OpcionesComoEntro.First(o => o.Item1 == filtroComo).Item2);
         if (filtroQue != "") p.Add("Qué se cobró: " + OpcionesQueSeCobro.First(o => o.Item1 == filtroQue).Item2);
         if (!string.IsNullOrWhiteSpace(filtroBuscar)) p.Add($"Buscar: \"{filtroBuscar.Trim()}\"");
         if (filtroEstado != "VIGENTE") p.Add("Estado: " + (filtroEstado == "ANULADA" ? "Anuladas" : "Todas"));
@@ -2431,6 +2459,8 @@
     [Parameter, SupplyParameterFromQuery(Name = "alqPendienteId")] public int? PreAlqPendienteId { get; set; }
     /// <summary>2026-09-26: redirigida cargada por WhatsApp ("redi"): medio Redirigido ya armado.</summary>
     [Parameter, SupplyParameterFromQuery(Name = "rediPendienteId")] public int? PreRediPendienteId { get; set; }
+    /// <summary>21/12/2026: "Aprobadas" de la bolsita llega con ?como=bolsita (el filtro "¿Cómo entró?" ya puesto).</summary>
+    [Parameter, SupplyParameterFromQuery(Name = "como")] public string? PreComo { get; set; }
     /// <summary>2026-10-05: viene de "+ Cargar seña o pago" de una reserva de alquiler: la reserva va tildada
     /// (clave = -ReservaId) y al guardar se vuelve a Reservas.</summary>
     [Parameter, SupplyParameterFromQuery(Name = "reserva")] public int? PreReservaId { get; set; }
@@ -2859,6 +2889,15 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // Se lee de la dirección: llegando desde la pastilla de la bolsita (sin recargar) PreComo venía vacío.
+        var como = PreComo;
+        if (string.IsNullOrWhiteSpace(como))
+        {
+            var mc = System.Text.RegularExpressions.Regex.Match(Navigation.Uri, @"[?&]como=([A-Za-z]+)");
+            if (mc.Success) como = mc.Groups[1].Value;
+        }
+        if (!string.IsNullOrWhiteSpace(como) && OpcionesComoEntro.Any(o => o.Item1 == como.Trim().ToUpperInvariant()))
+            filtroComo = como.Trim().ToUpperInvariant();
         clientes = await Api.GetCafeClientesAsync() ?? new();
         cajas = await Api.GetCafeCajasAsync() ?? new();
         try { destinatarios = await Api.GetCafeDestinatariosAsync() ?? new(); } catch { destinatarios = new(); }

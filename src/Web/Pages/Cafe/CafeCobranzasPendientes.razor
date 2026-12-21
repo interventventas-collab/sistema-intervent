@@ -59,7 +59,9 @@
         <button class="cp-tab @(tab == "PENDIENTE" ? "activo" : "")" @onclick='() => CambiarTab("PENDIENTE")'>🟡 Pendientes (@countPendientes)</button>
         @* 18/12/2026: las redirigidas (grupo de WhatsApp Web + línea fija) en su propia lista. *@
         <button class="cp-tab @(tab == "REDI" ? "activo" : "")" @onclick='() => CambiarTab("REDI")'>Redirigidas (@countRedi)</button>
-        <button class="cp-tab @(tab == "APROBADA" ? "activo" : "")" @onclick='() => CambiarTab("APROBADA")'>✅ Aprobadas</button>
+        @* 21/12/2026: Aprobadas ya no tiene lista propia: lleva al listado de Cobranzas, donde se ve todo con "cómo entró". *@
+        <a class="cp-tab" href="/cafe/tesoreria/cobranzas?como=bolsita" style="text-decoration:none; color:inherit;"
+           title="Abre el listado de Cobranzas con lo que se aprobó en la bolsita">✅ Aprobadas →</a>
         <button class="cp-tab @(tab == "RECHAZADA" ? "activo" : "")" @onclick='() => CambiarTab("RECHAZADA")'>❌ Rechazadas</button>
         @* 2026-09-26: transferencias y e-cheqs que entraron y nadie cargó (lo de "Plata que entró"),
            a un toque de la bolsita de siempre. *@
