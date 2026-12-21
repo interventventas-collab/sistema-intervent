@@ -466,6 +466,24 @@
         .nvx-carga > .nvx-c-mol, .nvx-carga > .nvx-c-env { width: 122px !important; }
         .nvx-pie .nvx-panel.nvx-panel-env { right: 282px; }
     }
+    /* 21/12/2026: chat de Osmar fijo en la columna (pantalla ancha). Nota depósito = franja chica que se abre al costado. */
+    @@media (min-width: 1560px) {
+        .nv-main.nvx > .nvx-prod:has(.nvx-past.osm) { padding-right: 352px; }
+        .nvx-past.osm { width: 328px; }
+        .nv-main.nvx:has(.nvx-past.osm) .nvx-pie .nvx-panel.nvx-panel-env { right: 352px; }
+        .nvx-past.osm .nvx-osm { flex: 1 1 0; min-height: 180px; display: flex; flex-direction: column; }
+        .nvx-past.osm .nvx-nota-dep { flex: 0 0 auto; min-height: 0; z-index: 4; }
+        .nvx-past.osm .nvx-nota-dep > .nvx-cuad { display: flex !important; flex-direction: column; min-height: 42px; max-height: 66px; padding: 5px 9px; background: #fffbea; border-color: #f0c94a; color: #854d0e; }
+        .nvx-past.osm .nvx-nota-dep > .nvx-cuad:not(.nvx-lleno) > span { font-size: 0.7rem; text-align: left; line-height: 1.3; color: #a8a29e; }
+        .nvx-past.osm .nvx-nota-dep > .nvx-cuad:not(.nvx-lleno) > span::after { content: " Tocá para escribir"; }
+        .nvx-past.osm .nvx-nota-dep > .nvx-cuad.nvx-lleno { background: #fde68a; border-color: #d97706; }
+        .nvx-past.osm .nvx-nota-dep > .nvx-cuad.nvx-lleno > span { font-size: 0.72rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        .nvx-past.osm .nvx-nota-dep > .nvx-nota-pop { position: absolute; top: 0; right: 100%; width: 490px; padding-right: 10px; z-index: 70; display: block; visibility: hidden; opacity: 0; }
+        .nvx-past.osm .nvx-nota-dep.nvx-ab > .nvx-nota-pop { visibility: visible; opacity: 1; }
+        .nvx-past.osm .nvx-nota-dep .nvx-nota-x { display: inline-block !important; }
+        .nvx-past.osm .nvx-nota-dep .nvx-nota-caja { display: block; box-shadow: 0 14px 36px rgba(15,23,42,0.25); padding: 10px 14px; }
+        .nvx-past.osm .nvx-nota-dep .nvx-nota-caja textarea { height: auto !important; min-height: 150px !important; resize: vertical !important; }
+    }
     .nvx-past-mas { border: none; background: none; color: #6b7280; font-size: 0.7rem; text-decoration: underline; cursor: pointer; font-family: inherit; padding: 0; }
     .nvx-pie .nvx-panel.nvx-panel-env { left: auto; right: 118px; width: 760px; }
     .nvx-aside > .nv-card:first-child { border: 2px solid #10b981; box-shadow: 0 4px 14px rgba(16,185,129,0.12); }
@@ -1815,7 +1833,8 @@
    y no minimizado. *@
 @* 21/12/2026: en lugar del chat del cliente (la API no se está usando) va la ventanita del grupo de pedidos
    "Imprimir pedidos de Osmar" (Shared/PedidosGrupoVentana). El chat del cliente queda apagado con MostrarChatCliente. *@
-@if (showForm && formModalMode != "MINIMIZADO")
+@* 21/12/2026: con la versión nueva en pantalla ancha va FIJA en la columna de la derecha (NvFragPastillas), no flotando. *@
+@if (showForm && formModalMode != "MINIMIZADO" && !NvOsmFija)
 {
     @* Mientras hay un panel abierto (cliente, entrega, notas…) se esconde: esos paneles flotan abajo y quedaban tapados. *@
     <PedidosGrupoFlotante @ref="pgoRef" Lugar="venta" Modo="venta" PuedeCerrar="true" CargandoId="pedidoGrupoId" Oculta="@(nvNueva && nvPanel is not null)"
@@ -6878,7 +6897,11 @@
 
     // 2026-12-04: versión nueva — columna de pastillas a la derecha de los productos. Las notas se abren con el
     // cursor arriba (y no se cierran mientras se escribe); Mandar a armar, Mail y WhatsApp se prenden y apagan.
-    private RenderFragment NvFragPastillas => @<div class="nvx-past">
+    // 21/12/2026: en pantalla ancha (≥1560 px) el chat de Pedidos de Osmar va fijo en esta columna, en el lugar grande que
+    // tenía la Nota depósito; la nota pasa a ser una franja chica que se abre al costado para escribir.
+    private bool nvAncha;
+    private bool NvOsmFija => nvNueva && nvAncha;
+    private RenderFragment NvFragPastillas => @<div class="nvx-past @(NvOsmFija ? "osm" : "")">
         @* 2026-12-04: en pantalla grande las dos notas están SIEMPRE abiertas (se escribe directo). En notebook son
            cuadraditos que se abren y se cierran con un clic; nada se abre solo con el cursor. *@
         <div class="nvx-nota nvx-nota-cli @(nvPanel == "cli" ? "nvx-ab" : "")">
@@ -6891,6 +6914,13 @@
                 <b>Nota depósito</b><span>@(string.IsNullOrWhiteSpace(formComentarioArmado) ? "+" : formComentarioArmado)</span></button>
             <div class="nvx-nota-pop"><div class="nvx-nota-caja"><button type="button" tabindex="-1" class="nvx-nota-x" @onclick='() => NvCerrarNota("dep")'>✕ Cerrar</button>@NvFragNotaDeposito</div></div>
         </div>
+        @if (NvOsmFija)
+        {
+            <div class="nvx-osm">
+                <PedidosGrupoFlotante @ref="pgoRef" Lugar="venta" Modo="venta" Fija="true" CargandoId="pedidoGrupoId"
+                                      OnCargar="CargarPedidoGrupoAsync" OnSoltar="() => pedidoGrupoId = null" />
+            </div>
+        }
         <div class="nvx-tils">
         @if (formTipoComprobante != "PRO")
         {
@@ -9507,6 +9537,10 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender)
+        {
+            try { nvAncha = await JS.InvokeAsync<bool>("eval", "window.innerWidth >= 1560"); } catch { }
+        }
         if (firstRender) await NvLeerVersionAsync();   // 2026-12-02: versión nueva de Nueva venta (por computadora)
         // 2026-12-03: los renglones vacíos se acomodan al alto de la lista (js/nv-renglones.js).
         if (nvNueva && showForm) { try { await JS.InvokeVoidAsync("nvRenglones"); } catch { } }

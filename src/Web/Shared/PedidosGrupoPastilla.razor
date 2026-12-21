@@ -1,0 +1,81 @@
+@* 21/12/2026 — Pastilla "📦 Pedidos de Osmar" en la columna de la derecha del Inicio (pedido del dueño: chica, como las
+   demás, y verlo al tocar). Número rojo = pedidos sin cargar; renglón con el último. Al tocarla abre al costado la
+   ventanita tipo WhatsApp (modo "oficina": Ya está cargada / no es pedido) con "Ver en pantalla grande". *@
+@using Web.Services
+@implements IDisposable
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+<div class="op-big osm @(abierta ? "sel" : "")" @onclick="Tocar">
+    <div class="op-t">📦 Pedidos de Osmar <span class="op-n @(sinCargar == 0 ? "cero" : "")">@sinCargar</span></div>
+    <div class="op-l @(sinCargar == 0 ? "gris" : "")">
+        @if (estado is null) { <text>cargando…</text> }
+        else if (sinCargar == 0) { <text>todo cargado</text> }
+        else if (ultimo is not null) { <text>sin cargar · último @ultimo.Cuando.ToArTime().ToString("HH:mm") @Resumen(ultimo)</text> }
+    </div>
+</div>
+@if (abierta)
+{
+    <div class="osm-fondo" @onclick="() => abierta = false"></div>
+    <div class="osm-pop">
+        <div class="osm-hd">
+            <span>📦 Pedidos de Osmar@(sinCargar > 0 ? $" · {sinCargar} sin cargar" : "")</span>
+            <button type="button" class="osm-x" @onclick="() => abierta = false" title="Cerrar">✕</button>
+        </div>
+        <div class="osm-cuerpo">
+            <PedidosGrupoVentana Modo="oficina" OnSinCargar="n => { sinCargar = n; StateHasChanged(); }" />
+        </div>
+        <button type="button" class="osm-grande" @onclick='() => Nav.NavigateTo("/deposito/pedidos")'>Ver en pantalla grande →</button>
+    </div>
+}
+
+<style>
+    .op-big.osm { background: linear-gradient(135deg, #bbf7d0, #f0fdf4); }
+    .osm-fondo { position: fixed; inset: 0; z-index: 900; }
+    .osm-pop { position: fixed; right: 320px; top: 70px; z-index: 905; width: 400px; height: min(620px, calc(100vh - 90px));
+        display: flex; flex-direction: column; background: #fff; border-radius: 14px; overflow: hidden; box-shadow: 0 14px 40px rgba(0,0,0,.33); }
+    .osm-hd { display: flex; align-items: center; justify-content: space-between; background: #0b7a4b; color: #fff; padding: 8px 12px; font-weight: 800; font-size: 0.88rem; flex: none; }
+    .osm-x { background: rgba(255,255,255,0.18); border: none; color: #fff; border-radius: 6px; width: 26px; height: 24px; cursor: pointer; font-weight: 700; }
+    .osm-cuerpo { flex: 1; min-height: 0; }
+    .osm-grande { flex: none; border: none; border-top: 1px solid #e5e7eb; background: #f0fdf4; color: #047857; font: inherit; font-weight: 700; font-size: 0.85rem; padding: 8px; cursor: pointer; }
+    @@media (max-width: 899px) { .osm-pop { right: 10px; left: 10px; width: auto; top: 62px; } }
+</style>
+
+@code {
+    private ApiClient.PedidosGrupoEstadoDto? estado;
+    private ApiClient.PedidoGrupoDto? ultimo;
+    private int sinCargar;
+    private bool abierta;
+    private System.Threading.Timer? timer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Cargar();
+        timer = new System.Threading.Timer(async _ => { if (!abierta) { await Cargar(); await InvokeAsync(StateHasChanged); } }, null, 60_000, 60_000);
+    }
+
+    private async Task Cargar()
+    {
+        var e = await Api.GetPedidosGrupoAsync();
+        if (e is null) return;
+        estado = e;
+        sinCargar = e.SinCargar;
+        ultimo = e.Pedidos.Where(p => p.Estado is null).OrderByDescending(p => p.Cuando).FirstOrDefault();
+    }
+
+    private async Task Tocar()
+    {
+        abierta = !abierta;
+        if (!abierta) await Cargar();
+    }
+
+    private static string Resumen(ApiClient.PedidoGrupoDto p)
+    {
+        var t = string.Join(" ", p.Partes.Select(x => x.Texto ?? ""))
+            .Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(l, @"^(x{2,}|#{2,})$", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+        var s = string.Join(" · ", t);
+        return s.Length > 60 ? s[..60] + "…" : s;
+    }
+
+    public void Dispose() => timer?.Dispose();
+}
