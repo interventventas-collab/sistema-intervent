@@ -9889,3 +9889,30 @@ BEGIN
     CREATE INDEX IX_NomACuenta_Emp ON Nom_ACuenta(EmpleadoId);
 END
 GO
+-- 21/12/2026: mensajes del grupo de pedidos de WhatsApp ("Imprimir pedidos de Osmar") → ventanita en Nueva venta y Depósito.
+-- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente.
+IF OBJECT_ID('Ventas_PedidosGrupo','U') IS NULL
+CREATE TABLE Ventas_PedidosGrupo (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    Grupo NVARCHAR(120) NOT NULL,
+    Clave NVARCHAR(200) NOT NULL,
+    Autor NVARCHAR(120) NULL,
+    Mio BIT NOT NULL,
+    Texto NVARCHAR(2000) NOT NULL,
+    Cuando DATETIME2 NOT NULL,
+    Fotos NVARCHAR(MAX) NULL,
+    SinFoto BIT NOT NULL,
+    Documento NVARCHAR(200) NULL,
+    Estado NVARCHAR(10) NULL,
+    VentaId INT NULL,
+    MarcadoPor NVARCHAR(120) NULL,
+    MarcadoAt DATETIME2 NULL,
+    Reaccion NVARCHAR(10) NULL,
+    ReaccionDetalle NVARCHAR(200) NULL,
+    CreatedAt DATETIME2 NOT NULL,
+    CONSTRAINT UX_PedidosGrupo_Clave UNIQUE (Grupo, Clave)
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_PedidosGrupo_Cuando')
+    CREATE INDEX IX_PedidosGrupo_Cuando ON Ventas_PedidosGrupo(Cuando);
+GO

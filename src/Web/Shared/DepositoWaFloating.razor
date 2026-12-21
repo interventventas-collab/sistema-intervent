@@ -13,7 +13,8 @@
 @inject ApiClient Api
 @inject Microsoft.JSInterop.IJSRuntime JS
 
-@if (esDeposito && Chats.Count > 0)
+@* 21/12/2026: además de los chats, la pestaña "📦 Pedidos Osmar" (grupo de pedidos, solo para mirar). *@
+@if (esDeposito)
 {
     @if (!abierto)
     {
@@ -26,7 +27,7 @@
         <div class="depwa-panel" id="dep-wa-panel">
             <div class="depwa-bar">
                 @* El "agarre" para arrastrar es el título, así el botón ✕ sigue tocable en el celu. *@
-                <span class="depwa-bar-title" id="dep-wa-handle">💬 WhatsApp — @Actual.TituloLindo</span>
+                <span class="depwa-bar-title" id="dep-wa-handle">@(VerPedidos ? "📦 Pedidos de Osmar" : "💬 WhatsApp — " + Actual.TituloLindo)</span>
                 @* 2026-08-28: agrandar = abrir el chat en OTRA VENTANA del navegador, así lo pueden
                    dejar a un costado o en el segundo monitor. Pantalla: Pages/DepositoWhatsApp.razor. *@
                 <button type="button" class="depwa-bar-btn" @onclick="AbrirEnVentanaAparte"
@@ -34,21 +35,30 @@
                 <button type="button" class="depwa-bar-btn" @onclick="Cerrar" title="Cerrar (queda el globito abajo)">✕</button>
             </div>
             @* Con un solo chat no hay nada que elegir: la fila aparece recién con el segundo. *@
-            @if (Chats.Count > 1)
+            @if (Chats.Count > 0)
             {
                 <div class="depwa-tabs">
                     @foreach (var c in Chats)
                     {
-                        <button type="button" class="depwa-tab @(EsActual(c) ? "on" : "")"
+                        <button type="button" class="depwa-tab @(!VerPedidos && EsActual(c) ? "on" : "")"
                                 @onclick="() => Elegir(c)" title="@c.TituloLindo">@c.TituloLindo</button>
                     }
+                    <button type="button" class="depwa-tab @(VerPedidos ? "on" : "")" @onclick="() => verPedidos = true"
+                            title="Pedidos del grupo de WhatsApp">📦 Pedidos Osmar</button>
                 </div>
             }
             <div class="depwa-body">
-                <PinnedWaChat @key="@(Actual.Numero + "|" + Actual.LineaPhoneId)"
-                              Numero="@Actual.Numero" LineaPhoneId="@Actual.LineaPhoneId"
-                              TituloContacto="@Actual.TituloLindo" NombreLinea="@Actual.LineaNombre"
-                              PuedeAbrirEnGrande="false" />
+                @if (VerPedidos)
+                {
+                    <PedidosGrupoVentana Modo="deposito" />
+                }
+                else
+                {
+                    <PinnedWaChat @key="@(Actual.Numero + "|" + Actual.LineaPhoneId)"
+                                  Numero="@Actual.Numero" LineaPhoneId="@Actual.LineaPhoneId"
+                                  TituloContacto="@Actual.TituloLindo" NombreLinea="@Actual.LineaNombre"
+                                  PuedeAbrirEnGrande="false" />
+                }
             </div>
         </div>
     }
@@ -116,7 +126,9 @@
     private bool EsActual(DepositoChats.ChatRef c)
         => c.Numero == Actual.Numero && c.LineaPhoneId == Actual.LineaPhoneId;
 
-    private void Elegir(DepositoChats.ChatRef c) { elegido = c; StateHasChanged(); }
+    private void Elegir(DepositoChats.ChatRef c) { elegido = c; verPedidos = false; StateHasChanged(); }
+    private bool verPedidos;
+    private bool VerPedidos => verPedidos || Chats.Count == 0;
 
     protected override async Task OnInitializedAsync()
     {
@@ -142,7 +154,11 @@
     /// <summary>Abre el chat a pantalla completa en OTRA ventana del navegador.</summary>
     private async Task AbrirEnVentanaAparte()
     {
-        try { await JS.InvokeVoidAsync("open", "/deposito/whatsapp", "depwaFull", "width=1100,height=860"); }
+        try
+        {
+            if (VerPedidos) await JS.InvokeVoidAsync("open", "/deposito/pedidos", "depPedidosFull", "width=900,height=900");
+            else await JS.InvokeVoidAsync("open", "/deposito/whatsapp", "depwaFull", "width=1100,height=860");
+        }
         catch { }
     }
 

@@ -1,0 +1,34 @@
+@* 21/12/2026: los pedidos del grupo de WhatsApp "Imprimir pedidos de Osmar" a pantalla completa y con letra grande, para
+   dejar abierto en el depósito (tablet, TV o segundo monitor). Solo para mirar. Se abre con ⤢ desde la pestaña
+   "📦 Pedidos Osmar" del chat flotante de Depósito, o entrando directo a /deposito/pedidos. *@
+@page "/deposito/pedidos"
+@attribute [Authorize]
+@inject Microsoft.JSInterop.IJSRuntime JS
+
+<PageTitle>Pedidos de Osmar</PageTitle>
+
+<div class="deppg-full">
+    <div class="deppg-bar">
+        <span class="deppg-title">📦 Pedidos de Osmar@(sinCargar > 0 ? $" · {sinCargar} sin cargar" : "")</span>
+        <button type="button" class="deppg-btn" @onclick="Cerrar" title="Cerrar esta ventana">✕ Cerrar</button>
+    </div>
+    <div class="deppg-body">
+        <PedidosGrupoVentana Modo="deposito" Grande="true" OnSinCargar="n => sinCargar = n" />
+    </div>
+</div>
+
+<style>
+    .deppg-full { position: fixed; inset: 0; z-index: 9000; background: #fff; display: flex; flex-direction: column; }
+    .deppg-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #0b7a4b; color: #fff; padding: 8px 14px; flex: none; }
+    .deppg-title { font-weight: 800; font-size: 1.1rem; }
+    .deppg-btn { background: rgba(255,255,255,0.18); border: none; color: #fff; border-radius: 7px; padding: 4px 10px; cursor: pointer; font-size: 0.85rem; font-weight: 700; }
+    .deppg-body { flex: 1; min-height: 0; }
+</style>
+
+@code {
+    private int sinCargar;
+    private async Task Cerrar()
+    {
+        try { await JS.InvokeVoidAsync("close"); } catch { }
+    }
+}
