@@ -132,7 +132,11 @@ public class CafeCobranzasController : ControllerBase
         // dólares, la lista muestra "USD 2.200" en vez de los pesos.
         decimal? TotalUsd = null,
         decimal? CotizacionUsd = null,
-        bool SoloDolares = false);
+        bool SoloDolares = false,
+        // 21/12/2026: cómo entró la cobranza: QR (repartidor, venta), ALQUILER (repartidor, alquiler),
+        // REDI (redirigida por WhatsApp), BANCO (transferencia o e-cheq tomados del banco) o MANO.
+        string? Origen = null,
+        string? OrigenDetalle = null);
 
     public record CobranzaComprobanteChip(
         string Numero,               // ej "CAFE-2026-0888"
@@ -692,7 +696,8 @@ public class CafeCobranzasController : ControllerBase
                 RepartidorNombre = p.Repartidor != null ? p.Repartidor.Nombre : null,
                 p.CreatedAt,
                 p.RevisadaPor,
-                p.RevisadaAt
+                p.RevisadaAt,
+                Tipo = "QR"
             })
             .ToListAsync();
         // 2026-09-14: los cobros de alquiler del repartidor también se procesan con recibo.
@@ -704,12 +709,29 @@ public class CafeCobranzasController : ControllerBase
                 RepartidorNombre = p.Repartidor != null ? p.Repartidor.Nombre : null,
                 p.CreatedAt,
                 p.RevisadaPor,
-                p.RevisadaAt
+                p.RevisadaAt,
+                Tipo = "ALQUILER"
             })
             .ToListAsync();
         var pendMap = pendientesLink.Concat(pendientesAlq)
             .GroupBy(x => x.CobranzaId)
             .ToDictionary(g => g.Key, g => g.OrderBy(x => x.CreatedAt).First());
+
+        // 21/12/2026: cómo entró — redirigidas de WhatsApp y lo tomado del banco (transferencia / e-cheq).
+        var rediMap = (await _db.CafeRedirigidasPendientes.AsNoTracking()
+                .Where(p => p.CobranzaCreadaId != null && cobIds.Contains(p.CobranzaCreadaId!.Value))
+                .Select(p => new { CobranzaId = p.CobranzaCreadaId!.Value, p.Mensaje, p.EnviadoPor, p.CreatedAt, p.RevisadaPor })
+                .ToListAsync())
+            .GroupBy(x => x.CobranzaId).ToDictionary(g => g.Key, g => g.First());
+        var bancoMov = (await _db.CafeExtractoMovimientos.AsNoTracking()
+                .Where(m => m.CobranzaUsadaId != null && cobIds.Contains(m.CobranzaUsadaId!.Value))
+                .Select(m => new { CobranzaId = m.CobranzaUsadaId!.Value, m.Fecha })
+                .ToListAsync())
+            .GroupBy(x => x.CobranzaId).ToDictionary(g => g.Key, g => g.First().Fecha);
+        var bancoEcheq = (await _db.CafeChequesBanco.AsNoTracking()
+                .Where(e => e.CobranzaId != null && cobIds.Contains(e.CobranzaId!.Value))
+                .Select(e => e.CobranzaId!.Value)
+                .ToListAsync()).ToHashSet();
 
         // 23/09/2026: nombres de a quién se redirigió la plata (empleado o proveedor).
         var redirEmpIds = rows.SelectMany(r => r.Medios).Where(m => m.RedirigidoEmpleadoId != null)
@@ -813,6 +835,19 @@ public class CafeCobranzasController : ControllerBase
             var endTxt = r.Medios.Where(m => m.ChequeId is int cid && endosos.ContainsKey(cid))
                 .Select(m => endosos[m.ChequeId!.Value]).Distinct().ToList();
             pendMap.TryGetValue(r.Id, out var pend);
+            string origen; string? origenDet = null;
+            if (rediMap.TryGetValue(r.Id, out var redi))
+            {
+                origen = "REDI";
+                var msg = string.IsNullOrWhiteSpace(redi.Mensaje) ? null : "«" + (redi.Mensaje!.Length > 80 ? redi.Mensaje[..80] + "…" : redi.Mensaje) + "»";
+                var quien = string.IsNullOrWhiteSpace(redi.EnviadoPor) ? null : $"la mandó {redi.EnviadoPor} {redi.CreatedAt.AddHours(-3):dd/MM HH:mm}";
+                var aprobo = string.IsNullOrWhiteSpace(redi.RevisadaPor) ? null : $"aprobó {redi.RevisadaPor}";
+                origenDet = string.Join(" · ", new[] { msg, quien, aprobo }.Where(x => x is not null));
+            }
+            else if (pend is not null) origen = pend.Tipo;
+            else if (bancoMov.TryGetValue(r.Id, out var fMov)) { origen = "BANCO"; origenDet = $"transferencia del {fMov:dd/MM}"; }
+            else if (bancoEcheq.Contains(r.Id)) { origen = "BANCO"; origenDet = "e-cheq"; }
+            else origen = "MANO";
 
             // 2026-10-06: renglones de lo cobrado que no es mercadería. El "le falta" es el saldo de HOY de la máquina.
             var ar = System.Globalization.CultureInfo.GetCultureInfo("es-AR");
@@ -858,7 +893,8 @@ public class CafeCobranzasController : ControllerBase
                 redirComent.Count > 0 ? string.Join(" / ", redirComent) : null,
                 r.Medios.Any(m => m.Tipo == TipoCajaUsd) ? r.Medios.Where(m => m.Tipo == TipoCajaUsd).Sum(m => m.ImporteUsd ?? 0m) : null,
                 r.Medios.Where(m => m.Tipo == TipoCajaUsd && m.CotizacionUsd > 0m).Select(m => m.CotizacionUsd).FirstOrDefault(),
-                r.Medios.Count > 0 && r.Medios.All(m => m.Tipo == TipoCajaUsd) && r.Retenciones <= 0m);
+                r.Medios.Count > 0 && r.Medios.All(m => m.Tipo == TipoCajaUsd) && r.Retenciones <= 0m,
+                origen, string.IsNullOrWhiteSpace(origenDet) ? null : origenDet);
         }).ToList();
         return Ok(list);
     }
