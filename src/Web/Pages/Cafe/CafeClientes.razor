@@ -308,6 +308,23 @@
                 {
                     <div class="form-error">@formError</div>
                 }
+                @* 21/12/2026: al cargar uno nuevo, los últimos cargados a la vista con su código, para no repetir. *@
+                @if (!isEditing && UltimosCargados.Count > 0)
+                {
+                    <div style="margin-bottom: 0.8rem; padding: 0.5rem 0.8rem; border: 1px solid #e5e7eb; border-radius: 6px; font-size: 0.82rem; color: #374151;">
+                        <div style="color: #6b7280; margin-bottom: 0.25rem;">Últimos cargados (fijate que no esté ya):</div>
+                        @foreach (var u in UltimosCargados)
+                        {
+                            <div>
+                                <b>@(u.CodigoInterno?.ToString() ?? "sin código interno")</b>
+                                · @u.Nombre
+                                @if (!string.IsNullOrWhiteSpace(u.Codigo)) { <span style="color:#6b7280;"> · nº @u.Codigo</span> }
+                                @if (!string.IsNullOrWhiteSpace(u.Cuit)) { <span style="color:#6b7280;"> · @u.Cuit</span> }
+                                <span style="color:#6b7280;"> · @CuandoSeCargo(u.CreatedAt)</span>
+                            </div>
+                        }
+                    </div>
+                }
                 @* ─── Franja superior: Código interno + comprador de MercadoLibre, mitad y mitad.
                      auto-fit hace que en el celular se apilen solas (no entran al lado). ─── *@
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 0.7rem; margin-bottom: 1rem;">
@@ -1721,7 +1738,9 @@
             // El interruptor "Mostrar inactivos" los vuelve a mostrar.
             if (!mostrarInactivos)
                 baseList = baseList.Where(c => c.IsActive);
-            baseList = FiltrarActividad(baseList, filtroActividad);
+            // 21/12/2026: al buscar, "Con compras" no esconde a nadie: se busca en todos y los que nunca
+            // tuvieron nada quedan al final (el orden de abajo ya los manda ahí).
+            baseList = FiltrarActividad(baseList, FiltroEfectivo(filtroActividad));
             // 2026-12-01: orden por actividad (pedido del dueño): primero los que compraron, el de compra
             // más reciente arriba; después los que tienen alquileres/cobranzas/máquina; al final los que
             // nunca tuvieron nada. Antes iba por código interno.
@@ -1754,8 +1773,20 @@
             var q = filtro.Trim();
             l = l.Where(c => ClienteSearch.Coincide(c, q) || c.Tipo.MatchesSearch(q));
         }
-        return FiltrarActividad(l, f).Count();
+        return FiltrarActividad(l, FiltroEfectivo(f)).Count();
     }
+    /// <summary>21/12/2026: los 5 últimos clientes cargados (para el cartel de Nuevo cliente).</summary>
+    private List<CafeClienteDto> UltimosCargados => clientes is null ? new()
+        : clientes.OrderByDescending(c => c.CreatedAt).Take(5).ToList();
+    /// <summary>"hoy 14:58" / "ayer 10:12" / "18/12 09:30" en hora argentina (CreatedAt viene en UTC).</summary>
+    private static string CuandoSeCargo(DateTime utc)
+    {
+        var ar = utc.AddHours(-3);
+        var hoy = DateTime.UtcNow.AddHours(-3).Date;
+        var dia = ar.Date == hoy ? "hoy" : ar.Date == hoy.AddDays(-1) ? "ayer" : ar.ToString("dd/MM");
+        return $"{dia} {ar:HH:mm}";
+    }
+    private string FiltroEfectivo(string f) => f == "CON" && !string.IsNullOrWhiteSpace(filtro) ? "TODOS" : f;
     private string? formError;
     private int? editingId;
     private string formNombre = "", formTipo = "OTRO", formCuit = "", formTelefono = "", formEmail = "", formDireccion = "", formNotas = "";
