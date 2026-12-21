@@ -10,7 +10,7 @@ namespace Api.Services;
 
 /// <summary>21/12/2026 — grupo de PEDIDOS de WhatsApp ("Imprimir pedidos de Osmar"), leído con el celu de los grupos (el
 /// mismo que lee gastos y Voladoras). Se ve casi en vivo en Nueva venta y en Depósito: mientras alguien tiene la ventanita
-/// abierta se lee cada ~30 s; si nadie mira, cada 10 min de 8 a 21. Al cargar la venta del pedido se le pone 🧾 en el
+/// abierta se lee cada ~30 s; si nadie mira, cada 10 min de 8 a 21. Al cargar la venta del pedido se le pone 💻 en el
 /// grupo. Desde el sistema nunca se escribe en el grupo: solo se lee y se reacciona.
 /// En desarrollo no lee ni reacciona (salvo que se prenda "pedidos.grupo_auto" = 1), para no usar WhatsApp real.</summary>
 public partial class PedidosGrupoService : BackgroundService
@@ -18,7 +18,7 @@ public partial class PedidosGrupoService : BackgroundService
     public const string KeyGrupo = "pedidos.grupo";
     public const string GrupoDefault = "Imprimir pedidos de Osmar";
     public const string KeyAuto = "pedidos.grupo_auto";
-    public const string EmojiCargado = "🧾";
+    public const string EmojiCargado = "💻";
     public const int DiasQueSeVen = 4;
     private static readonly TimeSpan CadaMirando = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan CadaSinMirar = TimeSpan.FromMinutes(10);
@@ -158,7 +158,7 @@ public partial class PedidosGrupoService : BackgroundService
         await ReaccionarPendientesAsync(db, robot, grupo);
     }
 
-    /// <summary>Marca el 🧾 para mandar y lo manda de fondo. Si falla, la marca en el sistema queda igual.</summary>
+    /// <summary>Marca el 💻 para mandar y lo manda de fondo. Si falla, la marca en el sistema queda igual.</summary>
     public void MandarReacciones() => _ = Task.Run(async () =>
     {
         await _turno.WaitAsync();

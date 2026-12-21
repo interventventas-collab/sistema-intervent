@@ -11591,11 +11591,11 @@
         {
             var err = await Api.PedidoGrupoCargadaAsync(p.Id, vid);
             if (err is not null) ToastService.Error(err);
-            else { ToastService.Success($"Pedido marcado con la venta {editingVentaNumero} · se pone 🧾 en el grupo"); if (pgoRef is not null) await pgoRef.Refrescar(); }
+            else { ToastService.Success($"Pedido marcado con la venta {editingVentaNumero} · se pone 💻 en el grupo"); if (pgoRef is not null) await pgoRef.Refrescar(); }
             return;
         }
         pedidoGrupoId = p.Id;
-        ToastService.Info("Al emitir esta venta, el pedido queda cargado y se pone 🧾 en el grupo");
+        ToastService.Info("Al emitir esta venta, el pedido queda cargado y se pone 💻 en el grupo");
     }
 
     /// <summary>Numero del comprobante origen cuando se está duplicando (para mostrar "Duplicado de X" en el modal).</summary>
@@ -14343,11 +14343,11 @@
                     lastPreventaQuery = null;
                 }
 
-                // 21/12/2026: pedido del grupo de Osmar que se estaba cargando → queda cargado y lleva 🧾 en el grupo.
+                // 21/12/2026: pedido del grupo de Osmar que se estaba cargando → queda cargado y lleva 💻 en el grupo.
                 if (pedidoGrupoId is int pgId)
                 {
                     var pgErr = await Api.PedidoGrupoCargadaAsync(pgId, v.Id);
-                    if (pgErr is null) ToastService.Success("✓ Pedido de Osmar marcado como cargado · se pone 🧾 en el grupo");
+                    if (pgErr is null) ToastService.Success("✓ Pedido de Osmar marcado como cargado · se pone 💻 en el grupo");
                     else ToastService.Error("La venta se emitió, pero no se pudo marcar el pedido: " + pgErr);
                     pedidoGrupoId = null;
                 }

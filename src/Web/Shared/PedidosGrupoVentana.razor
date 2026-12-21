@@ -1,8 +1,8 @@
 @* 21/12/2026 — Pedidos del grupo de WhatsApp "Imprimir pedidos de Osmar", casi en vivo (lo lee el celu de los grupos).
    Se ve igual que WhatsApp. Desde acá NUNCA se escribe en el grupo: solo se mira y se marca.
-   - Modo "venta" (Nueva venta): ✍ Cargar esta venta (al Emitir queda cargada y se pone 🧾 en el grupo),
-     🔗 Ya está cargada (elegís la venta y pone 🧾), "no es pedido" para la charla.
-   - Modo "deposito": solo para mirar, con ⏳ / 🧾. Grande = pantalla completa, letra grande.
+   - Modo "venta" (Nueva venta): ✍ Cargar esta venta (al Emitir queda cargada y se pone 💻 en el grupo),
+     🔗 Ya está cargada (elegís la venta y pone 💻), "no es pedido" para la charla.
+   - Modo "deposito": solo para mirar, con ⏳ / 💻. Grande = pantalla completa, letra grande.
    Se pide cada 10 s; el servidor lee el grupo cada ~30 s mientras alguien mira (ver PedidosGrupoService). *@
 @using Web.Services
 @using Web.Models
@@ -77,11 +77,11 @@
                         </div>
                         @if (p.Reaccion == "PENDIENTE")
                         {
-                            <div class="pgo-gris">🧾 poniéndolo en el grupo…</div>
+                            <div class="pgo-gris">💻 poniéndolo en el grupo…</div>
                         }
                         else if (p.Reaccion == "FALLO")
                         {
-                            <div class="pgo-gris" title="@p.ReaccionDetalle">No se pudo poner el 🧾 en el grupo (queda cargada igual)</div>
+                            <div class="pgo-gris" title="@p.ReaccionDetalle">No se pudo poner el 💻 en el grupo (queda cargada igual)</div>
                         }
                     }
                     else if (p.Estado == "NOPEDIDO")
@@ -97,7 +97,7 @@
                     {
                         @if (cargando)
                         {
-                            <div class="pgo-cargando">✍ Lo estás cargando en esta venta: al <b>Emitir</b> queda cargada y se pone 🧾
+                            <div class="pgo-cargando">✍ Lo estás cargando en esta venta: al <b>Emitir</b> queda cargada y se pone 💻
                                 <button type="button" class="pgo-link" @onclick="() => OnSoltar.InvokeAsync()">soltar</button>
                             </div>
                         }
@@ -142,7 +142,7 @@
                     <div class="pgo-hora">@p.Partes[^1].Cuando.ToArTime().ToString("HH:mm")</div>
                     @if (p.Estado == "CARGADA" && p.Reaccion == "OK")
                     {
-                        <span class="pgo-reac" title="Ya tiene el 🧾 en el grupo">🧾</span>
+                        <span class="pgo-reac" title="Ya tiene el 💻 en el grupo">💻</span>
                     }
                 </div>
             }
@@ -338,7 +338,7 @@
         var err = await Api.PedidoGrupoCargadaAsync(p.Id, v.Id);
         if (err is not null) { Toast.Error(err); return; }
         eligiendo = null;
-        Toast.Success($"Pedido marcado con la venta {v.Numero} · se pone 🧾 en el grupo");
+        Toast.Success($"Pedido marcado con la venta {v.Numero} · se pone 💻 en el grupo");
         await Refrescar();
     }
 
