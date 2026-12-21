@@ -2374,12 +2374,8 @@
 {
     <style>@@media (min-width: 900px) { .depwa-bubble { display: none !important; } }</style>
 }
-@* 21/12/2026: en la pantalla de armado, los pedidos del grupo de WhatsApp de Osmar siempre a la vista, abajo, entre las
-   tarjetas y la columna de la derecha. Solo para mirar; avisa con NUEVO + ding cuando entra uno (Shared/PedidosGrupoFlotante). *@
-@if (Pantalla.Activa && !IsEmbedded)
-{
-    <PedidosGrupoFlotante Lugar="armado" Modo="deposito" AvisarNuevos="true" />
-}
+@* 21/12/2026: en la pantalla de armado los pedidos de Osmar ahora son una pastilla en la columna del depósito
+   (Shared/PedidosGrupoPastilla Deposito="true", dentro de DepoPastillas); ya no va la ventana siempre abierta. *@
 
 @if (TodoArribaDepo && chatEquipoAbierto)
 {

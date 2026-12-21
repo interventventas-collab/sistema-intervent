@@ -5,10 +5,13 @@
 @implements IDisposable
 @inject ApiClient Api
 @inject NavigationManager Nav
+@inject Microsoft.JSInterop.IJSRuntime JS
 
-<div class="op-big osm @(abierta ? "sel" : "")" @onclick="Tocar">
-    <div class="op-t">📦 Pedidos de Osmar <span class="op-n @(sinCargar == 0 ? "cero" : "")">@sinCargar</span></div>
-    <div class="op-l @(sinCargar == 0 ? "gris" : "")">
+@* Deposito: en la columna de pastillas del armado (clases .dp-* de DepoPastillas). Avisa con NUEVO + ding + borde rojo
+   cuando entra un pedido, hasta que la tocan. Solo para mirar. *@
+<div class="@P-big osm @(abierta ? "sel" : "") @(nuevo ? "nueva" : "")" @onclick="Tocar">
+    <div class="@P-t">📦 Pedidos de Osmar @if (nuevo) { <span class="osm-nuevo">NUEVO</span> } <span class="@P-n @(sinCargar == 0 ? "cero" : "")">@sinCargar</span></div>
+    <div class="@P-l @(sinCargar == 0 ? "gris" : "")">
         @if (estado is null) { <text>cargando…</text> }
         else if (sinCargar == 0) { <text>todo cargado</text> }
         else if (ultimo is not null) { <text>sin cargar · último @ultimo.Cuando.ToArTime().ToString("HH:mm") @Resumen(ultimo)</text> }
@@ -17,20 +20,22 @@
 @if (abierta)
 {
     <div class="osm-fondo" @onclick="() => abierta = false"></div>
-    <div class="osm-pop">
+    <div class="osm-pop @(Deposito ? "dep" : "")">
         <div class="osm-hd">
             <span>📦 Pedidos de Osmar@(sinCargar > 0 ? $" · {sinCargar} sin cargar" : "")</span>
             <button type="button" class="osm-x" @onclick="() => abierta = false" title="Cerrar">✕</button>
         </div>
         <div class="osm-cuerpo">
-            <PedidosGrupoVentana Modo="oficina" OnSinCargar="n => { sinCargar = n; StateHasChanged(); }" />
+            <PedidosGrupoVentana Modo="@(Deposito ? "deposito" : "oficina")" OnSinCargar="n => { sinCargar = n; StateHasChanged(); }" />
         </div>
         <button type="button" class="osm-grande" @onclick='() => Nav.NavigateTo("/deposito/pedidos")'>Ver en pantalla grande →</button>
     </div>
 }
 
 <style>
-    .op-big.osm { background: linear-gradient(135deg, #bbf7d0, #f0fdf4); }
+    .op-big.osm, .dp-big.osm { background: linear-gradient(135deg, #bbf7d0, #f0fdf4); }
+    .osm-nuevo { background: #16a34a; color: #fff; font-size: 0.66rem; font-weight: 800; border-radius: 6px; padding: 1px 6px; }
+    .osm-pop.dep { right: 400px; top: 80px; width: 440px; height: min(700px, calc(100vh - 100px)); }
     .osm-fondo { position: fixed; inset: 0; z-index: 900; }
     .osm-pop { position: fixed; right: 320px; top: 70px; z-index: 905; width: 400px; height: min(620px, calc(100vh - 90px));
         display: flex; flex-direction: column; background: #fff; border-radius: 14px; overflow: hidden; box-shadow: 0 14px 40px rgba(0,0,0,.33); }
@@ -47,11 +52,17 @@
     private int sinCargar;
     private bool abierta;
     private System.Threading.Timer? timer;
+    /// <summary>Pastilla del depósito (pantalla de armado): estilo .dp-*, solo mirar, avisa los nuevos.</summary>
+    [Parameter] public bool Deposito { get; set; }
+    private string P => Deposito ? "dp" : "op";
+    private bool nuevo;
+    private HashSet<int>? conocidos;
 
     protected override async Task OnInitializedAsync()
     {
         await Cargar();
-        timer = new System.Threading.Timer(async _ => { if (!abierta) { await Cargar(); await InvokeAsync(StateHasChanged); } }, null, 60_000, 60_000);
+        var cada = Deposito ? 20_000 : 60_000;
+        timer = new System.Threading.Timer(async _ => { if (!abierta) { await Cargar(); await InvokeAsync(StateHasChanged); } }, null, cada, cada);
     }
 
     private async Task Cargar()
@@ -61,11 +72,19 @@
         estado = e;
         sinCargar = e.SinCargar;
         ultimo = e.Pedidos.Where(p => p.Estado is null).OrderByDescending(p => p.Cuando).FirstOrDefault();
+        var ids = e.Pedidos.Where(p => p.Estado is null).Select(p => p.Id).ToHashSet();
+        if (Deposito && conocidos is not null && ids.Any(i => !conocidos.Contains(i)))
+        {
+            nuevo = true;
+            try { await JS.InvokeVoidAsync("playMeliDing"); } catch { }
+        }
+        conocidos = conocidos is null ? ids : conocidos.Union(ids).ToHashSet();
     }
 
     private async Task Tocar()
     {
         abierta = !abierta;
+        nuevo = false;
         if (!abierta) await Cargar();
     }
 

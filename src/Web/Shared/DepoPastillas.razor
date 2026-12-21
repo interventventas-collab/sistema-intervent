@@ -312,6 +312,8 @@
     </div>
     @if (!Oficina)
     {
+    @* 21/12/2026: pedidos del grupo "Imprimir pedidos de Osmar" (antes era una ventana siempre abierta abajo). *@
+    <PedidosGrupoPastilla Deposito="true" />
     @* 2026-11-11: el celu va como pastilla grande y lo demás junto en "Más", que se abre al pasar el mouse
        (o tocando, en celu/tablet). Refrescar pasó a la flechita ↻ al lado de "Pantalla completa". *@
     <StockIdealCeluBoton Clase="dp-big cel" Grande="true" />
