@@ -23,7 +23,7 @@
         </div>
     </div>
 
-    <div class="pgo-msgs" id="@idLista">
+    <div class="pgo-msgs" id="@idLista" style="font-size:@(((Grande ? 1.15 : 0.86) * Escala).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture))rem">
         @if (estado is null)
         {
             <div class="pgo-vacio">Cargando pedidos…</div>
@@ -44,8 +44,8 @@
                     <div class="pgo-dia">@DiaTexto(dia)</div>
                 }
                 var cargando = CargandoId == p.Id;
-                <div class="pgo-burb @(p.Estado == "NOPEDIDO" ? "apagado" : "") @(cargando ? "cargando" : "") @(p.Estado == "CARGADA" ? "hecho" : "")" @key="p.Id">
-                    <div class="pgo-quien" style="color:@ColorDe(p.Autor)">@(p.Mio ? "Vos" : p.Autor ?? "?")</div>
+                <div class="pgo-burb @(p.Estado == "NOPEDIDO" ? "apagado" : "") @(cargando ? "cargando" : "") @(p.Estado == "CARGADA" ? "hecho" : "") @(EsNuevo(p) ? "nuevo" : "")" @key="p.Id">
+                    <div class="pgo-quien" style="color:@ColorDe(p.Autor)">@(p.Mio ? "Vos" : p.Autor ?? "?")@if (EsNuevo(p)) {<span class="pgo-nuevo">NUEVO</span>}</div>
                     @foreach (var parte in p.Partes)
                     {
                         @foreach (var f in parte.Fotos)
@@ -164,32 +164,33 @@
     .pgo-ref { border: 1px solid #ddd; background: #fff; border-radius: 6px; width: 26px; height: 24px; cursor: pointer; }
     .pgo-msgs { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 10px 14px; display: flex; flex-direction: column; gap: 9px; }
     .pgo-vacio { text-align: center; color: #667781; margin-top: 30px; }
-    .pgo-dia { align-self: center; background: #fff; border-radius: 6px; padding: 2px 9px; font-size: 0.72rem; color: #54656f; box-shadow: 0 1px 1px #0001; }
+    .pgo-dia { align-self: center; background: #fff; border-radius: 6px; padding: 2px 9px; font-size: 0.84em; color: #54656f; box-shadow: 0 1px 1px #0001; }
     .pgo-burb { position: relative; align-self: flex-start; background: #fff; border-radius: 8px; padding: 6px 9px 4px; max-width: 94%; box-shadow: 0 1px 1px #0002; }
     .pgo-burb.apagado { opacity: 0.55; }
     .pgo-burb.cargando { outline: 2px solid #128c4b; }
     .pgo-burb.hecho { margin-bottom: 6px; }
-    .pgo-quien { font-size: 0.76rem; font-weight: 700; }
+    .pgo-quien { font-size: 0.88em; font-weight: 700; }
     .pgo-texto { white-space: pre-wrap; word-break: break-word; line-height: 1.35; }
     .pgo-texto + .pgo-texto { margin-top: 5px; padding-top: 5px; border-top: 1px dashed #e5e5e5; }
     .pgo-foto { display: block; max-width: 220px; max-height: 200px; border-radius: 6px; margin: 4px 0; cursor: zoom-in; }
-    .pgo-gris { font-size: 0.74rem; color: #667781; }
-    .pgo-ok { font-size: 0.76rem; color: #1a7f37; margin-top: 3px; }
-    .pgo-cargando { font-size: 0.76rem; color: #0b5e37; margin-top: 4px; }
+    .pgo-gris { font-size: 0.86em; color: #667781; }
+    .pgo-ok { font-size: 0.88em; color: #1a7f37; margin-top: 3px; }
+    .pgo-cargando { font-size: 0.88em; color: #0b5e37; margin-top: 4px; }
     .pgo-acc { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 5px; }
-    .pgo-b { border: 1px solid #ccc; background: #fff; border-radius: 14px; padding: 2px 9px; font-size: 0.74rem; cursor: pointer; }
+    .pgo-b { border: 1px solid #ccc; background: #fff; border-radius: 14px; padding: 2px 9px; font-size: 0.86em; cursor: pointer; }
     .pgo-b.p { background: #128c4b; border-color: #128c4b; color: #fff; }
     .pgo-b:hover { filter: brightness(0.96); }
-    .pgo-link { border: none; background: none; color: #667781; text-decoration: underline; font-size: 0.72rem; cursor: pointer; padding: 0 2px; }
-    .pgo-hora { font-size: 0.66rem; color: #8696a0; text-align: right; margin-top: 2px; }
-    .pgo-reac { position: absolute; left: 10px; bottom: -12px; background: #fff; border: 1px solid #e0e0e0; border-radius: 10px; padding: 0 5px; font-size: 0.8rem; }
+    .pgo-link { border: none; background: none; color: #667781; text-decoration: underline; font-size: 0.84em; cursor: pointer; padding: 0 2px; }
+    .pgo-hora { font-size: 0.77em; color: #8696a0; text-align: right; margin-top: 2px; }
+    .pgo-reac { position: absolute; left: 10px; bottom: -12px; background: #fff; border: 1px solid #e0e0e0; border-radius: 10px; padding: 0 5px; font-size: 0.93em; }
     .pgo-elegir { margin-top: 6px; border-top: 1px solid #eee; padding-top: 6px; display: flex; flex-direction: column; gap: 3px; }
-    .pgo-busca { border: 1px solid #ccc; border-radius: 6px; padding: 4px 7px; font-size: 0.8rem; }
-    .pgo-venta { text-align: left; border: 1px solid #e3e3e3; background: #fafafa; border-radius: 6px; padding: 3px 7px; font-size: 0.78rem; cursor: pointer; }
+    .pgo-busca { border: 1px solid #ccc; border-radius: 6px; padding: 4px 7px; font-size: 0.93em; }
+    .pgo-venta { text-align: left; border: 1px solid #e3e3e3; background: #fafafa; border-radius: 6px; padding: 3px 7px; font-size: 0.91em; cursor: pointer; }
     .pgo-venta:hover { background: #ecfdf3; border-color: #86efac; }
     .pgo-pie { flex: none; background: #f7f7f7; border-top: 1px solid #ddd; padding: 5px 10px; font-size: 0.7rem; color: #8696a0; text-align: center; }
-    .pgo.grande { font-size: 1.15rem; }
-    .pgo.grande .pgo-quien, .pgo.grande .pgo-gris, .pgo.grande .pgo-ok { font-size: 0.9rem; }
+    .pgo.grande .pgo-quien, .pgo.grande .pgo-gris, .pgo.grande .pgo-ok { font-size: 0.78em; }
+    .pgo-burb.nuevo { outline: 3px solid #22c55e; }
+    .pgo-nuevo { background: #22c55e; color: #fff; font-size: 0.85em; font-weight: 800; border-radius: 6px; padding: 0 6px; margin-left: 6px; }
     .pgo.grande .pgo-msgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); align-items: start; align-content: start; gap: 12px; }
     .pgo.grande .pgo-dia { grid-column: 1 / -1; justify-self: center; }
     .pgo.grande .pgo-burb { max-width: 100%; align-self: start; }
@@ -206,6 +207,16 @@
     [Parameter] public EventCallback OnSoltar { get; set; }
     /// <summary>Avisa cuántos pedidos quedan sin cargar (para la barrita de arriba).</summary>
     [Parameter] public EventCallback<int> OnSinCargar { get; set; }
+    /// <summary>Tamaño de la letra de los pedidos (1 = normal). Lo maneja A− / A+.</summary>
+    [Parameter] public double Escala { get; set; } = 1;
+    /// <summary>Pedido nuevo que entra mientras está abierta: borde verde + NUEVO por 10 min y un ding.</summary>
+    [Parameter] public bool AvisarNuevos { get; set; }
+    [Parameter] public bool Sonido { get; set; } = true;
+
+    private HashSet<int>? vistos;
+    private readonly Dictionary<int, DateTime> nuevosAt = new();
+    private bool EsNuevo(ApiClient.PedidoGrupoDto p)
+        => AvisarNuevos && nuevosAt.TryGetValue(p.Id, out var t) && DateTime.UtcNow - t < TimeSpan.FromMinutes(10);
 
     private const int DiasVentas = 5;
     private static readonly System.Globalization.CultureInfo Ar = new("es-AR");
@@ -239,11 +250,26 @@
             if (e is null) return;
             var max = e.Pedidos.Count == 0 ? 0 : e.Pedidos.Max(p => p.Partes.Max(x => x.Id));
             if (max != ultimoMax) { bajar = true; ultimoMax = max; }
+            // Los que ya estaban al abrir no cuentan como nuevos; los que entran después, sí.
+            if (vistos is null) vistos = e.Pedidos.Select(p => p.Id).ToHashSet();
+            else
+            {
+                var llegaron = e.Pedidos.Where(p => !vistos.Contains(p.Id)).ToList();
+                foreach (var p in llegaron) { vistos.Add(p.Id); nuevosAt[p.Id] = DateTime.UtcNow; }
+                if (AvisarNuevos && Sonido && llegaron.Any(p => p.Estado is null))
+                    try { await JS.InvokeVoidAsync("playMeliDing"); } catch { }
+            }
             estado = e;
             if (e.SinCargar != ultimoSinCargar) { ultimoSinCargar = e.SinCargar; await OnSinCargar.InvokeAsync(e.SinCargar); }
             StateHasChanged();
         }
         finally { ocupado = false; }
+    }
+
+    private double escalaAnt = 1;
+    protected override void OnParametersSet()
+    {
+        if (Escala != escalaAnt) { escalaAnt = Escala; bajar = true; }   // letra más grande: volver a lo último
     }
 
     protected override async Task OnAfterRenderAsync(bool first)

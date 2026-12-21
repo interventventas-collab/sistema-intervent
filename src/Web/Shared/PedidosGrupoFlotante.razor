@@ -1,0 +1,101 @@
+@* 21/12/2026 — Marco flotante de "Pedidos de Osmar" (PedidosGrupoVentana adentro), igual en Nueva venta y en la pantalla
+   de armado del depósito. Barra verde con: A− / A+ (letra), ⤢ (grande/chica), — (achicar a pastilla) y ✕ si se puede cerrar.
+   Letra, tamaño y achicado quedan guardados en ESA computadora (localStorage), por lugar ("venta" / "armado"). *@
+@using Web.Services
+@inject Microsoft.JSInterop.IJSRuntime JS
+
+@if (cerrado)
+{
+    <button type="button" class="pgf-pill @Lugar" @onclick="Abrir" title="Ver los pedidos del grupo de WhatsApp">📦 Pedidos Osmar@(sinCargar > 0 ? $" · {sinCargar}" : "")</button>
+}
+@* Cerrada sigue montada (escondida) para que la pastilla tenga el número al día. *@
+    <div class="pgf @Lugar @(grande ? "grande" : "") @(min ? "min" : "")" style="@(cerrado ? "display:none" : "")">
+        <div class="pgf-bar">
+            <span class="pgf-title" @onclick="() => { if (min) CambiarMin(); }">📦 Pedidos de Osmar@(sinCargar > 0 ? $" · {sinCargar} sin cargar" : "")</span>
+            <div class="pgf-acc">
+                @if (!min)
+                {
+                    <button type="button" class="pgf-btn" @onclick="() => CambiarLetra(-1)" title="Letra más chica" disabled="@(paso <= MinPaso)">A−</button>
+                    <button type="button" class="pgf-btn" @onclick="() => CambiarLetra(1)" title="Letra más grande" disabled="@(paso >= MaxPaso)">A+</button>
+                    <button type="button" class="pgf-btn" @onclick="CambiarGrande" title="@(grande ? "Volver a chica" : "Agrandar la ventanita")">@(grande ? "⤡" : "⤢")</button>
+                }
+                <button type="button" class="pgf-btn" @onclick="CambiarMin" title="@(min ? "Abrir" : "Achicar")">@(min ? "▢" : "—")</button>
+                @if (PuedeCerrar)
+                {
+                    <button type="button" class="pgf-btn" @onclick="Cerrar" title="Cerrar (queda la pastilla abajo)">✕</button>
+                }
+            </div>
+        </div>
+        <div class="pgf-body" style="@(min ? "display:none" : "")">
+            <PedidosGrupoVentana @ref="ventana" Modo="@Modo" CargandoId="CargandoId" OnCargar="OnCargar" OnSoltar="OnSoltar"
+                                 OnSinCargar="n => sinCargar = n" Escala="@Escala" AvisarNuevos="AvisarNuevos" />
+        </div>
+    </div>
+
+<style>
+    .pgf { position: fixed; z-index: 9050; width: 360px; height: 470px; display: flex; flex-direction: column;
+        background: #fff; border-radius: 14px; overflow: hidden; box-shadow: 0 12px 34px rgba(0,0,0,0.28); }
+    .pgf.min { height: auto; }
+    .pgf-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; background: #0b7a4b; color: #fff; padding: 6px 10px; flex: none; }
+    .pgf-title { font-weight: 800; font-size: 0.82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pgf.min .pgf-title { cursor: pointer; }
+    .pgf-acc { display: flex; gap: 4px; flex: none; }
+    .pgf-btn { background: rgba(255,255,255,0.18); border: none; color: #fff; border-radius: 6px; min-width: 26px; height: 24px; padding: 0 5px;
+        cursor: pointer; font-size: 0.74rem; font-weight: 700; line-height: 1; display: flex; align-items: center; justify-content: center; }
+    .pgf-btn:hover:not(:disabled) { background: rgba(255,255,255,0.34); }
+    .pgf-btn:disabled { opacity: 0.4; cursor: default; }
+    .pgf-body { flex: 1; min-height: 0; }
+    .pgf-pill { position: fixed; z-index: 9050; border: none; border-radius: 999px; background: #0b7a4b; color: #fff; font-weight: 800;
+        font-size: 0.82rem; padding: 8px 14px; cursor: pointer; box-shadow: 0 8px 22px rgba(0,0,0,0.25); }
+    /* Nueva venta: abajo a la derecha (donde estaba el chat del cliente). */
+    .pgf.venta, .pgf-pill.venta { right: 18px; bottom: 18px; }
+    .pgf.venta { max-height: calc(100vh - 400px); min-height: 240px; }
+    .pgf.venta.min { min-height: 0; }
+    .pgf.venta.grande { width: 560px; height: calc(100vh - 330px); max-height: none; }   /* sin tapar el Resumen / Emitir de arriba */
+    /* Pantalla de armado: abajo, entre las tarjetas y la columna de la derecha. */
+    .pgf.armado, .pgf-pill.armado { right: 392px; bottom: 14px; }
+    .pgf.armado { width: 420px; max-height: calc(100vh - 170px); }
+    .pgf.armado.grande { width: 640px; height: calc(100vh - 150px); }
+    @@media (max-width: 1100px) { .pgf.armado, .pgf-pill.armado { right: 14px; } }
+    @@media (max-width: 700px) { .pgf.armado { width: calc(100vw - 28px); } }
+</style>
+
+@code {
+    /// <summary>"venta" o "deposito" (lo que se ve adentro).</summary>
+    [Parameter] public string Modo { get; set; } = "deposito";
+    /// <summary>Dónde va y con qué nombre guarda sus preferencias: "venta" o "armado".</summary>
+    [Parameter] public string Lugar { get; set; } = "venta";
+    [Parameter] public bool PuedeCerrar { get; set; }
+    [Parameter] public bool AvisarNuevos { get; set; }
+    [Parameter] public int? CargandoId { get; set; }
+    [Parameter] public EventCallback<ApiClient.PedidoGrupoDto> OnCargar { get; set; }
+    [Parameter] public EventCallback OnSoltar { get; set; }
+
+    private const int MinPaso = -2, MaxPaso = 5;
+    private PedidosGrupoVentana? ventana;
+    private int sinCargar, paso;
+    private bool grande, min, cerrado;
+    private double Escala => 1 + paso * 0.12;
+    private string Clave(string q) => $"pgo.{Lugar}.{q}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            paso = int.TryParse(await JS.InvokeAsync<string?>("localStorage.getItem", Clave("letra")), out var p) ? Math.Clamp(p, MinPaso, MaxPaso) : 0;
+            grande = await JS.InvokeAsync<string?>("localStorage.getItem", Clave("grande")) == "1";
+            min = await JS.InvokeAsync<string?>("localStorage.getItem", Clave("min")) == "1";
+            cerrado = PuedeCerrar && await JS.InvokeAsync<string?>("localStorage.getItem", Clave("cerrado")) == "1";
+        }
+        catch { }
+    }
+
+    public async Task Refrescar() { if (ventana is not null) await ventana.Refrescar(); }
+
+    private async Task Guardar(string q, string v) { try { await JS.InvokeVoidAsync("localStorage.setItem", Clave(q), v); } catch { } }
+    private Task CambiarLetra(int d) { paso = Math.Clamp(paso + d, MinPaso, MaxPaso); return Guardar("letra", paso.ToString()); }
+    private Task CambiarGrande() { grande = !grande; return Guardar("grande", grande ? "1" : "0"); }
+    private Task CambiarMin() { min = !min; return Guardar("min", min ? "1" : "0"); }
+    private Task Cerrar() { cerrado = true; return Guardar("cerrado", "1"); }
+    private Task Abrir() { cerrado = false; min = false; return Task.WhenAll(Guardar("cerrado", "0"), Guardar("min", "0")); }
+}
