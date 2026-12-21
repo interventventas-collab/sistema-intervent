@@ -65,7 +65,11 @@ public class CafeClienteDto
     public bool OtrosMovimientos { get; set; }
     /// <summary>2026-12-01: 0 = compró · 1 = no compró pero tiene alquileres/cobranzas/máquinas ·
     /// 2 = nunca tuvo nada (casi siempre viene de la migración).</summary>
-    public int GrupoActividad => Compras > 0 ? 0 : (Alquileres > 0 || OtrosMovimientos) ? 1 : 2;
+    /// 21/12/2026: un cliente cargado en los últimos 14 días cuenta como 1 aunque no tenga nada todavía,
+    /// así no queda escondido en "Sin comprobantes" recién creado (caso Galfrascoli).
+    public int GrupoActividad => Compras > 0 ? 0 : (Alquileres > 0 || OtrosMovimientos || EsNuevo) ? 1 : 2;
+    /// <summary>21/12/2026: cargado hace menos de 14 días (CreatedAt viene en UTC).</summary>
+    public bool EsNuevo => CreatedAt > DateTime.UtcNow.AddDays(-14);
     /// <summary>2026-12-01: "7 compras · última hace 6 días" / "sin compras · 2 alquileres" / "nunca compró".</summary>
     public string ResumenCompras
     {
