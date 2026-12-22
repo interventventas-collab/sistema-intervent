@@ -327,6 +327,14 @@
     .nvx-lista tr.nvx-reemp > td { background: #eff6ff !important; box-shadow: inset 0 2px 0 #3b82f6, inset 0 -2px 0 #3b82f6; }
     .nvx-lista tr.nvx-flash > td { animation: nvxFlash 1.8s ease-out; }
     @@keyframes nvxFlash { 0% { background: #bbf7d0; } 100% { background: transparent; } }
+    /* 22/12/2026: renglón SUGERIDO por el pedido del grupo: no es de la venta hasta tocar ✓ Aceptar. */
+    .nvx-lista tr.nvx-sug > td { background: #fef9c3 !important; border-top: 1px dashed #d97706; border-bottom: 1px dashed #d97706; vertical-align: middle; }
+    .nvx-sug-dice { font-size: 0.78rem; color: #6b7280; margin-top: 2px; }
+    .nvx-sug-op { border: 1px solid #d1d5db; background: #fff; border-radius: 6px; padding: 0.2rem 0.55rem; margin: 2px 4px 2px 0; font: inherit; cursor: pointer; text-align: left; }
+    .nvx-sug-op:hover { border-color: #16a34a; background: #f0fdf4; }
+    .nvx-sug-ok { border: 1px solid #15803d; background: #16a34a; color: #fff; border-radius: 6px; padding: 0.35rem 0.8rem; font: inherit; font-weight: 700; cursor: pointer; }
+    .nvx-sug-ok:disabled { background: #e5e7eb; border-color: #d1d5db; color: #9ca3af; cursor: default; }
+    .nvx-sug-no { border: 1px solid #d1d5db; background: #fff; color: #374151; border-radius: 6px; padding: 0.35rem 0.7rem; font: inherit; cursor: pointer; margin-left: 6px; }
     .nvx-cambiar { border: 1px solid #cbd5e1; background: #fff; color: #475569; border-radius: 5px; font-size: 0.95rem; font-weight: 700; padding: 0 0.4rem; cursor: pointer; line-height: 1.4; }
     .nvx-cambiar:hover { border-color: #3b82f6; color: #1d4ed8; background: #eff6ff; }
     .nvx-reemp-aviso { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.5rem; padding: 0.4rem 0.7rem; border: 1.5px solid #3b82f6; background: #eff6ff; color: #1e3a8a; border-radius: 8px; font-size: 0.85rem; }
@@ -1839,7 +1847,7 @@
 {
     @* Mientras hay un panel abierto (cliente, entrega, notas…) se esconde: esos paneles flotan abajo y quedaban tapados. *@
     <PedidosGrupoFlotante @ref="pgoRef" Lugar="venta" Modo="venta" PuedeCerrar="true" CargandoIds="pedidoGrupoIds" Oculta="@(nvNueva && nvPanel is not null)"
-                          OnCargar="CargarPedidoGrupoAsync" OnSoltar="SoltarPedidoGrupo" />
+                          OnCargar="CargarPedidoGrupoAsync" OnSoltar="SoltarPedidoGrupo" PuedeSugerir="@(nvNueva && editingVentaId is null)" />
 }
 @if (MostrarChatCliente && showForm && formModalMode != "MINIMIZADO")
 {
@@ -3232,7 +3240,7 @@
                         <div class="table-responsive nvx-lista" style="margin-top: 0.5rem;">
                             <table class="data-table" style="font-size: 0.85rem;">
                                 <thead><tr><th class="nvx-n">#</th><th style="width: 70px; text-align: right;">Cant.</th><th style="width: 130px;">Formato</th><th>Producto</th><th style="width: 130px; text-align: right;">P. Unit.</th><th style="width: 90px; text-align: right;">Desc %</th><th style="width: 140px; text-align: right;">Subtotal</th><th style="width: 70px;"></th></tr></thead>
-                                <tbody>@NvFilasVacias(0)</tbody>
+                                <tbody>@NvFilasSugeridas @NvFilasVacias(nvSug.Count)</tbody>
                             </table>
                         </div>
                     }
@@ -3696,7 +3704,7 @@
                                             </td>
                                         </tr>
                                     }
-                                    @if (nvNueva) { @NvFilasVacias(nvNro) }
+                                    @if (nvNueva) { @NvFilasSugeridas @NvFilasVacias(nvNro + nvSug.Count) }
                                 </tbody>
                             </table>
                         </div>
@@ -6919,7 +6927,7 @@
         {
             <div class="nvx-osm">
                 <PedidosGrupoFlotante @ref="pgoRef" Lugar="venta" Modo="venta" Fija="true" CargandoIds="pedidoGrupoIds"
-                                      OnCargar="CargarPedidoGrupoAsync" OnSoltar="SoltarPedidoGrupo" />
+                                      OnCargar="CargarPedidoGrupoAsync" OnSoltar="SoltarPedidoGrupo" PuedeSugerir="@(nvNueva && editingVentaId is null)" />
             </div>
         }
         <div class="nvx-tils">
@@ -11593,6 +11601,7 @@
         waChatConv = null; waChatSugerida = null; waChatAbierto = false;
         waChatMinimizado = false; waChatClienteDetectado = 0; _waConvsCache = null;
         pedidoGrupoIds = new(); pedidoGrupoTipo = null;
+        nvSug.Clear(); nvSugiriendo = false; nvSugVuelta++;
     }
 
     // ===== 21/12/2026: Pedidos de Osmar (grupo de WhatsApp) =====
@@ -11603,6 +11612,134 @@
     private PedidosGrupoFlotante? pgoRef;
 
     private async Task CargarPedidoGrupoAsync(ApiClient.PedidoGrupoCarga carga)
+    {
+        if (carga.Pedidos.Any(p => !pedidoGrupoIds.Contains(p.Id))) await PonerPedidoGrupoAsync(carga);
+        if (carga.Sugerir && editingVentaId is null) await SugerirRenglonesAsync(carga.Pedidos.Select(p => p.Id).ToList());
+    }
+
+    // ===== 22/12/2026: renglones SUGERIDOS. Van aparte de formItems: no suman, no se guardan ni se emiten hasta aceptarlos. =====
+    private class RenglonSugerido
+    {
+        public int MensajeId; public string Texto = ""; public int Cantidad = 1; public string Formato = ""; public string? Molienda;
+        public int ProductoId; public List<int> Opciones = new(); public string Buscar = ""; public bool Buscando;
+    }
+    private readonly List<RenglonSugerido> nvSug = new();
+    private bool nvSugiriendo;
+    private int nvSugVuelta;   // cambia al cerrar o empezar otra venta: lo que llegue tarde se descarta
+
+    private async Task SugerirRenglonesAsync(List<int> ids)
+    {
+        if (nvSugiriendo) return;
+        nvSugiriendo = true; var vuelta = nvSugVuelta;
+        StateHasChanged();
+        var r = await Api.PedidosGrupoSugerirAsync(ids, formClienteId);
+        if (vuelta != nvSugVuelta) return;
+        nvSugiriendo = false;
+        if (r is null) { ToastService.Error("No pude leer el pedido. Probá de nuevo o cargalo a mano"); return; }
+        nvSug.RemoveAll(s => ids.Contains(s.MensajeId));
+        foreach (var x in r.Renglones.Where(x => pedidoGrupoIds.Contains(x.MensajeId)))
+        {
+            var s = new RenglonSugerido { MensajeId = x.MensajeId, Texto = x.Texto, Cantidad = Math.Max(1, x.Cantidad), Formato = x.Formato ?? "", Molienda = x.Molienda,
+                Opciones = x.Opciones.Where(id => productos?.Any(p => p.Id == id && p.IsActive) == true).ToList() };
+            if (x.Seguro && s.Opciones.Count > 0) ElegirSugerido(s, s.Opciones[0]);
+            nvSug.Add(s);
+        }
+        if (r.Aviso is not null) ToastService.Warning(r.Aviso);
+        StateHasChanged();
+    }
+
+    /// <summary>Pone el producto en el renglón sugerido. Si el formato no existe para ese producto, el de siempre de la ficha.</summary>
+    private void ElegirSugerido(RenglonSugerido s, int productoId)
+    {
+        s.ProductoId = productoId; s.Buscando = false; s.Buscar = "";
+        if (!FormatoOpcionesLinea(productoId).Any(o => o.Value == s.Formato))
+            s.Formato = FormatoInicialProducto(productos?.FirstOrDefault(p => p.Id == productoId));
+    }
+
+    private async Task AceptarSugerido(RenglonSugerido s)
+    {
+        var p = productos?.FirstOrDefault(x => x.Id == s.ProductoId);
+        if (p is null || s.Cantidad < 1 || !nvSug.Remove(s)) return;
+        var esCafe = p.Categoria == "CAFE";
+        var envase = !esCafe ? "" : EnvaseFijoDe(p.Id) ?? (s.Formato is "MEDIO" or "CUARTO" ? "DOY_PACK" : "NEGRO");
+        var molienda = esCafe ? MoliendaFijaDe(p.Id) ?? s.Molienda ?? DefaultMolienda(p.Id) : null;
+        nvReemplazoIdx = null;   // si estaba cambiando un renglón, el aceptado no lo pisa
+        formItems.Add(new CafeCotizarItemRequest
+        {
+            ProductoId = p.Id, Formato = s.Formato, Cantidad = s.Cantidad, Molienda = molienda,
+            EsDoyPack = envase == "DOY_PACK", EsEnvasePlateado = envase == "PLATEADO"
+        });
+        _ = Api.PedidosGrupoAprenderAsync(s.Texto, formClienteId, p.Id, s.Formato, molienda);   // si falla, solo no se acuerda
+        await Cotizar();
+    }
+
+    /// <summary>true (y avisa) si quedan sugeridos sin aceptar ni sacar.</summary>
+    private bool FrenarPorSugeridos()
+    {
+        if (nvSug.Count == 0 && !nvSugiriendo) return false;
+        formError = nvSugiriendo ? "Esperá: todavía estoy leyendo el pedido"
+            : nvSug.Count == 1 ? "Queda 1 renglón sugerido: aceptalo o sacalo" : $"Quedan {nvSug.Count} renglones sugeridos: aceptalos o sacalos";
+        ToastService.Warning(formError);
+        return true;
+    }
+
+    private RenderFragment NvFilasSugeridas => __builder =>
+    {
+        @if (nvSugiriendo)
+        {
+            <tr class="nvx-sug"><td class="nvx-n">✨</td><td colspan="7">Leyendo el pedido…</td></tr>
+        }
+        @foreach (var sg in nvSug)
+        {
+            var s = sg; var prod = productos?.FirstOrDefault(x => x.Id == s.ProductoId);
+            <tr class="nvx-sug" @key="s">
+                <td class="nvx-n">?</td>
+                <td style="text-align: right;"><input class="form-input" type="number" min="1" step="1" @bind="s.Cantidad" style="width: 70px; text-align: right; padding: 0.25rem 0.4rem; font-size: 0.9rem; font-weight: 700;" /></td>
+                <td>
+                    @if (prod is not null)
+                    {
+                        <span class="nvx-fmt"><select class="form-input" @bind="s.Formato">
+                            @foreach (var o in FormatoOpcionesLinea(prod.Id)) { <option value="@o.Value">@o.Label</option> }
+                        </select></span>
+                    }
+                </td>
+                <td>
+                    @if (prod is not null && !s.Buscando)
+                    {
+                        <span style="font-weight: 600;">@prod.Nombre</span> <span class="nvx-sug-dice">@prod.Sku@(prod.Categoria == "CAFE" ? " · " + (MoliendaFijaDe(prod.Id) ?? s.Molienda ?? "EN GRANOS").ToLowerInvariant() : "")</span>
+                        <button type="button" class="nvx-cambiar" title="No es este: elegir otro" @onclick="() => s.Buscando = true">⇄</button>
+                    }
+                    else
+                    {
+                        <div>
+                            <b>¿Cuál es?</b>
+                            @foreach (var op in s.Opciones.Select(id => productos?.FirstOrDefault(x => x.Id == id)).OfType<CafeProductoDto>())
+                            {
+                                <button type="button" class="nvx-sug-op" title="@op.Sku" @onclick="() => ElegirSugerido(s, op.Id)">@op.Nombre</button>
+                            }
+                            <input class="form-input" placeholder="buscar otro…" @bind="s.Buscar" @bind:event="oninput" autocomplete="off" style="width: 160px; display: inline-block; padding: 0.2rem 0.5rem; font-size: 0.85rem;" />
+                            @if (s.Buscar.Trim().Length >= 2)
+                            {
+                                <div>
+                                    @foreach (var op in ProductosMatching(s.Buscar).Take(6))
+                                    {
+                                        <button type="button" class="nvx-sug-op" title="@op.Sku" @onclick="() => ElegirSugerido(s, op.Id)">@op.Nombre</button>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                    <div class="nvx-sug-dice">Escribieron: “@s.Texto”</div>
+                </td>
+                <td colspan="4" style="text-align: right; white-space: nowrap;">
+                    <button type="button" class="nvx-sug-ok" disabled="@(prod is null || s.Buscando || s.Cantidad < 1)" @onclick="() => AceptarSugerido(s)">✓ Aceptar</button>
+                    <button type="button" class="nvx-sug-no" @onclick="() => nvSug.Remove(s)">✕ Sacar</button>
+                </td>
+            </tr>
+        }
+    };
+
+    private async Task PonerPedidoGrupoAsync(ApiClient.PedidoGrupoCarga carga)
     {
         var ids = carga.Pedidos.Select(p => p.Id).ToList();
         // Editando una venta que ya existe: queda asociada en el acto.
@@ -11645,6 +11782,7 @@
     private void SoltarPedidoGrupo(int id)
     {
         pedidoGrupoIds = pedidoGrupoIds.Where(x => x != id).ToList();
+        nvSug.RemoveAll(s => s.MensajeId == id);
         if (pedidoGrupoIds.Count == 0) pedidoGrupoTipo = null;
     }
 
@@ -13958,6 +14096,7 @@
     /// irreversible. Si está EDITANDO una venta existente ("Guardar cambios"), guarda directo.</summary>
     private void ConfirmarEmision()
     {
+        if (FrenarPorSugeridos()) return;
         if (formItems.Count == 0) { formError = "Agregá al menos un producto"; return; }
         if (cotizacion?.TodoOk != true) { formError = "Hay items con stock insuficiente o inválidos"; return; }
         if (FaltanDatosCf) { AbrirCfModal(true); return; }
@@ -14188,6 +14327,7 @@
     private async Task Save()
     {
         formError = null;
+        if (FrenarPorSugeridos()) return;
         ActualizarFechaSiCambioElDia();
         if (formItems.Count == 0) { formError = "Agregá al menos un producto"; return; }
         if (cotizacion?.TodoOk != true) { formError = "Hay items con stock insuficiente o inválidos"; return; }

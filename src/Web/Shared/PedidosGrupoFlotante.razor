@@ -30,7 +30,7 @@
             </div>
         </div>
         <div class="pgf-body" style="@(min ? "display:none" : "")">
-            <PedidosGrupoVentana @ref="ventana" Modo="@Modo" CargandoIds="CargandoIds" OnCargar="OnCargar" OnSoltar="OnSoltar"
+            <PedidosGrupoVentana @ref="ventana" Modo="@Modo" CargandoIds="CargandoIds" OnCargar="OnCargar" PuedeSugerir="PuedeSugerir" OnSoltar="OnSoltar"
                                  OnSinCargar="n => sinCargar = n" Escala="@Escala" AvisarNuevos="AvisarNuevos" />
         </div>
     </div>
@@ -83,6 +83,8 @@
     [Parameter] public bool Fija { get; set; }
     [Parameter] public IReadOnlyCollection<int>? CargandoIds { get; set; }
     [Parameter] public EventCallback<ApiClient.PedidoGrupoCarga> OnCargar { get; set; }
+    /// <summary>Muestra el botón ✨ Sugerir (renglones para aceptar uno por uno en la planilla).</summary>
+    [Parameter] public bool PuedeSugerir { get; set; }
     [Parameter] public EventCallback<int> OnSoltar { get; set; }
 
     private const int MinPaso = -2, MaxPaso = 5;

@@ -110,6 +110,10 @@
                         {
                             <div class="pgo-cargando">✍ Lo estás cargando en esta venta: al <b>Emitir</b> queda cargada y se pone 💻
                                 <button type="button" class="pgo-link" @onclick="() => OnSoltar.InvokeAsync(p.Id)">soltar</button>
+                                @if (PuedeSugerir)
+                                {
+                                    <div class="pgo-acc"><button type="button" class="pgo-b" title="Lee el mensaje y pone los renglones para que aceptes uno por uno" @onclick="() => OnCargar.InvokeAsync(new(new() { p }, null, true))">✨ Sugerir renglones</button></div>
+                                }
                             </div>
                         }
                         else
@@ -147,6 +151,10 @@
                                     @if (Modo == "venta")
                                     {
                                         <button type="button" class="pgo-b p" @onclick="() => Cargar(new() { p })" title="Al emitir esta venta, el mensaje queda cargado">@TextoCargar</button>
+                                        @if (PuedeSugerir)
+                                        {
+                                            <button type="button" class="pgo-b" @onclick="() => Cargar(new() { p }, true)" title="Lo carga en esta venta y pone los renglones para que aceptes uno por uno">✨ Sugerir</button>
+                                        }
                                     }
                                     <button type="button" class="pgo-b" @onclick="() => AbrirElegir(p.Id)" title="Ya se cargó por otro lado: elegí la venta">🔗 Ya está cargada</button>
                                     <button type="button" class="pgo-link" @onclick="() => NoEsPedido(p)" title="Es charla, no un pedido: deja de contar como sin cargar">no es pedido</button>
@@ -179,6 +187,10 @@
                 @if (Modo == "venta")
                 {
                     <button type="button" class="pgo-b p" @onclick="() => Cargar(sel)">@TextoCargar</button>
+                    @if (PuedeSugerir)
+                    {
+                        <button type="button" class="pgo-b" @onclick="() => Cargar(sel, true)" title="Los carga en esta venta y pone los renglones para que aceptes uno por uno">✨ Sugerir</button>
+                    }
                 }
                 <button type="button" class="pgo-b" @onclick="() => AbrirElegir(0)">🔗 Ya @(sel.Count == 1 ? "está cargado" : "están cargados")</button>
             </div>
@@ -288,6 +300,7 @@
     /// <summary>Los mensajes que se están cargando en la venta abierta (modo venta).</summary>
     [Parameter] public IReadOnlyCollection<int>? CargandoIds { get; set; }
     [Parameter] public EventCallback<ApiClient.PedidoGrupoCarga> OnCargar { get; set; }
+    [Parameter] public bool PuedeSugerir { get; set; }
     /// <summary>Saca ese mensaje (su id) de la venta abierta.</summary>
     [Parameter] public EventCallback<int> OnSoltar { get; set; }
 
@@ -306,13 +319,13 @@
     private ApiClient.PedidoGrupoClienteDto? ClienteDe(ApiClient.PedidoGrupoDto p)
         => sinCliente.Contains(p.Id) ? null : clienteElegido.GetValueOrDefault(p.Id) ?? (p.ClienteSeguro ? p.Clientes?.FirstOrDefault() : null);
 
-    private async Task Cargar(List<ApiClient.PedidoGrupoDto> ps)
+    private async Task Cargar(List<ApiClient.PedidoGrupoDto> ps, bool sugerir = false)
     {
         var cs = ps.Select(ClienteDe).OfType<ApiClient.PedidoGrupoClienteDto>().DistinctBy(c => c.Id).ToList();
         if (cs.Count > 1) Toast.Warning($"Los mensajes parecen de clientes distintos ({string.Join(" y ", cs.Select(c => c.Nombre))}): elegí vos el cliente");
         foreach (var p in ps) elegidos.Remove(p.Id);
         eligiendo = null;
-        await OnCargar.InvokeAsync(new(ps, cs.Count == 1 ? cs[0] : null));
+        await OnCargar.InvokeAsync(new(ps, cs.Count == 1 ? cs[0] : null, sugerir));
     }
 
     private RenderFragment ElegirVenta(List<ApiClient.PedidoGrupoDto> ps) => @<div class="pgo-elegir">

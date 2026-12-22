@@ -9916,3 +9916,17 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'IX_PedidosGrupo_Cuando')
     CREATE INDEX IX_PedidosGrupo_Cuando ON Ventas_PedidosGrupo(Cuando);
 GO
+-- 22/12/2026: botón "Sugerir" de los pedidos del grupo: qué producto se aceptó para cada forma de escribirlo.
+-- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente.
+IF OBJECT_ID('Ventas_PedidosGrupoAprendido','U') IS NULL
+CREATE TABLE Ventas_PedidosGrupoAprendido (
+    Id INT IDENTITY(1,1) PRIMARY KEY,
+    Clave NVARCHAR(200) NOT NULL,
+    ClienteId INT NOT NULL,
+    ProductoId INT NOT NULL,
+    Formato NVARCHAR(20) NOT NULL,
+    Molienda NVARCHAR(40) NULL,
+    UpdatedAt DATETIME2 NOT NULL,
+    CONSTRAINT UX_PedidosGrupoAprendido UNIQUE (Clave, ClienteId)
+);
+GO
