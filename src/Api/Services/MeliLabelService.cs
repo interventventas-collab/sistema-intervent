@@ -53,7 +53,7 @@ public class MeliLabelService
             .Where(o => o.ShippingId != null && shipmentIds.Contains(o.ShippingId.Value))
             .Select(o => new
             {
-                ShipId = o.ShippingId!.Value, o.MeliAccountId, EsMe1 = o.ShippingMode == "me1",
+                ShipId = o.ShippingId!.Value, o.MeliAccountId, o.BuyerNickname, EsMe1 = o.ShippingMode == "me1",
                 EsFlex = o.LogisticType == "self_service",
                 // 2026-11-25: MeLi solo da la etiqueta mientras el envío está listo para despachar.
                 YaSalio = o.ShippingStatus == "shipped" || o.ShippingStatus == "delivered" || o.ShippingStatus == "not_delivered",
@@ -120,7 +120,12 @@ public class MeliLabelService
                     // El estado guardado estaba atrasado: ya salió y el sistema no se había enterado.
                     if (err == YaSalioMsg)
                         await RecuperarAsync(account, tanda.ToList(), flexDelGrupo, esTermica, zpl, piezas, errores);
-                    else errores.Add($"{account.Nickname}{(tandas.Count > 1 ? $" (envío {tanda[0]})" : "")}: {err}");
+                    else
+                    {
+                        // 2026-12-22: decir de quién es la que no salió, no solo el número.
+                        var quien = tanda.Length == 1 ? grupo.First(x => x.ShipId == tanda[0]).BuyerNickname : null;
+                        errores.Add($"{account.Nickname}{(tanda.Length == 1 ? $" · {quien} (envío {tanda[0]})" : "")}: {err}");
+                    }
                     continue;
                 }
 
@@ -343,6 +348,8 @@ public class MeliLabelService
             var cuerpo = await resp.Content.ReadAsStringAsync();
             if (cuerpo.Contains("NOT_PRINTABLE_STATUS") && System.Text.RegularExpressions.Regex.IsMatch(cuerpo, @"status is (shipped|delivered|not_delivered)"))
                 return (null, YaSalioMsg);
+            if (cuerpo.Contains("NOT_PRINTABLE_STATUS") && System.Text.RegularExpressions.Regex.IsMatch(cuerpo, @"status is (pending|handling)"))
+                return (null, "MercadoLibre todavía no habilitó la etiqueta (en espera).");
             var hint = ((int)resp.StatusCode) switch
             {
                 404 => "el envio no tiene etiqueta disponible.",

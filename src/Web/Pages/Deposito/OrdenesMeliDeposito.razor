@@ -144,6 +144,12 @@
     {
         <button class="btn btn-secondary btn-sm" @onclick="TildarSinImprimir">Tildar las @ParaImprimir.Count sin imprimir</button>
     }
+    @* 2026-12-22: cuántas de cada cuenta y cuántas esperan a que MeLi habilite la etiqueta. *@
+    @if (cuentas.Count > 0)
+    {
+        <span class="om-gris">Para imprimir: @PorCuenta(Filtradas.Where(o => o.NumeroEnvio.HasValue && !o.EtiquetaImpresa && !o.EnEspera && o.EstadoClave == "despachar"))
+            @if (Filtradas.Any(o => o.EnEspera)) { <text> — En espera: @PorCuenta(Filtradas.Where(o => o.EnEspera))</text> }</span>
+    }
 </div>
 
 @if (escaneadaFuera is not null)
@@ -186,7 +192,7 @@ else
     private RenderFragment Fila(MeliDepoOrden o) => __builder =>
     {
         fichas.TryGetValue(o.Numero, out var f);
-        var puedeImprimir = o.NumeroEnvio.HasValue && o.EstadoClave != "cancelada";
+        var puedeImprimir = o.NumeroEnvio.HasValue && o.EstadoClave != "cancelada" && !o.EnEspera;
         <div class="om-fila @(resaltada == o.Numero ? "resaltada" : "")" id="@($"fila-{o.Numero}")">
             <div class="tilde">
                 @if (puedeImprimir)
@@ -287,7 +293,11 @@ else
             <div class="impr">
                 <a href="/deposito/plano?meli=@o.Numero" target="_blank" style="display:inline-block;text-decoration:none;font-size:.8rem;font-weight:700;color:#b91c1c;margin-bottom:4px"
                    title="Ver en el depósito: el plano con un globito arriba de cada estante donde está cada producto de esta venta">📍 Dónde está</a>
-                @if (puedeImprimir)
+                @if (o.EnEspera)
+                {
+                    <BotonEtiquetaMeli EnEspera="true" ParaDia="@o.EntregaEsperaAr" />
+                }
+                else if (puedeImprimir)
                 {
                     <BotonEtiquetaMeli Impresa="@o.EtiquetaImpresa" ImpresaAt="@o.EtiquetaImpresaAt"
                                        Pendiente="@(o.EstadoClave == "despachar")" OnImprimir="() => Imprimir(o.NumeroEnvio!.Value)" />
@@ -313,8 +323,12 @@ else
     private readonly HashSet<long> tildadas = new();
 
     private List<long> ParaImprimir => Filtradas
-        .Where(o => o.NumeroEnvio.HasValue && !o.EtiquetaImpresa && o.EstadoClave == "despachar")
+        .Where(o => o.NumeroEnvio.HasValue && !o.EtiquetaImpresa && !o.EnEspera && o.EstadoClave == "despachar")
         .Select(o => o.NumeroEnvio!.Value).Distinct().ToList();
+
+    private string PorCuenta(IEnumerable<MeliDepoOrden> l) => string.Join(" · ", cuentas
+        .Where(c => cuenta is null || c.Id == cuenta)
+        .Select(c => $"{c.Nombre.Replace("TIENDA ", "", StringComparison.OrdinalIgnoreCase)} {l.Count(o => o.Cuenta == c.Nombre)}"));
 
     private async Task ElegirFormato(string f)
     {
@@ -337,20 +351,7 @@ else
     /// no tiene ninguno de los dos programas, baja el .txt.
     /// El resto de los formatos abre el PDF en otra pestaña.
     /// </summary>
-    private async Task AbrirEtiqueta(string url)
-    {
-        if (etiquetaFormato == "termica")
-        {
-            string r;
-            try { r = await JS.InvokeAsync<string>("zebraImprimir", url); } catch { r = "sin-zebra"; }
-            if (r == "ok") { ToastService.Success("Etiqueta enviada a la impresora"); return; }
-            if (r.StartsWith("error:")) { ToastService.Error(r[6..]); return; }
-            ToastService.Warning("No encontré el programa de la impresora (Zebra Browser Print o QZ Tray) en esta compu: te bajo el archivo .txt");
-            await JS.InvokeVoidAsync("zebraBajar", url);
-            return;
-        }
-        await JS.InvokeVoidAsync("window.open", url, "_blank");
-    }
+    private Task AbrirEtiqueta(string url) => EtiquetaImpresora.AbrirAsync(JS, ToastService, url, etiquetaFormato);
 
     /// <summary>A los pocos segundos vuelve a traer la lista para que la impresorita pase a verde con la hora.</summary>
     private async Task RefrescarLuego()

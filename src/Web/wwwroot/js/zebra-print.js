@@ -9,7 +9,7 @@
 // nosotros por el certificado de /api/qz/certificado (se carga una vez en su Site Manager) y cada
 // impresion va firmada por /api/qz/firmar.
 //
-// window.zebraImprimir(url) -> "ok" | "sin-zebra" (ni Browser Print ni QZ Tray: bajar el .txt)
+// window.zebraImprimir(url) -> "ok" | "ok-aviso:<texto>" (salieron algunas, otras no) | "sin-zebra" (ni Browser Print ni QZ Tray: bajar el .txt)
 //                              | "error:<texto>" (la API no devolvio etiqueta, etc.)
 (function () {
     var BASES = ["https://localhost:9101", "http://localhost:9100"];
@@ -79,7 +79,9 @@
             var p = tmp.querySelector("p");
             return { error: "error:" + (p ? p.textContent : "MercadoLibre no devolvio la etiqueta.") };
         }
-        return { zpl: zpl };
+        // 2026-12-22: salieron algunas y otras no (la API lo dice en esta cabecera).
+        var av = resp.headers.get("X-Etiquetas-Aviso");
+        return { zpl: zpl, fin: av ? "ok-aviso:" + decodeURIComponent(av) : "ok", nombre: (/filename="?([^";]+)/.exec(resp.headers.get("Content-Disposition") || "") || [])[1] };
     }
 
     window.zebraImprimir = async function (url) {
@@ -93,7 +95,7 @@
                 var impresora = await qzImpresora();
                 if (!impresora) return "error:QZ Tray no encontró ninguna impresora en esta compu.";
                 await qz.print(qz.configs.create(impresora), [{ type: "raw", format: "command", flavor: "plain", data: t.zpl }]);
-                return "ok";
+                return t.fin;
             } catch (e) {
                 return "error:QZ Tray no pudo imprimir: " + (e && e.message ? e.message : e);
             }
@@ -109,11 +111,25 @@
             body: JSON.stringify({ device: z.dev, data: zpl })
         }), 15000);
         if (!w.ok) return "error:La Zebra no acepto la etiqueta (" + w.status + ").";
-        return "ok";
+        return r.fin;
     };
 
     // Sin Zebra: bajar el .txt con un link (una ventana nueva la bloquearia el navegador, porque ya
     // pasaron unos segundos desde el clic buscando la impresora).
+    // Baja el .txt y devuelve lo mismo que zebraImprimir: "ok" | "ok-aviso:<texto>" | "error:<texto>".
+    window.zebraBajarEtiquetas = async function (url) {
+        var t = await traerZpl(url);
+        if (t.error) return t.error;
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([t.zpl], { type: "text/plain" }));
+        a.download = t.nombre || "etiquetas.txt";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+        return t.fin;
+    };
+
     window.zebraBajar = function (url) {
         var a = document.createElement("a");
         a.href = url;
