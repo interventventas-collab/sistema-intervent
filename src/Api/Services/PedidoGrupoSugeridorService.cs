@@ -66,7 +66,8 @@ public class PedidoGrupoSugeridorService
         {
             var de = sabidos[l.R!.Clave].OrderByDescending(a => a.UpdatedAt).ToList();
             var a = de.FirstOrDefault(x => x.ClienteId == clienteId) ?? (de.Select(x => x.ProductoId).Distinct().Count() == 1 ? de[0] : null);
-            if (a is not null) l.S = new(l.MensajeId, l.Texto, l.R.Cantidad, l.R.Formato ?? a.Formato, a.Molienda, new() { a.ProductoId }, true);
+            if (a is not null) l.S = new(l.MensajeId, l.Texto, l.R.Cantidad, l.R.Formato ?? a.Formato, a.ClienteId == clienteId ? a.Molienda : null,   // la molienda es costumbre de cada cliente
+                 new() { a.ProductoId }, true);
             else l.Parecidos = PedidoGrupoProductos.Buscar(l.R, prods.Values, compro, 12);
         }
 
