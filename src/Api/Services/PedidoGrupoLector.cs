@@ -102,7 +102,7 @@ public static partial class PedidoGrupoLector
     }
 
     /// <summary>Iguales, o con una sola letra de diferencia si la palabra es larga (Echeverria / Echeveria).</summary>
-    private static bool Parecidas(string a, string b)
+    internal static bool Parecidas(string a, string b)
     {
         if (a == b) return true;
         if (a.Length < 6 || b.Length < 6 || Math.Abs(a.Length - b.Length) > 1 || a[0] != b[0]) return false;

@@ -115,4 +115,19 @@ public class PedidosGrupoController : ControllerBase
         await _db.SaveChangesAsync();
         return Ok();
     }
+
+    public record SugerirRequest(List<int> Ids, int ClienteId);
+    public record AprenderRequest(string Texto, int ClienteId, int ProductoId, string Formato, string? Molienda);
+
+    /// <summary>22/12/2026: renglones sugeridos para esos mensajes. No carga nada: se aceptan de a uno en Nueva venta.</summary>
+    [HttpPost("sugerir")]
+    public async Task<IActionResult> Sugerir([FromBody] SugerirRequest r, [FromServices] PedidoGrupoSugeridorService sug)
+        => Ok(await sug.SugerirAsync((r.Ids ?? new()).Distinct().Take(20).ToList(), r.ClienteId, HttpContext.RequestAborted));
+
+    [HttpPost("aprender")]
+    public async Task<IActionResult> Aprender([FromBody] AprenderRequest r, [FromServices] PedidoGrupoSugeridorService sug)
+    {
+        await sug.AprenderAsync(r.Texto ?? "", r.ClienteId, r.ProductoId, r.Formato ?? "", r.Molienda);
+        return Ok();
+    }
 }

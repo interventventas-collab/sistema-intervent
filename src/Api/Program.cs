@@ -473,6 +473,7 @@ builder.Services.AddSingleton<GastosGrupoService>(); // 16/12/2026 gastos del gr
 builder.Services.AddHostedService<GastosGrupoAutoService>(); // 17/12/2026 lo lee solo cada 1 hora (8 a 21)
 builder.Services.AddSingleton<PedidosGrupoService>(); // 21/12/2026 grupo de pedidos (Osmar) en Nueva venta y Depósito
 builder.Services.AddHostedService(sp => sp.GetRequiredService<PedidosGrupoService>());
+builder.Services.AddScoped<PedidoGrupoSugeridorService>(); // 22/12/2026 botón Sugerir: mensaje del grupo → renglones para aceptar
 builder.Services.AddScoped<FileStorageService>();
 builder.Services.AddScoped<BackupService>();
 builder.Services.AddScoped<VaultService>();
