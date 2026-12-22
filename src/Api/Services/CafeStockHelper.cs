@@ -17,6 +17,56 @@ namespace Api.Services;
 /// </summary>
 public static class CafeStockHelper
 {
+    /// <summary>2026-12-22: cambia stock "tomando turno". Bloquea las filas de los productos, relee el stock
+    /// REAL de la base, ejecuta el cambio y guarda, todo en una transacción. Si dos ventas del mismo producto
+    /// entran juntas, la segunda espera a la primera y descuenta sobre el número ya actualizado.
+    /// (Antes las dos leían el mismo stock y una pisaba a la otra: 21/12, 3 ventas de 6 cajas descontaron 12.)
+    /// El cambio puede ejecutarse más de una vez si la base pide reintentar: no contar cosas adentro.</summary>
+    public static async Task CambiarStockEnTurnoAsync(AppDbContext db, IEnumerable<CafeProducto> productos,
+        Func<Task> cambio, CancellationToken ct = default)
+    {
+        // Siempre en el mismo orden, para que dos ventas con los mismos productos no se traben entre sí.
+        var prods = productos.GroupBy(p => p.Id).Select(g => g.First()).OrderBy(p => p.Id).ToList();
+        try
+        {
+            await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                DescartarCambiosDeStock(db);   // si es un reintento, no arrastrar lo del intento anterior
+                await using var tx = await db.Database.BeginTransactionAsync(ct);
+                foreach (var p in prods)
+                {
+                    await db.Database.ExecuteSqlInterpolatedAsync(
+                        $"SELECT Id FROM Cafe_Productos WITH (UPDLOCK, ROWLOCK) WHERE Id = {p.Id}", ct);
+                    await db.Entry(p).ReloadAsync(ct);
+                    foreach (var dep in db.ChangeTracker.Entries<CafeStockPorDeposito>().Where(e => e.Entity.ProductoId == p.Id).ToList())
+                        await dep.ReloadAsync(ct);
+                }
+                await cambio();
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+            });
+        }
+        catch
+        {
+            DescartarCambiosDeStock(db);       // que un cambio fallido no se cuele en el próximo guardado
+            throw;
+        }
+    }
+
+    private static void DescartarCambiosDeStock(AppDbContext db)
+    {
+        foreach (var e in db.ChangeTracker.Entries()
+                     .Where(e => e.Entity is CafeProducto or CafeStockPorDeposito or StockMovimiento).ToList())
+        {
+            if (e.State == EntityState.Added) e.State = EntityState.Detached;
+            else if (e.State == EntityState.Modified)
+            {
+                e.CurrentValues.SetValues(e.OriginalValues);
+                e.State = EntityState.Unchanged;
+            }
+        }
+    }
+
     /// <summary>Sincroniza Cafe_StockPorDeposito[producto, depDefault] con los valores actuales
     /// de Cafe_Productos.StockUnidades / StockGramos. Si no existe la fila, la crea.
     /// El caller es responsable de llamar SaveChangesAsync después.

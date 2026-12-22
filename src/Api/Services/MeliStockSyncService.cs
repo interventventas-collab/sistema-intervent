@@ -221,57 +221,61 @@ public class MeliStockSyncService
                     continue;
                 }
 
-                foreach (var (prod, cant, formato) in toDiscount)
+                // 2026-12-22: tomando turno por producto, y guardando venta por venta (ver CambiarStockEnTurnoAsync).
+                await Api.Services.CafeStockHelper.CambiarStockEnTurnoAsync(_db, toDiscount.Select(t => t.prod), async () =>
                 {
-                    if (string.Equals(prod.Categoria, "CAFE", StringComparison.OrdinalIgnoreCase))
+                    foreach (var (prod, cant, formato) in toDiscount)
                     {
-                        var gramos = (formato ?? "1KG").ToUpperInvariant() switch
+                        if (string.Equals(prod.Categoria, "CAFE", StringComparison.OrdinalIgnoreCase))
                         {
-                            "1KG" => 1000m,
-                            "MEDIO" => 500m,
-                            "CUARTO" => 250m,
-                            _ => 1000m  // fallback razonable si no hay formato
-                        };
-                        var gramosADescontar = gramos * cant * ord.Quantity;
+                            var gramos = (formato ?? "1KG").ToUpperInvariant() switch
+                            {
+                                "1KG" => 1000m,
+                                "MEDIO" => 500m,
+                                "CUARTO" => 250m,
+                                _ => 1000m  // fallback razonable si no hay formato
+                            };
+                            var gramosADescontar = gramos * cant * ord.Quantity;
 
-                        // 2026-05-29: Full desenlazado. El branch esFull se eliminó porque
-                        // las órdenes Full se cortan con `continue` antes de entrar al loop.
-                        prod.StockGramos -= gramosADescontar;
-                        // Historial: registro el cambio para auditoría
-                        var unidadesEquiv = (int)Math.Round(gramosADescontar);
-                        var antes = (int)Math.Round(prod.StockGramos + gramosADescontar);
-                        var despues = (int)Math.Round(prod.StockGramos);
-                        await _stockLogger.LogAsync(prod.Id, "VENTA_MELI", antes, despues,
-                            comentario: $"Orden MeLi #{ord.MeliOrderId} · {cant}x{(formato ?? "1KG")} · {unidadesEquiv}g",
-                            saveChanges: false);
-                        prod.StockChangedAt = DateTime.UtcNow;
-                        await Api.Services.CafeStockHelper.SyncStockPorDepositoAsync(_db, prod);
-                        // Stock base cambió → republicar las pubs que dependen de este producto.
-                        productosTocadosParaPush.Add(prod.Id);
-                        descCafe++;
-                    }
-                    else
-                    {
-                        var mult = 1m;
-                        if (string.Equals(formato, "BULTO", StringComparison.OrdinalIgnoreCase)
-                            && prod.UxB.HasValue && prod.UxB.Value > 0)
-                            mult = prod.UxB.Value;
-                        var unidades = (int)Math.Round(mult * cant * ord.Quantity);
+                            // 2026-05-29: Full desenlazado. El branch esFull se eliminó porque
+                            // las órdenes Full se cortan con `continue` antes de entrar al loop.
+                            prod.StockGramos -= gramosADescontar;
+                            // Historial: registro el cambio para auditoría
+                            var unidadesEquiv = (int)Math.Round(gramosADescontar);
+                            var antes = (int)Math.Round(prod.StockGramos + gramosADescontar);
+                            var despues = (int)Math.Round(prod.StockGramos);
+                            await _stockLogger.LogAsync(prod.Id, "VENTA_MELI", antes, despues,
+                                comentario: $"Orden MeLi #{ord.MeliOrderId} · {cant}x{(formato ?? "1KG")} · {unidadesEquiv}g",
+                                saveChanges: false);
+                            prod.StockChangedAt = DateTime.UtcNow;
+                            await Api.Services.CafeStockHelper.SyncStockPorDepositoAsync(_db, prod);
+                        }
+                        else
+                        {
+                            var mult = 1m;
+                            if (string.Equals(formato, "BULTO", StringComparison.OrdinalIgnoreCase)
+                                && prod.UxB.HasValue && prod.UxB.Value > 0)
+                                mult = prod.UxB.Value;
+                            var unidades = (int)Math.Round(mult * cant * ord.Quantity);
 
-                        // 2026-05-29: Full desenlazado. El branch esFull se eliminó porque
-                        // las órdenes Full se cortan con `continue` antes de entrar al loop.
-                        var antes = prod.StockUnidades;
-                        prod.StockUnidades -= unidades;
-                        // Historial
-                        await _stockLogger.LogAsync(prod.Id, "VENTA_MELI", antes, prod.StockUnidades,
-                            comentario: $"Orden MeLi #{ord.MeliOrderId} · {cant}x{(formato ?? "U")} · -{unidades}u",
-                            saveChanges: false);
-                        prod.StockChangedAt = DateTime.UtcNow;
-                        await Api.Services.CafeStockHelper.SyncStockPorDepositoAsync(_db, prod);
-                        // Stock base cambió → republicar las pubs que dependen de este producto.
-                        productosTocadosParaPush.Add(prod.Id);
-                        descOtros++;
+                            // 2026-05-29: Full desenlazado. El branch esFull se eliminó porque
+                            // las órdenes Full se cortan con `continue` antes de entrar al loop.
+                            var antes = prod.StockUnidades;
+                            prod.StockUnidades -= unidades;
+                            // Historial
+                            await _stockLogger.LogAsync(prod.Id, "VENTA_MELI", antes, prod.StockUnidades,
+                                comentario: $"Orden MeLi #{ord.MeliOrderId} · {cant}x{(formato ?? "U")} · -{unidades}u",
+                                saveChanges: false);
+                            prod.StockChangedAt = DateTime.UtcNow;
+                            await Api.Services.CafeStockHelper.SyncStockPorDepositoAsync(_db, prod);
+                        }
                     }
+                });
+                foreach (var (prod, _, _) in toDiscount)
+                {
+                    // Stock base cambió → republicar las pubs que dependen de este producto.
+                    productosTocadosParaPush.Add(prod.Id);
+                    if (string.Equals(prod.Categoria, "CAFE", StringComparison.OrdinalIgnoreCase)) descCafe++; else descOtros++;
                 }
 
                 // StockDiscounted ya quedó en true por el claim atómico al inicio del loop.
@@ -396,29 +400,32 @@ public class MeliStockSyncService
                     var actual = esCafe ? (int)Math.Round(prod.StockGramos) : prod.StockUnidades;
                     await _stockLogger.LogAsync(prod.Id, "CANCELACION", actual, actual,
                         comentario: $"Orden MeLi #{orderId} cancelada sin despachar · NO se sumó: el stock se corrigió a mano después de la venta",
-                        saveChanges: false);
+                        saveChanges: true);
                     saltadas++;
                     continue;
                 }
 
-                int antes, despues;
-                if (esCafe)
+                await Api.Services.CafeStockHelper.CambiarStockEnTurnoAsync(_db, new[] { prod }, async () =>
                 {
-                    antes = (int)Math.Round(prod.StockGramos);
-                    prod.StockGramos += cantidad;
-                    despues = (int)Math.Round(prod.StockGramos);
-                }
-                else
-                {
-                    antes = prod.StockUnidades;
-                    prod.StockUnidades += cantidad;
-                    despues = prod.StockUnidades;
-                }
-                prod.StockChangedAt = DateTime.UtcNow;
-                await _stockLogger.LogAsync(prod.Id, "CANCELACION", antes, despues,
-                    comentario: $"Orden MeLi #{orderId} cancelada sin despachar · +{cantidad}{unidad} vuelven al stock",
-                    saveChanges: false);
-                await Api.Services.CafeStockHelper.SyncStockPorDepositoAsync(_db, prod, ct);
+                    int antes, despues;
+                    if (esCafe)
+                    {
+                        antes = (int)Math.Round(prod.StockGramos);
+                        prod.StockGramos += cantidad;
+                        despues = (int)Math.Round(prod.StockGramos);
+                    }
+                    else
+                    {
+                        antes = prod.StockUnidades;
+                        prod.StockUnidades += cantidad;
+                        despues = prod.StockUnidades;
+                    }
+                    prod.StockChangedAt = DateTime.UtcNow;
+                    await _stockLogger.LogAsync(prod.Id, "CANCELACION", antes, despues,
+                        comentario: $"Orden MeLi #{orderId} cancelada sin despachar · +{cantidad}{unidad} vuelven al stock",
+                        saveChanges: false);
+                    await Api.Services.CafeStockHelper.SyncStockPorDepositoAsync(_db, prod, ct);
+                }, ct);
                 productosTocados.Add(prod.Id);
                 repuestas++;
             }
