@@ -24,6 +24,10 @@ public class MeliDepoOrden
     public bool EtiquetaImpresa { get; set; }
     /// <summary>Primera impresion (UTC), si se sabe.</summary>
     public DateTime? EtiquetaImpresaAt { get; set; }
+    /// <summary>2026-12-22: MeLi todavía no habilitó la etiqueta: no se puede imprimir.</summary>
+    public bool EnEspera { get; set; }
+    /// <summary>Día de entrega de una en espera, si MeLi ya lo dice (hora argentina).</summary>
+    public DateTime? EntregaEsperaAr { get; set; }
     public DateTime Fecha { get; set; }
     public string Cuenta { get; set; } = "";
     public string Comprador { get; set; } = "";

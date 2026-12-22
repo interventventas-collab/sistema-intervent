@@ -2,6 +2,14 @@
    Ordenes y en Deposito -> Ordenes MeLi. Verde = ya impresa (con hora y hace cuanto), naranja =
    pendiente de impresion. Si no corresponde ninguno (cancelada, etc.) queda gris sin texto. *@
 
+@if (EnEspera)
+{
+    <div class="bem">
+        <span class="bem-txt" style="color:#6b7280;"><b>⏳ En espera</b><br />MercadoLibre todavía no habilitó la etiqueta</span>
+        @if (ParaDia.HasValue) { <span class="bem-cuando" style="white-space:normal;">para entregar el @ParaDia.Value.ToString("dd/MM")</span> }
+    </div>
+    return;
+}
 <div class="bem">
     <button class="bem-btn @Clase" title="@Titulo" @onclick="OnImprimir" @onclick:stopPropagation="true">🖨️</button>
     @if (Impresa)
@@ -24,6 +32,9 @@
     [Parameter] public DateTime? ImpresaAt { get; set; }
     /// <summary>true si el envio todavia tiene que despacharse (muestra "pendiente" si no esta impresa).</summary>
     [Parameter] public bool Pendiente { get; set; }
+    /// <summary>2026-12-22: MeLi todavía no la habilitó: sin botón, solo el aviso.</summary>
+    [Parameter] public bool EnEspera { get; set; }
+    [Parameter] public DateTime? ParaDia { get; set; }
     [Parameter] public EventCallback OnImprimir { get; set; }
 
     private string Clase => Impresa ? "ok" : Pendiente ? "pend" : "";

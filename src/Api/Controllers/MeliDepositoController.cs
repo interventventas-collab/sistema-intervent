@@ -93,6 +93,8 @@ public class MeliDepositoController : ControllerBase
                     numeroEnvio = tipo.Clave == "full" ? null : p.ShippingId,
                     etiquetaImpresa = EtiquetaImpresa(p.ShippingStatus, p.ShippingSubstatus) || g.Any(x => x.EtiquetaImpresaAt != null),
                     etiquetaImpresaAt = g.Min(x => x.EtiquetaImpresaAt),
+                    enEspera = est.Clave == "despachar" && g.All(x => x.EtiquetaImpresaAt == null)
+                        && EtiquetaEnEspera(p.ShippingStatus, p.ShippingSubstatus, p.ShippingMode, p.LogisticType),
                     fecha = p.DateCreated,
                     cuenta = nickCuenta.TryGetValue(p.MeliAccountId, out var nk) ? nk : "",
                     comprador = p.BuyerNickname,
@@ -131,7 +133,7 @@ public class MeliDepositoController : ControllerBase
                 .Select(s => new
                 {
                     s.MeliShipmentId, s.ReceiverName, s.StreetName, s.StreetNumber, s.AddressLine, s.City, s.ZipCode,
-                    s.DateShipped, s.DateDelivered, s.InternalStatus, s.RepartidorAsignadoId,
+                    s.DateShipped, s.DateDelivered, s.EstimatedDeliveryLimit, s.InternalStatus, s.RepartidorAsignadoId,
                     s.EntregadoPorRepartidorId, s.EntregadoPorRepartidorAt
                 })
                 .ToListAsync())
@@ -158,13 +160,14 @@ public class MeliDepositoController : ControllerBase
                     : !string.IsNullOrWhiteSpace(d.StreetName) ? $"{d.StreetName} {d.StreetNumber}".Trim() : d.AddressLine;
                 return new
                 {
-                    g.numero, g.numeroVenta, g.numeroEnvio, g.etiquetaImpresa, g.etiquetaImpresaAt, g.fecha, g.cuenta,
+                    g.numero, g.numeroVenta, g.numeroEnvio, g.etiquetaImpresa, g.etiquetaImpresaAt, g.enEspera, g.fecha, g.cuenta,
                     g.comprador, g.tipo, g.tipoClave, g.estado, g.estadoClave, g.unidades, g.productos,
                     destinatario = d?.ReceiverName,
                     direccion = calle,
                     localidad = d?.City,
                     cp = d?.ZipCode,
                     impresaAr = Ar(g.etiquetaImpresaAt),
+                    entregaEsperaAr = g.enEspera ? Ar(d?.EstimatedDeliveryLimit) : null,
                     salioAr = Ar(d?.DateShipped),
                     entregadaAr = Ar(d?.EntregadoPorRepartidorAt ?? d?.DateDelivered),
                     enRuta = d?.InternalStatus == "en_ruta",
@@ -665,6 +668,14 @@ public class MeliDepositoController : ControllerBase
     private static bool EtiquetaImpresa(string? status, string? substatus) =>
         status is "shipped" or "delivered" or "not_delivered"
         || (status == "ready_to_ship" && substatus is not (null or "ready_to_print" or "invoice_pending" or "buffered"));
+
+    /// <summary>
+    /// 2026-12-22: MeLi todavía no habilitó la etiqueta ("buffered" = en espera). No se puede imprimir.
+    /// Los ME1 no entran: su etiqueta la hacemos nosotros. Full tampoco lleva etiqueta nuestra.
+    /// </summary>
+    private static bool EtiquetaEnEspera(string? status, string? substatus, string? mode, string? logisticType) =>
+        mode != "me1" && logisticType != "fulfillment"
+        && (status == "pending" || substatus is "buffered" or "invoice_pending");
 
     private static (string Clave, string Etiqueta) TipoEnvio(string? logisticType, string? shippingMode)
         => (logisticType?.ToLowerInvariant()) switch

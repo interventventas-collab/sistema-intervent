@@ -57,12 +57,24 @@ public class MeliShipmentsController : ControllerBase
         }
 
         var baseNombre = idArr.Length == 1 ? $"etiqueta-{idArr[0]}" : $"etiquetas-{idArr.Length}";
+        // 2026-12-22: salieron algunas y otras no. Antes no se avisaba y parecía que habían salido todas.
+        var aviso = string.IsNullOrWhiteSpace(r.Error) ? null : "Ojo, no salieron todas. " + r.Error;
         if (r.EsZpl)
         {
+            if (aviso is not null) Response.Headers["X-Etiquetas-Aviso"] = Uri.EscapeDataString(aviso);
             // Termica: se descarga el .txt para la Zebra, igual que desde MeLi.
             Response.Headers["Content-Disposition"] = $"attachment; filename=\"{baseNombre}.txt\"";
             return File(r.Pdf, "text/plain; charset=utf-8");
         }
+        if (aviso is not null)
+            // El PDF se abre en otra pestaña: el aviso va arriba y el PDF abajo.
+            return Content("<!doctype html><html lang='es'><head><meta charset='utf-8'><title>Etiquetas</title></head>" +
+                "<body style='margin:0;display:flex;flex-direction:column;height:100vh;font-family:system-ui,sans-serif;'>" +
+                $"<div style='background:#fef3c7;color:#92400e;padding:.8rem 1.2rem;font-weight:600;'>⚠ {System.Net.WebUtility.HtmlEncode(aviso)}</div>" +
+                "<iframe id='p' style='flex:1;border:0;'></iframe><script>" +
+                $"var b=atob('{Convert.ToBase64String(r.Pdf)}'),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);" +
+                "document.getElementById('p').src=URL.createObjectURL(new Blob([a],{type:'application/pdf'}));" +
+                "</script></body></html>", "text/html; charset=utf-8");
         Response.Headers["Content-Disposition"] = $"inline; filename=\"{baseNombre}.pdf\"";
         return File(r.Pdf, "application/pdf");
     }

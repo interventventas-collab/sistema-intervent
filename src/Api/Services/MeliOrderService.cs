@@ -718,14 +718,18 @@ public class MeliOrderService
         // 2026-06-15: solo ready_to_print — lo único que MeLi considera "etiqueta a imprimir"
         var subEstadosPreDespacho = new[] { "ready_to_print" };
         var desde = DateTime.UtcNow.AddDays(-Math.Max(1, dias));
+        // 2026-12-22: también las "en espera" (MeLi todavía no habilitó la etiqueta), por si se pierde
+        // el aviso de MeLi cuando la habilita. Pueden esperar más de una semana: se miran 30 días.
+        var enEspera = new[] { "buffered", "invoice_pending" };
+        var desdeEspera = DateTime.UtcNow.AddDays(-30);
 
         // Cargar órdenes pendientes con sus cuentas (las que el cálculo de reserva considera "reservadas")
         var pendientes = await _db.MeliOrders
             .Where(o => o.Status == "paid"
-                     && o.DateCreated >= desde
                      && o.LogisticType != "fulfillment"
                      && o.ShippingSubstatus != null
-                     && subEstadosPreDespacho.Contains(o.ShippingSubstatus))
+                     && ((o.DateCreated >= desde && subEstadosPreDespacho.Contains(o.ShippingSubstatus))
+                         || (o.DateCreated >= desdeEspera && enEspera.Contains(o.ShippingSubstatus))))
             .Select(o => new { o.MeliOrderId, o.MeliAccountId })
             .ToListAsync();
 

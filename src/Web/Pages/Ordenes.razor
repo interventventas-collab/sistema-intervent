@@ -342,6 +342,12 @@
                                         @if (gShip.HasValue)
                                         {
                                             <div class="etiqueta-acciones" @onclick:stopPropagation="true">
+                                                @if (EnEspera(group.Orders))
+                                                {
+                                                    <BotonEtiquetaMeli EnEspera="true" />
+                                                }
+                                                else
+                                                {
                                                 <label class="etiqueta-check" title="Seleccionar para imprimir en lote">
                                                     <input type="checkbox"
                                                            checked="@etiquetaSeleccionadas.Contains(gShip.Value)"
@@ -349,6 +355,7 @@
                                                 </label>
                                                 <BotonEtiquetaMeli Impresa="@EtiquetaImpresa(group.Orders)" ImpresaAt="@group.Orders.Min(o => o.EtiquetaImpresaAt)"
                                                                    Pendiente="@PorDespachar(gFirst)" OnImprimir="() => ImprimirEtiqueta(gShip.Value)" />
+                                                }
                                             </div>
                                         }
                                     </td>
@@ -434,6 +441,12 @@
                                         {
                                             var oShip = order.ShippingId.Value;
                                             <div class="etiqueta-acciones" @onclick:stopPropagation="true">
+                                                @if (EnEspera(new[] { order }))
+                                                {
+                                                    <BotonEtiquetaMeli EnEspera="true" />
+                                                }
+                                                else
+                                                {
                                                 <label class="etiqueta-check" title="Seleccionar para imprimir en lote">
                                                     <input type="checkbox"
                                                            checked="@etiquetaSeleccionadas.Contains(oShip)"
@@ -441,6 +454,7 @@
                                                 </label>
                                                 <BotonEtiquetaMeli Impresa="@EtiquetaImpresa(new[] { order })" ImpresaAt="@order.EtiquetaImpresaAt"
                                                                    Pendiente="@PorDespachar(order)" OnImprimir="() => ImprimirEtiqueta(oShip)" />
+                                                }
                                             </div>
                                         }
                                     </td>
@@ -1617,6 +1631,11 @@
         || o.ShippingStatus is "shipped" or "delivered" or "not_delivered"
         || (o.ShippingStatus == "ready_to_ship" && o.ShippingSubstatus is not (null or "ready_to_print" or "invoice_pending" or "buffered")));
 
+    /// <summary>2026-12-22: MeLi todavía no habilitó la etiqueta (misma regla que MeliDepositoController). Los ME1 no: la hacemos nosotros.</summary>
+    private static bool EnEspera(IEnumerable<MeliOrderDto> os) => !EtiquetaImpresa(os) && os.Any(o =>
+        PorDespachar(o) && o.ShippingMode != "me1"
+        && (o.ShippingStatus == "pending" || o.ShippingSubstatus is "buffered" or "invoice_pending"));
+
     private static bool PorDespachar(MeliOrderDto o) =>
         o.Status != "cancelled" && o.ShippingStatus is "ready_to_ship" or "handling" or "pending";
 
@@ -1633,20 +1652,7 @@
     /// no tiene ninguno de los dos programas, baja el .txt.
     /// El resto de los formatos abre el PDF en otra pestaña.
     /// </summary>
-    private async Task AbrirEtiqueta(string url)
-    {
-        if (etiquetaFormato == "termica")
-        {
-            string r;
-            try { r = await JS.InvokeAsync<string>("zebraImprimir", url); } catch { r = "sin-zebra"; }
-            if (r == "ok") { ToastService.Success("Etiqueta enviada a la impresora"); return; }
-            if (r.StartsWith("error:")) { ToastService.Error(r[6..]); return; }
-            ToastService.Warning("No encontré el programa de la impresora (Zebra Browser Print o QZ Tray) en esta compu: te bajo el archivo .txt");
-            await JS.InvokeVoidAsync("zebraBajar", url);
-            return;
-        }
-        await JS.InvokeVoidAsync("window.open", url, "_blank");
-    }
+    private Task AbrirEtiqueta(string url) => EtiquetaImpresora.AbrirAsync(JS, ToastService, url, etiquetaFormato);
 
     /// <summary>
     /// 2026-09-24: a los pocos segundos de imprimir vuelve a traer las ordenes SIN el cartel de
