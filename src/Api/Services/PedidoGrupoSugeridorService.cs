@@ -11,6 +11,9 @@ namespace Api.Services;
 /// (solo recibe el texto del pedido y una lista corta de productos, sin nombres de clientes de la base) → parecido de palabras.</summary>
 public class PedidoGrupoSugeridorService
 {
+    /// <summary>La IA cobra por consulta: APAGADA salvo que el dueño la pida (AppSettings "pedidos.sugerir_ia" = "1").
+    /// Apagada no sale nada a internet: solo lo ya aceptado antes y el parecido de palabras.</summary>
+    public const string KeyIa = "pedidos.sugerir_ia";
     private const string Modelo = "claude-opus-5-6";
     private static readonly string[] Formatos = { "1KG", "MEDIO", "CUARTO", "UNIT", "BULTO", "" };
     private static readonly string[] Moliendas = { "EN GRANOS", "MOLIDO FILTRO", "MOLIDO EXPRESS", "MOLIDO MOKA", "MOLIDO BODUM",
@@ -69,7 +72,7 @@ public class PedidoGrupoSugeridorService
 
         // 2) Lo que falta, a la inteligencia artificial. Si no está o falla, sigue con el parecido.
         string? aviso = null;
-        if (lineas.Any(l => l.S is null))
+        if (lineas.Any(l => l.S is null) && await _db.AppSettings.AnyAsync(s => s.Key == KeyIa && s.Value == "1", ct))
         {
             try
             {
