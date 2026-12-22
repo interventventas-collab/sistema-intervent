@@ -23,6 +23,10 @@ public static partial class PedidoGrupoLector
     [GeneratedRegex(@"\b(carga|cargar|entrega|entregar|entregan|paga|pago|cobra|cobrar|abona|importante|gracias|urgente)\b")]
     private static partial Regex Aviso();
 
+    // Renglón que SOLO dice cómo o cuándo va ("Radar miércoles o jueves"): no es el cliente. "Santo Domingo 450" sí puede serlo.
+    [GeneratedRegex(@"^(?:(?:radar|retira|retiran|transporte|envio|reparto|flete|lunes|martes|miercoles|jueves|viernes|sabado|domingo|hoy|manana|pasado|semana|proxima|proximo|a|o|y|u|e|el|la|para|por|de|en|am|pm|tarde|temprano|mediodia|sin|falta)(?: |$))+$")]
+    private static partial Regex SoloCuando();
+
     private static readonly HashSet<string> Comunes = new()
     { "srl", "sas", "calle", "avenida", "del", "las", "los", "para", "con", "por", "esquina", "local", "piso", "dto", "depto",
       "pedido", "cliente", "hoy", "alq", "bar", "cafe", "cafeteria", "resto", "restaurant", "restaurante", "san", "santa", "general" };
@@ -51,7 +55,7 @@ public static partial class PedidoGrupoLector
         if (renglones.Count == 0) return Nada;
         renglones[0] = Marca().Replace(renglones[0], "");
         // El cliente va arriba: los 2 primeros renglones que no son un producto ("2 k ...") ni un aviso ("se entrega...").
-        var cabeza = renglones.Select(Plano).Where(l => l != "" && (!char.IsDigit(l[0]) || CalleConFecha().IsMatch(l)) && !Aviso().IsMatch(l)).Take(2).ToList();
+        var cabeza = renglones.Select(Plano).Where(l => l != "" && (!char.IsDigit(l[0]) || CalleConFecha().IsMatch(l)) && !Aviso().IsMatch(l) && !SoloCuando().IsMatch(l)).Take(2).ToList();
         var tels = RepetidosService.Telefonos(texto);
         var cuits = Regex.Matches(texto, @"\b\d{2}[- ]?\d{8}[- ]?\d\b").Select(m => Cuit(m.Value)).OfType<string>().ToHashSet();
 

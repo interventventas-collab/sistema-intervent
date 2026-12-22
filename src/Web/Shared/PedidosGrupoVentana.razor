@@ -110,6 +110,27 @@
                         {
                             <div class="pgo-cargando">✍ Lo estás cargando en esta venta: al <b>Emitir</b> queda cargada y se pone 💻
                                 <button type="button" class="pgo-link" @onclick="() => OnSoltar.InvokeAsync(p.Id)">soltar</button>
+                                @if (PuedeSugerir && ClienteVentaId == 0)
+                                {
+                                    <div class="pgo-sug">
+                                        @if (p.Clientes is { Count: > 0 } opc)
+                                        {
+                                            <span>¿Quién es?</span>
+                                            @foreach (var c in opc)
+                                            {
+                                                <button type="button" class="pgo-cli" title="@c.Domicilio" @onclick="() => OnCargar.InvokeAsync(new(new() { p }, c))">@c.Nombre <span class="pgo-gris">@c.Motivo</span></button>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <span class="pgo-gris">No reconocí el cliente: elegilo arriba</span>
+                                        }
+                                    </div>
+                                }
+                                else if (PuedeSugerir && p.Clientes?.FirstOrDefault(c => c.Id == ClienteVentaId) is { } es)
+                                {
+                                    <div class="pgo-sug">Cliente: <b>@es.Nombre</b> <span class="pgo-gris">@es.Motivo</span></div>
+                                }
                                 @if (PuedeSugerir)
                                 {
                                     <div class="pgo-acc"><button type="button" class="pgo-b" title="Lee el mensaje y pone los renglones para que aceptes uno por uno" @onclick="() => OnCargar.InvokeAsync(new(new() { p }, null, true))">✨ Sugerir renglones</button></div>
@@ -301,6 +322,8 @@
     [Parameter] public IReadOnlyCollection<int>? CargandoIds { get; set; }
     [Parameter] public EventCallback<ApiClient.PedidoGrupoCarga> OnCargar { get; set; }
     [Parameter] public bool PuedeSugerir { get; set; }
+    /// <summary>Cliente que ya tiene la venta (0 = ninguno): con el mensaje cargado, sin cliente, se siguen mostrando los sugeridos.</summary>
+    [Parameter] public int ClienteVentaId { get; set; }
     /// <summary>Saca ese mensaje (su id) de la venta abierta.</summary>
     [Parameter] public EventCallback<int> OnSoltar { get; set; }
 

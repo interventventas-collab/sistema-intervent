@@ -329,6 +329,8 @@
     @@keyframes nvxFlash { 0% { background: #bbf7d0; } 100% { background: transparent; } }
     /* 22/12/2026: renglón SUGERIDO por el pedido del grupo: no es de la venta hasta tocar ✓ Aceptar. */
     .nvx-lista tr.nvx-sug > td { background: #fef9c3 !important; border-top: 1px dashed #d97706; border-bottom: 1px dashed #d97706; vertical-align: middle; }
+    .nvx-sug-fila { display: flex; gap: 1.2rem; align-items: center; }   /* los botones al lado del producto: a la derecha los tapa la ventana del grupo */
+    .nvx-sug-fila > div:first-child { min-width: 360px; max-width: 520px; }
     .nvx-sug-dice { font-size: 0.78rem; color: #6b7280; margin-top: 2px; }
     .nvx-sug-op { border: 1px solid #d1d5db; background: #fff; border-radius: 6px; padding: 0.2rem 0.55rem; margin: 2px 4px 2px 0; font: inherit; cursor: pointer; text-align: left; }
     .nvx-sug-op:hover { border-color: #16a34a; background: #f0fdf4; }
@@ -1847,7 +1849,7 @@
 {
     @* Mientras hay un panel abierto (cliente, entrega, notas…) se esconde: esos paneles flotan abajo y quedaban tapados. *@
     <PedidosGrupoFlotante @ref="pgoRef" Lugar="venta" Modo="venta" PuedeCerrar="true" CargandoIds="pedidoGrupoIds" Oculta="@(nvNueva && nvPanel is not null)"
-                          OnCargar="CargarPedidoGrupoAsync" OnSoltar="SoltarPedidoGrupo" PuedeSugerir="@(nvNueva && editingVentaId is null)" />
+                          OnCargar="CargarPedidoGrupoAsync" OnSoltar="SoltarPedidoGrupo" PuedeSugerir="@(nvNueva && editingVentaId is null)" ClienteVentaId="formClienteId" />
 }
 @if (MostrarChatCliente && showForm && formModalMode != "MINIMIZADO")
 {
@@ -6927,7 +6929,7 @@
         {
             <div class="nvx-osm">
                 <PedidosGrupoFlotante @ref="pgoRef" Lugar="venta" Modo="venta" Fija="true" CargandoIds="pedidoGrupoIds"
-                                      OnCargar="CargarPedidoGrupoAsync" OnSoltar="SoltarPedidoGrupo" PuedeSugerir="@(nvNueva && editingVentaId is null)" />
+                                      OnCargar="CargarPedidoGrupoAsync" OnSoltar="SoltarPedidoGrupo" PuedeSugerir="@(nvNueva && editingVentaId is null)" ClienteVentaId="formClienteId" />
             </div>
         }
         <div class="nvx-tils">
@@ -11614,7 +11616,7 @@
 
     private async Task CargarPedidoGrupoAsync(ApiClient.PedidoGrupoCarga carga)
     {
-        if (carga.Pedidos.Any(p => !pedidoGrupoIds.Contains(p.Id))) await PonerPedidoGrupoAsync(carga);
+        if (carga.Cliente is not null || carga.Pedidos.Any(p => !pedidoGrupoIds.Contains(p.Id))) await PonerPedidoGrupoAsync(carga);
         if (carga.Sugerir && editingVentaId is null) await SugerirRenglonesAsync(carga.Pedidos.Select(p => p.Id).ToList());
     }
 
@@ -11622,6 +11624,7 @@
     private class RenglonSugerido
     {
         public int MensajeId; public string Texto = ""; public int Cantidad = 1; public string Formato = ""; public string? Molienda;
+        public string? Envase;   // null = el de siempre para ese formato
         public int ProductoId; public List<int> Opciones = new(); public string Buscar = ""; public bool Buscando;
     }
     private readonly List<RenglonSugerido> nvSug = new();
@@ -11657,13 +11660,16 @@
             s.Formato = FormatoInicialProducto(productos?.FirstOrDefault(p => p.Id == productoId));
     }
 
+    private string MoliendaSugerido(RenglonSugerido s) => MoliendaFijaDe(s.ProductoId) ?? s.Molienda ?? DefaultMolienda(s.ProductoId) ?? "";
+    private string EnvaseSugerido(RenglonSugerido s) => EnvaseFijoDe(s.ProductoId) ?? s.Envase ?? (s.Formato is "MEDIO" or "CUARTO" ? "DOY_PACK" : "NEGRO");
+
     private async Task AceptarSugerido(RenglonSugerido s)
     {
         var p = productos?.FirstOrDefault(x => x.Id == s.ProductoId);
         if (p is null || s.Cantidad < 1 || !nvSug.Remove(s)) return;
         var esCafe = p.Categoria == "CAFE";
-        var envase = !esCafe ? "" : EnvaseFijoDe(p.Id) ?? (s.Formato is "MEDIO" or "CUARTO" ? "DOY_PACK" : "NEGRO");
-        var molienda = esCafe ? MoliendaFijaDe(p.Id) ?? s.Molienda ?? DefaultMolienda(p.Id) : null;
+        var envase = esCafe ? EnvaseSugerido(s) : "";
+        var molienda = esCafe ? MoliendaSugerido(s) : null;
         nvReemplazoIdx = null;   // si estaba cambiando un renglón, el aceptado no lo pisa
         formItems.Add(new CafeCotizarItemRequest
         {
@@ -11704,11 +11710,49 @@
                         </select></span>
                     }
                 </td>
-                <td>
+                <td colspan="5">
+                    <div class="nvx-sug-fila"><div>
                     @if (prod is not null && !s.Buscando)
                     {
-                        <span style="font-weight: 600;">@prod.Nombre</span> <span class="nvx-sug-dice">@prod.Sku@(prod.Categoria == "CAFE" ? " · " + (MoliendaFijaDe(prod.Id) ?? s.Molienda ?? "EN GRANOS").ToLowerInvariant() : "")</span>
                         <button type="button" class="nvx-cambiar" title="No es este: elegir otro" @onclick="() => s.Buscando = true">⇄</button>
+                        <span style="font-family: monospace; font-size: 0.72rem; color: #1d4ed8;">@prod.Sku</span> <span style="font-weight: 600;">@prod.Nombre</span>
+                        @if (prod.Categoria == "CAFE")
+                        {
+                            <div style="display: flex; gap: 0.3rem; align-items: center; margin-top: 0.25rem; flex-wrap: wrap;">
+                                @if (MoliendaFijaDe(prod.Id) is string mf)
+                                {
+                                    <span style="font-size:0.72rem; font-weight:600; color:#374151;" title="Este café viene siempre así">@mf</span>
+                                }
+                                else
+                                {
+                                    <select class="form-input nvx-sug-mol" title="Tipo de molienda del café" value="@MoliendaSugerido(s)" @onchange="e => s.Molienda = e.Value?.ToString()"
+                                            style="font-size: 0.72rem; padding: 0.15rem 0.3rem; background: #fef3c7; border-color: #d97706; font-weight: 600; max-width: 175px;">
+                                        <option value="EN GRANOS">🫘 EN GRANOS</option>
+                                        <option value="MOLIDO FILTRO">☕ MOLIDO FILTRO</option>
+                                        <option value="MOLIDO EXPRESS">⚡ MOLIDO EXPRESS</option>
+                                        <option value="MOLIDO MOKA">☕ MOLIDO MOKA</option>
+                                        <option value="MOLIDO BODUM">☕ MOLIDO BODUM</option>
+                                        <option value="MOLIDO PRENSA FRANCESA">☕ MOLIDO PRENSA FRANCESA</option>
+                                        <option value="MOLIDO CAFETERA ITALIANA">☕ MOLIDO CAFETERA ITALIANA</option>
+                                        <option value="MOLIDO A LA TURCA">☕ MOLIDO A LA TURCA</option>
+                                        <option value="MINI EXPRESS">🔸 MINI EXPRESS</option>
+                                    </select>
+                                }
+                                @if (EnvaseFijoDe(prod.Id) is string ef)
+                                {
+                                    <span style="font-size:0.72rem; font-weight:600; color:#374151;" title="Este café viene siempre así">· @EnvaseTexto(ef)</span>
+                                }
+                                else
+                                {
+                                    <select class="form-input nvx-sug-env" title="Tipo de envase. Se refleja en el comprobante." value="@EnvaseSugerido(s)" @onchange="e => s.Envase = e.Value?.ToString()"
+                                            style="font-size:0.72rem; padding:0.15rem 0.3rem; background:#f3f4f6; border-color:#9ca3af; font-weight:600; max-width:175px;">
+                                        <option value="NEGRO">⚫ Envase negro</option>
+                                        <option value="PLATEADO">⚪ Envase plateado</option>
+                                        <option value="DOY_PACK">📦 Doy pack</option>
+                                    </select>
+                                }
+                            </div>
+                        }
                     }
                     else
                     {
@@ -11731,10 +11775,10 @@
                         </div>
                     }
                     <div class="nvx-sug-dice">Escribieron: “@s.Texto”</div>
-                </td>
-                <td colspan="4" style="text-align: right; white-space: nowrap;">
+                    </div><div style="white-space: nowrap;">
                     <button type="button" class="nvx-sug-ok" disabled="@(prod is null || s.Buscando || s.Cantidad < 1)" @onclick="() => AceptarSugerido(s)">✓ Aceptar</button>
                     <button type="button" class="nvx-sug-no" @onclick="() => nvSug.Remove(s)">✕ Sacar</button>
+                    </div></div>
                 </td>
             </tr>
         }
