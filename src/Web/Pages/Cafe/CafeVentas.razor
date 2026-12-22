@@ -473,6 +473,7 @@
         .nv-main.nvx:has(.nvx-past.osm) .nvx-pie .nvx-panel.nvx-panel-env { right: 352px; }
         .nvx-past.osm .nvx-osm { flex: 1 1 0; min-height: 180px; display: flex; flex-direction: column; }
         .nvx-past.osm .nvx-nota-dep { flex: 0 0 auto; min-height: 0; z-index: 4; }
+        .nvx-past.osm .nvx-nota-cli:has(.nvx-frec) { z-index: 5; }   /* Frecuentes abierto va por encima de Nota depósito */
         .nvx-past.osm .nvx-nota-dep > .nvx-cuad { display: flex !important; flex-direction: column; min-height: 42px; max-height: 66px; padding: 5px 9px; background: #fffbea; border-color: #f0c94a; color: #854d0e; }
         .nvx-past.osm .nvx-nota-dep > .nvx-cuad:not(.nvx-lleno) > span { font-size: 0.7rem; text-align: left; line-height: 1.3; color: #a8a29e; }
         .nvx-past.osm .nvx-nota-dep > .nvx-cuad:not(.nvx-lleno) > span::after { content: " Tocá para escribir"; }
@@ -6948,9 +6949,12 @@
 
     private bool nvFrecVer;          // versión nueva: frases frecuentes desplegadas
     private void NvCerrarNota(string k) { if (nvPanel == k) nvPanel = null; }
+    // Frecuentes y la nota de depósito se abren en el mismo lugar: al abrir una se cierra la otra.
+    private void NvBotonFrecuentes() { nvFrecVer = !nvFrecVer; if (nvFrecVer && nvPanel == "dep") nvPanel = null; }
     private async Task NvEscribirNota(string k, string id)
     {
         if (nvPanel == k) { nvPanel = null; return; }   // el mismo cuadradito la cierra
+        if (k == "dep") nvFrecVer = false;
         nvPanel = k; StateHasChanged(); await Task.Delay(30);
         await FocusFieldAsync(id);
     }
@@ -6990,7 +6994,7 @@
                         }
                         @* 2026-11-17: NOTAS FRECUENTES de cada persona. Tocás una y se agrega a la nota (en otro renglón).
                            Se guardan por operador/usuario en Menu_Config Id 4; sin lista propia = "Carga Gabriel hoy". *@
-                        @if (nvNueva) { <button type="button" tabindex="-1" class="nvx-frec-b" @onclick="() => nvFrecVer = !nvFrecVer">Frecuentes @(nvFrecVer ? "▴" : "▾")</button> }
+                        @if (nvNueva) { <button type="button" tabindex="-1" class="nvx-frec-b" @onclick="NvBotonFrecuentes">Frecuentes @(nvFrecVer ? "▴" : "▾")</button> }
                         <div class="@(nvNueva ? (nvFrecVer ? "nvx-frec" : "nvx-oculto") : "nvx-contents")">
                         <div style="margin-top: 0.35rem; font-size: 0.8rem; line-height: 1.8; color: #374151;">
                             <span style="color: #9ca3af; font-size: 0.74rem; margin-right: 0.3rem;">Frecuentes:</span>

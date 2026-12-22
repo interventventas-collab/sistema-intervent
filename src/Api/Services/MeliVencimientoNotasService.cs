@@ -254,8 +254,12 @@ public class MeliVencimientoNotasService : BackgroundService
         // 2026-11-06: el costo del café está mal cargado → no se pone ganancia en ventas con café (sería un número falso).
         if (prods.Any(p => string.Equals(p.Categoria, "CAFE", StringComparison.OrdinalIgnoreCase))) return null;
         var costo = prods.Sum(p => unidades[p.Id] * p.Costo * (1 + p.IvaPct / 100m));
-        decimal? sugerido = prods.All(p => p.Pvp is > 0)
-            ? prods.Sum(p => unidades[p.Id] * p.Pvp!.Value * (p.MultiplicadorOem is > 0 ? p.MultiplicadorOem.Value : 1m))
+        // 2026-12-22: las tapas Colombraro van a costo $1 a propósito porque el precio de la caja YA incluye la tapa.
+        // Si van junto con su caja no se suma el sugerido de la tapa (antes la contaba dos veces). Tapa sola: sí cuenta.
+        var conPrecioPropio = prods.Where(p => p.Costo > 1m).ToList();
+        var paraSugerido = conPrecioPropio.Count > 0 ? conPrecioPropio : prods;
+        decimal? sugerido = paraSugerido.All(p => p.Pvp is > 0)
+            ? paraSugerido.Sum(p => unidades[p.Id] * p.Pvp!.Value * (p.MultiplicadorOem is > 0 ? p.MultiplicadorOem.Value : 1m))
             : null;
         var item = filas[0].ItemId;
         var sku = await db.MeliItems.AsNoTracking().Where(m => m.MeliItemId == item && m.Sku != null)
