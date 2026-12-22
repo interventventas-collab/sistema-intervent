@@ -1838,8 +1838,8 @@
 @if (showForm && formModalMode != "MINIMIZADO" && !NvOsmFija)
 {
     @* Mientras hay un panel abierto (cliente, entrega, notas…) se esconde: esos paneles flotan abajo y quedaban tapados. *@
-    <PedidosGrupoFlotante @ref="pgoRef" Lugar="venta" Modo="venta" PuedeCerrar="true" CargandoId="pedidoGrupoId" Oculta="@(nvNueva && nvPanel is not null)"
-                          OnCargar="CargarPedidoGrupoAsync" OnSoltar="() => pedidoGrupoId = null" />
+    <PedidosGrupoFlotante @ref="pgoRef" Lugar="venta" Modo="venta" PuedeCerrar="true" CargandoIds="pedidoGrupoIds" Oculta="@(nvNueva && nvPanel is not null)"
+                          OnCargar="CargarPedidoGrupoAsync" OnSoltar="SoltarPedidoGrupo" />
 }
 @if (MostrarChatCliente && showForm && formModalMode != "MINIMIZADO")
 {
@@ -6918,8 +6918,8 @@
         @if (NvOsmFija)
         {
             <div class="nvx-osm">
-                <PedidosGrupoFlotante @ref="pgoRef" Lugar="venta" Modo="venta" Fija="true" CargandoId="pedidoGrupoId"
-                                      OnCargar="CargarPedidoGrupoAsync" OnSoltar="() => pedidoGrupoId = null" />
+                <PedidosGrupoFlotante @ref="pgoRef" Lugar="venta" Modo="venta" Fija="true" CargandoIds="pedidoGrupoIds"
+                                      OnCargar="CargarPedidoGrupoAsync" OnSoltar="SoltarPedidoGrupo" />
             </div>
         }
         <div class="nvx-tils">
@@ -11592,27 +11592,60 @@
     {
         waChatConv = null; waChatSugerida = null; waChatAbierto = false;
         waChatMinimizado = false; waChatClienteDetectado = 0; _waConvsCache = null;
-        pedidoGrupoId = null;
+        pedidoGrupoIds = new(); pedidoGrupoTipo = null;
     }
 
     // ===== 21/12/2026: Pedidos de Osmar (grupo de WhatsApp) =====
     /// <summary>El chat del cliente por la API queda apagado: no lo están usando. true para volver a mostrarlo.</summary>
     private static bool MostrarChatCliente => false;
-    private int? pedidoGrupoId;   // pedido del grupo que se está cargando en esta venta
+    private List<int> pedidoGrupoIds = new();   // mensajes del grupo que se están cargando en esta venta
+    private string? pedidoGrupoTipo;            // lo que piden: COTIZACION (Xxxx) / FACTURA (####)
     private PedidosGrupoFlotante? pgoRef;
 
-    private async Task CargarPedidoGrupoAsync(ApiClient.PedidoGrupoDto p)
+    private async Task CargarPedidoGrupoAsync(ApiClient.PedidoGrupoCarga carga)
     {
+        var ids = carga.Pedidos.Select(p => p.Id).ToList();
         // Editando una venta que ya existe: queda asociada en el acto.
         if (editingVentaId is int vid)
         {
-            var err = await Api.PedidoGrupoCargadaAsync(p.Id, vid);
+            var err = await Api.PedidosGrupoCargadasAsync(ids, vid);
             if (err is not null) ToastService.Error(err);
             else { ToastService.Success($"Pedido marcado con la venta {editingVentaNumero} · se pone 💻 en el grupo"); if (pgoRef is not null) await pgoRef.Refrescar(); }
             return;
         }
-        pedidoGrupoId = p.Id;
-        ToastService.Info("Al emitir esta venta, el pedido queda cargado y se pone 💻 en el grupo");
+        pedidoGrupoIds = pedidoGrupoIds.Union(ids).ToList();
+        ToastService.Info($"Al emitir esta venta, {(pedidoGrupoIds.Count == 1 ? "el mensaje queda cargado" : $"los {pedidoGrupoIds.Count} mensajes quedan cargados")} y se pone 💻 en el grupo");
+
+        // 22/12/2026: comprobante según la marca del mensaje. Si se mezclan Xxxx y ####, decide la persona.
+        var tipos = carga.Pedidos.Select(p => p.Tipo).OfType<string>().Append(pedidoGrupoTipo).OfType<string>().Distinct().ToList();
+        if (tipos.Count > 1) ToastService.Warning("Hay mensajes de cotización y de factura juntos: revisá el comprobante");
+        pedidoGrupoTipo = tipos.Count == 1 ? tipos[0] : null;
+
+        // El cliente sugerido solo entra si todavía no hay uno elegido.
+        if (carga.Cliente is { } cli && formClienteId == 0)
+        {
+            if (clientes?.Any(c => c.Id == cli.Id) == true) { await SelectCliente(cli.Id); return; }   // ya acomoda el comprobante
+            ToastService.Warning($"No pude elegir a {cli.Nombre}: buscalo arriba");
+        }
+        else if (carga.Cliente is { } otro && otro.Id != formClienteId)
+            ToastService.Warning($"El mensaje parece de {otro.Nombre}, pero dejé el cliente que ya habías elegido");
+        AplicarTipoPedidoGrupo();
+    }
+
+    /// <summary>Pone el comprobante que pide el mensaje (le gana al "de siempre" de la ficha). La letra sale del IVA del cliente.</summary>
+    private void AplicarTipoPedidoGrupo()
+    {
+        if (pedidoGrupoTipo is null || editingVentaId is not null || modoVentaRapida) return;
+        var actual = formTipoComprobante is "FA" or "FB" or "FC" ? "FACTURA" : formTipoComprobante == "X" ? "COTIZACION" : "";
+        if (actual == pedidoGrupoTipo) return;
+        PreseleccionarComprobantePorTipo(pedidoGrupoTipo);
+        AjustarLetraPorCondicion();
+    }
+
+    private void SoltarPedidoGrupo(int id)
+    {
+        pedidoGrupoIds = pedidoGrupoIds.Where(x => x != id).ToList();
+        if (pedidoGrupoIds.Count == 0) pedidoGrupoTipo = null;
     }
 
     /// <summary>Numero del comprobante origen cuando se está duplicando (para mostrar "Duplicado de X" en el modal).</summary>
@@ -12545,6 +12578,7 @@
         clienteSearchOpen = false;
         mostrarNotasCliente = false; // al cambiar de cliente, post-it de notas internas arranca cerrado
         await OnClienteChanged();
+        AplicarTipoPedidoGrupo();   // 22/12/2026: si se está cargando un pedido del grupo, manda lo que pide el mensaje
         if (EsClienteCf(id)) AbrirCfModal(false);
     }
 
@@ -14363,12 +14397,12 @@
                 }
 
                 // 21/12/2026: pedido del grupo de Osmar que se estaba cargando → queda cargado y lleva 💻 en el grupo.
-                if (pedidoGrupoId is int pgId)
+                if (pedidoGrupoIds.Count > 0)
                 {
-                    var pgErr = await Api.PedidoGrupoCargadaAsync(pgId, v.Id);
+                    var pgErr = await Api.PedidosGrupoCargadasAsync(pedidoGrupoIds, v.Id);
                     if (pgErr is null) ToastService.Success("✓ Pedido de Osmar marcado como cargado · se pone 💻 en el grupo");
                     else ToastService.Error("La venta se emitió, pero no se pudo marcar el pedido: " + pgErr);
-                    pedidoGrupoId = null;
+                    pedidoGrupoIds = new(); pedidoGrupoTipo = null;
                 }
 
                 // Si veníamos de un pedido de WhatsApp, vincularlo y marcarlo como cargado

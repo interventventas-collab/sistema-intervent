@@ -90,9 +90,9 @@
 
     private static string Resumen(ApiClient.PedidoGrupoDto p)
     {
-        var t = string.Join(" ", p.Partes.Select(x => x.Texto ?? ""))
-            .Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !System.Text.RegularExpressions.Regex.IsMatch(l, @"^(x{2,}|#{2,})$", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
-        var s = string.Join(" · ", t);
+        // Sin la marca "Xxxx" / "####" del principio, venga sola o pegada al cliente.
+        var t = System.Text.RegularExpressions.Regex.Replace(string.Join("\n", p.Partes.Select(x => x.Texto ?? "")), @"^\s*(x{2,}(?![a-z])|#{2,})", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var s = string.Join(" · ", t.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0));
         return s.Length > 60 ? s[..60] + "…" : s;
     }
 

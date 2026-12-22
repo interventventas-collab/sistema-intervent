@@ -15,15 +15,18 @@ public class PedidosGrupoController : ControllerBase
 {
     private readonly AppDbContext _db;
     private readonly PedidosGrupoService _svc;
-    public PedidosGrupoController(AppDbContext db, PedidosGrupoService svc) { _db = db; _svc = svc; }
+    private readonly ILogger<PedidosGrupoController> _log;
+    public PedidosGrupoController(AppDbContext db, PedidosGrupoService svc, ILogger<PedidosGrupoController> log) { _db = db; _svc = svc; _log = log; }
 
     private string Quien() => Request.Headers["X-Operator-Name"].FirstOrDefault() is { Length: > 0 } op ? op.Trim() : (User.Identity?.Name ?? "?");
 
     public record ParteDto(int Id, string Texto, List<string> Fotos, string? Documento, bool SinFoto, DateTime Cuando);
     public record PedidoDto(int Id, string? Autor, bool Mio, DateTime Cuando, List<ParteDto> Partes, string? Estado,
-        int? VentaId, string? VentaNumero, string? VentaCliente, string? MarcadoPor, DateTime? MarcadoAt, string? Reaccion, string? ReaccionDetalle);
+        int? VentaId, string? VentaNumero, string? VentaCliente, string? MarcadoPor, DateTime? MarcadoAt, string? Reaccion, string? ReaccionDetalle,
+        string? Tipo, int? SigueA, List<PedidoGrupoLector.Sugerido> Clientes, bool ClienteSeguro);
     public record EstadoDto(string Grupo, bool Activo, bool Leyendo, DateTime? LeidoAt, string? Error, int SinCargar, List<PedidoDto> Pedidos);
     public record MarcarRequest(int VentaId);
+    public record MarcarVariosRequest(List<int> Ids, int VentaId);
 
     /// <summary>Lo que se ve en la ventanita. Llamarlo = "alguien está mirando": el grupo se lee cada ~30 s.</summary>
     [HttpGet]
@@ -34,17 +37,23 @@ public class PedidosGrupoController : ControllerBase
         var grupo = await PedidosGrupoService.GrupoAsync(_db);
         var desde = DateTime.UtcNow.AddDays(-PedidosGrupoService.DiasQueSeVen);
         var ms = await _db.PedidosGrupo.AsNoTracking().Where(m => m.Grupo == grupo && m.Cuando >= desde).ToListAsync();
-        var pedidos = PedidosGrupoService.Juntar(ms);
-        var ventaIds = pedidos.Select(p => p[0].VentaId).OfType<int>().Distinct().ToList();
+        var pedidos = PedidosGrupoService.Ordenar(ms);
+        // La sugerencia de cliente es una ayuda: si falla, los pedidos se ven igual.
+        Dictionary<int, PedidoGrupoLector.Resultado> sug = new();
+        try { sug = await _svc.SugerirClientesAsync(_db, ms.Where(m => m.Estado is null)); }
+        catch (Exception ex) { _log.LogWarning(ex, "[pedidos grupo] sugerir cliente"); }
+        var ventaIds = ms.Select(m => m.VentaId).OfType<int>().Distinct().ToList();
         var ventas = await _db.CafeVentas.AsNoTracking().Where(v => ventaIds.Contains(v.Id))
             .Select(v => new { v.Id, v.Numero, v.ClienteNombreSnapshot }).ToDictionaryAsync(v => v.Id);
         var lista = pedidos.Select(p =>
         {
-            var c = p[0];
+            var c = p.M;
             var v = c.VentaId is int vid && ventas.TryGetValue(vid, out var x) ? x : null;
+            var s = sug.GetValueOrDefault(c.Id, PedidoGrupoLector.Nada);
             return new PedidoDto(c.Id, c.Autor, c.Mio, c.Cuando,
-                p.Select(m => new ParteDto(m.Id, m.Texto, PedidosGrupoService.FotosDe(m), m.Documento, m.SinFoto, m.Cuando)).ToList(),
-                c.Estado, c.VentaId, v?.Numero, v?.ClienteNombreSnapshot, c.MarcadoPor, c.MarcadoAt, c.Reaccion, c.ReaccionDetalle);
+                new() { new ParteDto(c.Id, c.Texto, PedidosGrupoService.FotosDe(c), c.Documento, c.SinFoto, c.Cuando) },
+                c.Estado, c.VentaId, v?.Numero, v?.ClienteNombreSnapshot, c.MarcadoPor, c.MarcadoAt, c.Reaccion, c.ReaccionDetalle,
+                PedidoGrupoLector.Tipo(c.Texto), p.SigueA, s.Clientes, s.Seguro);
         }).ToList();
         return Ok(new EstadoDto(grupo, activo, _svc.Leyendo, _svc.LeidoAt, _svc.Error, lista.Count(p => p.Estado is null), lista));
     }
@@ -57,22 +66,31 @@ public class PedidosGrupoController : ControllerBase
         return Ok();
     }
 
-    /// <summary>El pedido quedó cargado en esta venta: se anota y se le pone 💻 en el grupo.</summary>
-    [HttpPost("{id:int}/cargada")]
-    public async Task<IActionResult> Cargada(int id, [FromBody] MarcarRequest r)
+    /// <summary>Estos mensajes quedaron cargados en esta venta: se anota y a cada uno se le pone 💻 en el grupo.</summary>
+    [HttpPost("cargadas")]
+    public async Task<IActionResult> Cargadas([FromBody] MarcarVariosRequest r)
     {
-        var m = await _db.PedidosGrupo.FirstOrDefaultAsync(x => x.Id == id);
-        if (m is null) return NotFound(new { error = "No encontré ese pedido" });
+        var ids = (r.Ids ?? new()).Distinct().ToList();
+        var ms = await _db.PedidosGrupo.Where(x => ids.Contains(x.Id)).ToListAsync();
+        if (ids.Count == 0 || ms.Count != ids.Count) return NotFound(new { error = "No encontré ese pedido" });
         var v = await _db.CafeVentas.AsNoTracking().Where(x => x.Id == r.VentaId).Select(x => new { x.Id, x.Numero }).FirstOrDefaultAsync();
         if (v is null) return BadRequest(new { error = "No encontré esa venta" });
-        m.Estado = "CARGADA"; m.VentaId = v.Id; m.MarcadoPor = Quien(); m.MarcadoAt = DateTime.UtcNow;
-        // El 💻 se pone una sola vez y solo a lo reciente (más viejo habría que subir mucho la charla).
-        var reaccionar = m.Reaccion is null or "FALLO" && m.Cuando >= DateTime.UtcNow.AddDays(-10);
-        if (reaccionar) { m.Reaccion = "PENDIENTE"; m.ReaccionDetalle = null; }
+        var reaccionar = false;
+        foreach (var m in ms)
+        {
+            m.Estado = "CARGADA"; m.VentaId = v.Id; m.MarcadoPor = Quien(); m.MarcadoAt = DateTime.UtcNow;
+            // El 💻 se pone una sola vez y solo a lo reciente (más viejo habría que subir mucho la charla).
+            if (m.Reaccion is null or "FALLO" && m.Cuando >= DateTime.UtcNow.AddDays(-10))
+            { m.Reaccion = "PENDIENTE"; m.ReaccionDetalle = null; reaccionar = true; }
+        }
         await _db.SaveChangesAsync();
         if (reaccionar) _svc.MandarReacciones();
         return Ok(new { numero = v.Numero });
     }
+
+    /// <summary>Las pestañas que quedaron abiertas con la versión anterior marcan de a uno.</summary>
+    [HttpPost("{id:int}/cargada")]
+    public Task<IActionResult> Cargada(int id, [FromBody] MarcarRequest r) => Cargadas(new(new() { id }, r.VentaId));
 
     /// <summary>Un mensaje que no es un pedido (charla, "ok", etc.): deja de contar como "sin cargar".</summary>
     [HttpPost("{id:int}/no-es-pedido")]

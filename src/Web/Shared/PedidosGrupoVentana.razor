@@ -2,6 +2,7 @@
    Se ve igual que WhatsApp. Desde acá NUNCA se escribe en el grupo: solo se mira y se marca.
    - Modo "venta" (Nueva venta): ✍ Cargar esta venta (al Emitir queda cargada y se pone 💻 en el grupo),
      🔗 Ya está cargada (elegís la venta y pone 💻), "no es pedido" para la charla.
+     22/12/2026: un cuadro por mensaje, con tilde para juntar varios en una venta, y sugerencia de cliente y comprobante.
    - Modo "deposito": solo para mirar, con ⏳ / 💻. Grande = pantalla completa, letra grande.
    Se pide cada 10 s; el servidor lee el grupo cada ~30 s mientras alguien mira (ver PedidosGrupoService). *@
 @using Web.Services
@@ -43,8 +44,13 @@
                     diaAnt = dia;
                     <div class="pgo-dia">@DiaTexto(dia)</div>
                 }
-                var cargando = CargandoId == p.Id;
-                <div class="pgo-burb @(p.Estado == "NOPEDIDO" ? "apagado" : "") @(cargando ? "cargando" : "") @(p.Estado == "CARGADA" ? "hecho" : "") @(EsNuevo(p) ? "nuevo" : "")" @key="p.Id">
+                var cargando = EstaCargando(p);
+                var elegido = elegidos.Contains(p.Id);
+                <div class="pgo-burb @(p.Estado == "NOPEDIDO" ? "apagado" : "") @(cargando ? "cargando" : "") @(p.Estado == "CARGADA" ? "hecho" : "") @(EsNuevo(p) ? "nuevo" : "") @(elegido ? "elegido" : "")" @key="p.Id">
+                    @if (PuedeMarcar && p.Estado is null && !cargando)
+                    {
+                        <label class="pgo-tilde" title="Tildá los mensajes que van en la misma venta"><input type="checkbox" checked="@elegido" @onchange="() => Tildar(p)" /></label>
+                    }
                     <div class="pgo-quien" style="color:@ColorDe(p.Autor)">@(p.Mio ? "Vos" : p.Autor ?? "?")@if (EsNuevo(p)) {<span class="pgo-nuevo">NUEVO</span>}</div>
                     @foreach (var parte in p.Partes)
                     {
@@ -103,44 +109,53 @@
                         @if (cargando)
                         {
                             <div class="pgo-cargando">✍ Lo estás cargando en esta venta: al <b>Emitir</b> queda cargada y se pone 💻
-                                <button type="button" class="pgo-link" @onclick="() => OnSoltar.InvokeAsync()">soltar</button>
+                                <button type="button" class="pgo-link" @onclick="() => OnSoltar.InvokeAsync(p.Id)">soltar</button>
                             </div>
                         }
                         else
                         {
-                            <div class="pgo-acc">
-                                @if (Modo == "venta")
-                                {
-                                    <button type="button" class="pgo-b p" @onclick="() => OnCargar.InvokeAsync(p)" title="Marcar este pedido: al emitir esta venta queda cargado">✍ Cargar esta venta</button>
-                                }
-                                <button type="button" class="pgo-b" @onclick="() => AbrirElegir(p)" title="Ya se cargó por otro lado: elegí la venta">🔗 Ya está cargada</button>
-                                <button type="button" class="pgo-link" @onclick="() => NoEsPedido(p)" title="Es charla, no un pedido: deja de contar como sin cargar">no es pedido</button>
-                            </div>
-                        }
-                        @if (eligiendo == p.Id)
-                        {
-                            <div class="pgo-elegir">
-                                <input class="pgo-busca" placeholder="Buscar venta: cliente o número…" value="@busqVenta" @oninput="BuscarVenta" autocomplete="off" />
-                                @if (ventas is null)
-                                {
-                                    <div class="pgo-gris">Buscando ventas de estos días…</div>
-                                }
-                                else
-                                {
-                                    var lista = VentasFiltradas();
-                                    @if (lista.Count == 0)
+                            @if (p.SigueA is not null)
+                            {
+                                <div class="pgo-gris">parece seguir al mensaje de arriba</div>
+                            }
+                            @if (p.Tipo is not null)
+                            {
+                                <div class="pgo-sug"><b>@(p.Tipo == "FACTURA" ? "Factura" : "Cotización")</b></div>
+                            }
+                            @if (Modo == "venta" && p.Clientes is { Count: > 0 } cls && !sinCliente.Contains(p.Id))
+                            {
+                                var cual = ClienteDe(p);
+                                <div class="pgo-sug">
+                                    @if (cual is not null)
                                     {
-                                        <div class="pgo-gris">@(buscando ? "Buscando…" : string.IsNullOrWhiteSpace(busqVenta) ? $"No hay ventas de los últimos {DiasVentas} días: escribí el cliente o el número" : "No encontré ventas con eso")</div>
+                                        <span title="@cual.Domicilio">Cliente: <b>@cual.Nombre</b></span> <span class="pgo-gris">@cual.Motivo</span>
+                                        <button type="button" class="pgo-link" @onclick="() => { sinCliente.Add(p.Id); clienteElegido.Remove(p.Id); }">es otro</button>
                                     }
-                                    @foreach (var v in lista)
+                                    else
                                     {
-                                        <button type="button" class="pgo-venta" @onclick="() => Asociar(p, v)">
-                                            <b>@v.Numero</b> · @(v.ClienteNombre ?? "sin cliente") <span class="pgo-gris">· @v.Fecha.ToString("dd/MM") · $@v.Total.ToString("N0", Ar)</span>
-                                        </button>
+                                        <span>¿Quién es?</span>
+                                        @foreach (var c in cls)
+                                        {
+                                            <button type="button" class="pgo-cli" title="@c.Domicilio" @onclick="() => clienteElegido[p.Id] = c">@c.Nombre <span class="pgo-gris">@c.Motivo</span></button>
+                                        }
                                     }
+                                </div>
+                            }
+                            @if (!elegido)
+                            {
+                                <div class="pgo-acc">
+                                    @if (Modo == "venta")
+                                    {
+                                        <button type="button" class="pgo-b p" @onclick="() => Cargar(new() { p })" title="Al emitir esta venta, el mensaje queda cargado">@TextoCargar</button>
+                                    }
+                                    <button type="button" class="pgo-b" @onclick="() => AbrirElegir(p.Id)" title="Ya se cargó por otro lado: elegí la venta">🔗 Ya está cargada</button>
+                                    <button type="button" class="pgo-link" @onclick="() => NoEsPedido(p)" title="Es charla, no un pedido: deja de contar como sin cargar">no es pedido</button>
+                                </div>
+                                @if (eligiendo == p.Id)
+                                {
+                                    @ElegirVenta(new() { p })
                                 }
-                                <button type="button" class="pgo-link" @onclick="() => eligiendo = null">cancelar</button>
-                            </div>
+                            }
                         }
                     }
                     else
@@ -156,6 +171,23 @@
             }
         }
     </div>
+    @if (PuedeMarcar && Elegidos is { Count: > 0 } sel)
+    {
+        <div class="pgo-barra">
+            <div class="pgo-barra-t"><b>@sel.Count mensaje@(sel.Count == 1 ? "" : "s")</b> elegido@(sel.Count == 1 ? "" : "s") <button type="button" class="pgo-link" @onclick="() => { elegidos.Clear(); eligiendo = null; }">quitar</button></div>
+            <div class="pgo-acc">
+                @if (Modo == "venta")
+                {
+                    <button type="button" class="pgo-b p" @onclick="() => Cargar(sel)">@TextoCargar</button>
+                }
+                <button type="button" class="pgo-b" @onclick="() => AbrirElegir(0)">🔗 Ya @(sel.Count == 1 ? "está cargado" : "están cargados")</button>
+            </div>
+            @if (eligiendo == 0)
+            {
+                @ElegirVenta(sel)
+            }
+        </div>
+    }
     <div class="pgo-pie">Solo para mirar y marcar · desde acá no se escribe al grupo</div>
 </div>
 
@@ -222,6 +254,15 @@
     .pgo-busca { border: 1px solid #ccc; border-radius: 6px; padding: 4px 7px; font-size: 0.93em; }
     .pgo-venta { text-align: left; border: 1px solid #e3e3e3; background: #fafafa; border-radius: 6px; padding: 3px 7px; font-size: 0.91em; cursor: pointer; }
     .pgo-venta:hover { background: #ecfdf3; border-color: #86efac; }
+    .pgo-burb.elegido { outline: 2px solid #128c4b; }
+    .pgo-tilde { position: absolute; right: 4px; top: 2px; padding: 5px; cursor: pointer; line-height: 0; }
+    .pgo-tilde input { width: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: #128c4b; }
+    .pgo-burb:has(.pgo-tilde) .pgo-quien { padding-right: 26px; }
+    .pgo-burb:has(.pgo-tilde) { min-width: 200px; }
+    .pgo-sug { font-size: 0.9em; margin-top: 4px; }
+    .pgo-cli { display: block; text-align: left; border: 1px solid #ccc; background: #fff; border-radius: 6px; padding: 3px 8px; margin-top: 3px; font: inherit; cursor: pointer; }
+    .pgo-cli:hover { background: #ecfdf3; }
+    .pgo-barra { flex: none; background: #fff; border-top: 2px solid #128c4b; padding: 7px 10px; max-height: 60%; overflow-y: auto; }
     .pgo-pie { flex: none; background: #f7f7f7; border-top: 1px solid #ddd; padding: 5px 10px; font-size: 0.7rem; color: #8696a0; text-align: center; }
     .pgo.grande .pgo-quien, .pgo.grande .pgo-gris, .pgo.grande .pgo-ok { font-size: 0.78em; }
     .pgo-burb.nuevo { outline: 3px solid #22c55e; }
@@ -244,10 +285,58 @@
     private string? verFoto;
     private double zoom = 1;
     [Parameter] public bool Grande { get; set; }
-    /// <summary>El pedido que se está cargando en la venta abierta (modo venta).</summary>
-    [Parameter] public int? CargandoId { get; set; }
-    [Parameter] public EventCallback<ApiClient.PedidoGrupoDto> OnCargar { get; set; }
-    [Parameter] public EventCallback OnSoltar { get; set; }
+    /// <summary>Los mensajes que se están cargando en la venta abierta (modo venta).</summary>
+    [Parameter] public IReadOnlyCollection<int>? CargandoIds { get; set; }
+    [Parameter] public EventCallback<ApiClient.PedidoGrupoCarga> OnCargar { get; set; }
+    /// <summary>Saca ese mensaje (su id) de la venta abierta.</summary>
+    [Parameter] public EventCallback<int> OnSoltar { get; set; }
+
+    // ---- Tildes y sugerencias (22/12/2026) ----
+    private readonly HashSet<int> elegidos = new();
+    private readonly HashSet<int> sinCliente = new();                                        // "es otro": no sugerir más
+    private readonly Dictionary<int, ApiClient.PedidoGrupoClienteDto> clienteElegido = new();  // el que tocó entre varios
+    private bool EstaCargando(ApiClient.PedidoGrupoDto p) => p.Estado is null && CargandoIds?.Contains(p.Id) == true;
+    /// <summary>Solo los tildados que siguen sin cargar (otra persona pudo cargarlo recién).</summary>
+    private List<ApiClient.PedidoGrupoDto> Elegidos
+        => estado?.Pedidos.Where(p => elegidos.Contains(p.Id) && p.Estado is null && !EstaCargando(p)).ToList() ?? new();
+    private string TextoCargar => CargandoIds is { Count: > 0 } ? "＋ Sumar a esta venta" : "✍ Cargar en esta venta";
+
+    private void Tildar(ApiClient.PedidoGrupoDto p) { if (!elegidos.Remove(p.Id)) elegidos.Add(p.Id); if (eligiendo == p.Id) eligiendo = null; }
+
+    private ApiClient.PedidoGrupoClienteDto? ClienteDe(ApiClient.PedidoGrupoDto p)
+        => sinCliente.Contains(p.Id) ? null : clienteElegido.GetValueOrDefault(p.Id) ?? (p.ClienteSeguro ? p.Clientes?.FirstOrDefault() : null);
+
+    private async Task Cargar(List<ApiClient.PedidoGrupoDto> ps)
+    {
+        var cs = ps.Select(ClienteDe).OfType<ApiClient.PedidoGrupoClienteDto>().DistinctBy(c => c.Id).ToList();
+        if (cs.Count > 1) Toast.Warning($"Los mensajes parecen de clientes distintos ({string.Join(" y ", cs.Select(c => c.Nombre))}): elegí vos el cliente");
+        foreach (var p in ps) elegidos.Remove(p.Id);
+        eligiendo = null;
+        await OnCargar.InvokeAsync(new(ps, cs.Count == 1 ? cs[0] : null));
+    }
+
+    private RenderFragment ElegirVenta(List<ApiClient.PedidoGrupoDto> ps) => @<div class="pgo-elegir">
+        <input class="pgo-busca" placeholder="Buscar venta: cliente o número…" value="@busqVenta" @oninput="BuscarVenta" autocomplete="off" />
+        @if (ventas is null)
+        {
+            <div class="pgo-gris">Buscando ventas de estos días…</div>
+        }
+        else
+        {
+            var lista = VentasFiltradas();
+            @if (lista.Count == 0)
+            {
+                <div class="pgo-gris">@(buscando ? "Buscando…" : string.IsNullOrWhiteSpace(busqVenta) ? $"No hay ventas de los últimos {DiasVentas} días: escribí el cliente o el número" : "No encontré ventas con eso")</div>
+            }
+            @foreach (var v in lista)
+            {
+                <button type="button" class="pgo-venta" @onclick="() => Asociar(ps, v)">
+                    <b>@v.Numero</b> · @(v.ClienteNombre ?? "sin cliente") <span class="pgo-gris">· @v.Fecha.ToString("dd/MM") · $@v.Total.ToString("N0", Ar)</span>
+                </button>
+            }
+        }
+        <button type="button" class="pgo-link" @onclick="() => eligiendo = null">cancelar</button>
+    </div>;
     /// <summary>Avisa cuántos pedidos quedan sin cargar (para la barrita de arriba).</summary>
     [Parameter] public EventCallback<int> OnSinCargar { get; set; }
     /// <summary>Tamaño de la letra de los pedidos (1 = normal). Lo maneja A− / A+.</summary>
@@ -266,7 +355,7 @@
     private readonly string idLista = "pgo-" + Guid.NewGuid().ToString("N")[..8];
     private ApiClient.PedidosGrupoEstadoDto? estado;
     private bool soloSinCargar;
-    private int? eligiendo;
+    private int? eligiendo;   // id del mensaje, o 0 = los tildados
     private string busqVenta = "";
     private List<CafeVentaDto>? ventas;
     private System.Threading.Timer? timer;
@@ -356,9 +445,9 @@
         await Task.Delay(1500); await Refrescar();
     }
 
-    private async Task AbrirElegir(ApiClient.PedidoGrupoDto p)
+    private async Task AbrirElegir(int id)
     {
-        eligiendo = p.Id; busqVenta = ""; encontradas = null;
+        eligiendo = id; busqVenta = ""; encontradas = null;
         if (ventas is null)
         {
             StateHasChanged();
@@ -402,12 +491,13 @@
     private static string Compacto(string t)
         => string.Join("\n", t.Replace("\r", "").Split('\n').Select(l => l.TrimEnd()).Where(l => l.Trim() != ""));
 
-    private async Task Asociar(ApiClient.PedidoGrupoDto p, CafeVentaDto v)
+    private async Task Asociar(List<ApiClient.PedidoGrupoDto> ps, CafeVentaDto v)
     {
-        var err = await Api.PedidoGrupoCargadaAsync(p.Id, v.Id);
+        var err = await Api.PedidosGrupoCargadasAsync(ps.Select(p => p.Id), v.Id);
         if (err is not null) { Toast.Error(err); return; }
         eligiendo = null;
-        Toast.Success($"Pedido marcado con la venta {v.Numero} · se pone 💻 en el grupo");
+        foreach (var p in ps) elegidos.Remove(p.Id);
+        Toast.Success($"{(ps.Count == 1 ? "Pedido marcado" : ps.Count + " mensajes marcados")} con la venta {v.Numero} · se pone 💻 en el grupo");
         await Refrescar();
     }
 

@@ -21,7 +21,7 @@ public class PedidoGrupoMensaje
     public string? Fotos { get; set; }
     public bool SinFoto { get; set; }
     [MaxLength(200)] public string? Documento { get; set; }
-    /// <summary>null = sin marcar / CARGADA / NOPEDIDO. Va en el primer mensaje del pedido.</summary>
+    /// <summary>null = sin marcar / CARGADA / NOPEDIDO. Cada mensaje lleva la suya (22/12/2026).</summary>
     [MaxLength(10)] public string? Estado { get; set; }
     public int? VentaId { get; set; }
     [MaxLength(120)] public string? MarcadoPor { get; set; }
