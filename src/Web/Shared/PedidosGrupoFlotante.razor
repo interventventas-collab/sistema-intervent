@@ -30,7 +30,7 @@
             </div>
         </div>
         <div class="pgf-body" style="@(min ? "display:none" : "")">
-            <PedidosGrupoVentana @ref="ventana" Modo="@Modo" CargandoId="CargandoId" OnCargar="OnCargar" OnSoltar="OnSoltar"
+            <PedidosGrupoVentana @ref="ventana" Modo="@Modo" CargandoIds="CargandoIds" OnCargar="OnCargar" OnSoltar="OnSoltar"
                                  OnSinCargar="n => sinCargar = n" Escala="@Escala" AvisarNuevos="AvisarNuevos" />
         </div>
     </div>
@@ -81,9 +81,9 @@
     [Parameter] public bool Oculta { get; set; }
     /// <summary>Fija en su lugar (no flota, sin — ni ✕). Para la columna de la derecha de Nueva venta.</summary>
     [Parameter] public bool Fija { get; set; }
-    [Parameter] public int? CargandoId { get; set; }
-    [Parameter] public EventCallback<ApiClient.PedidoGrupoDto> OnCargar { get; set; }
-    [Parameter] public EventCallback OnSoltar { get; set; }
+    [Parameter] public IReadOnlyCollection<int>? CargandoIds { get; set; }
+    [Parameter] public EventCallback<ApiClient.PedidoGrupoCarga> OnCargar { get; set; }
+    [Parameter] public EventCallback<int> OnSoltar { get; set; }
 
     private const int MinPaso = -2, MaxPaso = 5;
     private PedidosGrupoVentana? ventana;
