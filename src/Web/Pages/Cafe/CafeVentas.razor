@@ -10827,6 +10827,7 @@
     /// (botón "Guardar y empezar otra"). Si ya hay 10, avisa y no limpia.</summary>
     private async Task GuardarYEmpezarOtraAsync()
     {
+        if (FrenarPorSugeridos()) return;   // el borrador no los guarda
         bool tieneAlgo = (formClienteId > 0) || (formItems?.Count ?? 0) > 0 || modoVentaRapida;
         if (!tieneAlgo) { ToastService.Error("Cargá un cliente o un producto antes de guardar el borrador"); return; }
         var req = BuildBorradorRequest();
