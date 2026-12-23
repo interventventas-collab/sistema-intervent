@@ -9586,6 +9586,11 @@ public partial class ApiClient
     /// <summary>23/12/2026: qué hay para traer, con las ventas y alquileres uno por uno (ventana "Traer al mapa").</summary>
     public async Task<MapeoTraerListaDto?> GetMapeoTraerListaAsync(DateTime? fecha = null)
         => await GetAsync<MapeoTraerListaDto>("/api/mapeo/stops/traer/lista" + FechaQs(fecha, "?"));
+    /// <summary>23/12/2026: armado automático del mapa de mañana (solo Flex).</summary>
+    public async Task<MapeoAutoArmarDto?> GetMapeoAutoArmarAsync()
+        => await GetAsync<MapeoAutoArmarDto>("/api/mapeo/stops/auto-armar/estado");
+    public async Task<MapeoAutoArmarDto?> SetMapeoAutoArmarAsync(bool activo)
+        => await PostAsync<MapeoAutoArmarDto>("/api/mapeo/stops/auto-armar/config", new { activo });
     /// <summary>Trae al mapa del día solo lo tildado.</summary>
     public async Task<MapeoTraerResult?> TraerElegidosAlMapaAsync(bool flex, bool atrasados, bool me1,
         List<int> ventas, List<int> alquileres, List<int> retiros, DateTime? fecha = null)
@@ -11430,6 +11435,7 @@ public record MapeoTraerEstadoDto(int Flex, int Me1, int Ventas, int Atrasados, 
 // Qué pasó al traer: cuántas paradas entraron, cuántas quedaron sin ubicación (hay que buscarlas
 // a mano en el mapa) y el mensaje listo para mostrarle al usuario.
 public record MapeoTraerResult(int Creadas, int SinUbicacion, string? Mensaje);
+public record MapeoAutoArmarDto(bool Automatico, string? Ultima);
 public record MapeoTraerListaDto(int Flex, int Atrasados, int Me1, List<MapeoTraerItemDto> Items);
 public record MapeoTraerItemDto(string Tipo, int Id, string Titulo, string? Direccion, string Detalle, string? OtroDia);
 public record MapeoPendientesResp(string? Dia, List<MapeoPendienteDto> Items);

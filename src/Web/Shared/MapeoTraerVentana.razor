@@ -16,6 +16,9 @@
     .trv-item:hover { background: #f9fafb; }
     .trv-item span { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
     .trv-item small { display: block; color: #6b7280; font-size: 0.76rem; }
+    .trv-auto { display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.7rem 1.2rem; border-top: 1px solid #e5e7eb; margin: 0; cursor: pointer; font-size: 0.88rem; color: #1f2937; }
+    .trv-auto small { display: block; color: #6b7280; font-size: 0.76rem; line-height: 1.35; }
+    .trv-auto input { width: 16px; height: 16px; flex: 0 0 16px; margin: 0.15rem 0 0; cursor: pointer; }
     .trv-cuerpo input[type=checkbox] { width: 16px; height: 16px; flex: 0 0 16px; margin: 0; cursor: pointer; }
     .trv-item input[type=checkbox] { margin-top: 0.15rem; }
 </style>
@@ -85,6 +88,14 @@
                 }
             }
         </div>
+        @if (auto is not null)
+        {
+            <label class="trv-auto">
+                <input id="trv-auto" type="checkbox" checked="@auto.Automatico" disabled="@guardandoAuto" @onchange="e => CambiarAuto(e.Value is true)" />
+                <span>Armar solo el mapa de mañana, con los Flex
+                    <small>@AutoTexto</small></span>
+            </label>
+        }
         <div class="modal-footer" style="padding:0.7rem 1.2rem;">
             <button class="btn btn-secondary" @onclick="Cerrar" disabled="@trayendo">Cancelar</button>
             <button id="trv-traer" class="btn btn-primary" @onclick="Traer" disabled="@(trayendo || lista is null || !HayAlgo)">@TextoBoton</button>
@@ -123,7 +134,31 @@
         }
     }
 
-    protected override Task OnInitializedAsync() => Cargar();
+    // Armado automático: vale para todos y queda guardado al tocarlo (no depende de "Traer").
+    private MapeoAutoArmarDto? auto;
+    private bool guardandoAuto, falloAuto;
+    private string AutoTexto => guardandoAuto ? "Guardando…"
+        : falloAuto ? "No se pudo guardar. Probá de nuevo."
+        : !auto!.Automatico ? "Apagado. Si lo prendés, cada 1 hora suma los que MercadoLibre promete para mañana. Vale para todos."
+        : "Prendido para todos, cada 1 hora. " + (auto.Ultima is null ? "La primera pasada tarda unos minutos." : "Última pasada: " + auto.Ultima + ".");
+
+    protected override Task OnInitializedAsync() => Task.WhenAll(Cargar(), CargarAuto());
+
+    private async Task CargarAuto()
+    {
+        try { auto = await Api.GetMapeoAutoArmarAsync(); } catch { /* sin esto la ventana anda igual */ }
+    }
+
+    private async Task CambiarAuto(bool on)
+    {
+        var antes = auto!;
+        auto = antes with { Automatico = on };
+        guardandoAuto = true; falloAuto = false;
+        MapeoAutoArmarDto? r = null;
+        try { r = await Api.SetMapeoAutoArmarAsync(on); } catch { }
+        if (r is null) { auto = antes; falloAuto = true; }
+        guardandoAuto = false;
+    }
 
     private async Task Cargar()
     {
