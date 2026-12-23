@@ -158,12 +158,6 @@
     .mapeo-dock-btn svg { width: 24px; height: 24px; display: block; }
     /* Tarjetas de zona/chofer del dock. Antes cada tarjeta repetía estos valores en su propio
        style; pasaron a esta clase para poder achicarlas de una sola vez en pantallas bajas. */
-    /* Filas del desplegable "Traer masivo" (Flex / ME1 / Ventas / Atrasados). */
-    .mapeo-traer-fila { display: flex; width: 100%; align-items: center; gap: 0.55rem; font-size: 0.85rem;
-        padding: 0.42rem 0.6rem; background: transparent; color: #1f2937; border: none; text-align: left; }
-    .mapeo-traer-fila:hover:not(:disabled) { background: #eff6ff; }
-    .mapeo-traer-fila svg { width: 17px; height: 17px; flex: 0 0 17px; color: #6b7280; }
-    .mapeo-traer-num { font-weight: 800; color: #374151; min-width: 22px; text-align: right; }
     .mapeo-zona-card { flex-direction: column; gap: 6px; width: auto; min-width: 104px; height: auto; padding: 9px 10px; }
     /* Flechita › para plegar la barra entera (vive en la manija de arrastre), gemela de la ‹ del listado. */
     .mapeo-dock-hide { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 22px; height: 22px;
@@ -1730,59 +1724,14 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
                     <span class="mapeo-dock-label">Agregar parada</span>
                 </button>
-                @* ═ "Traer masivo" ═ Los tres (o cuatro) "Traer" viven adentro de este desplegable.
-                   Antes eran 3 renglones sueltos de la barra y en una notebook eso se paga caro.
-                   El número del botón es el TOTAL: de un vistazo se sigue sabiendo si hay algo
-                   esperando, sin tener que abrirlo. Si hay atrasados, el botón se pone naranja. *@
-                <div style="position:relative;">
-                    <button class="mapeo-dock-btn @(showTraerMenu ? "activo" : "")" @onclick="() => showTraerMenu = !showTraerMenu"
-                            style="@(TraerAtrasadosN > 0 && !showTraerMenu ? "color:#fdba74;" : null)"
-                            title="Traer al mapa lo que hay para repartir: Flex, ME1 y ventas del día">
-                        <svg class="@(traerBusy is not null ? ClaseGirando : null)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
-                        <span class="mapeo-dock-label">Traer masivo · @TraerMasivoN</span>
-                    </button>
-                    @if (showTraerMenu)
-                    {
-                        <div class="mapeo-flyout" style="min-width:238px;">
-                            <div style="display:flex; align-items:center; justify-content:space-between; gap:0.5rem; padding:0.2rem 0.4rem 0.25rem 0.6rem;">
-                                <span style="font-size:0.7rem; color:#6b7280; font-weight:700;">Traer al mapa</span>
-                                <button @onclick="() => showTraerMenu = false" title="Cerrar"
-                                        style="border:none; background:transparent; color:#6b7280; font-size:1.1rem; line-height:1; cursor:pointer; padding:0 0.2rem;">&times;</button>
-                            </div>
-                            @* Flex NO se apaga cuando dice 0: los Flex nuevos del día no están en nuestra base
-                               hasta que alguien los pide, así que al tocarlo primero le preguntamos a MercadoLibre. *@
-                            <button class="btn mapeo-traer-fila" @onclick="TraerFlexAlMapa" disabled="@(traerBusy is not null)"
-                                    title="Le pregunta a MercadoLibre por los Flex de ese día y los suma al mapa">
-                                <svg class="@(TrayendoFlex ? ClaseGirando : null)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
-                                <span style="flex:1;">Flex</span>
-                                <span class="mapeo-traer-num">@TraerFlexN</span>
-                            </button>
-                            <button class="btn mapeo-traer-fila" @onclick="TraerMe1AlMapa" disabled="@(traerBusy is not null || TraerMe1N == 0)"
-                                    style="@(TraerMe1N == 0 ? EstiloApagado : null)" title="Los envíos ME1 que están sin entregar">
-                                <svg class="@(TrayendoMe1 ? ClaseGirando : null)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg>
-                                <span style="flex:1;">ME1</span>
-                                <span class="mapeo-traer-num">@TraerMe1N</span>
-                            </button>
-                            <button class="btn mapeo-traer-fila" @onclick="TraerVentasAlMapa" disabled="@(traerBusy is not null || TraerVentasN == 0)"
-                                    style="@(TraerVentasN == 0 ? EstiloApagado : null)" title="Las ventas de hoy y de ayer que todavía no se entregaron">
-                                <svg class="@(TrayendoVentas ? ClaseGirando : null)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg>
-                                <span style="flex:1;">Ventas</span>
-                                <span class="mapeo-traer-num">@TraerVentasN</span>
-                            </button>
-                            @* Atrasados: solo si HAY. Son Flex prometidos para un día anterior que siguen dando
-                               vueltas — no los trae ninguno de los otros, porque miran el día en el que estás parado. *@
-                            @if (TraerAtrasadosN > 0)
-                            {
-                                <button class="btn mapeo-traer-fila" @onclick="TraerAtrasadosAlMapa" disabled="@(traerBusy is not null)"
-                                        title="Flex prometidos para un día anterior que siguen sin entregar">
-                                    <svg class="@(TrayendoAtrasados ? ClaseGirando : null)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
-                                    <span style="flex:1;">Atrasados</span>
-                                    <span class="mapeo-traer-num" style="color:#b45309;">@TraerAtrasadosN</span>
-                                </button>
-                            }
-                        </div>
-                    }
-                </div>
+                @* "Traer masivo": abre la ventana donde se tilda qué traer (Flex, ME1, ventas, alquileres).
+                   El número es el TOTAL que hay esperando. Si hay atrasados, el botón se pone naranja. *@
+                <button class="mapeo-dock-btn @(showTraerVentana ? "activo" : "")" @onclick="AbrirTraerVentana"
+                        style="@(TraerAtrasadosN > 0 && !showTraerVentana ? "color:#fdba74;" : null)"
+                        title="Elegir qué traer al mapa: Flex, ME1, ventas y alquileres">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
+                    <span class="mapeo-dock-label">Traer masivo · @TraerMasivoN</span>
+                </button>
                 @* 2026-09-24: "Pendientes": lista de ventas + alquileres sin entregar con su estado.
                    Se tildan y se suman al mapa. El número = los que todavía no están en el mapa de este día. *@
                 @* 2026-09-25: pedido del dueño: que diga "Órdenes sistema pendientes", con ícono de PC y que
@@ -3676,6 +3625,10 @@
     </div>
 }
 
+@if (showTraerVentana)
+{
+    <MapeoTraerVentana Fecha="FechaMapa" OnCerrar="() => showTraerVentana = false" OnTraido="TrajoElegidos" />
+}
 @if (showScanModal)
 {
     <div class="modal-overlay" @onclick="() => showScanModal = false">
@@ -4888,11 +4841,8 @@
     // Armar ruta
     private bool showArmarRutaModal, routeBusy;
 
-    // Los tres botones de "Traer" (Flex / ME1 / ventas) de la barra negra.
-    // traerEstado = cuántos hay para traer de cada cosa en el día que se está mirando.
-    // traerBusy = cuál de los tres se está trayendo ahora ("flex" | "me1" | "ventas"), o null.
+    // Cuántos hay para traer de cada cosa en el día que se está mirando (el número de "Traer masivo").
     private MapeoTraerEstadoDto? traerEstado;
-    private string? traerBusy;
 
     private bool reseteandoTodo;
     // Historial de rutas (snapshots)
@@ -5044,7 +4994,7 @@
     private bool mapaFullscreen = true; // el Mapeo es SIEMPRE pantalla completa (mapa como app)
     private bool sideCollapsed = false;  // en pantalla completa: panel izquierdo plegado (más mapa)
     private bool dockCollapsed = false;  // barra negra escondida (deja todo el mapa libre)
-    private bool showTraerMenu = false;  // desplegable "Traer masivo" (Flex / ME1 / ventas / atrasados)
+    private bool showTraerVentana = false;  // ventana "Traer masivo": se tilda qué traer
 
     // ✕ de la manija / tirita del borde: esconde y trae de vuelta la barra negra.
     // Se recuerda en el navegador, igual que el listado plegado.
@@ -6334,7 +6284,7 @@
                     comercial = st.EsComercial,
                     // 2026-09-03: dias de atraso → chapita naranja arriba a la izquierda del pin.
                     late = st.DiasAtraso,
-                    popupHtml = $"<div style='font-size:0.8rem; line-height:1.4;'><strong>{System.Net.WebUtility.HtmlEncode(st.Alias ?? st.ContactName ?? "Parada")}</strong>{(st.AssignedVehicleSlot.HasValue ? $" <span style='color:{color}'>· Zona {st.AssignedVehicleSlot}</span>" : "")}<br/>{System.Net.WebUtility.HtmlEncode(st.Direccion)}{(string.IsNullOrEmpty(st.Telefono) ? "" : $"<br/>📞 {System.Net.WebUtility.HtmlEncode(st.Telefono)}")}{horaEntregaStopHtml}{motivoFallaHtml}{meliHtml}{zonaRowHtml}{vinfoStopHtml}{comercialHtml}{notaCompradorHtml}<div style='margin-top:0.35rem; display:flex; gap:0.3rem; flex-wrap:wrap;'><button onclick=\"window.mapeoActions.toggleRoute({markerId}); event.stopPropagation();\" style='padding:0.2rem 0.5rem; background:{btnBgSt}; color:white; border:none; border-radius:4px; font-size:0.72rem; font-weight:600; cursor:pointer;'>{btnTxtSt}</button>{favBtnHtml}{accionesStopHtml}</div></div>"
+                    popupHtml = $"<div style='font-size:0.8rem; line-height:1.4;'><strong>{System.Net.WebUtility.HtmlEncode(st.Alias ?? st.ContactName ?? "Parada")}</strong>{(st.AssignedVehicleSlot.HasValue ? $" <span style='color:{color}'>· Zona {st.AssignedVehicleSlot}</span>" : "")}<br/>{System.Net.WebUtility.HtmlEncode(st.Direccion)}{(string.IsNullOrEmpty(st.Telefono) ? "" : $"<br/>📞 {System.Net.WebUtility.HtmlEncode(st.Telefono)}")}{QuienTrajoHtml(st)}{horaEntregaStopHtml}{motivoFallaHtml}{meliHtml}{zonaRowHtml}{vinfoStopHtml}{comercialHtml}{notaCompradorHtml}<div style='margin-top:0.35rem; display:flex; gap:0.3rem; flex-wrap:wrap;'><button onclick=\"window.mapeoActions.toggleRoute({markerId}); event.stopPropagation();\" style='padding:0.2rem 0.5rem; background:{btnBgSt}; color:white; border:none; border-radius:4px; font-size:0.72rem; font-weight:600; cursor:pointer;'>{btnTxtSt}</button>{favBtnHtml}{accionesStopHtml}</div></div>"
                 };
             }));
         }
@@ -8823,40 +8773,34 @@
         catch { ToastService.Error("No se pudo copiar"); }
     }
 
-    // ══════════ Los tres botones de "Traer" (2026-09-03) ══════════
-    // Reemplazan a la vieja ventanita "Sumar Flex a paradas". Traen lo que hay que repartir EL DÍA
-    // que se está mirando, de un toque y sin desplegables. Los tres endpoints son idempotentes:
-    // tocar de nuevo no duplica paradas.
+    // ══════════ "Traer masivo" ══════════
+    // Desde el 23/12/2026 abre MapeoTraerVentana: se tilda qué traer y nada entra al mapa sin confirmar.
+    private int TraerAtrasadosN => traerEstado?.Atrasados ?? 0;
+    private int TraerMasivoN => (traerEstado?.Flex ?? 0) + (traerEstado?.Me1 ?? 0) + (traerEstado?.Ventas ?? 0) + TraerAtrasadosN;
 
-    /// <summary>Cuántos hay para traer de cada cosa. Es lo que se muestra al lado del texto del botón.</summary>
-    private int CuantosParaTraer(string que) => que switch
+    /// <summary>"La puso DARIO · Traer masivo · 09:13", en gris, en el globito de la parada.</summary>
+    private static string QuienTrajoHtml(MapeoStopDto s) => string.IsNullOrWhiteSpace(s.TraidaPor) ? ""
+        : $"<br/><span style='color:#6b7280; font-size:0.72rem;'>La puso {System.Net.WebUtility.HtmlEncode(s.TraidaPor)} · {s.CreatedAt.AddHours(-3):dd/MM HH:mm}</span>";
+
+    private void AbrirTraerVentana()
     {
-        "flex"   => traerEstado?.Flex ?? 0,
-        "me1"    => traerEstado?.Me1 ?? 0,
-        "ventas" => traerEstado?.Ventas ?? 0,
-        "atrasados" => traerEstado?.Atrasados ?? 0,
-        _        => 0,
-    };
+        if (DiaPasadoNoSeToca()) return;   // día pasado = historial: se mira, no se toca
+        showTraerVentana = true;
+    }
 
-    // Atajos para el HTML de los botones (así el markup no lleva textos entre comillas adentro).
-    private int TraerFlexN => CuantosParaTraer("flex");
-    private int TraerMe1N => CuantosParaTraer("me1");
-    private int TraerVentasN => CuantosParaTraer("ventas");
-    private bool TrayendoFlex => traerBusy == "flex";
-    private bool TrayendoMe1 => traerBusy == "me1";
-    private bool TrayendoVentas => traerBusy == "ventas";
-    private int TraerAtrasadosN => CuantosParaTraer("atrasados");
-    private bool TrayendoAtrasados => traerBusy == "atrasados";
-    /// <summary>Total del botón "Traer masivo": la suma de todo lo que hay esperando. Va en el
-    /// botón para no perder de vista que hay algo pendiente sin tener que abrir el desplegable.</summary>
-    private int TraerMasivoN => TraerFlexN + TraerMe1N + TraerVentasN + TraerAtrasadosN;
-    private const string EstiloApagado = "opacity:0.4;";   // no hay nada para traer
-    private const string ClaseGirando = "mapeo-dock-spin"; // mientras está trayendo
-
-    private Task TraerFlexAlMapa() => TraerAlMapa("flex");
-    private Task TraerMe1AlMapa() => TraerAlMapa("me1");
-    private Task TraerVentasAlMapa() => TraerAlMapa("ventas");
-    private Task TraerAtrasadosAlMapa() => TraerAlMapa("atrasados");
+    private async Task TrajoElegidos(MapeoTraerResult? r)
+    {
+        showTraerVentana = false;
+        var msg = r?.Mensaje;
+        if (string.IsNullOrWhiteSpace(msg)) ToastService.Error("No se pudo traer. Fijate en el mapa qué entró y probá de nuevo.");
+        else if (r!.SinUbicacion > 0 || msg.Contains("No pude")) ToastService.Warning(msg);
+        else if (r.Creadas > 0) ToastService.Success(msg);
+        else ToastService.Info(msg);
+        await LoadStops();
+        await RenderMap();
+        await CargarTraerEstado();
+        StateHasChanged();
+    }
 
     /// <summary>Vuelve a preguntar cuántos hay. Se llama al abrir el mapa, al cambiar de día y
     /// después de traer algo. En días pasados no se pregunta: ahí no se trae nada.</summary>
@@ -9222,40 +9166,6 @@
         if (SoloLectura) { traerEstado = null; return; }
         try { traerEstado = await Api.GetMapeoTraerEstadoAsync(FechaMapa); }
         catch { traerEstado = null; }   // si falla, los botones quedan en 0 y apagados
-    }
-
-    private async Task TraerAlMapa(string que)
-    {
-        if (DiaPasadoNoSeToca()) return;   // día pasado = historial: se mira, no se toca
-        if (traerBusy is not null) return;
-        // El de Flex se puede tocar en 0 (va a preguntarle a MeLi); los otros no tienen a dónde ir.
-        if (que != "flex" && CuantosParaTraer(que) == 0) return;
-        traerBusy = que;
-        StateHasChanged();
-        try
-        {
-            MapeoTraerResult? r;
-            if (que == "flex") r = await Api.TraerFlexAlMapaAsync(FechaMapa);
-            else if (que == "me1") r = await Api.TraerMe1AlMapaAsync(FechaMapa);
-            else if (que == "ventas") r = await Api.TraerVentasAlMapaAsync(FechaMapa);
-            else if (que == "atrasados") r = await Api.TraerAtrasadosAlMapaAsync(FechaMapa);
-            else return;
-            var msg = string.IsNullOrWhiteSpace(r?.Mensaje) ? "Listo." : r!.Mensaje!;
-            // El mensaje de las ventas ya viene diciendo cuántas quedaron sin ubicación; cuando pasa
-            // eso lo avisamos más fuerte, porque hay que ir a buscarlas a mano en el mapa.
-            if ((r?.SinUbicacion ?? 0) > 0) ToastService.Warning(msg);
-            else if ((r?.Creadas ?? 0) > 0) ToastService.Success(msg);
-            else ToastService.Info(msg);
-            await LoadStops();
-            await RenderMap();
-        }
-        catch (Exception ex) { ToastService.Error("No se pudo traer: " + ex.Message); }
-        finally
-        {
-            traerBusy = null;
-            await CargarTraerEstado();   // los números quedan al día después de traer
-            StateHasChanged();
-        }
     }
 
     private void OpenArmarRutaModal() => showArmarRutaModal = true;

@@ -85,6 +85,10 @@ public class MapeoStop
     [MaxLength(120)] public string? MovidaTexto { get; set; }
     public DateTime? MovidaAt { get; set; }
 
+    /// <summary>23/12/2026: quién la puso en el mapa y con qué botón ("DARIO · Traer masivo"). La hora es
+    /// CreatedAt. Lo completa solo el AppDbContext al guardar, venga de donde venga.</summary>
+    [MaxLength(80)] public string? TraidaPor { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; }
 }

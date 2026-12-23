@@ -9583,18 +9583,13 @@ public partial class ApiClient
     /// <summary>Cuántos hay para traer de cada cosa, sin traer nada (alimenta el número del botón).</summary>
     public async Task<MapeoTraerEstadoDto?> GetMapeoTraerEstadoAsync(DateTime? fecha = null)
         => await GetAsync<MapeoTraerEstadoDto>("/api/mapeo/stops/traer/estado" + FechaQs(fecha, "?"));
-    /// <summary>Los Flex que MercadoLibre promete para ese día.</summary>
-    public async Task<MapeoTraerResult?> TraerFlexAlMapaAsync(DateTime? fecha = null)
-        => await PostAsync<MapeoTraerResult>("/api/mapeo/stops/traer/flex" + FechaQs(fecha, "?"), new { });
-    /// <summary>Los ME1 que están sin entregar.</summary>
-    public async Task<MapeoTraerResult?> TraerMe1AlMapaAsync(DateTime? fecha = null)
-        => await PostAsync<MapeoTraerResult>("/api/mapeo/stops/traer/me1" + FechaQs(fecha, "?"), new { });
-    /// <summary>Las ventas de hoy y ayer sin entregar.</summary>
-    public async Task<MapeoTraerResult?> TraerVentasAlMapaAsync(DateTime? fecha = null)
-        => await PostAsync<MapeoTraerResult>("/api/mapeo/stops/traer/ventas" + FechaQs(fecha, "?"), new { });
-    /// <summary>Los Flex ATRASADOS: prometidos para un dia anterior y todavia sin entregar.</summary>
-    public async Task<MapeoTraerResult?> TraerAtrasadosAlMapaAsync(DateTime? fecha = null)
-        => await PostAsync<MapeoTraerResult>("/api/mapeo/stops/traer/atrasados" + FechaQs(fecha, "?"), new { });
+    /// <summary>23/12/2026: qué hay para traer, con las ventas y alquileres uno por uno (ventana "Traer al mapa").</summary>
+    public async Task<MapeoTraerListaDto?> GetMapeoTraerListaAsync(DateTime? fecha = null)
+        => await GetAsync<MapeoTraerListaDto>("/api/mapeo/stops/traer/lista" + FechaQs(fecha, "?"));
+    /// <summary>Trae al mapa del día solo lo tildado.</summary>
+    public async Task<MapeoTraerResult?> TraerElegidosAlMapaAsync(bool flex, bool atrasados, bool me1,
+        List<int> ventas, List<int> alquileres, List<int> retiros, DateTime? fecha = null)
+        => await PostAsync<MapeoTraerResult>("/api/mapeo/stops/traer/elegidos" + FechaQs(fecha, "?"), new { flex, atrasados, me1, ventas, alquileres, retiros });
     /// <summary>2026-09-24: todo lo que falta entregar (ventas + alquileres) con su estado, para el botón "Pendientes".</summary>
     public async Task<MapeoPendientesResp?> GetMapeoPendientesAsync(DateTime? fecha = null)
         => await GetAsync<MapeoPendientesResp>("/api/mapeo/stops/pendientes" + FechaQs(fecha, "?"));
@@ -11435,6 +11430,8 @@ public record MapeoTraerEstadoDto(int Flex, int Me1, int Ventas, int Atrasados, 
 // Qué pasó al traer: cuántas paradas entraron, cuántas quedaron sin ubicación (hay que buscarlas
 // a mano en el mapa) y el mensaje listo para mostrarle al usuario.
 public record MapeoTraerResult(int Creadas, int SinUbicacion, string? Mensaje);
+public record MapeoTraerListaDto(int Flex, int Atrasados, int Me1, List<MapeoTraerItemDto> Items);
+public record MapeoTraerItemDto(string Tipo, int Id, string Titulo, string? Direccion, string Detalle, string? OtroDia);
 public record MapeoPendientesResp(string? Dia, List<MapeoPendienteDto> Items);
 public record MapeoPendienteDto(string Tipo, int Id, string Numero, string Cliente, string? Localidad,
     string? Direccion, bool SinDireccion, string? Detalle, string Estado, DateTime Fecha,
