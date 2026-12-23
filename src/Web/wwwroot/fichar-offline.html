@@ -33,7 +33,7 @@ button.l{border:0;background:none;color:#1d4ed8;font-weight:500;padding:6px;marg
     const $ = i => document.getElementById(i), q = new URLSearchParams(location.search);
     const he = location.pathname.match(/^\/he\/([^/]+)/);
     const slug = he ? decodeURIComponent(he[1]) : q.get('he');
-    const vuelta = slug ? '/he/' + encodeURIComponent(slug) + '/horario' : '/fichador';
+    const vuelta = slug && q.get('desde') !== 'fichador' ? '/he/' + encodeURIComponent(slug) + '/horario' : '/fichador';
     const motivos = slug ? ['Terminé el reparto lejos', 'Se cortó la luz', 'No andaba el fichador', 'Otro'] : ['Se cortó la luz', 'No hay internet', 'No anda el sistema', 'Otro'];
     let emp = null, tipo = 'SALIDA', momento = 0, gps = null;
     $('motivo').innerHTML = '<option value="">Elegí uno</option>'; motivos.forEach(m => $('motivo').add(new Option(m, m)));

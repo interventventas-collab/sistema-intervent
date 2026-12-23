@@ -167,7 +167,16 @@
                 else { <span>🌅 Vas a marcar <strong>ENTRADA</strong></span> }
             </div>
 
-            @if (modoModal == "huella-esperando")
+            @if (lejos)
+            {
+                <div style="margin:1rem 0 0.4rem; font-size:1.05rem; color:#374151;" role="alert">
+                    <b style="color:#9a3412;">Estás lejos del depósito.</b> La salida se ficha allá.<br />
+                    Si hoy no podés volver, fichala desde acá: te pide el motivo y la aprueban en la oficina.
+                </div>
+                <button class="kio-modal-btn kio-modal-btn-primary" @onclick="IrSalidaLejos">Fichar la salida desde acá</button>
+                <button class="kio-modal-btn kio-modal-btn-cancel" @onclick="ReintentarLejos">Estoy en el depósito, probar de nuevo</button>
+            }
+            else if (modoModal == "huella-esperando")
             {
                 <div style="text-align:center; padding:1.5rem 0;">
                     <div style="font-size:4.5rem;">@(paso is null ? "👆" : "⏳")</div>
@@ -280,7 +289,7 @@
 }
 
 @code {
-    public record FichadorEmpleadoDto(int Id, string Nombre, string Slug, string Estado, bool TieneHuella);
+    public record FichadorEmpleadoDto(int Id, string Nombre, string Slug, string Estado, bool TieneHuella, bool FicharRemoto = false);
     public record FichadorMarcarResult(bool Ok, string? Mensaje, string? Tipo, string? Hora, string? NombreEmpleado,
         string? RepartidorToken = null, List<Me1PendienteDto>? Me1Pendientes = null,
         string? Ticket = null, Web.Shared.FichajeDespues.SalidaFaltanteDto? SalidaFaltante = null, string? LlegoAntesDe = null);
@@ -289,6 +298,21 @@
     // 23/12/2026: en qué paso va ("Buscando tu ubicación…"), así no parece colgado; y fichaje sin conexión.
     private string? paso;
     private bool sinConexion, ofrecerSinConexion;
+    private bool lejos;   // 23/12/2026: lo rechazó por distancia y puede mandar la salida para aprobar
+
+    /// <summary>La entrada se ficha solo en el depósito: esto es para la salida, y solo si el empleado lo tiene habilitado.</summary>
+    private static bool PuedeSalidaLejos(FichadorEmpleadoDto? e, FichadorMarcarResult r)
+        => e is { FicharRemoto: true } && e.Estado != "sin-fichar" && r.Mensaje?.Contains("lejos del negocio") == true;
+
+    private async Task IrSalidaLejos()
+        => await JS.InvokeVoidAsync("location.assign", $"/fichar-offline.html?desde=fichador&he={Uri.EscapeDataString(empleadoElegido!.Slug)}");
+
+    private async Task ReintentarLejos()
+    {
+        lejos = false; errorPin = null; pinInput = "";
+        gpsEnCurso = PedirGps();
+        if (modoModal == "huella-esperando") await IntentarHuellaParaEmpleado();
+    }
     private int enCola;
     private List<Rechazado> rechazados = new();
     private Web.Shared.FichajeDespues? despues;
@@ -489,7 +513,7 @@
         empleadoElegido = e;
         pinInput = "";
         errorPin = null;
-        ofrecerSinConexion = false;
+        ofrecerSinConexion = lejos = false;
         if (sinConexion) { await IrSinConexion(e.Id); return; }
         gpsEnCurso = PedirGps();
         if (e.TieneHuella && huellaDisponible)
@@ -526,7 +550,7 @@
         pinInput = "";
         errorPin = null;
         modoModal = "pin";
-        paso = null; ofrecerSinConexion = false;
+        paso = null; ofrecerSinConexion = lejos = false;
     }
 
     private async Task MarcarConPinAsync()
@@ -540,7 +564,7 @@
             var r = await MandarAsync("api/horas-extras/fichador/marcar",
                 new { EmpleadoId = empleadoElegido.Id, Pin = pinInput, GpsLat = lat, GpsLon = lon, GpsAccuracy = acc });
             if (r is null) { errorPin = SinRespuesta; ofrecerSinConexion = true; return; }
-            if (!r.Ok) { errorPin = r.Mensaje ?? "No se pudo fichar"; return; }
+            if (!r.Ok) { lejos = PuedeSalidaLejos(empleadoElegido, r); errorPin = r.Mensaje ?? "No se pudo fichar"; return; }
             await MostrarFichadaAsync(r);
         }
         catch (Exception ex) { errorPin = "Error: " + ex.Message; }
@@ -629,7 +653,7 @@
             var r = await MandarAsync("api/horas-extras/fichador/huella/login/complete",
                 new { SessionId = begin.SessionId, AssertionResponse = credJs, GpsLat = lat, GpsLon = lon, GpsAccuracy = acc });
             if (r is null) { errorPin = SinRespuesta; ofrecerSinConexion = true; return; }
-            if (!r.Ok) { errorPin = r.Mensaje ?? "No se pudo fichar"; return; }
+            if (!r.Ok) { lejos = PuedeSalidaLejos(empleadoElegido, r); errorPin = r.Mensaje ?? "No se pudo fichar"; return; }
             await MostrarFichadaAsync(r);
         }
         catch { errorPin = "No se leyó la huella. Probá de nuevo o usá tu PIN."; }
@@ -663,6 +687,11 @@
             var r = await MandarAsync("api/horas-extras/fichador/huella/login/complete",
                 new { SessionId = begin.SessionId, AssertionResponse = credJs, GpsLat = lat, GpsLon = lon, GpsAccuracy = acc });
             if (r is null) { sinConexion = true; MostrarToastError(SinRespuesta); return; }
+            if (!r.Ok && empleados.FirstOrDefault(e => e.Nombre == r.NombreEmpleado) is { } quien && PuedeSalidaLejos(quien, r))
+            {
+                empleadoElegido = quien; modoModal = "huella-esperando"; pinInput = ""; errorPin = null; ofrecerSinConexion = false; lejos = true;
+                return;
+            }
             if (!r.Ok) { MostrarToastError(r.Mensaje ?? "No se pudo fichar"); return; }
             await MostrarFichadaAsync(r);
         }

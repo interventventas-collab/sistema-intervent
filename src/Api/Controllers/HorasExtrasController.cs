@@ -1635,7 +1635,7 @@ public class HorasExtrasController : ControllerBase
     // Hora exacta solo se ve desde el admin /horas-extras.
     public record FichadorEmpleadoDto(int Id, string Nombre, string Slug,
         string Estado /* "sin-fichar" | "trabajando" | "salio" */,
-        bool TieneHuella);
+        bool TieneHuella, bool FicharRemoto = false);
 
     /// <summary>Lista de empleados activos para mostrar en la pantalla del kiosco. Sin auth porque
     /// el kiosco no tiene sesion. Devuelve nombre, slug y estado de hoy (sin horas exactas).</summary>
@@ -1662,7 +1662,7 @@ public class HorasExtrasController : ControllerBase
             if (r is null || !r.HoraEntrada.HasValue) estado = entradasPend.Contains(e.Id) ? "trabajando" : "sin-fichar";
             else if (r.HoraSalida.HasValue) estado = "salio";
             else estado = "trabajando";
-            return new FichadorEmpleadoDto(e.Id, e.Nombre, Slugify(e.Nombre), estado, conHuellaSet.Contains(e.Id));
+            return new FichadorEmpleadoDto(e.Id, e.Nombre, Slugify(e.Nombre), estado, conHuellaSet.Contains(e.Id), e.FicharRemoto);
         }).ToList();
         return Ok(result);
     }
