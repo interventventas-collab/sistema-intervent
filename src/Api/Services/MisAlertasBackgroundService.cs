@@ -68,6 +68,8 @@ public class MisAlertasBackgroundService : BackgroundService
 
         try { await ResumenFichadasWhatsAppAsync(db); }
         catch (Exception ex) { _logger.LogWarning(ex, "[Alertas] no pude armar el resumen de fichadas"); }
+        try { await ResumenSalidasPorAprobarAsync(db, scope.ServiceProvider); }
+        catch (Exception ex) { _logger.LogWarning(ex, "[Alertas] no pude armar el resumen de salidas por aprobar"); }
 
         // El robot evalúa SOLO los tipos que sabe mirar (saldo, cheques, fecha, correo).
         // 2026-09-09: antes esto era una lista NEGRA de dos tipos ("todo menos VENTA_MELI y FICHADA")
@@ -593,6 +595,40 @@ public class MisAlertasBackgroundService : BackgroundService
         return (client, inbox);
     }
 
+    /// <summary>23/12/2026: a la mañana, UN aviso con los horarios que esperan aprobación. Usa los canales de la
+    /// alerta FICHADA (campanita y Telegram; WhatsApp no, que se paga). La marca de "ya salió hoy" es el historial.</summary>
+    private static async Task ResumenSalidasPorAprobarAsync(AppDbContext db, IServiceProvider sp)
+    {
+        var ahoraAr = DateTime.UtcNow.AddHours(ARG_OFFSET_HOURS);
+        if (ahoraAr.Hour is < 9 or >= 13) return;
+        var inicioHoyUtc = ahoraAr.Date.AddHours(-ARG_OFFSET_HOURS);
+        if (await db.MisAlertasHistorial.AnyAsync(h => h.Tipo == "FICHAJE_POR_APROBAR" && h.CreatedAt >= inicioHoyUtc)) return;
+        var pend = await db.HorasExtrasPendientes.AsNoTracking().Where(p => p.Estado == "PENDIENTE")
+            .OrderBy(p => p.Fecha).Select(p => new { p.Empleado!.Nombre, p.Fecha, p.Tipo, p.Hora }).ToListAsync();
+        if (pend.Count == 0) return;
+        var alerta = await db.MisAlertas.FirstOrDefaultAsync(x => x.Tipo == "FICHADA");
+        if (alerta is null || !alerta.Activa) return;
+        var detalle = string.Join(" · ", pend.Select(p => $"{p.Nombre} {p.Fecha:dd/MM} {(p.Tipo == "SALIDA" ? "salida" : "entrada")} {FichajeReglas.Hhmm(p.Hora)}"));
+        if (detalle.Length > 250) detalle = detalle[..247] + "...";
+        // Primero la marca: si Telegram falla no se repite cada minuto.
+        var fila = new MisAlertaHistorial
+        {
+            AlertaId = alerta.Id, Tipo = "FICHAJE_POR_APROBAR", Mensaje = $"{pend.Count} horario{(pend.Count == 1 ? "" : "s")} por aprobar", Detalle = detalle,
+            Alcance = string.IsNullOrWhiteSpace(alerta.Alcance) ? "admin,oficina" : alerta.Alcance, PorTelegram = alerta.CanalTelegram
+        };
+        db.MisAlertasHistorial.Add(fila);
+        if (alerta.CanalCampanita)
+        {
+            alerta.EstaDisparada = true; alerta.Vista = false; alerta.DisparadaAt = DateTime.UtcNow;
+            alerta.UltimoDetalle = "Por aprobar: " + (detalle.Length > 230 ? detalle[..230] : detalle); alerta.UpdatedAt = DateTime.UtcNow;
+        }
+        await db.SaveChangesAsync();
+        if (!alerta.CanalTelegram) return;
+        fila.EnviadoTelegram = (await sp.GetRequiredService<TelegramService>()
+            .SendMessageAsync("🕐 Horarios por aprobar (Equipo hoy)\n" + System.Net.WebUtility.HtmlEncode(detalle), categoria: "FICHADAS")).Item1;
+        await db.SaveChangesAsync();
+    }
+
     /// <summary>Hora argentina a la que sale el resumen diario de fichadas por WhatsApp.</summary>
     private const int HoraResumenFichadas = 19;
 
@@ -617,7 +653,7 @@ public class MisAlertasBackgroundService : BackgroundService
 
         var registros = await db.HorasExtrasRegistros.AsNoTracking()
             .Where(r => r.Fecha == hoy && (r.HoraEntrada != null || r.HoraSalida != null))
-            .Select(r => new { r.EmpleadoId, Nombre = r.Empleado!.Nombre, r.HoraEntrada, r.HoraSalida, NomId = r.Empleado.NomEmpleadoId })
+            .Select(r => new { r.EmpleadoId, Nombre = r.Empleado!.Nombre, HoraEntrada = r.EntradaReal ?? r.HoraEntrada, HoraSalida = r.HoraSalida == null ? null : r.SalidaReal ?? r.HoraSalida, NomId = r.Empleado.NomEmpleadoId })
             .ToListAsync();
         if (registros.Count == 0) return;
 

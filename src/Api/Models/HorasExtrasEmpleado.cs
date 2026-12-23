@@ -84,6 +84,22 @@ public class HorasExtrasEmpleado
     /// igual que el kiosco compartido. Convive con /fichador. Reusa los endpoints de huella del kiosco.</summary>
     public bool KioscoPersonal { get; set; } = false;
 
+    // ─── 23/12/2026: horas fijas para el pago, días visibles y fichaje excepcional (ver FichajeReglas) ───
+    [Column(TypeName = "time")] public TimeSpan? EntradaFija { get; set; }
+    [Column(TypeName = "time")] public TimeSpan? SalidaFija { get; set; }
+    /// <summary>Sábado distinto. Vacío = igual que los demás días.</summary>
+    [Column(TypeName = "time")] public TimeSpan? EntradaFijaSabado { get; set; }
+    [Column(TypeName = "time")] public TimeSpan? SalidaFijaSabado { get; set; }
+    public int ToleranciaSalidaMin { get; set; } = 15;
+    /// <summary>Si llega más de estos minutos antes de su hora, le pregunta si se lo pidieron.</summary>
+    public int AvisoAntesMin { get; set; } = 30;
+    /// <summary>Desde qué día cuentan las horas fijas. Vacío = no se aplican.</summary>
+    [Column(TypeName = "date")] public DateTime? HorasFijasDesde { get; set; }
+    /// <summary>Qué ve en su link: NULL = 2 meses para atrás · -1 = solo el mes · 0 = nada · N = últimos N días trabajados.</summary>
+    public int? DiasVisibles { get; set; }
+    /// <summary>Puede fichar la SALIDA desde su celu lejos del depósito, con motivo y comentario. Siempre se aprueba.</summary>
+    public bool FicharRemoto { get; set; } = false;
+
     /// <summary>Dia del mes (1-31) en que arranca el ciclo de liquidacion. NULL = mes calendario (1 al fin del mes).
     /// Ej: 16 -> el ciclo va del 16 de un mes al 15 del siguiente (o al CicloDiaFin si se configuro).</summary>
     public int? CicloDiaInicio { get; set; }
@@ -201,6 +217,12 @@ public class HorasExtrasRegistro
     /// <summary>Hora de salida (opcional). Si la cargó el empleado, queda registrada.</summary>
     [Column(TypeName = "time")]
     public TimeSpan? HoraSalida { get; set; }
+
+    /// <summary>23/12/2026: hora a la que fichó DE VERDAD. HoraEntrada/HoraSalida son las que cuentan para el pago.</summary>
+    [Column(TypeName = "time")]
+    public TimeSpan? EntradaReal { get; set; }
+    [Column(TypeName = "time")]
+    public TimeSpan? SalidaReal { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; }

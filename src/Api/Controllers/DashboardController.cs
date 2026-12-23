@@ -550,6 +550,10 @@ public class DashboardController : ControllerBase
         var liqByEmp = liqsDelMes.ToDictionary(l => l.EmpleadoId, l => l);
         var pagosByLiq = pagosDelMes.GroupBy(p => p.LiquidacionId).ToDictionary(g => g.Key, g => g.Sum(x => x.Monto));
         var regByFicha = regsHoy.ToDictionary(r => r.EmpleadoId, r => r);
+        // 23/12/2026: salida mandada desde el celu o sin conexión, todavía sin aprobar: igual ya se fue.
+        var salidaPendHoy = (await _db.HorasExtrasPendientes.AsNoTracking()
+            .Where(p => p.Fecha == hoy && p.Tipo == "SALIDA" && p.Estado == "PENDIENTE").ToListAsync())
+            .GroupBy(p => p.EmpleadoId).ToDictionary(g => g.Key, g => g.Max(p => p.Hora));
         var aPagar = await NomExtrasController.APagarHastaAsync(_db, hoy);
         var liqIdsAPagar = aPagar.Values.SelectMany(v => v).Select(v => v.Extra.LiquidacionId).Distinct().ToList();
         var liqsAPagar = await _db.NomLiquidaciones
@@ -571,7 +575,8 @@ public class DashboardController : ControllerBase
         var tareasByEmp = tareasPend.GroupBy(t => t.Emp).ToDictionary(g => g.Key, g => g.ToList());
         var semanaAtras = hoy.AddDays(-7);
         var sinSalida = await _db.HorasExtrasRegistros.AsNoTracking()
-            .Where(r => r.Fecha < hoy && r.Fecha >= semanaAtras && r.HoraEntrada != null && r.HoraSalida == null && fichaIds.Contains(r.EmpleadoId))
+            .Where(r => r.Fecha < hoy && r.Fecha >= semanaAtras && r.HoraEntrada != null && r.HoraSalida == null && fichaIds.Contains(r.EmpleadoId)
+                && !_db.HorasExtrasPendientes.Any(p => p.EmpleadoId == r.EmpleadoId && p.Fecha == r.Fecha && p.Tipo == "SALIDA" && p.Estado == "PENDIENTE"))
             .GroupBy(r => r.EmpleadoId).Select(g => new { g.Key, Ult = g.Max(x => x.Fecha) }).ToListAsync();
         // Solo cuenta si después de ese día no volvió a fichar bien (si no, ya pasó y no molesta).
         var ultimaCompleta = await _db.HorasExtrasRegistros.AsNoTracking()
@@ -605,23 +610,26 @@ public class DashboardController : ControllerBase
                 apodoKiosko = ficha.Nombre;
                 if (regByFicha.TryGetValue(ficha.Id, out var reg))
                 {
-                    if (reg.HoraEntrada.HasValue)
+                    // Acá se muestra lo que pasó de verdad (hora real), no la hora fija que cuenta para el pago.
+                    var entReal = reg.EntradaReal ?? reg.HoraEntrada;
+                    var salReal = reg.HoraSalida.HasValue ? reg.SalidaReal ?? reg.HoraSalida : salidaPendHoy.TryGetValue(ficha.Id, out var sp) ? sp : null;
+                    if (entReal.HasValue)
                     {
-                        horaEntrada = reg.HoraEntrada.Value.ToString(@"hh\:mm");
-                        if (reg.HoraSalida.HasValue)
+                        horaEntrada = entReal.Value.ToString(@"hh\:mm");
+                        if (salReal.HasValue)
                         {
                             estado = "salio";
-                            horaSalida = reg.HoraSalida.Value.ToString(@"hh\:mm");
-                            var t = reg.HoraSalida.Value - reg.HoraEntrada.Value;
+                            horaSalida = salReal.Value.ToString(@"hh\:mm");
+                            var t = salReal.Value - entReal.Value;
                             trabajado = $"{(int)t.TotalHours}h {t.Minutes}m";
                         }
                         else
                         {
                             estado = "trabajando";
                             var ahora = arNow.TimeOfDay;
-                            if (ahora > reg.HoraEntrada.Value)
+                            if (ahora > entReal.Value)
                             {
-                                var t = ahora - reg.HoraEntrada.Value;
+                                var t = ahora - entReal.Value;
                                 trabajado = $"{(int)t.TotalHours}h {t.Minutes}m";
                             }
                         }
