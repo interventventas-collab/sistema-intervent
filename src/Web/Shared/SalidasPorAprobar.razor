@@ -76,7 +76,7 @@
 
     private static string OrigenTexto(FichajePendDto p) => p.Origen switch
     {
-        "OLVIDO" => "Se olvidó de fichar",
+        "OLVIDO" => "No fichó la salida",
         "SINCONEXION" => "Fichó sin conexión" + Dist(p),
         "LEJOS" => "Fichó lejos del depósito" + Dist(p),
         _ => "Vino antes"

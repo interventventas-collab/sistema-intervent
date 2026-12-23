@@ -43,7 +43,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => {
         if (url.searchParams.has('sinconexion')) { const g = await guardada(); if (g) return g; }
         try {
-            const r = await fetch(req);
+            // no-store: sin red, la copia vieja del navegador abre la página pero se queda en "Cargando…".
+            const r = await fetch(req, { cache: 'no-store' });
             if (r.status < 500) { guardarOffline(); return r; }
             return (await guardada()) || r;
         } catch (e) { return (await guardada()) || Response.error(); }

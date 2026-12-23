@@ -317,7 +317,7 @@
                         var verDif = dif.HasValue && dif.Value != 0;   // el dia justo no muestra nada
                         <div class="he-row @(esHoy ? "hoy" : "")">
                             <span class="he-row-fecha" style="flex:1; text-transform:capitalize;">@FechaLabel(d.Fecha) @(esHoy ? "(hoy)" : "")</span>
-                            <span style="font-weight:700; color:#1f2937; font-size:0.95rem; white-space:nowrap;">
+                            <span style="font-weight:700; color:#1f2937; font-size:0.95rem; white-space:nowrap; text-align:right;">
                                 🕒 @(string.IsNullOrEmpty(d.HoraEntrada) ? "—" : d.HoraEntrada) → @(string.IsNullOrEmpty(d.HoraSalida) ? "—" : d.HoraSalida)
                                 @if (d.EntradaReal is not null || d.SalidaReal is not null)
                                 {
