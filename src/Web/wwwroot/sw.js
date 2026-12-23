@@ -3,13 +3,24 @@
  * (Mis Pedidos y Fichador). Chrome exige un SW con fetch handler para
  * mostrar el prompt "Instalar app".
  *
- * No hace caching offline — solo pasa-through las requests al network.
- * Si en el futuro queremos modo offline, agregar logica de cache aca.
+ * Solo guarda la página de fichaje sin conexión; todo lo demás va directo a la red.
  */
+
+async function guardarOffline() {
+    try {
+        const c = await caches.open('fichaje-offline');
+        for (const u of ['/fichar-offline.html', '/js/fichaje-cola.js']) {
+            const r = await fetch(u, { cache: 'no-store' });
+            if (r.ok) await c.put(u, r);
+        }
+    } catch (_) { /* sin red: queda lo que había */ }
+}
 
 self.addEventListener('install', (event) => {
     // Activa el SW nuevo inmediatamente sin esperar a que se cierren las pestañas viejas.
     self.skipWaiting();
+    // 23/12/2026: página de fichaje sin conexión. Si no se puede bajar ahora, el SW se instala igual.
+    event.waitUntil(guardarOffline());
 });
 
 self.addEventListener('activate', (event) => {
@@ -18,9 +29,26 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-    // Pass-through: no interceptamos nada, solo dejamos que el navegador haga su request normal.
-    // El handler vacío basta para que Chrome considere la pagina como PWA instalable.
-    return;
+    // Pass-through en todo, salvo el fichaje (23/12/2026): si /fichador o /he/... no cargan porque no hay
+    // conexión, o piden ?sinconexion=1, se muestra la página de fichaje guardada. Con conexión SIEMPRE va a la red.
+    const req = event.request;
+    const url = new URL(req.url);
+    if (url.origin !== self.location.origin) return;
+    if (url.pathname === '/js/fichaje-cola.js') {
+        event.respondWith(fetch(req).catch(() => caches.match('/js/fichaje-cola.js', { ignoreSearch: true }).then(r => r || Response.error())));
+        return;
+    }
+    if (req.mode !== 'navigate' || !/^\/(fichador|he\/)/.test(url.pathname)) return;
+    const guardada = () => caches.match('/fichar-offline.html');
+    event.respondWith((async () => {
+        if (url.searchParams.has('sinconexion')) { const g = await guardada(); if (g) return g; }
+        try {
+            // no-store: sin red, la copia vieja del navegador abre la página pero se queda en "Cargando…".
+            const r = await fetch(req, { cache: 'no-store' });
+            if (r.status < 500) { guardarOffline(); return r; }
+            return (await guardada()) || r;
+        } catch (e) { return (await guardada()) || Response.error(); }
+    })());
 });
 
 /* ════════════════════════════════════════════════════════════════════════

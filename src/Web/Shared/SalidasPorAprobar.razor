@@ -1,0 +1,95 @@
+@using Web.Services
+@inject HttpClient Http
+@inject OperatorService Op
+@* 23/12/2026: ventana para aprobar o corregir los horarios que no se ficharon normalmente. *@
+<style>
+    .spa-it { padding:.8rem 0; border-top:1px solid #e5e7eb; font-size:.92rem; color:#111827; }
+    .spa-it:first-of-type { border-top:0; }
+    .spa-tit { font-weight:700; font-size:1rem; }
+    .spa-g { color:#6b7280; }
+    .spa-bt { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; margin-top:.55rem; }
+    .spa-bt input[type=time] { width:130px; }
+    .spa-err { color:#b91c1c; font-weight:600; margin-top:.4rem; }
+</style>
+<div class="modal-overlay" @onclick="() => OnCerrar.InvokeAsync()">
+    <div class="modal-card" @onclick:stopPropagation="true" style="max-width:560px; max-height:92vh; overflow-y:auto;">
+        <div class="modal-header">
+            <h3>Horarios por aprobar</h3>
+            <button class="btn-close" aria-label="Cerrar" @onclick="() => OnCerrar.InvokeAsync()">&times;</button>
+        </div>
+        <div class="modal-body">
+            @if (Items.Count == 0) { <p class="spa-g">No queda nada por aprobar.</p> }
+            @foreach (var x in Items)
+            {
+                var p = x;
+                <div class="spa-it" @key="p.Id">
+                    <div class="spa-tit">@p.Nombre · @p.Fecha.ToString("dddd dd/MM", Es)</div>
+                    <div>
+                        @if (p.Tipo == "ENTRADA_ANTES")
+                        {
+                            <text>Llegó <b>@p.Hora</b>, su hora es @(p.HoraFija ?? "más tarde"). Dice que le pidieron venir antes.</text>
+                        }
+                        else if (p.Tipo == "ENTRADA") { <text>Entrada <b>@p.Hora</b></text> }
+                        else { <text>Entró @(p.HoraEntrada ?? "(sin entrada fichada)") · dice que salió <b>@p.Hora</b></text> }
+                    </div>
+                    <div class="spa-g">
+                        @OrigenTexto(p)@(string.IsNullOrWhiteSpace(p.Motivo) || p.Tipo == "ENTRADA_ANTES" ? "" : " · " + p.Motivo)@(string.IsNullOrWhiteSpace(p.Comentario) ? "" : $" · {p.Comentario}")
+                    </div>
+                    @if (p.VecesEnElMes > 1) { <div class="spa-g">Es la @(p.VecesEnElMes)ª vez en el mes.</div> }
+                    @if (p.EsPropio) { <div class="spa-g">Es tu propio horario: lo tiene que aprobar otra persona.</div> }
+                    else if (corrigiendo == p.Id)
+                    {
+                        <div class="spa-bt">
+                            <input type="time" class="form-input" aria-label="Hora correcta" value="@hora" @onchange="e => hora = e.Value?.ToString()" />
+                            <button class="btn btn-primary" disabled="@guardando" @onclick='() => Resolver(p, "corregir")'>Guardar esta hora</button>
+                            <button class="btn btn-secondary" @onclick="() => corrigiendo = null">Volver</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="spa-bt">
+                            <button class="btn btn-primary" disabled="@guardando" @onclick='() => Resolver(p, "aprobar")'>@(p.Tipo == "ENTRADA_ANTES" ? $"Aprobar: cuenta desde {p.Hora}" : "Aprobar")</button>
+                            @if (p.Tipo == "ENTRADA_ANTES")
+                            {
+                                <button class="btn btn-secondary" disabled="@guardando" @onclick='() => Resolver(p, "rechazar")'>No, cuenta desde @p.HoraFija</button>
+                            }
+                            <button class="btn btn-secondary" @onclick="() => { corrigiendo = p.Id; hora = p.Hora; error = null; }">Corregir hora</button>
+                        </div>
+                    }
+                    @if (error is not null && errorId == p.Id) { <div class="spa-err" role="alert">@error</div> }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public List<FichajePendDto> Items { get; set; } = new();
+    [Parameter] public EventCallback OnCerrar { get; set; }
+    [Parameter] public EventCallback OnResuelto { get; set; }
+
+    private static readonly System.Globalization.CultureInfo Es = new("es-AR");
+    private int? corrigiendo;
+    private int errorId;
+    private string? hora, error;
+    private bool guardando;
+
+    private static string OrigenTexto(FichajePendDto p) => p.Origen switch
+    {
+        "OLVIDO" => "No fichó la salida",
+        "SINCONEXION" => "Fichó sin conexión" + Dist(p),
+        "LEJOS" => "Fichó lejos del depósito" + Dist(p),
+        _ => "Vino antes"
+    };
+    private static string Dist(FichajePendDto p) => p.DistanciaM is not { } m ? " (sin ubicación)" : m < 1000 ? $" (a {m} m del depósito)" : $" (a {(m / 1000.0).ToString("0.#", Es)} km del depósito)";
+
+    private async Task Resolver(FichajePendDto p, string accion)
+    {
+        guardando = true; error = null; errorId = p.Id;
+        error = await FichajePendDto.ResolverAsync(Http, Op, p.Id, accion, accion == "corregir" ? hora : null);
+        guardando = false;
+        if (error is not null) return;
+        corrigiendo = null;
+        await OnResuelto.InvokeAsync();
+    }
+}

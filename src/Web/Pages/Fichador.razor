@@ -89,6 +89,8 @@
         .kio-titulo { font-size: 1.3rem; }
         .kio-reloj { font-size: 1.6rem; }
     }
+    .kio-aviso { background:#fff7ed; color:#7c2d12; border:2px solid #fb923c; border-radius:12px; padding:0.9rem 1.1rem; margin-bottom:1rem; font-size:1.05rem; }
+    .kio-aviso button { display:block; width:100%; margin-top:0.7rem; padding:0.8rem; font:inherit; font-weight:700; border:0; border-radius:10px; background:#c2410c; color:#fff; cursor:pointer; }
 </style>
 
 <div class="kio-wrap">
@@ -100,10 +102,30 @@
         <div class="kio-reloj">@HoraActual</div>
     </div>
 
+    @* 23/12/2026: sin conexión se ficha igual (queda en el celular y se manda solo). *@
+    @if (sinConexion)
+    {
+        <div class="kio-aviso">
+            <b>No hay conexión con el sistema.</b> Podés fichar igual: queda guardado en este celular y se manda solo cuando vuelva.
+            <button type="button" @onclick="() => IrSinConexion(null)">Fichar sin conexión</button>
+        </div>
+    }
+    @if (enCola > 0)
+    {
+        <div class="kio-aviso">@(enCola == 1 ? "Hay 1 fichaje guardado" : $"Hay {enCola} fichajes guardados") en este celular, esperando para mandarse.</div>
+    }
+    @if (rechazados.Count > 0)
+    {
+        <div class="kio-aviso">
+            <b>No entró:</b> @string.Join(", ", rechazados.Select(r => $"{r.Nombre} {DateTimeOffset.FromUnixTimeMilliseconds(r.HoraMs).AddHours(-3):dd/MM HH:mm} ({r.Mensaje})")). Avisá en la oficina.
+            <button type="button" @onclick="BorrarRechazados">Ya avisé</button>
+        </div>
+    }
+
     @if (huellaDisponible)
     {
         <button class="kio-huella-btn" @onclick="FicharConHuella" disabled="@huellaProcessing">
-            @(huellaProcessing ? "Esperando huella..." : "👆 FICHAR CON HUELLA")
+            @(huellaProcessing ? (paso ?? "Esperando huella...") : "👆 FICHAR CON HUELLA")
         </button>
     }
 
@@ -141,39 +163,24 @@
         <div class="kio-modal" @onclick:stopPropagation="true">
             <h2 class="kio-modal-titulo">Hola @empleadoElegido.Nombre 👋</h2>
             <div class="kio-modal-tipo">
-                @if (empleadoElegido.Estado == "trabajando") { <span>🌆 Vas a marcar <strong>SALIDA</strong></span> }
+                @if (empleadoElegido.Estado != "sin-fichar") { <span>🌆 Vas a marcar <strong>SALIDA</strong></span> }
                 else { <span>🌅 Vas a marcar <strong>ENTRADA</strong></span> }
             </div>
 
             @if (modoModal == "huella-esperando")
             {
                 <div style="text-align:center; padding:1.5rem 0;">
-                    <div style="font-size:5rem;">👆</div>
-                    <div style="font-size:1.1rem; font-weight:600; color:#15803d; margin-top:0.5rem;">
-                        Poné tu dedo en el lector
+                    <div style="font-size:4.5rem;">@(paso is null ? "👆" : "⏳")</div>
+                    <div style="font-size:1.25rem; font-weight:700; color:#15803d; margin-top:0.5rem;" role="status">
+                        @(paso ?? "Poné tu dedo en el lector")
                     </div>
-                    @if (intentosHuella > 0)
-                    {
-                        <div style="font-size:0.85rem; color:#b91c1c; margin-top:0.6rem;">
-                            ⚠ Intento @(intentosHuella) de 3 fallado. @(intentosHuella >= 3 ? "Usá tu PIN abajo." : "Volvé a intentar.")
-                        </div>
-                    }
+                    @if (paso is not null) { <div style="font-size:0.95rem; color:#374151; margin-top:0.4rem;">La huella ya está. No te vayas todavía.</div> }
                 </div>
-                @if (intentosHuella >= 3)
+                @if (!string.IsNullOrEmpty(errorPin)) { <div class="kio-modal-err">⚠ @errorPin</div> }
+                @if (paso is null)
                 {
-                    <input type="tel" inputmode="numeric" maxlength="3" class="kio-pin-input"
-                           value="@pinInput" @oninput="OnPinInput" @onkeydown="OnPinKeyDown"
-                           placeholder="PIN" autofocus />
-                    @if (!string.IsNullOrEmpty(errorPin)) { <div class="kio-modal-err">⚠ @errorPin</div> }
-                    <button class="kio-modal-btn kio-modal-btn-primary" @onclick="MarcarConPinAsync" disabled="@(marcando || pinInput.Length != 3)">
-                        @(marcando ? "Marcando..." : "✅ FICHAR CON PIN")
-                    </button>
-                }
-                else
-                {
-                    <button class="kio-modal-btn kio-modal-btn-cancel" @onclick="@(async () => await IntentarHuellaParaEmpleado())">
-                        🔄 Reintentar huella
-                    </button>
+                    <button class="kio-modal-btn kio-modal-btn-primary" @onclick="@(async () => await IntentarHuellaParaEmpleado())">Probar de nuevo con la huella</button>
+                    <button class="kio-modal-btn kio-modal-btn-cancel" @onclick='() => { modoModal = "pin"; pinInput = ""; errorPin = null; }'>Usar mi PIN</button>
                 }
             }
             else if (modoModal == "registrar-huella")
@@ -196,7 +203,7 @@
                        placeholder="•••" autofocus />
                 @if (!string.IsNullOrEmpty(errorPin)) { <div class="kio-modal-err">⚠ @errorPin</div> }
                 <button class="kio-modal-btn kio-modal-btn-primary" @onclick="MarcarConPinAsync" disabled="@(marcando || pinInput.Length != 3)">
-                    @(marcando ? "Marcando..." : "✅ FICHAR")
+                    @(marcando ? (paso ?? "Fichando...") : "✅ FICHAR")
                 </button>
                 @if (huellaDisponible)
                 {
@@ -207,12 +214,18 @@
                 }
             }
 
-            <button class="kio-modal-btn kio-modal-btn-cancel" @onclick="CerrarPin">Cancelar</button>
+            @if (ofrecerSinConexion)
+            {
+                <button class="kio-modal-btn kio-modal-btn-primary" @onclick="() => IrSinConexion(empleadoElegido?.Id)">Fichar sin conexión</button>
+            }
+            @if (paso is null) { <button class="kio-modal-btn kio-modal-btn-cancel" @onclick="CerrarPin">Cancelar</button> }
         </div>
     </div>
 }
 
 @* 2026-11-18: "Antes de irte" — envíos ME1 sin marcar al fichar la salida. *@
+<FichajeDespues @ref="despues" HoraFichada="@ultHora" Tipo="@ultTipo" OnFin="CargarEmpleados" />
+
 @if (me1Pend.Count > 0)
 {
     <div class="kio-modal-overlay">
@@ -269,7 +282,77 @@
 @code {
     public record FichadorEmpleadoDto(int Id, string Nombre, string Slug, string Estado, bool TieneHuella);
     public record FichadorMarcarResult(bool Ok, string? Mensaje, string? Tipo, string? Hora, string? NombreEmpleado,
-        string? RepartidorToken = null, List<Me1PendienteDto>? Me1Pendientes = null);
+        string? RepartidorToken = null, List<Me1PendienteDto>? Me1Pendientes = null,
+        string? Ticket = null, Web.Shared.FichajeDespues.SalidaFaltanteDto? SalidaFaltante = null, string? LlegoAntesDe = null);
+    public record Rechazado(string Nombre, string Tipo, long HoraMs, string? Mensaje);
+
+    // 23/12/2026: en qué paso va ("Buscando tu ubicación…"), así no parece colgado; y fichaje sin conexión.
+    private string? paso;
+    private bool sinConexion, ofrecerSinConexion;
+    private int enCola;
+    private List<Rechazado> rechazados = new();
+    private Web.Shared.FichajeDespues? despues;
+    private string? ultHora, ultTipo;
+    private Task<GpsPos?>? gpsEnCurso;   // se pide al tocar el nombre, mientras ponen el dedo o el PIN
+
+    private async Task<GpsPos?> PedirGps()
+    {
+        try { return await JS.InvokeAsync<GpsPos?>("heGetPositionAccurate", 8000); } catch { return null; }
+    }
+    private void Paso(string? t) { paso = t; StateHasChanged(); }
+
+    /// <summary>Manda la fichada con un tope de 15 segundos. null = el sistema no contestó.</summary>
+    private async Task<FichadorMarcarResult?> MandarAsync(string url, object body)
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var resp = await Http.PostAsJsonAsync(url, body, cts.Token);
+            return resp.IsSuccessStatusCode ? await resp.Content.ReadFromJsonAsync<FichadorMarcarResult>(cancellationToken: cts.Token) : null;
+        }
+        catch { return null; }
+    }
+
+    private async Task<(decimal?, decimal?, int?)> UbicacionAsync()
+    {
+        Paso("Buscando tu ubicación…");
+        var pos = await (gpsEnCurso ?? PedirGps());
+        gpsEnCurso = null;
+        if (pos is null || !pos.Lat.HasValue) pos = await PedirGps();   // la primera pudo vencer mientras ponía el PIN
+        Paso("Guardando…");
+        return pos is { Lat: not null, Lon: not null } ? (Math.Round(pos.Lat.Value, 7), Math.Round(pos.Lon.Value, 7), pos.Accuracy) : (null, null, null);
+    }
+
+    private async Task MostrarFichadaAsync(FichadorMarcarResult r)
+    {
+        CerrarPin();
+        ultHora = r.Hora; ultTipo = r.Tipo;
+        toastTipo = r.Tipo == "ENTRADA" ? "✓ ENTRADA REGISTRADA" : "✓ SALIDA REGISTRADA";
+        toastMsg = r.Mensaje; toastHora = r.Hora; toastError = false; toastVisible = true;
+        StateHasChanged();
+        var pregunta = r.SalidaFaltante is not null || r.LlegoAntesDe is not null;
+        await Task.Delay(pregunta ? 2000 : 3500);
+        toastVisible = false;
+        MostrarMe1Pendientes(r);   // 2026-11-18: "Antes de irte…" (envíos ME1 sin marcar)
+        if (pregunta) despues?.Abrir(r.Ticket, r.SalidaFaltante, r.LlegoAntesDe);
+        await CargarEmpleados();
+    }
+
+    private const string SinRespuesta = "El sistema no contesta. Probá de nuevo o fichá sin conexión: queda guardado igual.";
+
+    private async Task IrSinConexion(int? empId)
+        => await JS.InvokeVoidAsync("eval", "location.href = (navigator.serviceWorker && navigator.serviceWorker.controller ? '/fichador?sinconexion=1' : '/fichar-offline.html?k=1')" + (empId is int i ? $" + '&emp={i}'" : ""));
+
+    private async Task MirarCola()
+    {
+        try
+        {
+            enCola = await JS.InvokeAsync<int>("fichajeCola.cantidad");
+            rechazados = await JS.InvokeAsync<List<Rechazado>>("fichajeCola.rechazados") ?? new();
+        }
+        catch { }
+    }
+    private async Task BorrarRechazados() { try { await JS.InvokeVoidAsync("fichajeCola.limpiarRechazados"); } catch { } rechazados = new(); }
     public record Me1PendienteDto(int Id, long ShipmentId, string? Nombre, string? Direccion, string? Localidad);
 
     // 2026-11-18: al fichar la SALIDA, los envíos ME1 que el repartidor todavía no marcó.
@@ -338,7 +421,6 @@
 
     // Modos del modal: "pin" (solo PIN), "huella-esperando" (esperando dedo, max 3 reintentos), "registrar-huella"
     private string modoModal = "pin";
-    private int intentosHuella = 0;
 
     private string FechaLabel
     {
@@ -390,11 +472,14 @@
     {
         try
         {
-            var data = await Http.GetFromJsonAsync<List<FichadorEmpleadoDto>>("api/horas-extras/fichador/empleados");
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+            var data = await Http.GetFromJsonAsync<List<FichadorEmpleadoDto>>("api/horas-extras/fichador/empleados", cts.Token);
             empleados = data ?? new();
+            sinConexion = false;
+            await JS.InvokeVoidAsync("fichajeCola.guardarEmpleados", empleados);
         }
-        catch { /* ignore */ }
-        finally { cargando = false; StateHasChanged(); }
+        catch { sinConexion = true; }
+        finally { await MirarCola(); cargando = false; StateHasChanged(); }
     }
 
     /// <summary>Tap en card: si tiene huella registrada y el dispositivo la soporta, va directo a huella.
@@ -404,7 +489,9 @@
         empleadoElegido = e;
         pinInput = "";
         errorPin = null;
-        intentosHuella = 0;
+        ofrecerSinConexion = false;
+        if (sinConexion) { await IrSinConexion(e.Id); return; }
+        gpsEnCurso = PedirGps();
         if (e.TieneHuella && huellaDisponible)
         {
             modoModal = "huella-esperando";
@@ -439,58 +526,25 @@
         pinInput = "";
         errorPin = null;
         modoModal = "pin";
-        intentosHuella = 0;
+        paso = null; ofrecerSinConexion = false;
     }
 
     private async Task MarcarConPinAsync()
     {
-        if (empleadoElegido is null || pinInput.Length != 3) return;
-        marcando = true;
-        errorPin = null;
+        if (empleadoElegido is null || pinInput.Length != 3 || marcando) return;
+        marcando = true; errorPin = null; ofrecerSinConexion = false;
         try
         {
-            // GPS de alta precisión (lo usa el bloqueo por geocerca si está activo). Si falla, manda
-            // null y el backend decide: para los empleados del piloto GPS, sin ubicación no deja fichar.
-            decimal? lat = null, lon = null; int? acc = null;
-            try
-            {
-                var pos = await JS.InvokeAsync<GpsPos?>("heGetPositionAccurate", 8000);
-                if (pos is not null && pos.Lat.HasValue && pos.Lon.HasValue) { lat = pos.Lat; lon = pos.Lon; acc = pos.Accuracy; }
-            }
-            catch { }
-
-            var body = new
-            {
-                EmpleadoId = empleadoElegido.Id,
-                Pin = pinInput,
-                GpsLat = lat,
-                GpsLon = lon,
-                GpsAccuracy = acc
-            };
-            var resp = await Http.PostAsJsonAsync("api/horas-extras/fichador/marcar", body);
-            var r = await resp.Content.ReadFromJsonAsync<FichadorMarcarResult>();
-            if (r is null) { errorPin = "Error de conexión"; return; }
-            if (!r.Ok)
-            {
-                errorPin = r.Mensaje ?? "Error";
-                return;
-            }
-            // Exito: mostrar toast + cerrar modal + recargar lista
-            CerrarPin();
-            toastTipo = r.Tipo == "ENTRADA" ? "🌅 ENTRADA REGISTRADA" : "🌆 SALIDA REGISTRADA";
-            toastMsg = r.Mensaje;
-            toastHora = r.Hora;
-            toastError = false;
-            toastVisible = true;
-            MostrarMe1Pendientes(r);   // 2026-11-18: "Antes de irte…" (envíos ME1 sin marcar)
-            StateHasChanged();
-            await Task.Delay(3000);
-            toastVisible = false;
-            await CargarEmpleados();
-            StateHasChanged();
+            // Si no hay ubicación va null y el backend decide: a los del control por GPS no los deja fichar.
+            var (lat, lon, acc) = await UbicacionAsync();
+            var r = await MandarAsync("api/horas-extras/fichador/marcar",
+                new { EmpleadoId = empleadoElegido.Id, Pin = pinInput, GpsLat = lat, GpsLon = lon, GpsAccuracy = acc });
+            if (r is null) { errorPin = SinRespuesta; ofrecerSinConexion = true; return; }
+            if (!r.Ok) { errorPin = r.Mensaje ?? "No se pudo fichar"; return; }
+            await MostrarFichadaAsync(r);
         }
         catch (Exception ex) { errorPin = "Error: " + ex.Message; }
-        finally { marcando = false; }
+        finally { marcando = false; paso = null; }
     }
 
     public record GpsPos(decimal? Lat, decimal? Lon, int? Accuracy);
@@ -549,67 +603,37 @@
     }
 
     /// <summary>Login con huella PARA UN EMPLEADO PUNTUAL (tocó su card). Llama al begin con
-    /// empleadoId, le pide al browser el dedo, y completa. Si falla, incrementa intentosHuella.
-    /// A los 3 fallos el UI cae al PIN automáticamente.</summary>
+    /// empleadoId, le pide al browser el dedo, y completa.
+    /// Siempre puede pasar al PIN.</summary>
     private async Task IntentarHuellaParaEmpleado()
     {
         if (empleadoElegido is null) return;
+        errorPin = null; ofrecerSinConexion = false;
         try
         {
-            var beginResp = await Http.PostAsync($"api/horas-extras/fichador/huella/login/begin?empleadoId={empleadoElegido.Id}", null);
-            var begin = await beginResp.Content.ReadFromJsonAsync<HuellaLoginBeginResp>();
-            if (begin is null || !begin.Ok)
-            {
-                // Sin huella registrada para este empleado → caemos al PIN
-                modoModal = "pin"; StateHasChanged(); return;
-            }
-
-            var credJs = await JS.InvokeAsync<System.Text.Json.JsonElement>("webAuthnGet", begin.Options!);
-            if (credJs.TryGetProperty("_error", out var _))
-            {
-                intentosHuella++;
-                StateHasChanged();
-                return; // el UI muestra el reintento o cae a PIN al llegar a 3
-            }
-
-            // GPS opcional
-            decimal? lat = null, lon = null; int? acc = null;
+            HuellaLoginBeginResp? begin;
             try
             {
-                var pos = await JS.InvokeAsync<GpsPos?>("heGetPositionAccurate", 8000);
-                if (pos is not null && pos.Lat.HasValue && pos.Lon.HasValue) { lat = pos.Lat; lon = pos.Lon; acc = pos.Accuracy; }
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+                var beginResp = await Http.PostAsync($"api/horas-extras/fichador/huella/login/begin?empleadoId={empleadoElegido.Id}", null, cts.Token);
+                begin = beginResp.IsSuccessStatusCode ? await beginResp.Content.ReadFromJsonAsync<HuellaLoginBeginResp>() : null;
             }
-            catch { }
+            catch { begin = null; }
+            if (begin is null) { errorPin = SinRespuesta; ofrecerSinConexion = true; return; }
+            if (!begin.Ok) { modoModal = "pin"; return; }   // sin huella registrada → PIN
 
-            var body = new { SessionId = begin.SessionId, AssertionResponse = credJs, GpsLat = lat, GpsLon = lon, GpsAccuracy = acc };
-            var resp = await Http.PostAsJsonAsync("api/horas-extras/fichador/huella/login/complete", body);
-            var r = await resp.Content.ReadFromJsonAsync<FichadorMarcarResult>();
-            if (r is null || !r.Ok)
-            {
-                intentosHuella++;
-                errorPin = r?.Mensaje;
-                StateHasChanged();
-                return;
-            }
+            var credJs = await JS.InvokeAsync<System.Text.Json.JsonElement>("webAuthnGet", begin.Options!);
+            if (credJs.TryGetProperty("_error", out var _)) { errorPin = "No se leyó la huella. Probá de nuevo o usá tu PIN."; return; }
 
-            CerrarPin();
-            toastTipo = r.Tipo == "ENTRADA" ? "🌅 ENTRADA REGISTRADA" : "🌆 SALIDA REGISTRADA";
-            toastMsg = r.Mensaje;
-            toastHora = r.Hora;
-            toastError = false;
-            toastVisible = true;
-            MostrarMe1Pendientes(r);   // 2026-11-18: "Antes de irte…" (envíos ME1 sin marcar)
-            StateHasChanged();
-            await Task.Delay(3000);
-            toastVisible = false;
-            await CargarEmpleados();
-            StateHasChanged();
+            var (lat, lon, acc) = await UbicacionAsync();
+            var r = await MandarAsync("api/horas-extras/fichador/huella/login/complete",
+                new { SessionId = begin.SessionId, AssertionResponse = credJs, GpsLat = lat, GpsLon = lon, GpsAccuracy = acc });
+            if (r is null) { errorPin = SinRespuesta; ofrecerSinConexion = true; return; }
+            if (!r.Ok) { errorPin = r.Mensaje ?? "No se pudo fichar"; return; }
+            await MostrarFichadaAsync(r);
         }
-        catch
-        {
-            intentosHuella++;
-            StateHasChanged();
-        }
+        catch { errorPin = "No se leyó la huella. Probá de nuevo o usá tu PIN."; }
+        finally { paso = null; StateHasChanged(); }
     }
 
     /// <summary>Login con huella SIN saber empleado (boton global "FICHAR CON HUELLA"). El backend
@@ -617,6 +641,7 @@
     private async Task FicharConHuella()
     {
         huellaProcessing = true;
+        gpsEnCurso = PedirGps();
         try
         {
             var beginResp = await Http.PostAsync("api/horas-extras/fichador/huella/login/begin", null);
@@ -634,35 +659,15 @@
                 return;
             }
 
-            // GPS opcional
-            decimal? lat = null, lon = null; int? acc = null;
-            try
-            {
-                var pos = await JS.InvokeAsync<GpsPos?>("heGetPositionAccurate", 8000);
-                if (pos is not null && pos.Lat.HasValue && pos.Lon.HasValue) { lat = pos.Lat; lon = pos.Lon; acc = pos.Accuracy; }
-            }
-            catch { }
-
-            var body = new { SessionId = begin.SessionId, AssertionResponse = credJs, GpsLat = lat, GpsLon = lon, GpsAccuracy = acc };
-            var resp = await Http.PostAsJsonAsync("api/horas-extras/fichador/huella/login/complete", body);
-            var r = await resp.Content.ReadFromJsonAsync<FichadorMarcarResult>();
-            if (r is null) { MostrarToastError("Error de conexión"); return; }
-            if (!r.Ok) { MostrarToastError(r.Mensaje ?? "Error fichando"); return; }
-
-            toastTipo = r.Tipo == "ENTRADA" ? "🌅 ENTRADA REGISTRADA" : "🌆 SALIDA REGISTRADA";
-            toastMsg = r.Mensaje;
-            toastHora = r.Hora;
-            toastError = false;
-            toastVisible = true;
-            MostrarMe1Pendientes(r);   // 2026-11-18: "Antes de irte…" (envíos ME1 sin marcar)
-            StateHasChanged();
-            await Task.Delay(3000);
-            toastVisible = false;
-            await CargarEmpleados();
-            StateHasChanged();
+            var (lat, lon, acc) = await UbicacionAsync();
+            var r = await MandarAsync("api/horas-extras/fichador/huella/login/complete",
+                new { SessionId = begin.SessionId, AssertionResponse = credJs, GpsLat = lat, GpsLon = lon, GpsAccuracy = acc });
+            if (r is null) { sinConexion = true; MostrarToastError(SinRespuesta); return; }
+            if (!r.Ok) { MostrarToastError(r.Mensaje ?? "No se pudo fichar"); return; }
+            await MostrarFichadaAsync(r);
         }
         catch (Exception ex) { MostrarToastError("Error: " + ex.Message); }
-        finally { huellaProcessing = false; StateHasChanged(); }
+        finally { huellaProcessing = false; paso = null; StateHasChanged(); }
     }
 
     private void MostrarToastError(string msg)

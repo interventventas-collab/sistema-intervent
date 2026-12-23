@@ -33,6 +33,7 @@
         </div>
     </div>
 
+    <AvisoHorariosPorAprobar OnCambio="RecargarRegistros" />
     @if (showFormEmp)
     {
         <div class="he-card" style="border: 2px solid #1d4ed8;">
@@ -135,6 +136,9 @@
                 📍 <strong>Fichada de este empleado</strong> (WiFi, GPS, si aparece en el kiosco, solo informativo):
                 se configura todo junto en <a href="/horas-extras/configuracion-fichada" target="_blank">Config fichada</a>.
             </div>
+
+            @if (editingId is int idCfg) { <FichajeConfigEmpleado EmpleadoId="idCfg" /> }
+            else { <p style="font-size:0.8rem; color:#6b7280; margin:0.6rem 0 0;">La hora fija y los días que ve en su link se eligen después de guardarlo, con el ✏.</p> }
 
             @* 2026-06-03: período de liquidación (mes calendario o personalizado) *@
             <div style="margin-top:0.7rem; padding:0.6rem 0.8rem; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px;">
@@ -313,6 +317,10 @@
                                 @if (!string.IsNullOrEmpty(r.HoraEntrada) || !string.IsNullOrEmpty(r.HoraSalida))
                                 {
                                     <span>@(r.HoraEntrada ?? "—") → @(r.HoraSalida ?? "—")</span>
+                                    @if ((r.EntradaReal is not null && r.EntradaReal != r.HoraEntrada) || (r.SalidaReal is not null && r.SalidaReal != r.HoraSalida))
+                                    {
+                                        <div style="font-family:inherit; color:#6b7280; font-size:0.76rem;" title="La hora a la que fichó de verdad. Arriba, la que cuenta.">fichó @(r.EntradaReal ?? "—") → @(r.SalidaReal ?? "—")</div>
+                                    }
                                 }
                                 else { <span style="color:#9ca3af;">—</span> }
                             </td>
@@ -327,7 +335,7 @@
                                 }
                                 else { <span style="color:#9ca3af;">—</span> }
                             </td>
-                            <td style="color:#4b5563; font-size:0.82rem;">@(r.Observaciones ?? "")</td>
+                            <td style="color:#4b5563; font-size:0.82rem;">@(r.Observaciones ?? "")@if (r.Aprobacion is not null) { <div style="color:@(r.Aprobacion.StartsWith("por aprobar") ? "#c2410c" : "#6b7280");">@r.Aprobacion</div> }</td>
                             <td style="white-space:nowrap;">
                                 @* 2026-06-08: botón ✏️ para editar manualmente los horarios + observación *@
                                 <button class="he-link-btn" style="background:#dbeafe; color:#1d4ed8; border-color:#93c5fd; margin-right:0.2rem;"
@@ -532,7 +540,8 @@
     public record AdminRegistroDto(int Id, int EmpleadoId, string EmpleadoNombre, DateTime Fecha,
         decimal Cantidad, string? Observaciones, string? HoraEntrada, string? HoraSalida,
         DateTime CreatedAt, DateTime? UpdatedAt,
-        decimal HorasTrabajadas = 0m, decimal HorasEsperadas = 0m, decimal Diferencia = 0m, string DiaNombre = "");
+        decimal HorasTrabajadas = 0m, decimal HorasEsperadas = 0m, decimal Diferencia = 0m, string DiaNombre = "",
+        string? EntradaReal = null, string? SalidaReal = null, string? Aprobacion = null);
 
     private List<AdminEmpleadoDto>? empleados;
     private List<AdminRegistroDto>? registros;

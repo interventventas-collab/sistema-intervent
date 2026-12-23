@@ -328,7 +328,7 @@ public class EquipoFichaController : ControllerBase
         var fichaIds = empPorFicha.Keys.ToList();
         var regs = await db.HorasExtrasRegistros.AsNoTracking()
             .Where(r => r.Fecha >= diaDesde && r.Fecha <= diaHasta && fichaIds.Contains(r.EmpleadoId) && r.HoraEntrada != null)
-            .Select(r => new { r.EmpleadoId, r.Fecha, r.HoraEntrada, r.HoraSalida }).ToListAsync();
+            .Select(r => new { r.EmpleadoId, r.Fecha, HoraEntrada = r.EntradaReal ?? r.HoraEntrada, HoraSalida = r.HoraSalida == null ? null : r.SalidaReal ?? r.HoraSalida }).ToListAsync();
         foreach (var r in regs)
         {
             var id = empPorFicha[r.EmpleadoId];

@@ -308,6 +308,7 @@ public class AppDbContext : DbContext
     public DbSet<HorasExtrasWebAuthnCredential> HorasExtrasWebAuthnCredentials => Set<HorasExtrasWebAuthnCredential>();
     public DbSet<WaMovilWebAuthnCredential> WaMovilWebAuthnCredentials => Set<WaMovilWebAuthnCredential>();
     public DbSet<HorasExtrasFichadaMeta> HorasExtrasFichadaMetas => Set<HorasExtrasFichadaMeta>();
+    public DbSet<HorasExtrasPendiente> HorasExtrasPendientes => Set<HorasExtrasPendiente>();
     public DbSet<HorasExtrasFeriado> HorasExtrasFeriados => Set<HorasExtrasFeriado>();
 
     // Viajes de empleados (carga diaria + pagos + saldo, similar a horas extras)

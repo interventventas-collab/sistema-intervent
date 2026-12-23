@@ -1,0 +1,102 @@
+@inject HttpClient Http
+@inject ToastService Toast
+@* 23/12/2026: horas fijas para el pago, días que ve en su link y fichaje lejos. Se guarda aparte del resto de la ficha. *@
+<div style="margin-top:0.7rem; padding:0.6rem 0.8rem; background:#f9fafb; border:1px solid #e5e7eb; border-radius:8px; font-size:0.88rem;">
+    <label style="font-size:0.78rem; font-weight:700; color:#374151; text-transform:uppercase; letter-spacing:0.04em;">Hora fija y qué ve en su link</label>
+    @if (c is null) { <div style="color:#6b7280;">@(error ?? "Cargando…")</div> }
+    else
+    {
+        <div style="display:flex; gap:.8rem; flex-wrap:wrap; margin-top:.5rem; align-items:end;">
+            <div><label class="form-label">Entrada fija</label><input type="time" class="form-input" value="@c.EntradaFija" @onchange="e => c.EntradaFija = Hora(e)" /></div>
+            <div><label class="form-label">Salida fija</label><input type="time" class="form-input" value="@c.SalidaFija" @onchange="e => c.SalidaFija = Hora(e)" /></div>
+            <div><label class="form-label">Desde qué día cuenta</label><input type="date" class="form-input" @bind="c.HorasFijasDesde" /></div>
+        </div>
+        <label style="display:flex; gap:.4rem; align-items:center; margin-top:.5rem; cursor:pointer;">
+            <input type="checkbox" @bind="sabadoDistinto" /> Los sábados tiene otro horario
+        </label>
+        @if (sabadoDistinto)
+        {
+            <div style="display:flex; gap:.8rem; flex-wrap:wrap; margin-top:.3rem;">
+                <div><label class="form-label">Entrada sábado</label><input type="time" class="form-input" value="@c.EntradaFijaSabado" @onchange="e => c.EntradaFijaSabado = Hora(e)" /></div>
+                <div><label class="form-label">Salida sábado</label><input type="time" class="form-input" value="@c.SalidaFijaSabado" @onchange="e => c.SalidaFijaSabado = Hora(e)" /></div>
+            </div>
+        }
+        <div style="color:#6b7280; font-size:.8rem; margin-top:.4rem;">Vacío = cuenta la hora que ficha. Con hora fija: si llega antes cuenta la fija, si llega tarde cuenta la real. La hora real siempre queda a la vista.</div>
+        <div style="margin-top:.6rem;">Si se va hasta <input type="number" min="0" max="240" class="form-input" style="display:inline-block; width:70px;" @bind="c.ToleranciaSalidaMin" /> minutos después de su salida, cuenta la salida fija.</div>
+        <div style="margin-top:.4rem;">Si llega más de <input type="number" min="0" max="600" class="form-input" style="display:inline-block; width:70px;" @bind="c.AvisoAntesMin" /> minutos antes, preguntarle si le pidieron venir antes.</div>
+        <div style="margin-top:.6rem;">
+            En su link ve
+            <select class="form-input" style="display:inline-block; width:auto;" @bind="ve">
+                <option value="todo">este mes y 2 para atrás</option>
+                <option value="mes">solo este mes</option>
+                <option value="dias">los últimos días</option>
+                <option value="nada">nada</option>
+            </select>
+            @if (ve == "dias") { <input type="number" min="1" max="60" class="form-input" style="display:inline-block; width:70px;" @bind="dias" /> <text>días trabajados</text> }
+        </div>
+        <label style="display:flex; gap:.4rem; align-items:flex-start; margin-top:.6rem; cursor:pointer;">
+            <input type="checkbox" style="margin-top:.2rem;" @bind="c.FicharRemoto" />
+            <span>Puede fichar la salida lejos del depósito, como excepción<br /><span style="color:#6b7280; font-size:.8rem;">Le pide motivo y comentario, y siempre queda para aprobar.</span></span>
+        </label>
+        @if (error is not null) { <div style="color:#b91c1c; font-weight:600; margin-top:.4rem;" role="alert">@error</div> }
+        <button class="btn btn-secondary" style="margin-top:.6rem;" disabled="@guardando" @onclick="Guardar">@(guardando ? "Guardando…" : "Guardar estas opciones")</button>
+    }
+</div>
+
+@code {
+    [Parameter] public int EmpleadoId { get; set; }
+
+    public class Cfg
+    {
+        public string? EntradaFija { get; set; }
+        public string? SalidaFija { get; set; }
+        public string? EntradaFijaSabado { get; set; }
+        public string? SalidaFijaSabado { get; set; }
+        public int ToleranciaSalidaMin { get; set; }
+        public int AvisoAntesMin { get; set; }
+        public DateTime? HorasFijasDesde { get; set; }
+        public int? DiasVisibles { get; set; }
+        public bool FicharRemoto { get; set; }
+    }
+    private record Err(string? Error);
+
+    private Cfg? c;
+    private static string? Hora(ChangeEventArgs e) => e.Value?.ToString() is { Length: >= 5 } t ? t[..5] : null;
+    private int cargado;
+    private bool sabadoDistinto, guardando;
+    private string ve = "todo";
+    private int dias = 3;
+    private string? error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (cargado == EmpleadoId) return;
+        cargado = EmpleadoId; c = null; error = null;
+        try
+        {
+            var x = await Http.GetFromJsonAsync<Cfg>($"api/fichaje/config/{EmpleadoId}");
+            if (x is null) return;
+            sabadoDistinto = x.EntradaFijaSabado is not null || x.SalidaFijaSabado is not null;
+            ve = x.DiasVisibles switch { null => "todo", -1 => "mes", 0 => "nada", _ => "dias" };
+            dias = x.DiasVisibles is > 0 ? x.DiasVisibles.Value : 3;
+            c = x;
+        }
+        catch { error = "Solo un administrador puede ver estas opciones."; }
+    }
+
+    private async Task Guardar()
+    {
+        if (c is null) return;
+        if (!sabadoDistinto) { c.EntradaFijaSabado = null; c.SalidaFijaSabado = null; }
+        c.DiasVisibles = ve switch { "mes" => -1, "nada" => 0, "dias" => Math.Clamp(dias, 1, 60), _ => null };
+        guardando = true; error = null;
+        try
+        {
+            var r = await Http.PutAsJsonAsync($"api/fichaje/config/{EmpleadoId}", c);
+            if (r.IsSuccessStatusCode) Toast.Show("Guardado", ToastType.Success);
+            else try { error = (await r.Content.ReadFromJsonAsync<Err>())?.Error ?? "No se pudo guardar."; } catch { error = "No se pudo guardar."; }
+        }
+        catch { error = "No se pudo guardar. Revisá la conexión."; }
+        finally { guardando = false; }
+    }
+}

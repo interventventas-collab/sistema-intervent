@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fichaje excepcional</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f4f6;color:#111827;font-family:system-ui,sans-serif;font-size:17px}
+main{max-width:480px;margin:0 auto;padding:16px}.c{background:#fff;border-radius:14px;padding:18px;margin-bottom:12px}
+h1{font-size:1.3rem;margin:0 0 6px}p{margin:0 0 10px;color:#4b5563}label{display:block;font-weight:600;margin:14px 0 4px;font-size:.95rem}
+select,input,textarea{width:100%;font:inherit;padding:12px;border:1px solid #9ca3af;border-radius:9px;background:#fff}
+button{width:100%;font:inherit;font-weight:700;padding:14px;border-radius:10px;border:1px solid #d1d5db;background:#fff;margin-top:10px;cursor:pointer}
+button.p{background:#1d4ed8;color:#fff;border-color:#1d4ed8}button:disabled{opacity:.5}
+button.l{border:0;background:none;color:#1d4ed8;font-weight:500;padding:6px;margin-top:4px;text-align:left;text-decoration:underline}
+.av{background:#fff7ed;border:1px solid #fb923c;color:#9a3412;border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.err{color:#b91c1c;font-weight:600;margin-top:10px}.gr{font-size:2.6rem;font-weight:800;text-align:center;margin:8px 0}
+.ok{text-align:center}.ok h1{font-size:1.6rem;color:#166534}[hidden]{display:none!important}
+</style></head><body><main>
+<div class="av" id="rech" hidden></div>
+<section class="c" id="lista" hidden><h1>Sin conexión. Podés fichar igual</h1><p>Tocá tu nombre. Queda guardado en este celular y se manda solo cuando vuelva.</p><div id="noms"></div>
+<button id="volver1">Probar de nuevo la conexión</button></section>
+<section class="c" id="form" hidden>
+<h1 id="tit"></h1><p id="sub"></p>
+<div style="text-align:center;font-weight:700" id="tipoTx"></div><div class="gr" id="hora"></div>
+<button class="l" id="cambiar" type="button"></button>
+<label for="motivo">Motivo (obligatorio)</label><select id="motivo"></select>
+<label for="com">Contá qué pasó (obligatorio)</label><textarea id="com" rows="3" maxlength="400"></textarea>
+<label for="pin">Tu PIN (3 últimos del DNI)</label><input id="pin" type="tel" inputmode="numeric" maxlength="3" autocomplete="off">
+<div class="err" id="err" role="alert"></div>
+<button class="p" id="ok">Mandar para aprobar</button><button id="cancelar">Cancelar</button></section>
+<section class="c ok" id="fin" hidden><h1 id="finT"></h1><div class="gr" id="finH"></div><p id="finP"></p><button class="p" id="listo">Listo</button></section>
+</main>
+<script src="/js/fichaje-cola.js?v=20261223"></script>
+<script>
+(function () {
+    const $ = i => document.getElementById(i), q = new URLSearchParams(location.search);
+    const he = location.pathname.match(/^\/he\/([^/]+)/);
+    const slug = he ? decodeURIComponent(he[1]) : q.get('he');
+    const vuelta = slug ? '/he/' + encodeURIComponent(slug) + '/horario' : '/fichador';
+    const motivos = slug ? ['Terminé el reparto lejos', 'Se cortó la luz', 'No andaba el fichador', 'Otro'] : ['Se cortó la luz', 'No hay internet', 'No anda el sistema', 'Otro'];
+    let emp = null, tipo = 'SALIDA', momento = 0, gps = null;
+    $('motivo').innerHTML = '<option value="">Elegí uno</option>'; motivos.forEach(m => $('motivo').add(new Option(m, m)));
+    const ver = s => ['lista', 'form', 'fin'].forEach(x => $(x).hidden = x !== s);
+    const hhmm = ms => new Date(ms - 3 * 3600e3).toISOString().slice(11, 16);   // siempre hora argentina
+    function lista() { let d = null; try { d = JSON.parse(localStorage.getItem('fichaje-empleados')); } catch (_) { }
+        if (!d) return []; return d.lista.map(e => Object.assign({}, e, d.dia === new Date().toDateString() ? {} : { estado: 'sin-fichar' })); }
+    function pintarTipo() { $('tipoTx').textContent = tipo === 'SALIDA' ? 'Salida' : 'Entrada';
+        $('cambiar').hidden = !!slug; $('cambiar').textContent = tipo === 'SALIDA' ? 'No, estoy entrando' : 'No, me estoy yendo'; }
+    function abrir(e) {
+        emp = e; momento = Date.now(); tipo = slug || e.estado === 'trabajando' || e.estado === 'salio' ? 'SALIDA' : 'ENTRADA';
+        $('tit').textContent = slug ? 'Fichar la salida sin estar en el depósito' : 'Hola ' + e.nombre;
+        $('sub').textContent = slug ? 'La salida se ficha en el depósito. Esto es solo para casos excepcionales y siempre lo revisan en la oficina.' : 'Sin conexión. Queda guardado y lo revisan en la oficina.';
+        $('hora').textContent = hhmm(momento); $('err').textContent = ''; $('pin').value = ''; $('com').value = ''; $('motivo').value = '';
+        pintarTipo(); ver('form'); gps = null;
+        if (navigator.geolocation) navigator.geolocation.getCurrentPosition(p => gps = p.coords, () => { }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
+    }
+    $('cambiar').onclick = () => { tipo = tipo === 'SALIDA' ? 'ENTRADA' : 'SALIDA'; pintarTipo(); };
+    $('ok').onclick = async () => {
+        const falta = !$('motivo').value ? 'Elegí el motivo.' : $('com').value.trim().length < 5 ? 'Contá qué pasó, aunque sea cortito.' : !/^\d{3}$/.test($('pin').value) ? 'El PIN son 3 números.' : '';
+        $('err').textContent = falta; if (falta) return;
+        $('ok').disabled = true; $('ok').textContent = 'Guardando…';
+        const it = { clienteId: Date.now().toString(36) + Math.random().toString(36).slice(2), empleadoId: slug ? null : emp.id, slug: slug || null, nombre: slug || emp.nombre,
+            pin: $('pin').value, tipo, horaMs: momento, lat: gps ? +gps.latitude.toFixed(7) : null, lon: gps ? +gps.longitude.toFixed(7) : null, motivo: $('motivo').value, comentario: $('com').value.trim() };
+        try { fichajeCola.agregar(it); }
+        catch (_) { $('err').textContent = 'Este celular no deja guardar. Avisá en la oficina.'; $('ok').disabled = false; $('ok').textContent = 'Mandar para aprobar'; return; }
+        const antes = fichajeCola.rechazados().length, r = await fichajeCola.enviar(), rech = fichajeCola.rechazados();
+        $('ok').disabled = false; $('ok').textContent = 'Mandar para aprobar';
+        if (rech.length > antes) {                                   // lo está mirando: que lo corrija acá
+            const m = rech.pop(); fichajeCola.limpiarRechazados(); localStorage.setItem('fichaje-rechazados', JSON.stringify(rech));
+            $('err').textContent = m.mensaje; return;
+        }
+        const l = lista().map(x => emp && x.id === emp.id ? Object.assign(x, { estado: tipo === 'SALIDA' ? 'salio' : 'trabajando' }) : x);
+        if (!slug) fichajeCola.guardarEmpleados(l);
+        $('finT').textContent = r.quedan ? 'Guardada en este celular' : (tipo === 'SALIDA' ? 'Salida mandada' : 'Entrada mandada'); $('finH').textContent = hhmm(momento);
+        $('finP').textContent = r.quedan ? 'Se manda sola cuando vuelva la conexión, con esta página abierta o la próxima vez que la abras. No hace falta fichar de nuevo.' : 'Falta que la aprueben en la oficina.';
+        ver('fin');
+    };
+    $('cancelar').onclick = $('listo').onclick = $('volver1').onclick = () => location.href = vuelta;
+    function rechazados() { const r = fichajeCola.rechazados(); $('rech').hidden = !r.length;
+        $('rech').textContent = r.length ? 'No entró: ' + r.map(x => x.nombre + ' ' + hhmm(x.horaMs) + ' (' + x.mensaje + ')').join(', ') + '. Avisá en la oficina.' : ''; }
+    rechazados();
+    const l = lista(), id = +q.get('emp');
+    if (slug) abrir({});
+    else if (id && l.some(e => e.id === id)) abrir(l.find(e => e.id === id));
+    else {
+        ver('lista');
+        if (!l.length) $('noms').textContent = 'Este celular todavía no tiene la lista de empleados. Abrí el fichador una vez con conexión.';
+        l.forEach(e => { const b = document.createElement('button'); b.textContent = e.nombre; b.onclick = () => abrir(e); $('noms').append(b); });
+        // Con el sistema andando de nuevo, vuelve solo al fichador.
+        setInterval(async () => { if ($('lista').hidden) return; try { if ((await fetch('/api/horas-extras/fichador/empleados', { cache: 'no-store' })).ok) location.href = vuelta; } catch (_) { } }, 15000);
+    }
+})();
+</script></body></html>

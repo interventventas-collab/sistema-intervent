@@ -1365,33 +1365,14 @@ public class MapeoStopsController : ControllerBase
 
     // ══════════ 2026-09-03: armar un día con los envíos que MeLi promete para ese día ══════════
 
-    /// <summary>Cuántos envíos de MercadoLibre hay prometidos para ese día que todavía no están en
-    /// el mapa de ese día, y si el llenado automático está prendido o apagado.</summary>
+    /// <summary>Si el armado automático del mapa de mañana está prendido, y qué pasó en la última vuelta.</summary>
     [HttpGet("auto-armar/estado")]
-    public async Task<IActionResult> AutoArmarEstado([FromQuery] DateTime? fecha = null)
+    public async Task<IActionResult> AutoArmarEstado() => Ok(new
     {
-        var dia = FechaDelMapa(fecha);
-        var d1 = dia.AddHours(3);
-        var d2 = dia.AddDays(1).AddHours(3);
-        var candidatos = await _db.MeliShipments
-            .Where(s => (s.LogisticType == "self_service" || s.Mode == "me1")
-                     && s.Latitude != null && s.Longitude != null
-                     && s.Status != "delivered" && s.Status != "cancelled" && s.Status != "not_delivered"
-                     && (s.EstimatedDeliveryLimit ?? s.DateCreated) >= d1
-                     && (s.EstimatedDeliveryLimit ?? s.DateCreated) < d2)
-            .Select(s => s.MeliShipmentId.ToString()).ToListAsync();
-        var yaEstan = await _db.MapeoStops
-            .Where(s => (s.Origin == "flex" || s.Origin == "me1") && s.OriginRefId != null
-                     && candidatos.Contains(s.OriginRefId) && s.FechaReparto == dia)
-            .CountAsync();
-        var activo = (await _db.AppSettings.FindAsync(MapeoAutoArmarBackgroundService.SettingKey))?.Value;
-        return Ok(new
-        {
-            faltan = candidatos.Count - yaEstan,
-            total = candidatos.Count,
-            automatico = string.Equals(activo, "true", StringComparison.OrdinalIgnoreCase)
-        });
-    }
+        automatico = await MapeoAutoArmarBackgroundService.EstaPrendidoAsync(_db),
+        ultima = await _db.AppSettings.AsNoTracking().Where(x => x.Key == MapeoAutoArmarBackgroundService.UltimaKey)
+            .Select(x => x.Value).FirstOrDefaultAsync()
+    });
 
     /// <summary>Trae ahora los envíos de MeLi prometidos para ese día. Idempotente.</summary>
     [HttpPost("auto-armar")]
@@ -1408,11 +1389,9 @@ public class MapeoStopsController : ControllerBase
     [HttpPost("auto-armar/config")]
     public async Task<IActionResult> AutoArmarConfig([FromBody] AutoArmarConfigRequest req)
     {
-        var key = MapeoAutoArmarBackgroundService.SettingKey;
-        var st = await _db.AppSettings.FindAsync(key);
-        if (st is null) _db.AppSettings.Add(new AppSetting { Key = key, Value = req.Activo ? "true" : "false", UpdatedAt = DateTime.UtcNow });
-        else { st.Value = req.Activo ? "true" : "false"; st.UpdatedAt = DateTime.UtcNow; }
+        await MapeoAutoArmarBackgroundService.GuardarAsync(_db, MapeoAutoArmarBackgroundService.SettingKey, req.Activo ? "true" : "false");
         await _db.SaveChangesAsync();
+        if (req.Activo) MapeoAutoArmarBackgroundService.Despertar();
         return Ok(new { ok = true, automatico = req.Activo });
     }
 

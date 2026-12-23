@@ -143,7 +143,9 @@ public class HorasExtrasController : ControllerBase
         // activa para este empleado. TieneHuella: si ya registro al menos una huella.
         int EmpleadoId = 0, bool KioscoPersonal = false, bool TieneHuella = false,
         // 2026-07-31: si true, el celular muestra la pestaña "Mi legajo" (datos + recibos).
-        bool MostrarAreaPersonal = false);
+        bool MostrarAreaPersonal = false,
+        // 23/12/2026: puede fichar la salida lejos del depósito (excepción) · hora de salida mandada hoy sin aprobar.
+        bool FicharRemoto = false, string? SalidaPendienteHoy = null);
 
     /// <summary>Busca un empleado por slug del nombre + clave (últimos 3 del DNI). Helper
     /// usado por todos los endpoints públicos. Devuelve null si no coincide nada activo.</summary>
@@ -160,7 +162,7 @@ public class HorasExtrasController : ControllerBase
 
     /// <summary>Convierte un nombre a slug seguro (lowercase, sin acentos, espacios → guion).
     /// Ej: "Pablo López" → "pablo-lopez".</summary>
-    private static string Slugify(string s)
+    internal static string Slugify(string s)
     {
         if (string.IsNullOrWhiteSpace(s)) return "";
         var n = s.Normalize(System.Text.NormalizationForm.FormD);
@@ -236,7 +238,7 @@ public class HorasExtrasController : ControllerBase
         var ultimos7 = registros.Where(r => r.Fecha >= hace7 && r.Fecha <= hoy).OrderByDescending(r => r.Fecha)
             .Select(r => new PublicRegistroDto(r.Id, r.Fecha, HorasTrabajadas(r), r.Observaciones,
                 FormatHora(r.HoraEntrada), FormatHora(r.HoraSalida), ExtrasDelDia(r)))
-            .ToList();
+            .Take(emp.DiasVisibles is { } nv and >= 0 ? nv : 7).ToList();
         var totalSemana = ultimos7.Sum(r => r.Cantidad); // legacy, no se muestra (se saco el cuadro "Esta semana")
         // Totales del CICLO (no del mes calendario, salvo que el empleado este en ciclo "mes calendario").
         var registrosCiclo = registros.Where(r => r.Fecha >= ciclo.Desde && r.Fecha <= ciclo.Hasta).ToList();
@@ -256,7 +258,10 @@ public class HorasExtrasController : ControllerBase
             emp.MostrarCuadroCiclo, emp.MostrarHorasTrabajadasDia,
             emp.SoloInformativo,   // 2026-06-08
             emp.Id, emp.KioscoPersonal, tieneHuella,   // 2026-06-27
-            emp.MostrarAreaPersonal));   // 2026-07-31
+            emp.MostrarAreaPersonal,   // 2026-07-31
+            emp.FicharRemoto,
+            FormatHora(await _db.HorasExtrasPendientes.Where(p => p.EmpleadoId == emp.Id && p.Fecha == hoy && p.Tipo == "SALIDA" && p.Estado == "PENDIENTE")
+                .OrderByDescending(p => p.Id).Select(p => (TimeSpan?)p.Hora).FirstOrDefaultAsync())));
     }
 
     // ════════════════════════════════════════════════════════════════════════════
@@ -274,9 +279,12 @@ public class HorasExtrasController : ControllerBase
     // puede calcular. Feriado -> jornada esperada 0 (todo cuenta como excedente), igual criterio
     // que el cuadro del ciclo, para que los dos numeros no se contradigan.
     public record HorasMesDiaDto(DateTime Fecha, string? HoraEntrada, string? HoraSalida,
-        int? MinutosDia, int? DiferenciaMin);
+        int? MinutosDia, int? DiferenciaMin,
+        // 23/12/2026: hora real fichada (si es otra que la que cuenta), lo que espera aprobación y si se cargó a mano.
+        string? EntradaReal = null, string? SalidaReal = null, string? Pendiente = null, string? Nota = null);
     public record HorasMesDto(int Anio, int Mes, string MesLabel, bool PuedeAnterior, bool PuedeSiguiente,
-        List<HorasMesDiaDto> Dias, bool MostrarHoras, bool MostrarExtras, int TotalDiferenciaMin);
+        List<HorasMesDiaDto> Dias, bool MostrarHoras, bool MostrarExtras, int TotalDiferenciaMin,
+        int? DiasVisibles = null);
 
     [HttpGet("publica/{slug}/{clave}/horas-mes")]
     [AllowAnonymous]
@@ -287,7 +295,8 @@ public class HorasExtrasController : ControllerBase
 
         var hoy = FechaArgentinaHoy();
         var mesActual = new DateTime(hoy.Year, hoy.Month, 1);
-        var mesMin = mesActual.AddMonths(-2);   // tope: hasta 2 meses para atrás
+        var mesMin = emp.DiasVisibles == -1 ? mesActual : mesActual.AddMonths(-2);   // tope: hasta 2 meses para atrás
+        int? ultimosN = emp.DiasVisibles >= 0 ? emp.DiasVisibles : null;   // 23/12/2026: solo los últimos N días trabajados
 
         // Mes pedido (default = actual), clampeado al rango permitido [mesMin, mesActual].
         var pedido = (anio.HasValue && mes.HasValue && mes.Value >= 1 && mes.Value <= 12)
@@ -298,13 +307,25 @@ public class HorasExtrasController : ControllerBase
 
         var desde = pedido;
         var hasta = pedido.AddMonths(1).AddDays(-1);
+        if (ultimosN.HasValue) { pedido = mesActual; desde = hoy.AddDays(-60); hasta = hoy; }
 
         // Solo días con horario marcado (entrada o salida). Los de carga manual sin horario no van.
         var regs = await _db.HorasExtrasRegistros
             .Where(r => r.EmpleadoId == emp.Id && r.Fecha >= desde && r.Fecha <= hasta
                         && (r.HoraEntrada != null || r.HoraSalida != null))
             .OrderByDescending(r => r.Fecha)
+            .Take(ultimosN ?? 400)
             .ToListAsync();
+        var pends = await _db.HorasExtrasPendientes.AsNoTracking()
+            .Where(p => p.EmpleadoId == emp.Id && p.Fecha >= desde && p.Fecha <= hasta).OrderByDescending(p => p.Id).ToListAsync();
+        string? PendienteDe(DateTime f) => pends.FirstOrDefault(p => p.Fecha == f && p.Estado == "PENDIENTE") is { } p
+            ? $"{(p.Tipo == "SALIDA" ? "Salida" : "Entrada")} {FormatHora(p.Hora)} · falta que la aprueben" : null;
+        string? NotaDe(HorasExtrasRegistro r)
+        {
+            var p = pends.FirstOrDefault(x => x.Fecha == r.Fecha && (x.Estado is "APROBADA" or "CORREGIDA"));
+            if (p is not null) return p.Estado switch { "APROBADA" => "aprobada", "CORREGIDA" => $"corregida (pusiste {FormatHora(p.Hora)})", _ => null };
+            return r.HoraSalida.HasValue && r.SalidaReal is null && r.EntradaReal.HasValue ? "salida cargada a mano" : null;
+        }
 
         // Feriados del mes: ese dia la jornada esperada es 0, asi que TODO lo trabajado es excedente.
         var feriados = new HashSet<DateTime>(await _db.HorasExtrasFeriados
@@ -333,7 +354,9 @@ public class HorasExtrasController : ControllerBase
         // y mostrariamos "0 h", que confunde. En ese caso va null y no se muestra nada.
         var dias = regs.Select(r => new HorasMesDiaDto(
                 r.Fecha, FormatHora(r.HoraEntrada), FormatHora(r.HoraSalida),
-                MinutosTrabajados(r), DiferenciaDelDia(r)))
+                MinutosTrabajados(r), DiferenciaDelDia(r),
+                r.EntradaReal != r.HoraEntrada ? FormatHora(r.EntradaReal) : null,
+                r.SalidaReal != r.HoraSalida ? FormatHora(r.SalidaReal) : null, PendienteDe(r.Fecha), NotaDe(r)))
             .ToList();
 
         // Saldo del mes = suma NETA (lo que sobro menos lo que falto). Es un balance para que el
@@ -343,8 +366,9 @@ public class HorasExtrasController : ControllerBase
         var es = new System.Globalization.CultureInfo("es-AR");
         var label = pedido.ToString("MMMM yyyy", es);
         label = char.ToUpper(label[0]) + label.Substring(1);   // "Julio 2026"
-        return Ok(new HorasMesDto(pedido.Year, pedido.Month, label, pedido > mesMin, pedido < mesActual,
-            dias, emp.MostrarHorasTrabajadasDia, mostrarExtras, totalDif));
+        if (ultimosN.HasValue) label = ultimosN == 1 ? "Último día" : $"Últimos {ultimosN} días";
+        return Ok(new HorasMesDto(pedido.Year, pedido.Month, label, !ultimosN.HasValue && pedido > mesMin, pedido < mesActual,
+            dias, emp.MostrarHorasTrabajadasDia, mostrarExtras, totalDif, emp.DiasVisibles));
     }
 
     /// <summary>Devuelve "HH:mm" o null. Lo usamos en el JSON para que el input type=time del browser
@@ -442,8 +466,6 @@ public class HorasExtrasController : ControllerBase
                 Fecha = fechaCarga,
                 Cantidad = req.Cantidad,
                 Observaciones = string.IsNullOrWhiteSpace(req.Observaciones) ? null : req.Observaciones.Trim(),
-                HoraEntrada = horaEnt,
-                HoraSalida = horaSal,
                 CreatedAt = DateTime.UtcNow
             };
             _db.HorasExtrasRegistros.Add(existente);
@@ -452,9 +474,18 @@ public class HorasExtrasController : ControllerBase
         {
             existente.Cantidad = req.Cantidad;
             existente.Observaciones = string.IsNullOrWhiteSpace(req.Observaciones) ? null : req.Observaciones.Trim();
-            existente.HoraEntrada = horaEnt;
-            existente.HoraSalida = horaSal;
             existente.UpdatedAt = DateTime.UtcNow;
+        }
+        // 23/12/2026: la pantalla reenvía las dos horas; solo la que CAMBIÓ es una fichada nueva (real + la que cuenta).
+        if (entradaAnterior != horaEnt)
+        {
+            if (horaEnt is { } he) Services.FichajeReglas.PonerEntrada(existente, emp, he);
+            else { existente.HoraEntrada = null; existente.EntradaReal = null; }
+        }
+        if (salidaAnterior != horaSal)
+        {
+            if (horaSal is { } hs) Services.FichajeReglas.PonerSalida(existente, emp, hs);
+            else { existente.HoraSalida = null; existente.SalidaReal = null; }
         }
         await _db.SaveChangesAsync();
 
@@ -690,7 +721,7 @@ public class HorasExtrasController : ControllerBase
     }
 
     /// <summary>2026-06-27: distancia en metros entre dos puntos (lat/lon). Formula de Haversine.</summary>
-    private static double DistanciaMetros(decimal lat1, decimal lon1, decimal lat2, decimal lon2)
+    internal static double DistanciaMetros(decimal lat1, decimal lon1, decimal lat2, decimal lon2)
     {
         const double R = 6371000.0; // radio de la Tierra en metros
         double rad = Math.PI / 180.0;
@@ -1051,7 +1082,8 @@ public class HorasExtrasController : ControllerBase
         decimal Cantidad, string? Observaciones, string? HoraEntrada, string? HoraSalida,
         DateTime CreatedAt, DateTime? UpdatedAt,
         // 2026-06-02: calculado en backend para el reporte
-        decimal HorasTrabajadas, decimal HorasEsperadas, decimal Diferencia, string DiaNombre);
+        decimal HorasTrabajadas, decimal HorasEsperadas, decimal Diferencia, string DiaNombre,
+        string? EntradaReal = null, string? SalidaReal = null, string? Aprobacion = null);
 
     /// <summary>Lista todos los registros, opcionalmente filtrando por rango y/o empleado.
     /// Por default devuelve los últimos 30 días. Si se filtra por empleado SIN pasar desde/hasta,
@@ -1140,6 +1172,12 @@ public class HorasExtrasController : ControllerBase
         q = q.Where(r => r.Fecha >= d && r.Fecha <= h);
         if (empleadoId.HasValue) q = q.Where(r => r.EmpleadoId == empleadoId.Value);
         var regs = await q.OrderByDescending(r => r.Fecha).ThenBy(r => r.Empleado!.Nombre).ToListAsync();
+        var resueltos = await _db.HorasExtrasPendientes.AsNoTracking()
+            .Where(p => p.Fecha >= d && p.Fecha <= h && (empleadoId == null || p.EmpleadoId == empleadoId)).OrderByDescending(p => p.Id).ToListAsync();
+        string? ResueltoDe(HorasExtrasRegistro r) => resueltos.FirstOrDefault(p => p.EmpleadoId == r.EmpleadoId && p.Fecha == r.Fecha) is not { } p ? null
+            : p.Estado == "PENDIENTE" ? $"por aprobar: {(p.Tipo == "SALIDA" ? "salida" : "entrada")} {FormatHora(p.Hora)}"
+            : p.Estado is "APROBADA" or "CORREGIDA" ? $"{p.Estado.ToLowerInvariant()} por {p.ResueltoPor} el {p.ResueltoAt?.AddHours(-3):dd/MM HH:mm}" + (p.Estado == "CORREGIDA" ? $" (había puesto {FormatHora(p.Hora)})" : "")
+            : null;
         string[] diasNom = { "Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado" };
         var result = regs.Select(r => {
             decimal trab = HorasTrabajadas(r);
@@ -1147,7 +1185,8 @@ public class HorasExtrasController : ControllerBase
             return new AdminRegistroDto(r.Id, r.EmpleadoId, r.Empleado?.Nombre ?? "?",
                 r.Fecha, r.Cantidad, r.Observaciones, FormatHora(r.HoraEntrada), FormatHora(r.HoraSalida),
                 r.CreatedAt, r.UpdatedAt,
-                trab, esp, trab - esp, diasNom[(int)r.Fecha.DayOfWeek]);
+                trab, esp, trab - esp, diasNom[(int)r.Fecha.DayOfWeek],
+                FormatHora(r.EntradaReal), FormatHora(r.SalidaReal), ResueltoDe(r));
         }).ToList();
         return Ok(result);
     }
@@ -1207,7 +1246,7 @@ public class HorasExtrasController : ControllerBase
         }
 
         int hdr = empleadoId.HasValue ? 5 : 4;
-        string[] columnas = { "Fecha", "Día", "Empleado", "Entrada", "Salida", "Trabajadas", "Esperadas", "Diferencia", "Observación" };
+        string[] columnas = { "Fecha", "Día", "Empleado", "Entrada", "Salida", "Trabajadas", "Esperadas", "Diferencia", "Observación", "Fichó entrada (real)", "Fichó salida (real)" };
         for (int i = 0; i < columnas.Length; i++)
         {
             var c = ws.Cell(hdr, i + 1);
@@ -1236,6 +1275,8 @@ public class HorasExtrasController : ControllerBase
             ws.Cell(fila, 7).Value = esp;
             ws.Cell(fila, 8).Value = dif;
             ws.Cell(fila, 9).Value = r.Observaciones ?? "";
+            ws.Cell(fila, 10).Value = FormatHora(r.EntradaReal) ?? "";
+            ws.Cell(fila, 11).Value = FormatHora(r.SalidaReal) ?? "";
             ws.Cell(fila, 6).Style.NumberFormat.Format = "0.##";
             ws.Cell(fila, 7).Style.NumberFormat.Format = "0.##";
             ws.Cell(fila, 8).Style.NumberFormat.Format = "0.##";
@@ -1309,6 +1350,7 @@ public class HorasExtrasController : ControllerBase
         }
         r.HoraEntrada = parseHora(req.HoraEntrada);
         r.HoraSalida = parseHora(req.HoraSalida);
+        await CerrarResueltosAMano(r);
 
         // Si vinieron las dos, recalculamos Cantidad = horas trabajadas (puede cruzar medianoche)
         if (r.HoraEntrada.HasValue && r.HoraSalida.HasValue)
@@ -1409,8 +1451,17 @@ public class HorasExtrasController : ControllerBase
             existente.Cantidad = (decimal)diff.TotalHours;
         }
 
+        if (cargoHorario) await CerrarResueltosAMano(existente);
         await _db.SaveChangesAsync();
         return Ok(new { ok = true });
+    }
+
+    /// <summary>23/12/2026: si se cargó la hora a mano, lo que esperaba aprobación de ese día queda reemplazado.</summary>
+    private async Task CerrarResueltosAMano(HorasExtrasRegistro r)
+    {
+        var quien = Request.Headers["X-Operator-Name"].FirstOrDefault() is { Length: > 0 } op ? op.Trim() : User.Identity?.Name;
+        if (r.HoraSalida.HasValue) await Services.FichajeReglas.CerrarPendientesAsync(_db, r.EmpleadoId, r.Fecha, quien, "SALIDA");
+        if (r.HoraEntrada.HasValue) await Services.FichajeReglas.CerrarPendientesAsync(_db, r.EmpleadoId, r.Fecha, quien, "ENTRADA");
     }
 
     // ============================================================
@@ -1592,6 +1643,9 @@ public class HorasExtrasController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> FichadorEmpleados()
     {
+        var hoyPend = FechaArgentinaHoy();
+        var entradasPend = (await _db.HorasExtrasPendientes.Where(p => p.Fecha == hoyPend && p.Tipo == "ENTRADA" && p.Estado == "PENDIENTE")
+            .Select(p => p.EmpleadoId).ToListAsync()).ToHashSet();
         var hoy = FechaArgentinaHoy();
         // 2026-06-03 v4: solo empleados con MostrarEnFichador=true (el admin elige cuales)
         var emps = await _db.HorasExtrasEmpleados.Where(e => e.IsActive && e.MostrarEnFichador).OrderBy(e => e.Nombre).ToListAsync();
@@ -1605,7 +1659,7 @@ public class HorasExtrasController : ControllerBase
         {
             regDic.TryGetValue(e.Id, out var r);
             string estado;
-            if (r is null || !r.HoraEntrada.HasValue) estado = "sin-fichar";
+            if (r is null || !r.HoraEntrada.HasValue) estado = entradasPend.Contains(e.Id) ? "trabajando" : "sin-fichar";
             else if (r.HoraSalida.HasValue) estado = "salio";
             else estado = "trabajando";
             return new FichadorEmpleadoDto(e.Id, e.Nombre, Slugify(e.Nombre), estado, conHuellaSet.Contains(e.Id));
@@ -1624,7 +1678,75 @@ public class HorasExtrasController : ControllerBase
     }
 
     public record FichadorMarcarResult(bool Ok, string? Mensaje, string? Tipo, string? Hora, string? NombreEmpleado,
-        string? RepartidorToken = null, List<Api.Services.Me1AvisosService.Me1PendienteDto>? Me1Pendientes = null);
+        string? RepartidorToken = null, List<Api.Services.Me1AvisosService.Me1PendienteDto>? Me1Pendientes = null,
+        // 23/12/2026: lo que hay que contestar después de fichar. Ticket = prueba (15 min) de que ya se identificó.
+        string? Ticket = null, SalidaFaltanteDto? SalidaFaltante = null, string? LlegoAntesDe = null);
+    public record SalidaFaltanteDto(DateTime Fecha, string HoraEntrada);
+
+    /// <summary>23/12/2026: marca entrada o salida AHORA (la usan PIN y huella). Guarda la hora real y la que cuenta.
+    /// Si repite dentro de los 2 minutos (doble toque, o reintento porque se perdió la respuesta) devuelve lo ya
+    /// fichado en vez de marcar la salida por error.</summary>
+    private async Task<IActionResult> MarcarAhoraAsync(HorasExtrasEmpleado emp, bool modoNuevoActivo, bool gpsAplica,
+        string? ip, bool ipAutorizada, decimal? lat, decimal? lon, int? acc, bool huella)
+    {
+        var hoy = FechaArgentinaHoy();
+        var ahora = DateTime.UtcNow.AddHours(-3); // ART
+        var hora = new TimeSpan(ahora.Hour, ahora.Minute, 0);
+        var reg = await _db.HorasExtrasRegistros.FirstOrDefaultAsync(r => r.EmpleadoId == emp.Id && r.Fecha == hoy);
+        var entradaPend = await _db.HorasExtrasPendientes.AnyAsync(p => p.EmpleadoId == emp.Id && p.Fecha == hoy && p.Tipo == "ENTRADA" && p.Estado == "PENDIENTE");
+
+        static bool Recien(TimeSpan? t, TimeSpan h) => t is { } v && h >= v && (h - v).TotalMinutes <= 2;
+        string tipo;
+        var repetida = false;
+        if (reg?.SalidaReal is not null && reg.HoraSalida is not null && Recien(reg.SalidaReal, hora)) { tipo = "SALIDA"; hora = reg.SalidaReal.Value; repetida = true; }
+        else if (reg is not null && reg.HoraSalida is null && Recien(reg.EntradaReal, hora)) { tipo = "ENTRADA"; hora = reg.EntradaReal!.Value; repetida = true; }
+        else
+        {
+            if (reg is null)
+            {
+                reg = new HorasExtrasRegistro { EmpleadoId = emp.Id, Fecha = hoy, Cantidad = 0m, CreatedAt = DateTime.UtcNow };
+                _db.HorasExtrasRegistros.Add(reg);
+            }
+            else reg.UpdatedAt = DateTime.UtcNow;
+
+            if (!reg.HoraEntrada.HasValue && !entradaPend) { Services.FichajeReglas.PonerEntrada(reg, emp, hora); tipo = "ENTRADA"; }
+            // Si ya tenía salida la pisamos: se fue, volvió y se va de nuevo.
+            else
+            {
+                Services.FichajeReglas.PonerSalida(reg, emp, hora); tipo = "SALIDA";
+                await Services.FichajeReglas.CerrarPendientesAsync(_db, emp.Id, hoy, "fichó en el depósito", "SALIDA");
+            }
+            await _db.SaveChangesAsync();
+
+            if (modoNuevoActivo || gpsAplica)
+            {
+                _db.HorasExtrasFichadaMetas.Add(new HorasExtrasFichadaMeta
+                {
+                    RegistroId = reg.Id, Tipo = tipo, Ip = ip, IpAutorizada = ipAutorizada,
+                    Lat = lat, Lon = lon, GpsAccuracyMeters = acc, HuellaVerificada = huella, UsoFallbackPin = !huella
+                });
+                await _db.SaveChangesAsync();
+            }
+        }
+
+        var horaTxt = Services.FichajeReglas.Hhmm(hora);
+        if (!repetida) await AvisarFichadaTelegramAsync(emp, tipo, horaTxt);
+        var res = new FichadorMarcarResult(true, tipo == "ENTRADA" ? $"¡Buen día {emp.Nombre}!" : $"¡Hasta luego {emp.Nombre}!", tipo, horaTxt, emp.Nombre);
+
+        var falta = await Services.FichajeReglas.SalidaFaltanteAsync(_db, emp.Id, hoy);
+        string? antesDe = null;
+        if (tipo == "ENTRADA" && Services.FichajeReglas.Entrada(emp, hoy, hora).Preguntar
+            && !await _db.HorasExtrasPendientes.AnyAsync(p => p.EmpleadoId == emp.Id && p.Fecha == hoy && p.Tipo == "ENTRADA_ANTES"))
+            antesDe = Services.FichajeReglas.Hhmm(Services.FichajeReglas.EntradaFija(emp, hoy)!.Value);
+        if (falta is not null || antesDe is not null)
+        {
+            var ticket = Guid.NewGuid().ToString("N");
+            _cache.Set($"fichaje:ticket:{ticket}", emp.Id, TimeSpan.FromMinutes(15));
+            res = res with { Ticket = ticket, LlegoAntesDe = antesDe,
+                SalidaFaltante = falta is null ? null : new SalidaFaltanteDto(falta.Fecha, Services.FichajeReglas.Hhmm(falta.EntradaReal ?? falta.HoraEntrada!.Value)) };
+        }
+        return Ok(await ConMe1PendientesAsync(res, emp, tipo));
+    }
 
     /// <summary>2026-11-18: al fichar la SALIDA, si el empleado es repartidor (mismo NomEmpleadoId) y tiene
     /// envíos ME1 sin marcar, se los devolvemos para que el kiosco le muestre "Antes de irte…". Va el token
@@ -1681,71 +1803,8 @@ public class HorasExtrasController : ControllerBase
         if (gpsRechazo is not null)
             return Ok(new FichadorMarcarResult(false, gpsRechazo, null, null, emp.Nombre));
 
-        var hoy = FechaArgentinaHoy();
-        var ahora = DateTime.UtcNow.AddHours(-3); // ART
-        var horaActual = new TimeSpan(ahora.Hour, ahora.Minute, 0);
-
-        var existente = await _db.HorasExtrasRegistros
-            .FirstOrDefaultAsync(r => r.EmpleadoId == emp.Id && r.Fecha == hoy);
-
-        string tipo;
-        if (existente is null)
-        {
-            // Primera marcacion del dia = ENTRADA
-            existente = new HorasExtrasRegistro
-            {
-                EmpleadoId = emp.Id,
-                Fecha = hoy,
-                Cantidad = 0m,
-                HoraEntrada = horaActual,
-                CreatedAt = DateTime.UtcNow
-            };
-            _db.HorasExtrasRegistros.Add(existente);
-            tipo = "ENTRADA";
-        }
-        else if (!existente.HoraEntrada.HasValue)
-        {
-            existente.HoraEntrada = horaActual;
-            existente.UpdatedAt = DateTime.UtcNow;
-            tipo = "ENTRADA";
-        }
-        else if (!existente.HoraSalida.HasValue)
-        {
-            existente.HoraSalida = horaActual;
-            existente.UpdatedAt = DateTime.UtcNow;
-            tipo = "SALIDA";
-        }
-        else
-        {
-            // Ya tiene entrada y salida del dia. Sobreescribimos la salida (probablemente se fue, volvio, se va de nuevo).
-            existente.HoraSalida = horaActual;
-            existente.UpdatedAt = DateTime.UtcNow;
-            tipo = "SALIDA";
-        }
-        await _db.SaveChangesAsync();
-
-        // Loguear meta (IP + GPS) si el modo nuevo (WiFi) o el bloqueo por GPS estan activos
-        if (modoNuevoActivo || gpsAplica)
-        {
-            _db.HorasExtrasFichadaMetas.Add(new HorasExtrasFichadaMeta
-            {
-                RegistroId = existente.Id,
-                Tipo = tipo,
-                Ip = ipCliente,
-                IpAutorizada = ipAutorizada,
-                Lat = req.GpsLat,
-                Lon = req.GpsLon,
-                GpsAccuracyMeters = req.GpsAccuracy,
-                HuellaVerificada = false,
-                UsoFallbackPin = true   // todavia no implementamos huella en el kiosco; siempre PIN
-            });
-            await _db.SaveChangesAsync();
-        }
-
-        var horaTxt = $"{horaActual.Hours:D2}:{horaActual.Minutes:D2}";
-        await AvisarFichadaTelegramAsync(emp, tipo, horaTxt);
-        var saludo = tipo == "ENTRADA" ? $"¡Buen día {emp.Nombre}!" : $"¡Hasta luego {emp.Nombre}!";
-        return Ok(await ConMe1PendientesAsync(new FichadorMarcarResult(true, saludo, tipo, horaTxt, emp.Nombre), emp, tipo));
+        return await MarcarAhoraAsync(emp, modoNuevoActivo, gpsAplica, ipCliente, ipAutorizada,
+            req.GpsLat, req.GpsLon, req.GpsAccuracy, huella: false);
     }
 
     // ============================================================
@@ -1972,40 +2031,9 @@ public class HorasExtrasController : ControllerBase
         if (gpsRechazo is not null)
             return Ok(new FichadorMarcarResult(false, gpsRechazo, null, null, emp.Nombre));
 
-        // Marcar entrada/salida igual que FichadorMarcar
-        var hoy = FechaArgentinaHoy();
-        var ahora = DateTime.UtcNow.AddHours(-3);
-        var horaActual = new TimeSpan(ahora.Hour, ahora.Minute, 0);
-        var existente = await _db.HorasExtrasRegistros.FirstOrDefaultAsync(r => r.EmpleadoId == emp.Id && r.Fecha == hoy);
-
-        string tipo;
-        if (existente is null)
-        {
-            existente = new HorasExtrasRegistro { EmpleadoId = emp.Id, Fecha = hoy, Cantidad = 0m, HoraEntrada = horaActual, CreatedAt = DateTime.UtcNow };
-            _db.HorasExtrasRegistros.Add(existente);
-            tipo = "ENTRADA";
-        }
-        else if (!existente.HoraEntrada.HasValue) { existente.HoraEntrada = horaActual; existente.UpdatedAt = DateTime.UtcNow; tipo = "ENTRADA"; }
-        else if (!existente.HoraSalida.HasValue) { existente.HoraSalida = horaActual; existente.UpdatedAt = DateTime.UtcNow; tipo = "SALIDA"; }
-        else { existente.HoraSalida = horaActual; existente.UpdatedAt = DateTime.UtcNow; tipo = "SALIDA"; }
-        await _db.SaveChangesAsync();
-
-        if (modoNuevoActivo || gpsAplica)
-        {
-            _db.HorasExtrasFichadaMetas.Add(new HorasExtrasFichadaMeta
-            {
-                RegistroId = existente.Id, Tipo = tipo,
-                Ip = ipCliente, IpAutorizada = ipAutorizada,
-                Lat = req.GpsLat, Lon = req.GpsLon, GpsAccuracyMeters = (int?)req.GpsAccuracy,
-                HuellaVerificada = true, UsoFallbackPin = false
-            });
-            await _db.SaveChangesAsync();
-        }
-
-        var horaTxt = $"{horaActual.Hours:D2}:{horaActual.Minutes:D2}";
-        await AvisarFichadaTelegramAsync(emp, tipo, horaTxt);
-        var saludo = tipo == "ENTRADA" ? $"¡Buen día {emp.Nombre}!" : $"¡Hasta luego {emp.Nombre}!";
-        return Ok(await ConMe1PendientesAsync(new FichadorMarcarResult(true, saludo, tipo, horaTxt, emp.Nombre), emp, tipo));
+        await _db.SaveChangesAsync();   // contador de la huella
+        return await MarcarAhoraAsync(emp, modoNuevoActivo, gpsAplica, ipCliente, ipAutorizada,
+            req.GpsLat, req.GpsLon, (int?)req.GpsAccuracy, huella: true);
     }
 
     // Endpoint auxiliar: lista las huellas registradas (admin)

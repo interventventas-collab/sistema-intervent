@@ -89,6 +89,7 @@
             }
         </div>
         <div class="ex-ayuda">@Ayuda</div>
+        @if (tipo == "horas_extra") { <AvisoHorariosPorAprobar OnCambio="Cargar" /> }
 
         @if (cargando)
         {

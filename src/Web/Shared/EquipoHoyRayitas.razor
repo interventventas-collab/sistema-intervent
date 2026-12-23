@@ -3,6 +3,8 @@
 @inject IJSRuntime JS
 @inject NavigationManager Nav
 @inject AuthService AuthSvc
+@inject HttpClient Http
+@inject OperatorService Op
 @* 2026-11-10 (2ª): "Equipo hoy" pasó de rayitas a una TABLA simple (el dueño: "no se entiende nada").
    Una fila por persona, en palabras: quién · estado · entregas de hoy con barrita · última entrega ·
    aviso. Tocando la fila se abre el detalle de siempre. El nombre del archivo quedó por historia. *@
@@ -119,6 +121,18 @@
         </div>
     </div>
 }
+@if (aprobando is not null)
+{
+    <SalidasPorAprobar Items="PendDe(aprobando.Value)" OnCerrar="() => aprobando = null" OnResuelto="TrasResolver" />
+}
+@* 23/12/2026: pendientes de alguien que no tiene fila en esta tabla: que no se pierdan. *@
+@if (PendDe(0).Count > 0)
+{
+    <div class="eqt-bolsa hoy" style="margin:.4rem 0;" @onclick="() => aprobando = 0">
+        <span class="eqt-bolsa-ic">🕐</span>
+        <span class="eqt-bolsa-tx">@string.Join(", ", PendDe(0).Select(p => p.Nombre).Distinct())<small>horario por aprobar</small></span>
+    </div>
+}
 <table class="eqt">
     <tr><th>Quién
         @if (puedeVerPagos)
@@ -169,6 +183,15 @@
             @* 01/12/2026: la bolsita del pago programado, GRANDE, en su propia columna y titilando (pedido del dueño).
                Rojo = atrasado · naranja = hoy · amarillo = próximos días. Pasando el cursor: qué, cuánto y cuándo; tocándola se paga. *@
             <td class="col-pago">
+                @* 23/12/2026: horarios por aprobar (admin y oficina). Naranja, titila hasta que alguien lo resuelve. *@
+                @if (PendDe(emp.NomEmpleadoId) is { Count: > 0 } suyosH)
+                {
+                    <div class="eqt-bolsa hoy" @onclick="() => aprobando = emp.NomEmpleadoId" @onclick:stopPropagation="true"
+                         title="@(string.Join("\n", suyosH.Select(p => $"{p.Fecha:dd/MM}: {(p.Tipo == "SALIDA" ? "salida" : "entrada")} {p.Hora}")) + "\nTocá para aprobar o corregir")">
+                        <span class="eqt-bolsa-ic">🕐</span>
+                        <span class="eqt-bolsa-tx">@(suyosH.Count == 1 ? $"{(suyosH[0].Tipo == "SALIDA" ? "Salida" : "Entrada")} {suyosH[0].Hora}" : $"{suyosH.Count} horarios")<small>por aprobar</small></span>
+                    </div>
+                }
                 @if (puedeVerPagos && proximos.Any(p => p.EmpleadoId == emp.NomEmpleadoId))
                 {
                     var suyos = proximos.Where(p => p.EmpleadoId == emp.NomEmpleadoId).OrderBy(p => p.Fecha).ToList();
@@ -279,6 +302,18 @@
     private ApiClient.EquipoFichaDto? ficha;
     private bool fichaCargando;
 
+    // 23/12/2026: horarios por aprobar. aprobando = NomEmpleadoId abierto (0 = los que no tienen fila).
+    private List<FichajePendDto> pendHoras = new();
+    private int? aprobando;
+    private List<FichajePendDto> PendDe(int nomId) => pendHoras.Where(p => nomId != 0 ? p.NomEmpleadoId == nomId
+        : p.NomEmpleadoId is not int n || Items.All(i => i.NomEmpleadoId != n)).ToList();
+    private async Task TraerPendHoras() { try { pendHoras = await FichajePendDto.TraerAsync(Http, Op); } catch { /* queda lo último */ } }
+    private async Task TrasResolver()
+    {
+        await TraerPendHoras();
+        if (aprobando is int a && PendDe(a).Count == 0) aprobando = null;
+    }
+
     // 2026-11-16: próximos pagos al equipo
     private List<ProximoPagoDto> proximos = new();
     private bool showProgramar;
@@ -324,6 +359,7 @@
             }
             catch { puedeVerPagos = false; }
         }
+        await TraerPendHoras();   // el servidor devuelve vacío si no es admin ni oficina
         if (puedeVerPagos)
         {
             try { proximos = await Api.GetProximosPagosAsync(7) ?? new(); } catch { /* sin lista */ }
