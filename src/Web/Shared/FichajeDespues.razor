@@ -1,0 +1,133 @@
+@inject HttpClient Http
+@implements IDisposable
+@* 23/12/2026: lo que se pregunta DESPUÉS de fichar (la fichada de hoy ya quedó guardada):
+   1) la salida que faltó algún día de la última semana · 2) si llegó mucho antes, si se lo pidieron.
+   No tiene "después": si se va sin contestar, a los 90 segundos se cierra (para que el fichador no quede
+   trabado para los demás) y se lo vuelve a pedir en la próxima fichada. *@
+<style>
+    .fd-fondo { position:fixed; inset:0; background:rgba(0,0,0,.65); display:flex; align-items:center; justify-content:center; z-index:3000; padding:1rem; }
+    .fd-caja { background:#fff; color:#111827; border-radius:16px; width:100%; max-width:420px; max-height:94vh; overflow:auto; padding:1.3rem; font-size:1.05rem; }
+    .fd-ok { color:#166534; font-weight:700; margin-bottom:.8rem; }
+    .fd-caja h2 { font-size:1.25rem; margin:0 0 .3rem; }
+    .fd-caja label { display:block; font-weight:600; font-size:.92rem; margin:.9rem 0 .25rem; }
+    .fd-caja input, .fd-caja select { width:100%; box-sizing:border-box; font:inherit; padding:.7rem; border:1px solid #9ca3af; border-radius:9px; background:#fff; color:#111827; }
+    .fd-caja input[type=time] { font-size:1.5rem; text-align:center; }
+    .fd-btn { width:100%; font:inherit; font-weight:700; padding:.85rem; border-radius:10px; border:1px solid #d1d5db; background:#fff; color:#111827; margin-top:.8rem; cursor:pointer; }
+    .fd-btn.p { background:#1d4ed8; border-color:#1d4ed8; color:#fff; }
+    .fd-err { color:#b91c1c; font-weight:600; margin-top:.7rem; }
+    .fd-gris { color:#4b5563; font-size:.95rem; }
+</style>
+@if (faltaFecha is DateTime ff)
+{
+    <div class="fd-fondo"><div class="fd-caja" @oninput="Tocar" @onclick="Tocar">
+        <div class="fd-ok">✓ Tu @(Tipo == "ENTRADA" ? "entrada" : "salida") de las @HoraFichada ya quedó</div>
+        <h2>El @ff.ToString("dddd dd/MM", Es) no fichaste la salida</h2>
+        <div class="fd-gris">Entraste a las @faltaEntrada. ¿A qué hora te fuiste?</div>
+        <label for="fd-hora">Hora de salida</label>
+        <input id="fd-hora" type="time" value="@hora" @onchange='e => { hora = e.Value?.ToString() ?? ""; confirmar = false; error = null; }' />
+        <label for="fd-mot">¿Qué pasó?</label>
+        <select id="fd-mot" @bind="motivo">
+            <option value="">Elegí uno</option>
+            <option>Me olvidé</option><option>Se cortó la luz</option><option>No andaba el sistema</option><option>Me fui directo desde un reparto</option><option>Otro</option>
+        </select>
+        <label for="fd-com">Comentario (opcional)</label>
+        <input id="fd-com" @bind="comentario" maxlength="400" />
+        @if (error is not null) { <div class="fd-err" role="alert">@error</div> }
+        <button class="fd-btn p" disabled="@guardando" @onclick="GuardarSalida">@(guardando ? "Guardando…" : confirmar ? "Sí, es esa hora" : "Guardar")</button>
+    </div></div>
+}
+else if (antesDe is not null)
+{
+    <div class="fd-fondo"><div class="fd-caja" @oninput="Tocar" @onclick="Tocar">
+        <div class="fd-ok">✓ Tu entrada de las @HoraFichada ya quedó</div>
+        <h2>Tu hora de entrada es @antesDe. ¿Te pidieron venir antes?</h2>
+        @if (siMePidieron)
+        {
+            <label for="fd-quien">¿Quién te lo pidió?</label>
+            <input id="fd-quien" @bind="quien" maxlength="120" />
+            @if (error is not null) { <div class="fd-err" role="alert">@error</div> }
+            <button class="fd-btn p" disabled="@guardando" @onclick="GuardarAntes">@(guardando ? "Guardando…" : "Guardar")</button>
+        }
+        else
+        {
+            <button class="fd-btn" @onclick="() => siMePidieron = true">Sí, me lo pidieron</button>
+            <button class="fd-btn" @onclick="Terminar">No, llegué temprano</button>
+        }
+    </div></div>
+}
+
+@code {
+    [Parameter] public string? HoraFichada { get; set; }
+    [Parameter] public string? Tipo { get; set; }
+    [Parameter] public EventCallback OnFin { get; set; }
+
+    public record SalidaFaltanteDto(DateTime Fecha, string HoraEntrada);
+    private record Respuesta(bool Ok, string? Mensaje, bool Confirmar, SalidaFaltanteDto? Siguiente);
+
+    private static readonly System.Globalization.CultureInfo Es = new("es-AR");
+    private string? ticket, antesDe, error, faltaEntrada;
+    private DateTime? faltaFecha;
+    private string hora = "", motivo = "", comentario = "", quien = "";
+    private bool confirmar, guardando, siMePidieron;
+    private System.Threading.Timer? reloj;
+    private DateTime ultimoToque;
+
+    public void Abrir(string? ticketNuevo, SalidaFaltanteDto? falta, string? llegoAntesDe)
+    {
+        if (string.IsNullOrEmpty(ticketNuevo)) return;
+        ticket = ticketNuevo; antesDe = llegoAntesDe; siMePidieron = false; quien = "";
+        PonerFalta(falta);
+        Tocar();
+        reloj?.Dispose();
+        reloj = new(async _ => { if ((DateTime.UtcNow - ultimoToque).TotalSeconds > 90) await InvokeAsync(Terminar); }, null, 5000, 5000);
+        StateHasChanged();
+    }
+
+    private void Tocar() => ultimoToque = DateTime.UtcNow;
+    private void PonerFalta(SalidaFaltanteDto? f)
+    {
+        faltaFecha = f?.Fecha; faltaEntrada = f?.HoraEntrada;
+        hora = ""; motivo = ""; comentario = ""; confirmar = false; error = null;
+    }
+
+    private async Task<Respuesta?> Mandar(string url, object body)
+    {
+        guardando = true; error = null; Tocar();
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var r = await Http.PostAsJsonAsync(url, body, cts.Token);
+            return r.IsSuccessStatusCode ? await r.Content.ReadFromJsonAsync<Respuesta>() : null;
+        }
+        catch { return null; }
+        finally { guardando = false; Tocar(); }
+    }
+
+    private async Task GuardarSalida()
+    {
+        if (hora == "") { error = "Poné a qué hora te fuiste."; return; }
+        if (motivo == "") { error = "Elegí qué pasó."; return; }
+        var r = await Mandar("api/fichaje/salida-olvidada", new { Ticket = ticket, Fecha = faltaFecha, Hora = hora, Motivo = motivo, Comentario = comentario, Confirmada = confirmar });
+        if (r is null) { error = "No se pudo guardar. Probá de nuevo."; return; }
+        if (!r.Ok) { error = r.Mensaje; confirmar = r.Confirmar; return; }
+        PonerFalta(r.Siguiente);
+        if (faltaFecha is null && antesDe is null) await Terminar();
+    }
+
+    private async Task GuardarAntes()
+    {
+        if (string.IsNullOrWhiteSpace(quien)) { error = "Poné quién te lo pidió."; return; }
+        var r = await Mandar("api/fichaje/llegue-antes", new { Ticket = ticket, QuienPidio = quien });
+        if (r is null || !r.Ok) { error = r?.Mensaje ?? "No se pudo guardar. Probá de nuevo."; return; }
+        await Terminar();
+    }
+
+    private async Task Terminar()
+    {
+        reloj?.Dispose(); reloj = null; ticket = null; antesDe = null; PonerFalta(null);
+        StateHasChanged();
+        await OnFin.InvokeAsync();
+    }
+
+    public void Dispose() => reloj?.Dispose();
+}
