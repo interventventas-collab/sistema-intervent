@@ -163,7 +163,7 @@
         <div class="kio-modal" @onclick:stopPropagation="true">
             <h2 class="kio-modal-titulo">Hola @empleadoElegido.Nombre 👋</h2>
             <div class="kio-modal-tipo">
-                @if (empleadoElegido.Estado == "trabajando") { <span>🌆 Vas a marcar <strong>SALIDA</strong></span> }
+                @if (empleadoElegido.Estado != "sin-fichar") { <span>🌆 Vas a marcar <strong>SALIDA</strong></span> }
                 else { <span>🌅 Vas a marcar <strong>ENTRADA</strong></span> }
             </div>
 
