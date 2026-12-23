@@ -1,0 +1,21 @@
+@using Web.Services
+@inject HttpClient Http
+@inject OperatorService Op
+@* 23/12/2026: antes de liquidar, avisa si a alguien le faltan aprobar horarios (esos días todavía no suman). *@
+@if (pend.Count > 0)
+{
+    <div style="background:#fff7ed; border:1px solid #fb923c; border-radius:8px; padding:.6rem .8rem; margin-bottom:.8rem; color:#7c2d12; display:flex; gap:.8rem; align-items:center; flex-wrap:wrap;">
+        <span style="flex:1; min-width:200px;">@string.Join(" · ", pend.GroupBy(p => p.Nombre).Select(g => $"{g.Key} tiene {g.Count()} horario{(g.Count() == 1 ? "" : "s")} sin aprobar"))</span>
+        <button class="btn btn-secondary" @onclick="() => abierto = true">Ver y aprobar</button>
+    </div>
+}
+@if (abierto) { <SalidasPorAprobar Items="pend" OnCerrar="() => abierto = false" OnResuelto="Resuelto" /> }
+
+@code {
+    [Parameter] public EventCallback OnCambio { get; set; }
+    private List<FichajePendDto> pend = new();
+    private bool abierto;
+    protected override Task OnInitializedAsync() => Traer();
+    private async Task Traer() { try { pend = await FichajePendDto.TraerAsync(Http, Op); } catch { } }
+    private async Task Resuelto() { await Traer(); if (pend.Count == 0) abierto = false; await OnCambio.InvokeAsync(); }
+}
