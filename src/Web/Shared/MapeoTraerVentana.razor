@@ -1,0 +1,166 @@
+@* 23/12/2026: ventana "Traer al mapa" (botón "Traer masivo" del Mapeo). Se ve qué hay para traer y se
+   tilda: Flex, atrasados y ME1 van enteros; ventas, alquileres y retiros se eligen de a uno.
+   Nada entra al mapa hasta tocar "Traer". Solo el Flex del día viene tildado. *@
+@inject ApiClient Api
+
+<style>
+    .trv-cuerpo { padding: 0.2rem 1.2rem 0.4rem; overflow-y: auto; min-height: 0; flex: 1; }
+    .trv-fila { display: flex; align-items: center; gap: 0.6rem; padding: 0.6rem 0; border-top: 1px solid #eef0f3; font-size: 0.92rem; color: #1f2937; }
+    .trv-fila:first-child { border-top: none; }
+    .trv-fila label { flex: 1; display: flex; align-items: center; gap: 0.6rem; cursor: pointer; margin: 0; font-weight: 600; }
+    .trv-fila.vacia, .trv-fila.vacia label { color: #9ca3af; cursor: default; }
+    .trv-n { font-size: 0.82rem; color: #6b7280; white-space: nowrap; }
+    .trv-ver { border: none; background: none; color: #6b7280; font-size: 0.8rem; cursor: pointer; padding: 0.1rem 0.3rem; }
+    .trv-ver:hover { color: #1d4ed8; }
+    .trv-item { display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.35rem 0 0.35rem 1.6rem; cursor: pointer; font-size: 0.86rem; color: #1f2937; margin: 0; }
+    .trv-item:hover { background: #f9fafb; }
+    .trv-item span { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+    .trv-item small { display: block; color: #6b7280; font-size: 0.76rem; }
+    .trv-cuerpo input[type=checkbox] { width: 16px; height: 16px; flex: 0 0 16px; margin: 0; cursor: pointer; }
+    .trv-item input[type=checkbox] { margin-top: 0.15rem; }
+</style>
+
+<div class="modal-overlay" @onclick="Cerrar">
+    <div class="modal-card" @onclick:stopPropagation="true" style="max-width:560px; display:flex; flex-direction:column; overflow:hidden;">
+        <div class="modal-header" style="padding:0.8rem 1.2rem;">
+            <h3 style="margin:0;">Traer al mapa <span class="trv-n">· @DiaTexto</span></h3>
+            <button class="btn-close" @onclick="Cerrar" title="Cerrar" disabled="@trayendo">&times;</button>
+        </div>
+        <div class="trv-cuerpo">
+            @if (lista is null)
+            {
+                <div style="padding:1.4rem 0; text-align:center; color:#6b7280; font-size:0.9rem;">
+                    @if (error is null)
+                    {
+                        <text>Buscando qué hay para traer…</text>
+                    }
+                    else
+                    {
+                        <text>@error</text>
+                        <div><button class="btn btn-secondary" style="margin-top:0.6rem;" @onclick="Cargar">Probar de nuevo</button></div>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="trv-fila">
+                    <label><input id="trv-flex" type="checkbox" @bind="flex" disabled="@trayendo" />Flex del día</label>
+                    <span class="trv-n">@(lista.Flex > 0 ? lista.Flex.ToString() : "le pregunta a MercadoLibre")</span>
+                </div>
+                @if (lista.Atrasados > 0)
+                {
+                    <div class="trv-fila">
+                        <label><input id="trv-atrasados" type="checkbox" @bind="atrasados" disabled="@trayendo" />Flex atrasados</label>
+                        <span class="trv-n">@lista.Atrasados</span>
+                    </div>
+                }
+                <div class="trv-fila @(lista.Me1 == 0 ? "vacia" : "")">
+                    <label><input id="trv-me1" type="checkbox" @bind="me1" disabled="@(trayendo || lista.Me1 == 0)" />ME1</label>
+                    <span class="trv-n">@(lista.Me1 == 0 ? "no hay" : lista.Me1.ToString())</span>
+                </div>
+                @foreach (var (tipo, nombre) in Grupos)
+                {
+                    var de = De(tipo);
+                    var cuantos = de.Count(x => tildados.Contains(Clave(x)));
+                    <div class="trv-fila @(de.Count == 0 ? "vacia" : "")" @key="tipo">
+                        <label><input id="trv-@tipo" type="checkbox" checked="@(de.Count > 0 && cuantos == de.Count)" disabled="@(trayendo || de.Count == 0)"
+                                      @onchange="e => TildarGrupo(de, e.Value is true)" />@nombre</label>
+                        <span class="trv-n">@(de.Count == 0 ? "no hay" : $"{cuantos} de {de.Count}")</span>
+                        @if (de.Count > 0)
+                        {
+                            <button class="trv-ver" @onclick="() => VerGrupo(tipo)">@(abiertos.Contains(tipo) ? "ocultar" : "ver")</button>
+                        }
+                    </div>
+                    @if (abiertos.Contains(tipo))
+                    {
+                        @foreach (var x in de)
+                        {
+                            <label class="trv-item" @key="Clave(x)">
+                                <input type="checkbox" checked="@tildados.Contains(Clave(x))" disabled="@trayendo" @onchange="e => Tildar(x, e.Value is true)" />
+                                <span>@x.Titulo<small>@(string.IsNullOrWhiteSpace(x.Direccion) ? "Sin dirección cargada" : x.Direccion)</small>
+                                    <small>@x.Detalle@(x.OtroDia is null ? "" : " · " + x.OtroDia)</small></span>
+                            </label>
+                        }
+                    }
+                }
+            }
+        </div>
+        <div class="modal-footer" style="padding:0.7rem 1.2rem;">
+            <button class="btn btn-secondary" @onclick="Cerrar" disabled="@trayendo">Cancelar</button>
+            <button id="trv-traer" class="btn btn-primary" @onclick="Traer" disabled="@(trayendo || lista is null || !HayAlgo)">@TextoBoton</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public DateTime Fecha { get; set; }
+    [Parameter] public EventCallback OnCerrar { get; set; }
+    /// <summary>Ya se trajo: el mapa se vuelve a dibujar y muestra el resultado.</summary>
+    [Parameter] public EventCallback<MapeoTraerResult?> OnTraido { get; set; }
+
+    private static readonly (string Tipo, string Nombre)[] Grupos =
+        { ("venta", "Ventas pendientes"), ("alquiler", "Alquileres para entregar"), ("retiro", "Alquileres para retirar") };
+
+    private MapeoTraerListaDto? lista;
+    private string? error;
+    private bool flex = true, atrasados, me1, trayendo;
+    private readonly HashSet<string> tildados = new();
+    private readonly HashSet<string> abiertos = new();
+
+    private static string Clave(MapeoTraerItemDto x) => x.Tipo + ":" + x.Id;
+    private List<MapeoTraerItemDto> De(string tipo) => lista!.Items.Where(x => x.Tipo == tipo).ToList();
+    private bool HayAlgo => flex || atrasados || me1 || tildados.Count > 0;
+    private int Total => (flex ? lista?.Flex ?? 0 : 0) + (atrasados ? lista?.Atrasados ?? 0 : 0) + (me1 ? lista?.Me1 ?? 0 : 0) + tildados.Count;
+    private string TextoBoton => trayendo ? "Trayendo…" : Total > 0 ? $"Traer {Total} al mapa" : "Traer al mapa";
+
+    private string DiaTexto
+    {
+        get
+        {
+            var hoy = DateTime.UtcNow.AddHours(-3).Date;
+            var d = Fecha.Date;
+            return (d == hoy ? "hoy " : d == hoy.AddDays(1) ? "mañana " : "") + d.ToString("dd/MM");
+        }
+    }
+
+    protected override Task OnInitializedAsync() => Cargar();
+
+    private async Task Cargar()
+    {
+        error = null;
+        try { lista = await Api.GetMapeoTraerListaAsync(Fecha); }
+        catch { lista = null; }
+        if (lista is null) { error = "No pude buscar qué hay para traer."; return; }
+        // Las ventas se ven siempre; los alquileres se abren solos si son pocos.
+        foreach (var (tipo, _) in Grupos)
+        {
+            var n = De(tipo).Count;
+            if (n > 0 && (tipo == "venta" || n <= 5)) abiertos.Add(tipo);
+        }
+    }
+
+    private void VerGrupo(string tipo) { if (!abiertos.Remove(tipo)) abiertos.Add(tipo); }
+    private void Tildar(MapeoTraerItemDto x, bool on) { if (on) tildados.Add(Clave(x)); else tildados.Remove(Clave(x)); }
+    private void TildarGrupo(List<MapeoTraerItemDto> de, bool on)
+    {
+        foreach (var x in de) Tildar(x, on);
+        if (on && de.Count > 0) abiertos.Add(de[0].Tipo);   // que se vea lo que se está por traer
+    }
+
+    private async Task Cerrar() { if (!trayendo) await OnCerrar.InvokeAsync(); }
+
+    private async Task Traer()
+    {
+        if (trayendo || lista is null || !HayAlgo) return;
+        trayendo = true;
+        MapeoTraerResult? r = null;
+        try
+        {
+            List<int> Ids(string tipo) => De(tipo).Where(x => tildados.Contains(Clave(x))).Select(x => x.Id).ToList();
+            r = await Api.TraerElegidosAlMapaAsync(flex, atrasados, me1, Ids("venta"), Ids("alquiler"), Ids("retiro"), Fecha);
+        }
+        catch { /* r queda en null: el mapa avisa que no se pudo */ }
+        finally { trayendo = false; }
+        await OnTraido.InvokeAsync(r);
+    }
+}

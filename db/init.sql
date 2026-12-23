@@ -9930,3 +9930,8 @@ CREATE TABLE Ventas_PedidosGrupoAprendido (
     CONSTRAINT UX_PedidosGrupoAprendido UNIQUE (Clave, ClienteId)
 );
 GO
+-- 23/12/2026: Mapeo, quién puso cada parada y con qué botón ("DARIO · Traer masivo").
+-- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente.
+IF NOT EXISTS (SELECT * FROM sys.columns WHERE Name='TraidaPor' AND Object_ID=Object_ID('MapeoStops'))
+    ALTER TABLE MapeoStops ADD TraidaPor NVARCHAR(80) NULL;
+GO

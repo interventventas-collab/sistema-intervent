@@ -131,6 +131,8 @@ public class MapeoStopDto
     public int Id { get; set; }
     // 20/11/2026: "Nacho la pasó para después · 14:32" si el repartidor la movió desde su celu.
     public string? MovidaTexto { get; set; }
+    // 23/12/2026: quién la puso en el mapa y con qué botón ("DARIO · Traer masivo").
+    public string? TraidaPor { get; set; }
     public string Origin { get; set; } = "manual";
     public string? OriginRefId { get; set; }
     public string? Alias { get; set; }

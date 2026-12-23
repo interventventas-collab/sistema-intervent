@@ -22,6 +22,7 @@ public class AppDbContext : DbContext
     {
         VentaHistorialRecorder.Capturar(this, _http);
         AlqRepartoRecorder.Capturar(this, _http);
+        AnotarQuienTrajoParadas();
         bool me1 = HayParadaMe1Tocada();
         var r = base.SaveChanges(acceptAllChangesOnSuccess);
         if (me1) Me1AvisosBackgroundService.Despertar();
@@ -32,8 +33,39 @@ public class AppDbContext : DbContext
     {
         VentaHistorialRecorder.Capturar(this, _http);
         AlqRepartoRecorder.Capturar(this, _http);
+        AnotarQuienTrajoParadas();
         if (!HayParadaMe1Tocada()) return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
         return GuardarYDespertarMe1Async(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    /// <summary>23/12/2026: cada parada nueva del Mapeo guarda quién la puso y con qué botón. Nunca frena el guardado.</summary>
+    private void AnotarQuienTrajoParadas()
+    {
+        try
+        {
+            var nuevas = ChangeTracker.Entries<MapeoStop>()
+                .Where(e => e.State == EntityState.Added && e.Entity.TraidaPor is null).ToList();
+            if (nuevas.Count == 0) return;
+            var (quien, _) = VentaHistorialRecorder.Actor(this, _http);
+            var texto = $"{quien} · {BotonDelMapeo(_http?.HttpContext?.Request.Path.Value)}";
+            if (texto.Length > 80) texto = texto[..80];
+            foreach (var e in nuevas) e.Entity.TraidaPor = texto;
+        }
+        catch { /* es solo una anotación */ }
+    }
+
+    private static string BotonDelMapeo(string? ruta)
+    {
+        var r = (ruta ?? "").ToLowerInvariant();
+        if (r.Length == 0) return "automático";
+        if (r.Contains("/stops/traer/")) return "Traer masivo";
+        if (r.Contains("/novedades/traer")) return "Novedades";
+        if (r.Contains("/pendientes/sumar")) return "Órdenes pendientes";
+        if (r.Contains("/scan") || r.Contains("/escanear")) return "escaneo";
+        if (r.Contains("/cafe/ventas/")) return "desde la venta";
+        if (r.Contains("/alquileres/")) return "desde el alquiler";
+        if (r.Contains("/visitas/")) return "desde la visita";
+        return r.Contains("/mapeo/") ? "a mano en el Mapeo" : "desde el sistema";
     }
 
     private async Task<int> GuardarYDespertarMe1Async(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken)

@@ -47,7 +47,9 @@ public class MapeoStopsController : ControllerBase
         int? DiasAtraso = null,
         DateTime? DateDelivered = null, string? ReceiverName = null,
         // 2026-11-20: "Nacho la pasó para después · 14:32" si el repartidor la movió desde su celu.
-        string? MovidaTexto = null);
+        string? MovidaTexto = null,
+        // 2026-12-23: quién la puso en el mapa y con qué botón.
+        string? TraidaPor = null);
 
     // ══════════════════════════════════════════════════════════════════════════════
     // 2026-09-03: EL MAPA AHORA TIENE DÍAS.
@@ -86,7 +88,8 @@ public class MapeoStopsController : ControllerBase
         s.ContactName, s.Telefono, s.Notas, s.InternalStatus,
         s.AssignedDriverId, s.AssignedDriver?.Nombre, s.AssignedDriver?.Color,
         s.AssignedVehicleSlot, s.OrderInRoute, s.CreatedAt, s.Localidad, s.FechaReparto,
-        MovidaTexto: s.MovidaTexto is null ? null : $"{s.MovidaTexto} · {s.MovidaAt?.AddHours(-3):HH:mm}");
+        MovidaTexto: s.MovidaTexto is null ? null : $"{s.MovidaTexto} · {s.MovidaAt?.AddHours(-3):HH:mm}",
+        TraidaPor: s.TraidaPor);
 
     /// <summary>Las paradas de UN día. Sin `fecha` devuelve las de hoy, que es lo que hacía siempre.</summary>
     [HttpGet]
@@ -684,7 +687,7 @@ public class MapeoStopsController : ControllerBase
 
         var flex = (await FlexDelDiaAsync(dia)).Count(x => !refsMeli.Contains(x.MeliShipmentId.ToString()));
         var me1 = (await Me1PendientesAsync()).Count(x => !refsMeli.Contains(x.MeliShipmentId.ToString()));
-        var ventas = (await VentasRecientesAsync(dia)).Count(v => !refsVenta.Contains(v.Id.ToString()));
+        var ventas = (await VentasParaTraerAsync(dia)).Count(v => !refsVenta.Contains(v.Id.ToString()));
         var atrasados = (await FlexAtrasadosAsync(dia)).Count(x => !refsMeli.Contains(x.MeliShipmentId.ToString()));
         return Ok(new { flex, me1, ventas, atrasados, dia = dia.ToString("yyyy-MM-dd") });
     }
@@ -749,6 +752,141 @@ public class MapeoStopsController : ControllerBase
             .Where(v => v.EntregadoPorRepartidorId == null && v.Estado != "anulado"
                      && v.Fecha >= desde && v.Fecha < dia.AddDays(1))
             .ToListAsync();
+    }
+
+    // 2026-12-23: lo que NO va en el reparto. Hasta hoy "Traer masivo › Ventas" también se llevaba al mapa
+    // las que retira el cliente, los presupuestos, las notas de crédito y las ya entregadas a mano.
+    private static bool VaEnReparto(CafeVenta v)
+        => v.Estado != "anulado" && !v.Retira && v.EntregadoAt is null && v.EntregadoPorRepartidorId is null
+           && v.EstadoPreparacion != "ENTREGADO" && v.TipoComprobante != "PRO" && !(v.TipoComprobante ?? "").StartsWith("NC");
+
+    private async Task<List<CafeVenta>> VentasParaTraerAsync(DateTime dia)
+        => (await VentasRecientesAsync(dia)).Where(VaEnReparto).ToList();
+
+    // ══════════ 2026-12-23: ventana "Traer al mapa" ══════════
+    // "Traer masivo" ahora muestra qué hay y deja tildar: Flex, atrasados y ME1 enteros; ventas y
+    // alquileres de a uno. Nada entra al mapa hasta confirmar.
+
+    public record TraerItemDto(string Tipo, int Id, string Titulo, string? Direccion, string Detalle, string? OtroDia);
+
+    [HttpGet("traer/lista")]
+    public async Task<IActionResult> TraerLista([FromQuery] DateTime? fecha = null)
+    {
+        var dia = FechaDelMapa(fecha);
+        var hoy = HoyAr();
+        string Dia(DateTime d) => d.Date == hoy ? "hoy" : d.Date == hoy.AddDays(-1) ? "ayer"
+            : d.Date == hoy.AddDays(1) ? "mañana" : d.ToString("dd/MM");
+
+        var enDia = await _db.MapeoStops.AsNoTracking().Where(s => s.FechaReparto == dia && s.OriginRefId != null)
+            .Select(s => new { s.Origin, s.OriginRefId }).ToListAsync();
+        var refsMeli = enDia.Where(x => x.Origin is "flex" or "me1").Select(x => x.OriginRefId!).ToHashSet();
+        var refsVenta = enDia.Where(x => x.Origin == "venta_cafe").Select(x => x.OriginRefId!).ToHashSet();
+        var refsAlq = enDia.Where(x => x.Origin == "alquiler").Select(x => x.OriginRefId!).ToHashSet();
+        int Faltan(List<MeliShipment> l) => l.Count(x => !refsMeli.Contains(x.MeliShipmentId.ToString()));
+
+        var items = new List<TraerItemDto>();
+
+        var ventas = (await VentasParaTraerAsync(dia)).Where(v => !refsVenta.Contains(v.Id.ToString()))
+            .OrderByDescending(v => v.CreatedAt).ToList();
+        var ids = ventas.Select(v => v.Id.ToString()).ToList();
+        var otras = await _db.MapeoStops.AsNoTracking().Include(s => s.AssignedDriver)
+            .Where(s => s.Origin == "venta_cafe" && s.OriginRefId != null && ids.Contains(s.OriginRefId)).ToListAsync();
+        foreach (var v in ventas)
+        {
+            var cli = v.ClienteNav;
+            var otra = otras.Where(s => s.OriginRefId == v.Id.ToString()).OrderByDescending(s => s.FechaReparto).FirstOrDefault();
+            var cargada = v.CreatedAt.AddHours(-3);
+            var estado = v.EstadoPreparacion is not null && EstadoPrepTexto.TryGetValue(v.EstadoPreparacion, out var t) ? t : "Sin armar";
+            items.Add(new TraerItemDto("venta", v.Id,
+                Texto(v.ClienteNombreSnapshot, cli?.Nombre) ?? "Venta",
+                Texto(v.ClienteDomicilioEntregaSnapshot, v.ClienteDireccionSnapshot, cli?.DomicilioEntrega, cli?.Direccion),
+                $"Cargada {Dia(cargada)} {cargada:HH:mm} · {estado}" + (v.PorTransporte ? " · va por transporte" : ""),
+                otra is null ? null : (otra.FechaReparto < hoy ? "estuvo" : "ya está") + $" en el mapa del {otra.FechaReparto:dd/MM}"
+                    + (otra.AssignedDriver is null ? "" : $", {otra.AssignedDriver.Nombre}")));
+        }
+
+        // Alquileres: los que se entregan ese día o quedaron atrasados hasta una semana.
+        var alqs = await _db.AlqReservas.AsNoTracking().Include(r => r.ClienteNav)
+            .Where(r => (r.Estado == "reservado" || r.Estado == "confirmado") && r.EntregadoPorRepartidorId == null
+                     && r.FechaEntrega >= dia.AddDays(-7) && r.FechaEntrega < dia.AddDays(1))
+            .OrderBy(r => r.FechaEntrega).ToListAsync();
+        foreach (var a in alqs.Where(a => !refsAlq.Contains(a.Id.ToString())))
+            items.Add(new TraerItemDto("alquiler", a.Id, a.ClienteNav?.Nombre ?? "Alquiler",
+                Texto(a.DireccionEvento, a.ClienteNav?.DomicilioEntrega, a.ClienteNav?.Direccion),
+                a.EntregaSinFecha ? "Entrega a coordinar"
+                    : (a.FechaEntrega.Date < dia ? "Atrasado, era para " : "Entrega ") + Dia(a.FechaEntrega)
+                      + (string.IsNullOrWhiteSpace(a.HoraEntrega) ? "" : " " + a.HoraEntrega.Trim()), null));
+
+        foreach (var r in (await RetirosPendientesAsync(dia)).Where(r => r.ParaElDia && !r.EnMapa))
+            items.Add(new TraerItemDto("retiro", int.Parse(r.Ref), r.Titulo, r.Sub, char.ToUpper(r.EntregaTexto[0]) + r.EntregaTexto[1..], null));
+
+        return Ok(new
+        {
+            flex = Faltan(await FlexDelDiaAsync(dia)),
+            atrasados = Faltan(await FlexAtrasadosAsync(dia)),
+            me1 = Faltan(await Me1PendientesAsync()),
+            items
+        });
+    }
+
+    private static string? Texto(params string?[] xs) => xs.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim();
+
+    public record TraerElegidosRequest(bool Flex, bool Atrasados, bool Me1, List<int>? Ventas, List<int>? Alquileres, List<int>? Retiros);
+
+    /// <summary>Trae al mapa del día SOLO lo tildado en la ventana. No duplica.</summary>
+    [HttpPost("traer/elegidos")]
+    public async Task<IActionResult> TraerElegidos([FromBody] TraerElegidosRequest req, [FromQuery] DateTime? fecha = null)
+    {
+        var dia = FechaDelMapa(fecha);
+        var partes = new List<string>();
+        var fallas = new List<string>();
+        int total = 0, sinUbic = 0;
+        void Parte(int n, string uno, string varios) { total += n; if (n > 0) partes.Add($"{n} {(n == 1 ? uno : varios)}"); }
+
+        // Primero le preguntamos a MercadoLibre (una sola vez): los Flex nuevos del día pueden no estar todavía.
+        if (req.Flex || req.Atrasados) await SincronizarFlexDeMeliAsync();
+        if (req.Flex) Parte(await SumarEnviosAsync(await FlexDelDiaAsync(dia), dia), "Flex", "Flex");
+        if (req.Atrasados) Parte(await SumarEnviosAsync(await FlexAtrasadosAsync(dia), dia), "Flex atrasado", "Flex atrasados");
+        if (req.Me1) Parte(await SumarEnviosAsync(await Me1PendientesAsync(), dia), "ME1", "ME1");
+
+        var vIds = req.Ventas ?? new();
+        int nv = 0;
+        foreach (var v in await _db.CafeVentas.Include(x => x.ClienteNav).Where(x => vIds.Contains(x.Id)).ToListAsync())
+        {
+            // Pudo cambiar mientras la ventana estaba abierta.
+            if (!VaEnReparto(v)) { fallas.Add($"{v.Numero}: ya se entregó, se anuló o la retiran"); continue; }
+            var r = await _ventaMapeo.SumarVentaAsync(v, fecha: dia);
+            if (!r.Ok) fallas.Add($"{v.Numero}: {r.Mensaje}");
+            else if (!r.YaEstaba) { nv++; if (r.SinUbicacion) sinUbic++; }
+        }
+        Parte(nv, "venta", "ventas");
+        Parte(await SumarAlquileresAsync(req.Alquileres ?? new(), dia, fallas), "alquiler", "alquileres");
+        Parte(await SumarAlquileresAsync(req.Retiros ?? new(), dia, fallas), "retiro", "retiros");
+
+        var msg = total == 0 ? "No había nada nuevo para sumar." : $"Sumé al mapa del {dia:dd/MM}: {string.Join(", ", partes)}.";
+        if (sinUbic > 0) msg += $" · {sinUbic} sin ubicación, buscalas en el mapa";
+        if (req.Flex && await FlexEnEsperaAsync() is int esp and > 0)
+            msg += $" · {esp} Flex {(esp == 1 ? "quedó" : "quedaron")} afuera: MercadoLibre todavía no dice para qué día {(esp == 1 ? "es" : "son")}";
+        if (fallas.Count > 0) msg += " · No pude: " + string.Join(" / ", fallas);
+        return Ok(new { creadas = total, sinUbicacion = sinUbic, mensaje = msg });
+    }
+
+    /// <summary>Suma entregas o retiros de alquileres al día. Devuelve cuántos entraron y anota lo que no se pudo.</summary>
+    private async Task<int> SumarAlquileresAsync(List<int> ids, DateTime dia, List<string> fallas)
+    {
+        int n = 0;
+        if (ids.Count == 0) return 0;
+        foreach (var a in await _db.AlqReservas.Include(x => x.ClienteNav).Where(x => ids.Contains(x.Id)).ToListAsync())
+        {
+            var r = await _alqMapeo.SumarReservaAsync(a, fecha: dia);
+            if (!r.Ok) fallas.Add($"{a.Numero}: {r.Mensaje}");
+            else if (!r.YaEstaba) n++;
+            // Se entregó hoy y hay que retirarlo hoy mismo: la parada de ese día es la de la entrega, ya hecha.
+            else if (a.Estado == "entregado" && await _db.MapeoStops.AsNoTracking().FirstOrDefaultAsync(s => s.Id == r.StopId) is MapeoStop p
+                     && !MapeoEntregasService.EsParadaDeRetiro(p, a.EntregadoAt, a.FechaRetiro))
+                fallas.Add($"{a.Numero}: en este mapa está la entrega, ya hecha. Traé el retiro en el mapa de otro día");
+        }
+        return n;
     }
 
     [HttpPost("traer/flex")]
@@ -819,7 +957,7 @@ public class MapeoStopsController : ControllerBase
     {
         var dia = FechaDelMapa(fecha);
         int n = 0, sinUbicacion = 0;
-        foreach (var v in await VentasRecientesAsync(dia))
+        foreach (var v in await VentasParaTraerAsync(dia))
         {
             var r = await _ventaMapeo.SumarVentaAsync(v, fecha: dia);
             if (r.Ok && !r.YaEstaba) { n++; if (r.SinUbicacion) sinUbicacion++; }
@@ -1186,16 +1324,7 @@ public class MapeoStopsController : ControllerBase
             if (!r.Ok) fallas.Add($"{v.Numero}: {r.Mensaje}");
             else if (!r.YaEstaba) { n++; if (r.SinUbicacion) sinUbic++; }
         }
-        foreach (var a in await _db.AlqReservas.Include(x => x.ClienteNav).Where(x => aIds.Contains(x.Id)).ToListAsync())
-        {
-            var r = await _alqMapeo.SumarReservaAsync(a, fecha: dia);
-            if (!r.Ok) fallas.Add($"{a.Numero}: {r.Mensaje}");
-            else if (!r.YaEstaba) n++;
-            // Se entregó hoy y hay que retirarlo hoy mismo: la parada de ese día es la de la entrega, ya hecha.
-            else if (a.Estado == "entregado" && await _db.MapeoStops.AsNoTracking().FirstOrDefaultAsync(s => s.Id == r.StopId) is MapeoStop p
-                     && !MapeoEntregasService.EsParadaDeRetiro(p, a.EntregadoAt, a.FechaRetiro))
-                fallas.Add($"{a.Numero}: en este mapa está la entrega, ya hecha. Traé el retiro en el mapa de otro día");
-        }
+        n += await SumarAlquileresAsync(aIds, dia, fallas);
         var msg = n == 0 && fallas.Count > 0 ? "No sumé nada." : n == 0 ? "Ya estaba en el mapa." : $"Sumé {n} al mapa del {dia:dd/MM}.";
         if (sinUbic > 0) msg += $" · {sinUbic} sin ubicación, buscalas en el mapa";
         if (fallas.Count > 0) msg += " · No pude: " + string.Join(" / ", fallas);
