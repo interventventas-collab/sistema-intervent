@@ -1,0 +1,32 @@
+@* 24/12/2026: "¿dónde van las bolsas?" — los estantes donde ya hay de ese crudo, "sin ubicar" y cualquier otro del plano.
+   Valor: código del estante, null = sin ubicar, "" = todavía no eligió. *@
+<style>
+    .cb-ee { margin-top:12px; }
+    .cb-ee .ee { font-size:15px; gap:10px; }
+    .cb-ee .ee-fila { gap:8px; }
+    .cb-ee .ee-sel, .cb-ee .ee-n, .cb-ee .ee-btn { font-size:15px; min-height:42px; padding:6px 12px; border-radius:10px; }
+    .cb-ee .ee-n { min-width:42px; }
+    .cb-ee .ee-n.on, .cb-ee .ee-btn { background:var(--cafe); border-color:var(--cafe); }
+</style>
+<div class="cb-otros">
+    @if (ConSinUbicar) { <button type="button" class="cb-op @(Valor is null ? "on" : "")" @onclick="() => Elegir(null)">Dejar sin ubicar</button> }
+    @foreach (var cod in Codigos.Append(Valor).Where(c => !string.IsNullOrEmpty(c)).Distinct())
+    {
+        <button type="button" class="cb-op @(Valor == cod ? "on" : "")" @onclick="() => Elegir(cod)">@cod</button>
+    }
+    <button type="button" class="cb-op" @onclick="() => otro = !otro">@(Codigos.Any() ? "Otro rack…" : "Elegir rack…")</button>
+</div>
+@if (otro)
+{
+    <div class="cb-ee"><Web.Pages.Deposito.ElegirEstante SoloElegir="true" OnElegido="Elegir" /></div>
+}
+
+@code {
+    [Parameter] public IEnumerable<string> Codigos { get; set; } = Array.Empty<string>();
+    [Parameter] public bool ConSinUbicar { get; set; }
+    [Parameter] public string? Valor { get; set; }
+    [Parameter] public EventCallback<string?> ValorChanged { get; set; }
+    private bool otro;
+
+    private Task Elegir(string? cod) { otro = false; return ValorChanged.InvokeAsync(cod); }
+}

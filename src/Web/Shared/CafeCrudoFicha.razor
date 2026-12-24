@@ -1,0 +1,228 @@
+@using Microsoft.AspNetCore.Components.Forms
+@inject ApiClient Api
+@inject ToastService ToastService
+@inject IJSRuntime JS
+@inject PlanoEmergenteService Plano
+
+@* 24/12/2026: ficha de una bolsa de crudo (se abre tocándola en la solapa Crudo): dónde está, proveedor,
+   documentos y comentarios. Los estilos son los de CafeCrudoBolsas, que es quien la muestra. *@
+
+<style>
+    .cb-panel.ficha { width:min(1000px, 96vw); position:relative; }
+    .cf-cols { display:grid; grid-template-columns:170px 1fr 1fr; gap:30px; }
+    .cf-cols h3 { margin:0 0 4px; font-size:16px; color:var(--cafe); }
+    .cf-cols h3:not(:first-child) { margin-top:24px; }
+    .cf-r { display:flex; align-items:baseline; gap:12px; padding:9px 0; border-bottom:1px solid var(--linea); font-size:15px; }
+    .cf-r > :first-child { flex:1; min-width:0; overflow-wrap:anywhere; }
+    .cf-g { font-size:13px; color:var(--gris); }
+    .cf-caja { padding:12px 0; border-bottom:1px solid var(--linea); font-size:15px; }
+    .cf-caja .q { font-weight:700; margin:12px 0 6px; }
+    .cf-caja .q:first-child { margin-top:0; }
+    .cf-in { width:100%; padding:10px 12px; font:inherit; font-size:16px; border:1px solid var(--linea); border-radius:10px; background:#fff; color:var(--cafe); }
+    .cf-bs { display:flex; gap:8px; margin-top:12px; }
+    @@media (max-width: 800px) { .cf-cols { grid-template-columns:1fr; gap:22px; } }
+</style>
+
+<div class="tv-velo" @onclick="OnCerrar">
+    <div class="cb-panel ficha" role="dialog" aria-modal="true" aria-label="@($"Ficha de {C.Nombre}")" @onclick:stopPropagation="true">
+        <button class="cb-link" style="position:absolute;top:14px;right:18px;text-decoration:none;font-size:20px;z-index:1" aria-label="Cerrar" @onclick="OnCerrar">✕</button>
+        <div class="cf-cols">
+            <div style="text-align:center">
+                @CafeCrudoBolsas.Bolsa(C.Nombre, C.KgBolsa, C.Bolsas <= 0, C.Tono)
+                <div style="font-size:28px;font-weight:700">@N(C.Bolsas) <small class="cf-g">@(C.Bolsas == 1 ? "bolsa" : "bolsas")</small></div>
+                <div class="cf-g">@N(C.Bolsas * C.KgBolsa) kg</div>
+            </div>
+
+            <div>
+                <h3>Dónde está</h3>
+                @if (C.Bolsas <= 0) { <div class="cf-r cf-g"><span>No hay bolsas.</span></div> }
+                @foreach (var l in C.Lugares)
+                {
+                    var ll = l;
+                    <div class="cf-r" @key="l.Id"><span title="@l.Desglose">@l.Codigo</span><span><b>@N(l.Bolsas)</b> @(l.Bolsas == 1 ? "bolsa" : "bolsas")</span>
+                        <button class="cb-link" @onclick="() => Plano.Abrir(ll.Codigo, -C.Id)">plano</button></div>
+                }
+                @if (C.SinUbicar > 0)
+                {
+                    <div class="cf-r"><span style="color:var(--rojo)">Sin ubicar</span><span><b>@N(C.SinUbicar)</b> @(C.SinUbicar == 1 ? "bolsa" : "bolsas")</span>
+                        <button class="cb-link" @onclick="() => AbrirMudar(0)">ubicar</button></div>
+                }
+                @if (mudando)
+                {
+                    <div class="cf-caja">
+                        @if (desde != 0 && (C.Lugares.Count > 1 || C.SinUbicar > 0))
+                        {
+                            <div class="q">¿De dónde las sacás?</div>
+                            <div class="cb-otros">
+                                @foreach (var l in C.Lugares)
+                                {
+                                    var ll = l;
+                                    <button class="cb-op @(desde == l.Id ? "on" : "")" @onclick="() => ElegirDesde(ll.Id, ll.Bolsas)">@l.Codigo · hay @N(l.Bolsas)</button>
+                                }
+                            </div>
+                        }
+                        <div class="q">¿Cuántas bolsas?</div>
+                        <input class="cf-in" style="width:110px" inputmode="decimal" aria-label="Bolsas a mover" @bind="cuantas" @bind:event="oninput" />
+                        <div class="q">¿Dónde van?</div>
+                        <CafeCrudoDestino Codigos="C.Lugares.Where(l => l.Id != desde).Select(l => l.Codigo)" ConSinUbicar="@(desde != 0)" @bind-Valor="hacia" />
+                        <div class="cf-bs">
+                            <button class="cb-btn" disabled="@(ocupado || desde is null || hacia == "" || CafeCrudoBolsas.Num(cuantas) is not > 0)" @onclick="Mudar">Guardar</button>
+                            <button class="cb-btn no" @onclick="() => mudando = false">Cancelar</button>
+                        </div>
+                    </div>
+                }
+                else if (C.Lugares.Count > 0) { <div style="padding-top:8px"><button class="cb-link" style="padding-left:0" @onclick="() => AbrirMudar(null)">Mover bolsas de lugar</button></div> }
+
+                <h3>Proveedor</h3>
+                @if (!eligeProv)
+                {
+                    <div class="cf-r"><span class="@(C.Proveedor is null ? "cf-g" : "")">@(C.Proveedor ?? "sin proveedor")</span><button class="cb-link" @onclick="AbrirProv">@(C.Proveedor is null ? "elegir" : "cambiar")</button></div>
+                }
+                else
+                {
+                    <div class="cf-caja">
+                        <input class="cf-in" placeholder="Buscar otro proveedor" aria-label="Buscar proveedor" value="@provQ" @oninput="BuscarProv" />
+                        <div class="cb-otros" style="margin-top:10px">
+                            @foreach (var p in provs)
+                            {
+                                var pp = p;
+                                <button class="cb-op @(C.ProveedorId == p.Id ? "on" : "")" disabled="@ocupado" @onclick="() => PonerProv(pp.Id)">@p.Nombre</button>
+                            }
+                            @if (provs.Count == 0) { <span class="cf-g">No encontré ninguno con ese nombre.</span> }
+                        </div>
+                        <div class="cf-bs">
+                            @if (C.ProveedorId is not null) { <button class="cb-link" disabled="@ocupado" @onclick="() => PonerProv(null)">Dejar sin proveedor</button> }
+                            <button class="cb-link" @onclick="() => eligeProv = false">Cancelar</button>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div>
+                <h3>Documentos</h3>
+                @foreach (var a in ficha?.Archivos ?? new())
+                {
+                    var aa = a;
+                    <div class="cf-r" @key="a"><span>@a.Nombre<div class="cf-g">@Quien(a.Usuario, a.Fecha)</div></span>
+                        <a class="cb-link" href="/api/cafe/crudo/archivos/@a.Id" target="_blank" rel="noopener">ver</a>
+                        <button class="cb-link" style="font-weight:400;color:var(--gris)" disabled="@ocupado" aria-label="@($"Borrar {a.Nombre}")" @onclick="() => BorrarArchivo(aa)">borrar</button></div>
+                }
+                <div style="padding-top:8px">
+                    <label class="cb-link" style="padding-left:0">@(subiendo ? "Subiendo…" : "+ Adjuntar archivo o foto")
+                        <InputFile OnChange="Subir" disabled="@ocupado" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx" style="position:absolute;width:1px;height:1px;opacity:0" /></label>
+                </div>
+
+                <h3>Comentarios</h3>
+                @foreach (var x in ficha?.Comentarios ?? new())
+                {
+                    var xx = x;
+                    <div class="cf-r" @key="x"><span style="white-space:pre-line">@x.Texto<div class="cf-g">@Quien(x.Usuario, x.Fecha)</div></span>
+                        <button class="cb-link" style="font-weight:400;color:var(--gris)" disabled="@ocupado" aria-label="Borrar comentario" @onclick="() => BorrarComentario(xx)">borrar</button></div>
+                }
+                @if (escribe)
+                {
+                    <div class="cf-caja">
+                        <textarea class="cf-in" rows="3" maxlength="500" aria-label="Comentario" placeholder="Ej.: lote más húmedo, tostar primero" @bind="texto" @bind:event="oninput"></textarea>
+                        <div class="cf-bs">
+                            <button class="cb-btn" disabled="@(ocupado || string.IsNullOrWhiteSpace(texto))" @onclick="Comentar">Guardar</button>
+                            <button class="cb-btn no" @onclick="() => escribe = false">Cancelar</button>
+                        </div>
+                    </div>
+                }
+                else { <div style="padding-top:8px"><button class="cb-link" style="padding-left:0" @onclick="() => escribe = true">+ Escribir comentario</button></div> }
+            </div>
+        </div>
+        @if (error is not null) { <div role="alert" style="color:var(--rojo);margin-top:14px">@error</div> }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ApiClient.CafeCrudoDto C { get; set; } = default!;
+    /// <summary>Algo cambió: el padre vuelve a traer las bolsas (y con eso se refresca C).</summary>
+    [Parameter] public Func<Task> OnCambio { get; set; } = () => Task.CompletedTask;
+    [Parameter] public EventCallback OnCerrar { get; set; }
+
+    private ApiClient.CafeCrudoFichaDto? ficha;
+    private List<ApiClient.CafeCrudoProvDto> provs = new();
+    private CancellationTokenSource? cts;
+    private bool ocupado, subiendo, mudando, eligeProv, escribe;
+    private int? desde;          // 0 = las sin ubicar
+    private string? hacia = "";  // ver CafeCrudoDestino
+    private string cuantas = "", texto = "", provQ = "";
+    private string? error;
+
+    private static string N(decimal d) => CafeCrudoBolsas.N(d);
+    private static string Quien(string? u, DateTime f) => (string.IsNullOrWhiteSpace(u) ? "" : u + " · ") + f.AddHours(-3).ToString("dd/MM HH:mm");
+
+    protected override async Task OnInitializedAsync() => await Traer();
+
+    private async Task Traer()
+    {
+        try { ficha = await Api.GetCafeCrudoFichaAsync(C.Id); }
+        catch (Exception ex) { error = "No se pudo traer la ficha: " + ex.Message; }
+    }
+
+    /// <summary>Hace el cambio, muestra el error si lo hubo y refresca. true = salió bien.</summary>
+    private async Task<bool> Hacer(Func<Task<bool>> que, bool traer)
+    {
+        if (ocupado) return false;
+        ocupado = true; error = null;
+        var ok = false;
+        try { ok = await que(); if (!ok) error = "No se pudo guardar, probá de nuevo."; }
+        catch (Exception ex) { error = ex.Message; }
+        if (ok && traer) await Traer();
+        await OnCambio();
+        ocupado = false;
+        return ok;
+    }
+
+    private void AbrirMudar(int? de)
+    {
+        error = null; mudando = true; hacia = "";
+        if (de == 0) ElegirDesde(0, C.SinUbicar);
+        else if (C.Lugares.Count == 1) ElegirDesde(C.Lugares[0].Id, C.Lugares[0].Bolsas);
+        else { desde = null; cuantas = ""; }
+    }
+    private void ElegirDesde(int id, decimal hay) { desde = id; cuantas = hay.ToString("0.##", new System.Globalization.CultureInfo("es-AR")); hacia = ""; }
+
+    private async Task Mudar()
+    {
+        if (desde is not { } d || hacia == "" || CafeCrudoBolsas.Num(cuantas) is not { } q) return;
+        if (await Hacer(() => Api.MudarCafeCrudoAsync(C.Id, d, hacia, q), false)) mudando = false;
+    }
+
+    private async Task AbrirProv() { error = null; provQ = ""; eligeProv = true; await TraerProvs(); }
+    private async Task TraerProvs()
+    {
+        try { provs = await Api.GetCafeCrudoProveedoresAsync(provQ.Trim()) ?? new(); }
+        catch (Exception ex) { error = ex.Message; }
+    }
+    private async Task BuscarProv(ChangeEventArgs e)
+    {
+        provQ = e.Value?.ToString() ?? "";
+        cts?.Cancel();
+        var t = (cts = new()).Token;
+        try { await Task.Delay(300, t); } catch (TaskCanceledException) { return; }
+        await TraerProvs();
+    }
+    private async Task PonerProv(int? id) { if (await Hacer(() => Api.PonerProveedorCafeCrudoAsync(C.Id, id), false)) eligeProv = false; }
+
+    private async Task Comentar() { if (await Hacer(() => Api.ComentarCafeCrudoAsync(C.Id, texto), true)) { texto = ""; escribe = false; } }
+    private async Task BorrarComentario(ApiClient.CafeCrudoComentarioDto x)
+    {
+        if (await JS.InvokeAsync<bool>("confirm", "¿Borrar este comentario?")) await Hacer(() => Api.BorrarComentarioCafeCrudoAsync(x.Id), true);
+    }
+
+    private async Task Subir(InputFileChangeEventArgs e)
+    {
+        var f = e.File;
+        if (f.Size > ApiClient.MaxArchivoCrudo) { error = "El archivo es muy grande (máximo 25 MB)."; return; }
+        subiendo = true;
+        if (await Hacer(async () => { await Api.SubirArchivoCafeCrudoAsync(C.Id, f); return true; }, true)) ToastService.Success("Archivo guardado");
+        subiendo = false;
+    }
+    private async Task BorrarArchivo(ApiClient.CafeCrudoArchivoDto a)
+    {
+        if (await JS.InvokeAsync<bool>("confirm", $"¿Borrar «{a.Nombre}»? No se puede recuperar.")) await Hacer(() => Api.BorrarArchivoCafeCrudoAsync(a.Id), true);
+    }
+}

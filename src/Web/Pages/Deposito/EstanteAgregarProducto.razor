@@ -74,7 +74,7 @@
             <b>@elegido.Nombre <span class="eap-sku">@elegido.Sku</span></b>
             <button class="eap-x" title="Elegir otro" @onclick="() => elegido = null">✕</button>
         </div>
-        <input class="eap-in" placeholder="Cantidad (ej. 12 cajas) · opcional" @bind="cantidad" />
+        <input class="eap-in" placeholder="@(elegido.ProductoId < 0 ? $"¿Cuántas bolsas? (hay {CafeCrudoBolsas.N(elegido.Bolsas ?? 0)}, {CafeCrudoBolsas.N(elegido.SinUbicar ?? 0)} sin ubicar)" : "Cantidad (ej. 12 cajas) · opcional")" @bind="cantidad" />
         <button class="eap-btn prim" disabled="@guardando" @onclick="Guardar">
             @(guardando ? "Guardando…" : $"Guardar en {Codigo}")
         </button>

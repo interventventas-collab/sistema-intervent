@@ -118,6 +118,8 @@ public class PlanoAsignacionDto
     public string? Por { get; set; }
     /// <summary>Stock total del producto (2026-11-27: se ve en la vista de frente del rack).</summary>
     public int? Stock { get; set; }
+    /// <summary>24/12: las bolsas de café crudo vienen con id negativo y no tienen stock de producto (la cantidad es la del estante).</summary>
+    public string StockTxt => ProductoId < 0 ? "" : $"stock {Stock ?? 0}";
     /// <summary>2026-11-28: foto del producto (la propia del sistema o la de MeLi). Null = sin foto.</summary>
     public string? Foto { get; set; }
 }
@@ -139,6 +141,8 @@ public class PlanoEstanteDto
     public string? Dibujo { get; set; }
     public int? DibujoCant { get; set; }
     public string? DibujoTexto { get; set; }
+    /// <summary>24/12: un color por bolsa de crudo que hay de verdad.</summary>
+    public List<string>? Colores { get; set; }
     public string? Foto { get; set; }
 }
 
@@ -152,6 +156,7 @@ public class PlanoDibujoDto
     public int? Cant { get; set; }
     public string? Texto { get; set; }
     public string? Foto { get; set; }
+    public List<string>? Colores { get; set; }
 }
 
 /// <summary>2026-11-27: un lado del rack que da a una calle.</summary>
@@ -203,6 +208,8 @@ public class PlanoBuscarDto
     /// <summary>2026-12-01: para la ficha del globito (ya venían en la respuesta del buscador).</summary>
     public int? Stock { get; set; }
     public string? Foto { get; set; }
+    public decimal? Bolsas { get; set; }      // 24/12: café crudo (id negativo)
+    public decimal? SinUbicar { get; set; }
     public List<PlanoLugarDto> Lugares { get; set; } = new();
 }
 
