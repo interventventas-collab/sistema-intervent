@@ -19,9 +19,9 @@ public class CafeCrudoController : ControllerBase
 
     public CafeCrudoController(AppDbContext db, AuditLogService audit) { _db = db; _audit = audit; }
 
-    public record CrudoDto(int Id, string Nombre, decimal KgBolsa, decimal Bolsas, DateTime? UltimoMovimiento);
+    public record CrudoDto(int Id, string Nombre, decimal KgBolsa, decimal Bolsas, DateTime? UltimoMovimiento, string? Tono);
     public record MovimientoDto(int Id, string Crudo, string Tipo, decimal Antes, decimal Despues, Guid Grupo, string? Usuario, DateTime Fecha);
-    public record GuardarReq(string? Nombre, decimal KgBolsa, decimal? Bolsas);
+    public record GuardarReq(string? Nombre, decimal KgBolsa, decimal? Bolsas, string? Tono = null);
     public record ItemReq(int Id, decimal Bolsas);
     public record MoverReq(string? Tipo, List<ItemReq>? Items);
 
@@ -35,12 +35,16 @@ public class CafeCrudoController : ControllerBase
             return op.Length > 100 ? op[..100] : op;
         }
     }
+    /// <summary>Tonos de bolsa que sabe dibujar la pantalla (CafeCrudoBolsas.razor). NATURAL se guarda como null.</summary>
+    private static readonly string[] Tonos = { "CLARO", "TOSTADO", "OSCURO", "ROJIZO", "VERDE", "AZUL", "GRIS" };
+    private static string? TonoLimpio(string? t) => Tonos.FirstOrDefault(x => x == t);
+
     private static bool EsMedia(decimal b) => b * 2 == Math.Truncate(b * 2);
 
     [HttpGet]
     public async Task<IActionResult> Listar()
         => Ok(await _db.CafeCrudos.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.Nombre)
-            .Select(c => new CrudoDto(c.Id, c.Nombre, c.KgBolsa, c.Bolsas, c.UltimoMovimientoAt)).ToListAsync());
+            .Select(c => new CrudoDto(c.Id, c.Nombre, c.KgBolsa, c.Bolsas, c.UltimoMovimientoAt, c.Tono)).ToListAsync());
 
     [HttpGet("historial")]
     public async Task<IActionResult> Historial()
@@ -59,17 +63,16 @@ public class CafeCrudoController : ControllerBase
         var c = await _db.CafeCrudos.FirstOrDefaultAsync(x => x.Nombre == nombre);
         if (c is { IsActive: true }) return BadRequest(new { error = $"Ya existe el crudo {c.Nombre}" });
         if (c is null) _db.CafeCrudos.Add(c = new CafeCrudo());
-        c.Nombre = nombre; c.KgBolsa = req.KgBolsa; c.IsActive = true;
+        c.Nombre = nombre; c.KgBolsa = req.KgBolsa; c.Tono = TonoLimpio(req.Tono); c.IsActive = true;
         if (await GuardarAsync() is { } choque) return choque;
         await _audit.LogAsync("CafeCrudo", c.Id.ToString(), "CREAR", $"{c.Nombre} · bolsa de {c.KgBolsa:0.##} kg");
         return Ok(new { id = c.Id });
     }
 
-    /// <summary>Cambia nombre / kilos por bolsa y, si viene Bolsas, corrige la cantidad (conteo).</summary>
+    /// <summary>Cambia nombre / kilos por bolsa / tono y, si viene Bolsas, corrige la cantidad (conteo).</summary>
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Editar(int id, [FromBody] GuardarReq req)
     {
-        if (await _db.EsDepositoPuroAsync(User)) return StatusCode(403, new { error = "Corregir, cambiar o quitar una variedad lo hace la oficina" });
         var nombre = Limpio(req.Nombre);
         if (Validar(nombre, req.KgBolsa) is { } err) return BadRequest(new { error = err });
         if (req.Bolsas is { } b && (b < 0 || b > MaxBolsas || !EsMedia(b)))
@@ -81,6 +84,8 @@ public class CafeCrudoController : ControllerBase
 
         var antes = $"{c.Nombre} · {c.KgBolsa:0.##} kg · {c.Bolsas:0.##} bolsas";
         c.Nombre = nombre; c.KgBolsa = req.KgBolsa;
+        // sin Tono en el pedido (pantalla vieja abierta) = no se toca
+        if (req.Tono is not null) c.Tono = TonoLimpio(req.Tono);
         if (req.Bolsas is { } nuevas && nuevas != c.Bolsas) Anotar(c, "CORRECCION", nuevas, Guid.NewGuid());
         if (await GuardarAsync() is { } choque) return choque;
         await _audit.LogAsync("CafeCrudo", id.ToString(), "EDITAR", $"{antes} → {c.Nombre} · {c.KgBolsa:0.##} kg · {c.Bolsas:0.##} bolsas");
@@ -91,7 +96,6 @@ public class CafeCrudoController : ControllerBase
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Quitar(int id)
     {
-        if (await _db.EsDepositoPuroAsync(User)) return StatusCode(403, new { error = "Corregir, cambiar o quitar una variedad lo hace la oficina" });
         var c = await _db.CafeCrudos.FirstOrDefaultAsync(x => x.Id == id && x.IsActive);
         if (c is null) return NotFound(new { error = "Ese crudo ya no existe" });
         if (c.Bolsas > 0) return BadRequest(new { error = $"{c.Nombre} todavía tiene bolsas. Corregilo a 0 antes de quitarlo." });
