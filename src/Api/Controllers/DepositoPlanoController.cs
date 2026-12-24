@@ -51,7 +51,8 @@ public class DepositoPlanoController : ControllerBase
         List<DibujoDto>? Dibujos = null, string? AlturasCm = null);
 
     /// <summary>2026-11-28: lo que se dibuja en un estante del rack (ver DepositoEstanteNota.Dibujo).</summary>
-    public record DibujoDto(int Cara, int Posicion, int Nivel, string? Dibujo, int? Cant, string? Texto, string? Foto);
+    /// Colores: un color por bolsa de crudo que hay de verdad en el estante (24/12, ver CrudoLugares).
+    public record DibujoDto(int Cara, int Posicion, int Nivel, string? Dibujo, int? Cant, string? Texto, string? Foto, List<string>? Colores = null);
 
     public class ElementoRequest
     {
@@ -95,7 +96,7 @@ public class DepositoPlanoController : ControllerBase
 
     public record EstanteDto(int Posicion, int Nivel, string Codigo, List<AsignacionDto> Productos,
         int Cara = 1, string? Desglose = null, string? Nota = null, string? NotaPor = null, DateTime? NotaAt = null,
-        string? Dibujo = null, int? DibujoCant = null, string? DibujoTexto = null, string? Foto = null);
+        string? Dibujo = null, int? DibujoCant = null, string? DibujoTexto = null, string? Foto = null, List<string>? Colores = null);
 
     // ───────────── 2026-11-28: dibujo y foto del estante ─────────────
     public static readonly string[] Dibujos = { "bolsas", "cajas", "bidones", "sillas", "pallet", "rollos", "bultos", "foto" };
@@ -329,8 +330,12 @@ public class DepositoPlanoController : ControllerBase
             .ToListAsync();
         // 2026-11-28: la foto del producto (la propia del sistema o la de MeLi) para verla en el plano, el 3D y el QR
         var fotos = await _fotos.FotosAsync(lista.Select(x => x.ProductoId).ToList());
-        return lista.Select(x => new AsignacionDto(x.Id, x.ProductoId, x.Sku, x.Nombre, x.Cantidad, x.Nota, x.At, x.Por, x.StockUnidades,
-            fotos.TryGetValue(x.ProductoId, out var f) ? f.Url : null)).ToList();
+        // 24/12: las bolsas de crudo, primero (id negativo)
+        var crudos = (await CrudoLugares.TodosAsync(_db)).SelectMany(c => c.Lugares.Select(l => (c, l)))
+            .Where(x => x.l.Rack.Id == elementoId && (cara is null || x.l.Cara == cara) && (pos is null || x.l.Pos == pos) && (nivel is null || x.l.Nivel == nivel))
+            .Select(x => new AsignacionDto(-x.l.Id, x.c.ProductoId, "CRUDO", x.c.Titulo, CrudoLugares.Bol(x.l.Bolsas), null, x.c.At ?? DateTime.UtcNow, null, null, x.c.Foto));
+        return crudos.Concat(lista.Select(x => new AsignacionDto(x.Id, x.ProductoId, x.Sku, x.Nombre, x.Cantidad, x.Nota, x.At, x.Por, x.StockUnidades,
+            fotos.TryGetValue(x.ProductoId, out var f) ? f.Url : null))).ToList();
     }
 
     // ───────────────────────── Plano ─────────────────────────
@@ -382,6 +387,17 @@ public class DepositoPlanoController : ControllerBase
                 .Where(n => ids.Contains(n.ElementoId) && (n.Dibujo != null || n.Foto != null)).ToListAsync())
             .GroupBy(n => n.ElementoId)
             .ToDictionary(g => g.Key, g => g.Select(n => new DibujoDto(n.Cara, n.Posicion, n.Nivel, n.Dibujo, n.DibujoCant, n.DibujoTexto, UrlFoto(n.Foto))).ToList());
+        // 24/12: los estantes con crudo se dibujan con sus bolsas de verdad (cantidad y tono)
+        foreach (var g in (await CrudoLugares.TodosAsync(_db)).SelectMany(c => c.Lugares.Select(l => (c, l))).Where(x => ids.Contains(x.l.Rack.Id))
+                     .GroupBy(x => (x.l.Rack.Id, x.l.Cara, x.l.Pos, x.l.Nivel)))
+        {
+            conteos[g.Key.Id] = conteos.GetValueOrDefault(g.Key.Id) + g.Count();
+            if (!dibs.TryGetValue(g.Key.Id, out var l)) dibs[g.Key.Id] = l = new();
+            var viejo = l.FirstOrDefault(d => d.Cara == g.Key.Cara && d.Posicion == g.Key.Pos && d.Nivel == g.Key.Nivel);
+            if (viejo is not null) l.Remove(viejo);
+            l.Add(new DibujoDto(g.Key.Cara, g.Key.Pos, g.Key.Nivel, "bolsas", (int)Math.Ceiling(g.Sum(x => x.l.Bolsas)),
+                string.Join(", ", g.Select(x => x.c.Nombre)), viejo?.Foto, CrudoLugares.ColoresDe(g.Select(x => (x.c.Tono, x.l.Bolsas)))));
+        }
         return Ok(new
         {
             planta = pl,
@@ -530,6 +546,11 @@ public class DepositoPlanoController : ControllerBase
 
         var asigs = await _db.DepositoEstanteProductos.Where(a => a.ElementoId == id).ToListAsync();
 
+        // 24/12: con bolsas de crudo guardadas no se achica, ni se le cambia el lado, ni deja de ser rack
+        var conCrudo = EsRack(e.Tipo) ? await _db.CafeCrudoUbicaciones.Where(u => u.ElementoId == id).ToListAsync() : new();
+        if (conCrudo.Count > 0 && (!EsRack(req.Tipo) || conCrudo.Any(u => (u.Cara <= 2 && u.Posicion > req.Posiciones) || u.Nivel > req.Niveles)))
+            return Conflict(new { error = "Ese rack tiene bolsas de café crudo guardadas; movelas antes de achicarlo o cambiarlo." });
+
         if (EsRack(e.Tipo) && asigs.Count > 0)
         {
             if (!EsRack(req.Tipo))
@@ -558,6 +579,13 @@ public class DepositoPlanoController : ControllerBase
         e.ModificadoAt = DateTime.UtcNow;
         e.ModificadoPor = Usuario;
 
+        if (conCrudo.Count > 0)
+        {
+            // si el lado donde están se queda sin calle y era uno de varios, quedarían "del otro lado"
+            if (Caras(antes).Count > 1 && conCrudo.Any(u => Caras(antes).Contains(u.Cara) && !Caras(e).Contains(u.Cara)))
+                return Conflict(new { error = "Ese lado del rack tiene bolsas de café crudo guardadas; movelas antes de sacarle la calle." });
+            foreach (var u in conCrudo) u.Cara = NormCara(e, u.Cara);
+        }
         if (EsRack(e.Tipo) && asigs.Count > 0)
         {
             // 2026-11-27: si un lado con productos se queda sin calle y el otro sí tiene, no se puede
@@ -603,6 +631,8 @@ public class DepositoPlanoController : ControllerBase
         var n = await _db.DepositoEstanteProductos.CountAsync(a => a.ElementoId == id);
         if (n > 0)
             return Conflict(new { error = $"El rack {NombreRack(e)} tiene {n} productos guardados. Sacalos antes de borrarlo." });
+        if (await _db.CafeCrudoUbicaciones.AnyAsync(u => u.ElementoId == id))
+            return Conflict(new { error = $"El rack {NombreRack(e)} tiene bolsas de café crudo guardadas. Movelas antes de borrarlo." });
         _db.DepositoPlanoElementos.Remove(e);
         await _db.SaveChangesAsync();
         return NoContent();
@@ -621,6 +651,8 @@ public class DepositoPlanoController : ControllerBase
             .Where(a => a.ElementoId == id)
             .Select(a => new { a.Id, a.Cara, a.Posicion, a.Nivel }).ToListAsync();
         var celdaDe = crudas.ToDictionary(a => a.Id, a => (Cara: NormCara(e, a.Cara), a.Posicion, a.Nivel));
+        var bolsas = (await CrudoLugares.TodosAsync(_db)).SelectMany(c => c.Lugares.Select(l => (c, l))).Where(x => x.l.Rack.Id == id).ToList();
+        foreach (var (_, l) in bolsas) celdaDe[-l.Id] = (l.Cara, l.Pos, l.Nivel);
 
         var notas = await _db.DepositoEstanteNotas.AsNoTracking().Where(n => n.ElementoId == id).ToListAsync();
         // 2026-11-27: un juego de estantes por cada lado que da a una calle
@@ -631,13 +663,16 @@ public class DepositoPlanoController : ControllerBase
                 {
                     if (niv == 0 && pos > 1) continue;
                     var nt = notas.FirstOrDefault(n => NormCara(e, n.Cara) == cara && n.Posicion == pos && n.Nivel == niv);
+                    var bs = bolsas.Where(x => x.l.Cara == cara && x.l.Pos == pos && x.l.Nivel == niv).ToList();
                     estantes.Add(new EstanteDto(pos, niv, CodigoEstante(e, cara, pos, niv),
                         asigs.Where(a => celdaDe.TryGetValue(a.Id, out var c) && c.Cara == cara && c.Posicion == pos && c.Nivel == niv).ToList(),
                         cara, DesgloseEstante(e, cara, pos, niv), NotaTexto(nt), nt?.Por, nt?.At,
-                        nt?.Dibujo, nt?.DibujoCant, nt?.DibujoTexto, UrlFoto(nt?.Foto)));
+                        bs.Count > 0 ? "bolsas" : nt?.Dibujo, bs.Count > 0 ? (int)Math.Ceiling(bs.Sum(x => x.l.Bolsas)) : nt?.DibujoCant,
+                        bs.Count > 0 ? null : nt?.DibujoTexto, UrlFoto(nt?.Foto),
+                        bs.Count > 0 ? CrudoLugares.ColoresDe(bs.Select(x => (x.c.Tono, x.l.Bolsas))) : null));
                 }
 
-        return Ok(new { elemento = ADto(e, crudas.Count), estantes, caras = CarasDto(e) });
+        return Ok(new { elemento = ADto(e, crudas.Count + bolsas.Count), estantes, caras = CarasDto(e) });
     }
 
     /// <summary>Parte el código del estante y busca el rack. Entiende "D2-3" (rack-nivel), "D2-3B"
@@ -804,6 +839,7 @@ public class DepositoPlanoController : ControllerBase
             .Select(a => new { a.Cara, a.Posicion, a.Nivel }).ToListAsync();
         var notas = await _db.DepositoEstanteNotas.AsNoTracking().Where(n => n.ElementoId == rack.Id && n.Nota != "")
             .Select(n => new { n.Cara, n.Posicion, n.Nivel }).ToListAsync();
+        asigs.AddRange(await _db.CafeCrudoUbicaciones.AsNoTracking().Where(a => a.ElementoId == rack.Id).Select(a => new { a.Cara, a.Posicion, a.Nivel }).ToListAsync());
         var alturas = new List<object>();
         for (int n = rack.Niveles ?? 1; n >= NivelMin(rack, cara); n--)
             for (int p = 1; p <= (n == 0 ? 1 : PosicionesDe(rack, cara)); p++)
@@ -979,6 +1015,7 @@ public class DepositoPlanoController : ControllerBase
         {
             var asigs = await _db.DepositoEstanteProductos.AsNoTracking().Where(a => a.ElementoId == rackE.Id)
                 .Select(a => new { a.Cara, a.Posicion, a.Nivel }).ToListAsync();
+            asigs.AddRange(await _db.CafeCrudoUbicaciones.AsNoTracking().Where(a => a.ElementoId == rackE.Id).Select(a => new { a.Cara, a.Posicion, a.Nivel }).ToListAsync());
             var alturas = new List<object>();
             for (int n = rackE.Niveles ?? 1; n >= NivelMin(rackE, caraE); n--)
                 for (int p = 1; p <= (n == 0 ? 1 : PosicionesDe(rackE, caraE)); p++)
@@ -1023,7 +1060,7 @@ public class DepositoPlanoController : ControllerBase
             dibujoCant = nota?.DibujoCant,
             dibujoTexto = nota?.DibujoTexto,
             foto = UrlFoto(nota?.Foto),
-            productos = prods.Select(x => new { nombre = x.Nombre, sku = x.Sku, stock = x.Stock, foto = x.Foto }),
+            productos = prods.Select(x => new { nombre = x.ProductoId < 0 ? $"{x.Nombre} · {x.Cantidad}" : x.Nombre, sku = x.Sku, stock = x.Stock, foto = x.Foto }),
         });
     }
 
@@ -1142,7 +1179,8 @@ public class DepositoPlanoController : ControllerBase
     public async Task<IActionResult> AsignarPublico(string codigo, [FromBody] AsignarRequest req)
     {
         if (!await PaseValidoAsync()) return SinPase();
-        req.Cantidad = null; req.Nota = null;
+        if (req.ProductoId > 0) req.Cantidad = null;   // en el crudo es cuántas bolsas
+        req.Nota = null;
         return await AsignarCore(codigo, req, "Celu con PIN");
     }
 
@@ -1173,10 +1211,37 @@ public class DepositoPlanoController : ControllerBase
         }));
     }
 
+    /// <summary>24/12: bolsas de crudo a un estante. Salen primero de las "sin ubicar" y, si no alcanza, de los otros estantes.
+    /// Sin cantidad = todas las sin ubicar (si no hay ninguna, tiene que decir cuántas trae).</summary>
+    private async Task<IActionResult> AsignarCrudoAsync(int crudoId, int rackId, int cara, int pos, int niv, AsignarRequest req, string por)
+    {
+        var c = await _db.CafeCrudos.FirstOrDefaultAsync(x => x.Id == crudoId && x.IsActive);
+        if (c is null) return NotFound(new { error = "Ese café crudo ya no existe." });
+        var rack = await _db.DepositoPlanoElementos.FirstAsync(x => x.Id == rackId);
+        var lugares = await CrudoLugares.DeAsync(_db, crudoId);
+        var aca = lugares.FirstOrDefault(l => l.ElementoId == rackId && l.Cara == cara && l.Posicion == pos && l.Nivel == niv);
+        var sin = CrudoLugares.SinUbicar(c, lugares);
+        var afuera = c.Bolsas - (aca?.Bolsas ?? 0);
+        try
+        {
+            var q = CrudoLugares.Cantidad(req.Cantidad) ?? sin;
+            if (c.Bolsas <= 0) return BadRequest(new { error = $"{c.Nombre} no tiene bolsas cargadas." });
+            if (q <= 0) return BadRequest(new { error = $"{c.Nombre} ya está todo en los racks. Poné cuántas bolsas traés para acá." });
+            if (q > afuera) return BadRequest(new { error = $"De {c.Nombre} hay {CrudoLugares.Bol(afuera)} para traer acá." });
+            CrudoLugares.Mudar(_db, c, lugares, q, null, new CrudoLugares.Estante(rack, cara, pos, niv), por);
+            await _db.SaveChangesAsync();
+        }
+        catch (CrudoLugares.ErrorCrudo ex) { return BadRequest(new { error = ex.Message }); }
+        catch (DbUpdateException) { return Conflict(new { error = "Otra persona movió bolsas recién. Fijate cómo quedó y probá de nuevo." }); }
+        var l2 = lugares.First(l => l.ElementoId == rackId && l.Cara == cara && l.Posicion == pos && l.Nivel == niv);
+        return Ok(new AsignacionDto(-l2.Id, -crudoId, "CRUDO", c.Nombre, CrudoLugares.Bol(l2.Bolsas), null, DateTime.UtcNow, por));
+    }
+
     private async Task<IActionResult> AsignarCore(string codigo, AsignarRequest req, string por)
     {
         var (rack, cara, pos, niv, error) = await ResolverEstante(codigo);
         if (rack is null) return NotFound(new { error });
+        if (req.ProductoId < 0) return await AsignarCrudoAsync(-req.ProductoId, rack.Id, cara, pos, niv, req, por);
         var prod = await _db.CafeProductos.FirstOrDefaultAsync(p => p.Id == req.ProductoId);
         if (prod is null) return NotFound(new { error = "Ese producto no existe." });
 
@@ -1219,6 +1284,21 @@ public class DepositoPlanoController : ControllerBase
     [HttpDelete("asignaciones/{id:int}")]
     public async Task<IActionResult> Desasignar(int id)
     {
+        if (id < 0)
+        {
+            // bolsas de crudo: quedan "sin ubicar", no se pierden
+            var u = await _db.CafeCrudoUbicaciones.AsNoTracking().FirstOrDefaultAsync(x => x.Id == -id);
+            var c = u is null ? null : await _db.CafeCrudos.FirstOrDefaultAsync(x => x.Id == u.CrudoId);
+            if (c is null) return NotFound(new { error = "Esas bolsas ya no estaban en el estante." });
+            try
+            {
+                CrudoLugares.Mudar(_db, c, await CrudoLugares.DeAsync(_db, c.Id), u!.Bolsas, u.Id, null, Usuario);
+                await _db.SaveChangesAsync();
+            }
+            catch (CrudoLugares.ErrorCrudo ex) { return BadRequest(new { error = ex.Message }); }
+            catch (DbUpdateException) { return Conflict(new { error = "Otra persona movió bolsas recién. Fijate cómo quedó y probá de nuevo." }); }
+            return NoContent();
+        }
         var a = await _db.DepositoEstanteProductos.FirstOrDefaultAsync(x => x.Id == id);
         if (a is null) return NotFound(new { error = "Ese producto ya no estaba en el estante." });
         var rack = await _db.DepositoPlanoElementos.AsNoTracking().FirstOrDefaultAsync(x => x.Id == a.ElementoId);
@@ -1292,6 +1372,19 @@ public class DepositoPlanoController : ControllerBase
     public async Task<IActionResult> ProductosUbicar([FromQuery] string? q = null, [FromQuery] string? marca = null,
         [FromQuery] string? filtro = "planta", [FromQuery] string? planta = "PB")
     {
+        // 24/12: el café crudo, primero (id negativo). "Sin lugar" = tiene bolsas sin ubicar.
+        var soloCrudo = string.Equals(marca?.Trim(), MarcaCrudo, StringComparison.OrdinalIgnoreCase);
+        var crudos = !string.IsNullOrWhiteSpace(marca) && !soloCrudo ? new() : (await CrudoLugares.TodosAsync(_db))
+            .Where(c => c.Bolsas > 0 && CrudoLugares.Coincide(c, q) && (filtro == "todos" || c.SinUbicar > 0)).ToList();
+        // sin buscar ni elegir la marca, no se mezcla con los productos
+        if (!soloCrudo && string.IsNullOrWhiteSpace(q)) crudos.Clear();
+        var filasCrudo = crudos.Select(c => (object)new
+        {
+            productoId = c.ProductoId, sku = "CRUDO", nombre = c.Titulo, marca = c.Proveedor, stock = (int?)null, foto = c.Foto, plantaVieja = (string?)null,
+            bolsas = c.Bolsas, sinUbicar = c.SinUbicar, lugares = LugaresCrudo(c),
+        }).ToList();
+        if (soloCrudo) return Ok(filasCrudo);
+
         var lista = await FiltroUbicar(q, marca, filtro, planta)
             .OrderByDescending(p => p.StockUnidades > 0).ThenBy(p => p.Nombre)
             .Take(150)
@@ -1313,7 +1406,7 @@ public class DepositoPlanoController : ControllerBase
                 cara = l.Cara, posicion = l.Posicion, nivel = l.Nivel,
             }).ToList());
         var fotos = await _fotos.FotosAsync(ids);
-        return Ok(lista.Select(p => new
+        return Ok(filasCrudo.Concat(lista.Select(p => (object)new
         {
             productoId = p.Id,
             sku = p.Sku,
@@ -1323,8 +1416,17 @@ public class DepositoPlanoController : ControllerBase
             foto = fotos.TryGetValue(p.Id, out var f) ? f.Url : null,
             plantaVieja = p.UbicacionPlanta,
             lugares = (object?)lugaresPor.GetValueOrDefault(p.Id) ?? Array.Empty<object>(),
-        }));
+        })));
     }
+
+    /// <summary>24/12: la "marca" con la que se elige el crudo en el panel Ubicar productos.</summary>
+    public const string MarcaCrudo = "Café crudo";
+    private static object LugaresCrudo(CrudoLugares.Item c) => c.Lugares.Select(l => new
+    {
+        codigo = CodigoEstante(l.Rack, l.Cara, l.Pos, l.Nivel),
+        desglose = DesgloseEstante(l.Rack, l.Cara, l.Pos, l.Nivel),
+        rackId = l.Rack.Id, planta = l.Rack.Planta ?? "PB", cara = l.Cara, posicion = l.Pos, nivel = l.Nivel,
+    }).ToList();
 
     /// <summary>Las marcas de lo que muestra el panel (con cuántos productos), las que más tienen primero.</summary>
     [HttpGet("marcas-ubicar")]
@@ -1338,6 +1440,8 @@ public class DepositoPlanoController : ControllerBase
             .OrderByDescending(x => x.n).ThenBy(x => x.marca)
             .Take(60)
             .ToListAsync();
+        var nCrudo = (await CrudoLugares.TodosAsync(_db)).Count(c => c.Bolsas > 0 && (filtro == "todos" || c.SinUbicar > 0));
+        if (nCrudo > 0) marcas.Insert(0, new { marca = MarcaCrudo, n = nCrudo });
         return Ok(marcas);
     }
 
@@ -1504,7 +1608,18 @@ public class DepositoPlanoController : ControllerBase
         foreach (var mg in meliGrupos)
             grupos.Add(new { ventaId = (int?)null, meli = (long?)mg.Num, titulo = mg.Titulo, items = mg.Items.Select(i => Item(null, i.ProductoId, i.Cant, i.Nombre)).ToList() });
         if (prodIds.Count > 0)
-            grupos.Add(new { ventaId = (int?)null, titulo = "Productos", items = prodIds.Where(prods.ContainsKey).Select(id => Item(null, id, null, null)).ToList() });
+        {
+            var crudos = prodIds.Any(i => i < 0) ? (await CrudoLugares.TodosAsync(_db)).Where(c => prodIds.Contains(c.ProductoId)) : Array.Empty<CrudoLugares.Item>();
+            grupos.Add(new
+            {
+                ventaId = (int?)null, titulo = "Productos",
+                items = crudos.Select(c => (object)new
+                {
+                    itemId = (int?)null, productoId = c.ProductoId, sku = "CRUDO", nombre = c.Titulo, cantidad = CrudoLugares.Bol(c.Bolsas), stock = (int?)null,
+                    foto = c.Foto, lugarViejo = (string?)null, bolsas = c.Bolsas, sinUbicar = c.SinUbicar, lugares = LugaresCrudo(c),
+                }).Concat(prodIds.Where(prods.ContainsKey).Select(id => Item(null, id, null, null))).ToList()
+            });
+        }
         return Ok(new { grupos });
     }
 
@@ -1525,7 +1640,8 @@ public class DepositoPlanoController : ControllerBase
     /// <summary>Busca productos activos por nombre (sin importar tildes), SKU o código de barras y
     /// dice en qué estantes están. Primero el que coincide exacto, después los que tienen lugar.</summary>
     public record LugarBuscado(int AsignacionId, string Codigo, string Desglose, int RackId, string? Planta, string? Cantidad);
-    public record ProductoBuscado(int ProductoId, string? Sku, string Nombre, int? Stock, string? Foto, List<LugarBuscado> Lugares);
+    public record ProductoBuscado(int ProductoId, string? Sku, string Nombre, int? Stock, string? Foto, List<LugarBuscado> Lugares,
+        decimal? Bolsas = null, decimal? SinUbicar = null);
 
     [HttpGet("buscar")]
     public async Task<IActionResult> Buscar([FromQuery] string? q)
@@ -1536,6 +1652,8 @@ public class DepositoPlanoController : ControllerBase
             nombre = c.Nombre,
             stock = c.Stock,
             foto = c.Foto,
+            bolsas = c.Bolsas,
+            sinUbicar = c.SinUbicar,
             lugares = c.Lugares.Select(l => new { asignacionId = l.AsignacionId, codigo = l.Codigo, desglose = l.Desglose, rackId = l.RackId, planta = l.Planta, cantidad = l.Cantidad }).ToList()
         }));
 
@@ -1584,11 +1702,14 @@ public class DepositoPlanoController : ControllerBase
             .Take(30)
             .ToList();
         var fotos = await _fotos.FotosAsync(top.Select(c => c.Id).ToList());
-        return top.Select(c => new ProductoBuscado(c.Id, c.Sku, c.Nombre, c.StockUnidades,
+        var crudos = (await CrudoLugares.TodosAsync(_db)).Where(c => CrudoLugares.Coincide(c, texto)).Select(c => new ProductoBuscado(
+            c.ProductoId, "CRUDO", c.Titulo, null, c.Foto, c.Lugares.Select(l => new LugarBuscado(-l.Id, CodigoEstante(l.Rack, l.Cara, l.Pos, l.Nivel),
+                DesgloseEstante(l.Rack, l.Cara, l.Pos, l.Nivel), l.Rack.Id, l.Rack.Planta, CrudoLugares.Bol(l.Bolsas))).ToList(), c.Bolsas, c.SinUbicar));
+        return crudos.Concat(top.Select(c => new ProductoBuscado(c.Id, c.Sku, c.Nombre, c.StockUnidades,
                 fotos.TryGetValue(c.Id, out var f) ? f.Url : null,
                 (lugaresPor.GetValueOrDefault(c.Id) ?? new()).Select(l => new LugarBuscado(l.Id,
                     CodigoEstante(l.Rack, l.Cara, l.Posicion, l.Nivel), DesgloseEstante(l.Rack, l.Cara, l.Posicion, l.Nivel),
-                    l.RackId, l.Planta, l.Cantidad)).ToList()))
+                    l.RackId, l.Planta, l.Cantidad)).ToList())))
             .ToList();
     }
 
