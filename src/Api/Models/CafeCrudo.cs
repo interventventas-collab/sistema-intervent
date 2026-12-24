@@ -17,6 +17,8 @@ public class CafeCrudo
     [Column(TypeName = "decimal(6,2)")] public decimal KgBolsa { get; set; } = 60m;
     /// <summary>ConcurrencyCheck: si dos personas cargan a la vez, la segunda tiene que repetir (no se pisa).</summary>
     [ConcurrencyCheck, Column(TypeName = "decimal(9,2)")] public decimal Bolsas { get; set; }
+    /// <summary>Color de la bolsa en la pantalla; null = natural.</summary>
+    [MaxLength(12)] public string? Tono { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UltimoMovimientoAt { get; set; }
@@ -28,7 +30,7 @@ public class CafeCrudoMovimiento
 {
     public int Id { get; set; }
     public int CrudoId { get; set; }
-    /// <summary>COMPRA | TUESTE | CORRECCION</summary>
+    /// <summary>COMPRA | TUESTE | CORRECCION | DESHECHO</summary>
     [Required, MaxLength(12)] public string Tipo { get; set; } = "";
     [Column(TypeName = "decimal(9,2)")] public decimal Antes { get; set; }
     [Column(TypeName = "decimal(9,2)")] public decimal Despues { get; set; }

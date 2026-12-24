@@ -9849,6 +9849,10 @@ BEGIN
     CREATE INDEX IX_CafeCrudoMov_Crudo ON Cafe_CrudoMovimientos(CrudoId, Id);
 END
 GO
+-- 24/12/2026: tono de la bolsa. ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente.
+IF COL_LENGTH('Cafe_Crudos','Tono') IS NULL
+    ALTER TABLE Cafe_Crudos ADD Tono NVARCHAR(12) NULL;
+GO
 
 -- 2026-12-17: "∞" por producto (MeLi ve siempre 100; StockUnidades negativo = falta conseguir)
 IF COL_LENGTH('Cafe_Productos','StockInfinito') IS NULL
