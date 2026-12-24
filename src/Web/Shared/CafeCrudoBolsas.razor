@@ -141,8 +141,9 @@ else
         {
             <div class="@(ver == "todo" ? "cb-g2" : "cb-g1")">
                 @{ var elab = crudos.Where(c => c.Elaborado).ToList(); }
-                <h2 class="cb-gt">Elaborado <small>@Bol(elab.Sum(c => c.Bolsas))</small></h2>
-                @if (elab.Count == 0) { <div style="color:var(--gris);font-size:15px">Todavía no hay. Aparece cuando vuelve algo que mandaste, o cargalo con “+ Nueva variedad”.</div> }
+                <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><h2 class="cb-gt" style="flex:1;margin:0">Elaborado <small>@Bol(elab.Sum(c => c.Bolsas))</small></h2>
+                    <button class="cb-btn" style="padding:9px 14px" @onclick="() => { cargaElab = true; hecho = null; }">+ Cargar elaborado</button></div>
+                @if (elab.Count == 0) { <div style="color:var(--gris);font-size:15px">Todavía no hay. Aparece cuando vuelve algo que mandaste, o cargalo con “+ Cargar elaborado”.</div> }
                 <div class="tv-grid">@foreach (var c in elab) { @Tarjeta(c) }</div>
             </div>
         }
@@ -152,6 +153,11 @@ else
 @if (vuelve is { } vu)
 {
     <CafeCrudoVuelta @key="vu.Id" E="vu" Codigos="crudos!.Where(c => c.Elaborado).SelectMany(c => c.Lugares).Select(l => l.Codigo).Distinct().Take(4)" OnCerrar="() => vuelve = null" OnGuardado="Volvio" />
+}
+
+@if (cargaElab && crudos is not null)
+{
+    <CafeCrudoCargarElab Crudos="crudos" OnCerrar="() => cargaElab = false" OnGuardado="Volvio" />
 }
 
 @if (crudos?.FirstOrDefault(c => c.Id == fichaId) is { } fc)
@@ -256,14 +262,10 @@ else
 {
     <div class="tv-velo">
         <div class="cb-panel">
-            <h2>@(editando is null ? "Nueva variedad" : "Editar " + editando.Nombre)</h2>
+            <h2>@(editando is null ? "Nueva variedad de crudo" : "Editar " + editando.Nombre)</h2>
             <div class="cb-form">
                 <div>@Bolsa(string.IsNullOrWhiteSpace(fNombre) ? "?" : fNombre, Num(fKg) ?? 0, false, fTono, fElab)</div>
                 <div>
-                    @if (editando is null)
-                    {
-                        <div class="cb-otros" style="margin-bottom:12px"><button type="button" class="cb-op @(fElab ? "" : "on")" @onclick="() => fElab = false">Crudo</button><button type="button" class="cb-op @(fElab ? "on" : "")" @onclick="() => fElab = true">Elaborado</button></div>
-                    }
                     <label>Nombre que sale en la bolsa<input maxlength="30" placeholder="Brasil Santos" @bind="fNombre" @bind:event="oninput" /></label>
                     <label>Kilos por bolsa<input inputmode="decimal" @bind="fKg" @bind:event="oninput" /></label>
                     @if (editando is not null)
@@ -337,7 +339,7 @@ else
     private sealed class Linea { public int Id; public string Txt { get; set; } = ""; public int? LugarId; public string? Estante { get; set; } }
 
     /// <summary>Los lugares donde hay bolsas (0 = sin ubicar).</summary>
-    private static List<(int Id, string Texto, decimal Hay)> Origenes(ApiClient.CafeCrudoDto c)
+    internal static List<(int Id, string Texto, decimal Hay)> Origenes(ApiClient.CafeCrudoDto c)
     {
         var l = c.Lugares.Select(x => (x.Id, x.Codigo, x.Bolsas)).ToList();
         if (c.SinUbicar > 0) l.Add((0, "Sin ubicar", c.SinUbicar));
@@ -384,6 +386,7 @@ else
             </div>
     };
 
+    private bool cargaElab;
     private string ver = "todo";   // todo | crudo | elaborado
     private List<ApiClient.CafeCrudoEnvioDto> envios = new();
     private ApiClient.CafeCrudoEnvioDto? vuelve;
@@ -399,7 +402,7 @@ else
         "DESHECHO" => "Deshecho", "MUDANZA" => "Cambio de lugar", _ => "Corrección",
     };
 
-    private async Task Volvio((Guid Grupo, string Texto) x) { vuelve = null; hecho = x; await Cargar(); }
+    private async Task Volvio((Guid Grupo, string Texto) x) { vuelve = null; cargaElab = false; hecho = x; await Cargar(); }
 
     private async Task AnularEnvio(ApiClient.CafeCrudoEnvioDto e)
     {
@@ -506,7 +509,7 @@ else
         guardando = false;
     }
 
-    private void Nuevo() { editando = null; fNombre = ""; fKg = "60"; fBolsas = ""; fTono = "NATURAL"; fElab = ver == "elaborado"; fError = null; form = true; }
+    private void Nuevo() { editando = null; fNombre = ""; fKg = "60"; fBolsas = ""; fTono = "NATURAL"; fElab = false; fError = null; form = true; }
 
     private void Editar(ApiClient.CafeCrudoDto c)
     {
@@ -532,11 +535,11 @@ else
         try
         {
             var ok = editando is null
-                ? await Api.CrearCafeCrudoAsync(fNombre, kg, fTono, fElab)
+                ? await Api.CrearCafeCrudoAsync(fNombre, kg, fTono)
                 : await Api.EditarCafeCrudoAsync(editando.Id, fNombre, kg, bolsas, fTono);
             if (ok)
             {
-                ToastService.Success(editando is null ? $"{fNombre.Trim()} creada. Cargale bolsas con “+ {(fElab ? "Llegó" : "Compré")}”." : "Guardado");
+                ToastService.Success(editando is null ? $"{fNombre.Trim()} creada. Cargale bolsas con “+ Compré”." : "Guardado");
                 form = false;
                 await Cargar();
             }
@@ -582,6 +585,7 @@ else
         new("AZUL", "Azul", "#94adbf", "#4d687c", "#14242f"),
         new("GRIS", "Gris", "#bcb7ae", "#77726a", "#2b2723"),
     };
+    internal static string Tela(string? clave) => De(clave).Tela;
     private static Tono De(string? clave) => Tonos.FirstOrDefault(t => t.Clave == clave) ?? Tonos[0];
 
     private static string F(double d) => d.ToString("0.##", CultureInfo.InvariantCulture);

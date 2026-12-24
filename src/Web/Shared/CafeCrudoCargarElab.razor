@@ -1,0 +1,121 @@
+@inject ApiClient Api
+
+@* 24/12/2026: "Cargar elaborado" — café que ya está elaborado. Es la misma variedad que el crudo en otro estado: se elige
+   de la lista y, si esas bolsas todavía figuran como crudo, se descuentan en el mismo paso. Lo muestra CafeCrudoBolsas. *@
+<div class="tv-velo">
+    <div class="cb-panel ancho" role="dialog" aria-modal="true">
+        <h2 style="margin-bottom:4px">Cargar elaborado</h2>
+        @if (crudo is null && !otro)
+        {
+            <div class="cb-de" style="padding:10px 0 16px"><div style="font-size:15px">¿Qué café es?</div>
+                <div class="cb-otros">
+                    @foreach (var c in Crudos.Where(c => !c.Elaborado))
+                    {
+                        var cc = c;
+                        <button class="cb-op" style="display:flex;align-items:center;gap:8px" @onclick="() => Elegir(cc)"><i style="width:16px;height:16px;border-radius:50%;border:1px solid rgba(0,0,0,.25);background:@CafeCrudoBolsas.Tela(c.Tono)"></i>@c.Nombre</button>
+                    }
+                    <button class="cb-link" style="padding:10px 6px" @onclick="() => otro = true">Es otro café</button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="cb-fila">
+                @if (otro) { <div class="quien">¿Qué café es?</div><input class="cb-busca" style="width:min(280px,100%)" maxlength="30" aria-label="Nombre del café" placeholder="Nombre" @bind="nombre" @bind:event="oninput" /> }
+                else { <div class="quien">@crudo!.Nombre</div> }
+                <button class="cb-link" @onclick="Cambiar">@(otro ? "ver la lista" : "cambiar")</button>
+            </div>
+            <div class="cb-fila"><div class="quien">¿Cuántas bolsas elaboradas hay?</div>
+                <div class="cb-cant"><input inputmode="decimal" aria-label="Bolsas elaboradas" @bind="bolsas" @bind:event="oninput" /></div></div>
+            <div class="cb-fila"><div class="quien">¿De cuántos kilos cada una?</div>
+                <div class="cb-cant"><input inputmode="decimal" aria-label="Kilos por bolsa" @bind="kg" @bind:event="oninput" /></div></div>
+            <div class="cb-fila"><div class="cb-de" style="font-size:15px"><div>¿Dónde las guardás?</div>
+                <CafeCrudoDestino Codigos="Codigos" ConSinUbicar="true" @bind-Valor="estante" /></div></div>
+            @if (crudo is { Bolsas: > 0 } k)
+            {
+                <div class="cb-fila"><div class="quien">¿Estas bolsas todavía figuran en el crudo?<div>en crudo figuran @N(k.Bolsas)</div></div>
+                    <button class="cb-op @(baja == true ? "on" : "")" @onclick="() => baja = true">Sí, descontalas</button>
+                    <button class="cb-op @(baja == false ? "on" : "")" @onclick="() => baja = false">No</button></div>
+                @if (baja == true)
+                {
+                    <div class="cb-fila"><div class="quien">¿Cuántas bolsas de crudo descuento?</div>
+                        <div class="cb-cant"><input inputmode="decimal" aria-label="Bolsas de crudo a descontar" value="@(bajan ?? bolsas)" @oninput="e => bajan = e.Value?.ToString()" /></div>
+                        <div class="queda">quedan<b>@(Bajan is { } q && q <= k.Bolsas ? N(k.Bolsas - q) : "–")</b></div>
+                        @if (CafeCrudoBolsas.Origenes(k) is { Count: > 1 } os)
+                        {
+                            <div class="cb-de"><div>¿De dónde salieron?</div><div class="cb-otros">
+                                @foreach (var o in os)
+                                {
+                                    var oo = o;
+                                    <button class="cb-op @(lugar == o.Id ? "on" : "")" @onclick="() => lugar = oo.Id">@o.Texto · hay @N(o.Hay)</button>
+                                }
+                            </div></div>
+                        }
+                    </div>
+                }
+            }
+            <div style="padding:14px 0;font-size:16px;min-height:50px">
+                @if (Problema is { } p) { <span style="color:var(--rojo)">@p</span> }
+                else if (Kilos is > 0)
+                {
+                    <text>Son @N(Kilos.Value) kg elaborados@(baja == true && Salieron is > 0 ? $" de {N(Salieron.Value)} de crudo · merma {N(Salieron.Value - Kilos.Value)} kg ({N(Math.Round((Salieron.Value - Kilos.Value) / Salieron.Value * 100, 1))}%)" : "")</text>
+                }
+            </div>
+        }
+        @if (error is not null) { <div role="alert" style="color:var(--rojo);margin-bottom:12px">@error</div> }
+        <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap">
+            <button class="cb-btn no" disabled="@guardando" @onclick="OnCerrar">Cancelar</button>
+            @if (crudo is not null || otro) { <button class="cb-btn" disabled="@(guardando || !Listo)" @onclick="Guardar">@(guardando ? "Guardando…" : "Guardar en Elaborado")</button> }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<ApiClient.CafeCrudoDto> Crudos { get; set; } = default!;
+    [Parameter] public EventCallback OnCerrar { get; set; }
+    [Parameter] public EventCallback<(Guid Grupo, string Texto)> OnGuardado { get; set; }
+
+    private ApiClient.CafeCrudoDto? crudo;
+    private bool otro, guardando;
+    private string nombre = "", bolsas = "", kg = "";
+    private string? bajan, estante, error;   // bajan null = las mismas que las elaboradas
+    private bool? baja;                      // null = todavía no contestó
+    private int? lugar;
+
+    private static string N(decimal d) => CafeCrudoBolsas.N(d);
+    private IEnumerable<string> Codigos => Crudos.Where(c => c.Elaborado).SelectMany(c => c.Lugares).Select(l => l.Codigo).Distinct().Take(4);
+    private decimal? Bolsas => CafeCrudoBolsas.Num(bolsas);
+    private decimal? Bajan => CafeCrudoBolsas.Num(bajan ?? bolsas);
+    private decimal? Kilos => Bolsas * CafeCrudoBolsas.Num(kg);
+    private decimal? Salieron => Bajan * crudo?.KgBolsa;
+
+    private string? Problema => baja != true || crudo is null ? null
+        : Bajan > crudo.Bolsas ? $"En crudo hay {CafeCrudoBolsas.Bol(crudo.Bolsas)}, no se pueden descontar {N(Bajan.Value)}."
+        : Salieron is > 0 && Kilos > Salieron ? $"Son {N(Kilos.Value)} kg elaborados y de crudo salen {N(Salieron.Value)}. Tostado pesa menos, revisá los números."
+        : null;
+    private bool Listo => Kilos > 0 && Problema is null && (otro ? nombre.Trim().Length > 0
+        : crudo!.Bolsas <= 0 || baja == false || (baja == true && Bajan > 0 && (lugar is not null || CafeCrudoBolsas.Origenes(crudo).Count < 2)));
+
+    private void Elegir(ApiClient.CafeCrudoDto c)
+    {
+        crudo = c; error = null;
+        // si ya hay de ese café elaborado, lo más probable es que venga en la misma bolsa
+        kg = Crudos.Where(x => x.Elaborado && x.Nombre == c.Nombre).OrderByDescending(x => x.UltimoMovimiento).FirstOrDefault() is { } e ? N(e.KgBolsa) : "";
+    }
+    private void Cambiar() { crudo = null; otro = false; baja = null; bajan = null; lugar = null; error = null; }
+
+    private async Task Guardar()
+    {
+        if (guardando || !Listo) return;
+        guardando = true; error = null;
+        try
+        {
+            var g = await Api.CargarElaboradoAsync(crudo?.Id, otro ? nombre : null, Bolsas!.Value, CafeCrudoBolsas.Num(kg)!.Value, estante,
+                baja == true ? Bajan : null, baja == true ? lugar : null);
+            if (g is { } x) await OnGuardado.InvokeAsync((x, $"Cargado: {CafeCrudoBolsas.Bol(Bolsas.Value)} de {(otro ? nombre.Trim() : crudo!.Nombre)} elaborado"));
+            else error = "No se pudo guardar, probá de nuevo.";
+        }
+        catch (Exception ex) { error = ex.Message; }
+        guardando = false;
+    }
+}

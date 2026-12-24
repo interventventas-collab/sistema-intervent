@@ -9335,6 +9335,9 @@ public partial class ApiClient
     public async Task<List<CafeCrudoEnvioDto>?> GetCafeCrudoEnviosAsync() => await GetAsync<List<CafeCrudoEnvioDto>>("/api/cafe/crudo/envios");
     public async Task<Guid?> VolvioCafeCrudoAsync(int envioId, decimal mandadas, decimal bolsas, decimal kgBolsa, string? estante)
         => (await PostAsync<CafeCrudoGrupo>($"/api/cafe/crudo/envios/{envioId}/vuelta", new { mandadas, bolsas, kgBolsa, estante }))?.Grupo;
+    /// <summary>Café que ya está elaborado. bajanCrudo: bolsas que se descuentan de ese crudo (null = ninguna).</summary>
+    public async Task<Guid?> CargarElaboradoAsync(int? crudoId, string? nombre, decimal bolsas, decimal kgBolsa, string? estante, decimal? bajanCrudo, int? lugarId)
+        => (await PostAsync<CafeCrudoGrupo>("/api/cafe/crudo/elaborado", new { crudoId, nombre, bolsas, kgBolsa, estante, bajanCrudo, lugarId }))?.Grupo;
     public async Task<bool> DeshacerCafeCrudoAsync(Guid grupo)
         => await PostAsync<object>($"/api/cafe/crudo/deshacer/{grupo}", new { }) is not null;
 
