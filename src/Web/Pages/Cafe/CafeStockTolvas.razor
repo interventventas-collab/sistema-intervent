@@ -90,9 +90,10 @@
             if (crudos is not null)
             {
                 <div class="tv-tot">
-                    <div>bolsas<b>@Kg(crudos.Sum(c => c.Bolsas))</b></div>
-                    <div>en crudo<b>@Kg(crudos.Sum(c => c.Bolsas * c.KgBolsa), 0) kg</b></div>
-                    <div class="alarma">sin bolsas<b>@crudos.Count(c => c.Bolsas <= 0)</b></div>
+                    <div>bolsas de crudo<b>@Kg(crudos.Where(c => !c.Elaborado).Sum(c => c.Bolsas))</b></div>
+                    <div>en crudo<b>@Kg(crudos.Where(c => !c.Elaborado).Sum(c => c.Bolsas * c.KgBolsa), 0) kg</b></div>
+                    <div>elaborado<b>@Kg(crudos.Where(c => c.Elaborado).Sum(c => c.Bolsas * c.KgBolsa), 0) kg</b></div>
+                    <div class="alarma">sin bolsas<b>@crudos.Count(c => !c.Elaborado && c.Bolsas <= 0)</b></div>
                 </div>
             }
         }
