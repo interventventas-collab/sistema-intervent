@@ -132,6 +132,28 @@ public class CafeCrudoController : ControllerBase
         return Ok(new { grupo });
     }
 
+    /// <summary>Botón "Deshacer": da vuelta un Compré o Tosté entero. Queda anotado como DESHECHO con el mismo Grupo.</summary>
+    [HttpPost("deshacer/{grupo:guid}")]
+    public async Task<IActionResult> Deshacer(Guid grupo)
+    {
+        var movs = await _db.CafeCrudoMovimientos.AsNoTracking().Where(m => m.Grupo == grupo).ToListAsync();
+        if (movs.Count == 0 || movs.Any(m => m.Tipo == "CORRECCION")) return NotFound(new { error = "No encontré esa carga" });
+        if (movs.Any(m => m.Tipo == "DESHECHO")) return BadRequest(new { error = "Esa carga ya estaba deshecha" });
+        var ids = movs.Select(m => m.CrudoId).ToList();
+        var crudos = await _db.CafeCrudos.Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id);
+        foreach (var m in movs)
+        {
+            var c = crudos[m.CrudoId];
+            // por diferencia, no volviendo al número viejo: en el medio pudo cargar otra persona
+            var queda = c.Bolsas - (m.Despues - m.Antes);
+            if (!c.IsActive || queda < 0 || queda > MaxBolsas)
+                return BadRequest(new { error = $"No se puede deshacer: {c.Nombre} cambió después. Corregila con “editar”." });
+            Anotar(c, "DESHECHO", queda, grupo);
+        }
+        if (await GuardarAsync() is { } choque) return choque;
+        return Ok(new { grupo });
+    }
+
     private void Anotar(CafeCrudo c, string tipo, decimal queda, Guid grupo)
     {
         var ahora = DateTime.UtcNow;

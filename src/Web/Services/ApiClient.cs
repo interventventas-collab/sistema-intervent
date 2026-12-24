@@ -9296,8 +9296,12 @@ public partial class ApiClient
     public async Task<bool> EditarCafeCrudoAsync(int id, string nombre, decimal kgBolsa, decimal? bolsas, string tono)
         => await PutAsync<object>($"/api/cafe/crudo/{id}", new { nombre, kgBolsa, bolsas, tono }) is not null;
     public async Task<bool> QuitarCafeCrudoAsync(int id) => await DeleteAsync($"/api/cafe/crudo/{id}");
-    public async Task<bool> MoverCafeCrudoAsync(string tipo, List<CafeCrudoItem> items)
-        => await PostAsync<object>("/api/cafe/crudo/mover", new { tipo, items }) is not null;
+    public record CafeCrudoGrupo(Guid Grupo);
+    /// <summary>Devuelve el grupo de la carga (sirve para deshacerla) o null si no se guardó.</summary>
+    public async Task<Guid?> MoverCafeCrudoAsync(string tipo, List<CafeCrudoItem> items)
+        => (await PostAsync<CafeCrudoGrupo>("/api/cafe/crudo/mover", new { tipo, items }))?.Grupo;
+    public async Task<bool> DeshacerCafeCrudoAsync(Guid grupo)
+        => await PostAsync<object>($"/api/cafe/crudo/deshacer/{grupo}", new { }) is not null;
 
     public async Task<bool> ActualizarStockMasivoAsync(int depositoId, List<StockMasivoItemReq> items, string? comentario = null)
     {

@@ -30,7 +30,7 @@ public class CafeCrudoMovimiento
 {
     public int Id { get; set; }
     public int CrudoId { get; set; }
-    /// <summary>COMPRA | TUESTE | CORRECCION</summary>
+    /// <summary>COMPRA | TUESTE | CORRECCION | DESHECHO</summary>
     [Required, MaxLength(12)] public string Tipo { get; set; } = "";
     [Column(TypeName = "decimal(9,2)")] public decimal Antes { get; set; }
     [Column(TypeName = "decimal(9,2)")] public decimal Despues { get; set; }
