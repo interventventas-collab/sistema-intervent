@@ -40,9 +40,17 @@
     .cb-g2 .tv-grid { grid-template-columns:repeat(2, 1fr); }
     .cb-gt { margin:0 0 12px; font-size:18px; color:var(--cafe); }
     .cb-gt small { font-size:14px; font-weight:500; color:var(--gris); margin-left:6px; }
-    .cb-env { display:flex; align-items:center; gap:12px; padding:0 0 14px; font-size:15px; }
-    .cb-env > div:first-child { flex:1; }
-    .cb-env + .cb-gt { margin-top:14px; }
+    .cb-hornos { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap:16px; margin-bottom:12px; }
+    .cb-horno { background:var(--papel); border:1px solid var(--linea); border-radius:18px; overflow:hidden; }
+    .cb-env { display:flex; align-items:center; gap:12px; padding:12px 16px; font-size:17px; }
+    .cb-env > div:first-child { flex:1; min-width:0; }
+    .cb-elab { width:100%; margin-top:6px; padding:11px 0; font-size:13px; font-weight:700; white-space:nowrap; border-radius:12px; border:1px solid #8c2f1b; background:#fff; color:#8c2f1b; cursor:pointer; }
+    .cb-elab:hover:not(:disabled) { background:#8c2f1b; color:#fff; }
+    .cb-elab:disabled { opacity:.35; cursor:default; }
+    .cb-panel.env { position:relative; width:min(1140px, 96vw); min-height:340px; padding-left:412px; }
+    .cb-escena { position:absolute; left:0; top:0; bottom:0; width:386px; display:flex; align-items:flex-end; background:#fbf4ea; }
+    @@media (max-width: 1000px) { .cb-panel.env { padding-left:26px; } .cb-escena { position:static; width:auto; margin:-22px -26px 16px; } .cb-escena .ry { height:160px; } }
+    @@media (max-width: 600px) { .tv-velo:has(> .cb-panel.env) { align-items:flex-start; padding-top:10px; } }   /* que el globito de WhatsApp no tape el botón */
     @@media (max-width: 1100px) { .cb-grupos { flex-direction:column; align-items:stretch; } .cb-g2 { flex:auto; border-left:0; padding-left:0; } .cb-g2 .tv-grid { grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); } }
     .cb-dato { font-size:13px; color:var(--cafe); line-height:1.5; overflow-wrap:anywhere; }
     .cb-cant input.mal { border-color:var(--rojo); color:var(--rojo); }
@@ -72,13 +80,15 @@
     <pattern id="cbarp" width="5" height="5" patternUnits="userSpaceOnUse"><path d="M0 1.2H2.5M2.5 3.7H5" stroke="#3d2417" stroke-opacity=".3" stroke-width="1.1" /><path d="M1.2 2.5V5M3.7 0V2.5" stroke="#fff" stroke-opacity=".38" stroke-width="1.1" /></pattern>
 </defs></svg>
 
+@CafeRoyal.Base
+
 <div class="tv-barra">
     @foreach (var (k, t) in new[] { ("todo", "Todo"), ("crudo", "Crudo"), ("elaborado", "Elaborado") })
     {
         <button class="tv-chip @(ver == k ? "on" : "")" @onclick="() => ver = k">@t</button>
     }
     <span class="der" style="display:flex;gap:8px;">
-        <button class="tv-chip" disabled="@(crudos is null)" @onclick="AbrirEnvio">Mandar a elaborar →</button>
+        <button class="tv-chip" disabled="@(crudos is null)" @onclick="() => AbrirEnvio()">Mandar a elaborar →</button>
         <button class="tv-chip" @onclick="AbrirHistorial">Historial</button>
         <button class="tv-chip" @onclick="Nuevo">+ Nueva variedad</button>
     </span>
@@ -97,6 +107,28 @@ else if (crudos.Count == 0)
 }
 else
 {
+    @if (envios.Count > 0)
+    {
+        <div style="padding:8px 26px 0">
+            <h2 class="cb-gt">Elaborándose afuera <small>@Bol(envios.Sum(e => e.Pendientes))</small></h2>
+            <div class="cb-hornos">
+                @foreach (var e in envios)
+                {
+                    var ee = e;
+                    var tono = De(crudos.Where(c => !c.Elaborado && c.Nombre == e.Crudo).OrderByDescending(c => c.KgBolsa == e.KgBolsa).FirstOrDefault()?.Tono);
+                    <div class="cb-horno" @key="e.Id">
+                        @CafeRoyal.Svg(e.Crudo, tono.Tela, tono.Borde)
+                        <div class="cb-env">
+                            <div><b>@e.Crudo</b>
+                                <div style="color:var(--gris);font-size:14px">@Bol(e.Pendientes) · @N(e.Pendientes * e.KgBolsa) kg · en @e.Proveedor desde el @e.Fecha.AddHours(-3).ToString("dd/MM")
+                                    @if (e.Pendientes == e.Bolsas) { <text> · </text><button class="cb-link" style="font-size:14px;font-weight:400;color:inherit;padding:0" disabled="@guardando" @onclick="() => AnularEnvio(ee)">anular</button> }</div></div>
+                            <button class="cb-btn" style="white-space:nowrap" @onclick="() => { vuelve = ee; hecho = null; }">Ya volvió</button>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
     <div class="cb-grupos">
         @if (ver != "elaborado")
         {
@@ -108,20 +140,6 @@ else
         @if (ver != "crudo")
         {
             <div class="@(ver == "todo" ? "cb-g2" : "cb-g1")">
-                @if (envios.Count > 0)
-                {
-                    <h2 class="cb-gt">Afuera, elaborándose</h2>
-                    @foreach (var e in envios)
-                    {
-                        var ee = e;
-                        <div class="cb-env" @key="e.Id">
-                            <div><b>@e.Crudo</b> · @Bol(e.Pendientes) <small>(@N(e.Pendientes * e.KgBolsa) kg)</small>
-                                <div style="color:var(--gris);font-size:13px">en @e.Proveedor desde el @e.Fecha.AddHours(-3).ToString("dd/MM")
-                                    @if (e.Pendientes == e.Bolsas) { <text> · </text><button class="cb-link" style="font-size:13px;font-weight:400;color:inherit;padding:0" disabled="@guardando" @onclick="() => AnularEnvio(ee)">anular</button> }</div></div>
-                            <button class="cb-btn" @onclick="() => { vuelve = ee; hecho = null; }">Ya volvió</button>
-                        </div>
-                    }
-                }
                 @{ var elab = crudos.Where(c => c.Elaborado).ToList(); }
                 <h2 class="cb-gt">Elaborado <small>@Bol(elab.Sum(c => c.Bolsas))</small></h2>
                 @if (elab.Count == 0) { <div style="color:var(--gris);font-size:15px">Todavía no hay. Aparece cuando vuelve algo que mandaste, o cargalo con “+ Nueva variedad”.</div> }
@@ -157,7 +175,13 @@ else
     var total = lineas.Sum(l => Cant(l) ?? 0);
     var otros = crudos.Where(c => c.Elaborado == lineaElab && lineas.All(l => l.Id != c.Id) && (tipo == Compra || c.Bolsas > 0)).ToList();
     <div class="tv-velo">
-        <div class="cb-panel ancho" role="dialog" aria-modal="true">
+        <div class="cb-panel @(tipo == Envio ? "env" : "ancho")" role="dialog" aria-modal="true">
+            @if (tipo == Envio)
+            {
+                var c0 = filas.Select(f => f.C).FirstOrDefault();
+                var t0 = De(c0?.Tono);
+                <div class="cb-escena">@CafeRoyal.Svg(c0?.Nombre ?? "café", t0.Tela, t0.Borde)</div>
+            }
             <h2 style="margin-bottom:4px">@(tipo == Envio ? "¿Qué mandás a elaborar?" : tipo == Tueste ? (lineaElab ? "¿Cuántas bolsas usaste?" : "¿Cuántas bolsas tostaste?") : lineaElab ? "¿Cuántas bolsas llegaron?" : "¿Cuántas bolsas compraste?")</h2>
             @foreach (var (l, c) in filas)
             {
@@ -356,6 +380,7 @@ else
                     <button class="baja" disabled="@(c.Bolsas <= 0)" @onclick="() => AbrirMover(Tueste, cc)" aria-label="@($"{Baja(c)} {c.Nombre}")">− @Baja(c)</button>
                     <button @onclick="() => AbrirMover(Compra, cc)" aria-label="@($"{Sube(c)} {c.Nombre}")">+ @Sube(c)</button>
                 </div>
+                @if (!c.Elaborado) { <button class="cb-elab" disabled="@(c.Bolsas <= 0)" @onclick="() => AbrirEnvio(cc)" aria-label="@($"Mandar a elaborar {c.Nombre}")">Mandar a elaborar</button> }
             </div>
     };
 
@@ -384,10 +409,11 @@ else
         hecho = null;
     }
 
-    private async Task AbrirEnvio()
+    /// <summary>Desde una bolsa viene ese café ya elegido; desde el botón de arriba se eligen en la ventana.</summary>
+    private async Task AbrirEnvio(ApiClient.CafeCrudoDto? de = null)
     {
-        tipo = Envio; lineaElab = false; sumarOtro = true; mError = null; hecho = null; provQ = ""; provId = null;
-        lineas = new();
+        tipo = Envio; lineaElab = false; sumarOtro = de is null; mError = null; hecho = null; provQ = ""; provId = null;
+        lineas = de is null ? new() : new() { new Linea { Id = de.Id } };
         await TraerProvs();
         if (provs.Count > 0) provId = provs[0].Id;
     }
