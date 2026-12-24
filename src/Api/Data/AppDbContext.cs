@@ -432,6 +432,7 @@ public class AppDbContext : DbContext
     public DbSet<CafeCrudoMovimiento> CafeCrudoMovimientos => Set<CafeCrudoMovimiento>();
     public DbSet<CafeCrudoUbicacion> CafeCrudoUbicaciones => Set<CafeCrudoUbicacion>();   // 2026-12-24: bolsas por estante
     public DbSet<CafeCrudoComentario> CafeCrudoComentarios => Set<CafeCrudoComentario>();
+    public DbSet<CafeCrudoEnvio> CafeCrudoEnvios => Set<CafeCrudoEnvio>();   // 2026-12-24: afuera, elaborándose
     public DbSet<CafeCrudoArchivo> CafeCrudoArchivos => Set<CafeCrudoArchivo>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

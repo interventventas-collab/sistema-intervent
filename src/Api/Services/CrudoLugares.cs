@@ -120,22 +120,22 @@ public static class CrudoLugares
     // ───────────── lo que muestra el plano ─────────────
 
     public sealed record Lugar(int Id, DepositoPlanoElemento Rack, int Cara, int Pos, int Nivel, decimal Bolsas);
-    public sealed record Item(int Id, string Nombre, string? Tono, decimal Bolsas, string? Proveedor, List<Lugar> Lugares, DateTime? At)
+    public sealed record Item(int Id, string Nombre, string? Tono, decimal Bolsas, string? Proveedor, List<Lugar> Lugares, DateTime? At, bool Elaborado)
     {
         public int ProductoId => -Id;
-        public string Titulo => Nombre.ToUpperInvariant() + " · crudo";
+        public string Titulo => Nombre.ToUpperInvariant() + (Elaborado ? " · elaborado" : " · crudo");
         public decimal SinUbicar => Bolsas - Lugares.Sum(l => l.Bolsas);
-        public string Foto => $"/api/cafe/crudo/bolsa/{Tono ?? "NATURAL"}.svg";
+        public string Foto => $"/api/cafe/crudo/bolsa/{Tono ?? "NATURAL"}{(Elaborado ? "-E" : "")}.svg";
     }
 
     public static async Task<List<Item>> TodosAsync(AppDbContext db)
     {
         var cs = await db.CafeCrudos.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.Nombre)
-            .Select(c => new { c.Id, c.Nombre, c.Tono, c.Bolsas, c.UltimoMovimientoAt, Prov = db.CafeProveedores.Where(p => p.Id == c.ProveedorId).Select(p => p.Nombre).FirstOrDefault() }).ToListAsync();
+            .Select(c => new { c.Id, c.Nombre, c.Tono, c.Bolsas, c.Elaborado, c.UltimoMovimientoAt, Prov = db.CafeProveedores.Where(p => p.Id == c.ProveedorId).Select(p => p.Nombre).FirstOrDefault() }).ToListAsync();
         var ls = await db.CafeCrudoUbicaciones.AsNoTracking().Include(u => u.Elemento).ToListAsync();
         return cs.Select(c => new Item(c.Id, c.Nombre, c.Tono, c.Bolsas, c.Prov,
             ls.Where(l => l.CrudoId == c.Id).Select(l => new Lugar(l.Id, l.Elemento!, DepositoPlanoController.NormCara(l.Elemento!, l.Cara), l.Posicion, l.Nivel, l.Bolsas))
-              .OrderBy(l => l.Rack.Codigo).ThenBy(l => l.Nivel).ToList(), c.UltimoMovimientoAt)).ToList();
+              .OrderBy(l => l.Rack.Codigo).ThenBy(l => l.Nivel).ToList(), c.UltimoMovimientoAt, c.Elaborado)).ToList();
     }
 
     private static string Plano(string s)
@@ -144,7 +144,7 @@ public static class CrudoLugares
     /// <summary>Todas las palabras tienen que estar en el nombre, el proveedor o "café crudo bolsa".</summary>
     public static bool Coincide(Item c, string? q)
     {
-        var donde = Plano($"cafe crudo bolsas {c.Nombre} {c.Proveedor}").ToLowerInvariant();
+        var donde = Plano($"cafe {(c.Elaborado ? "elaborado" : "")} crudo bolsas {c.Nombre} {c.Proveedor}").ToLowerInvariant();
         return (q ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).All(p => donde.Contains(Plano(p).ToLowerInvariant()));
     }
 
