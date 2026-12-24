@@ -19,6 +19,8 @@ public class CafeCrudo
     [ConcurrencyCheck, Column(TypeName = "decimal(9,2)")] public decimal Bolsas { get; set; }
     /// <summary>Color de la bolsa en la pantalla; null = natural.</summary>
     [MaxLength(12)] public string? Tono { get; set; }
+    /// <summary>24/12: ya tostado afuera (Cartujano) y guardado en bolsas de crudo. Mismo manejo, grupo aparte en la pantalla.</summary>
+    public bool Elaborado { get; set; }
     /// <summary>24/12: a quién se le compra (Cafe_Proveedores). Null = sin cargar.</summary>
     public int? ProveedorId { get; set; }
     /// <summary>Cambia sola en cada guardado: cubre también las mudanzas entre estantes, que no tocan el total.</summary>
@@ -34,7 +36,7 @@ public class CafeCrudoMovimiento
 {
     public int Id { get; set; }
     public int CrudoId { get; set; }
-    /// <summary>COMPRA | TUESTE | CORRECCION | DESHECHO | MUDANZA (cambio de estante)</summary>
+    /// <summary>COMPRA | TUESTE | CORRECCION | DESHECHO | MUDANZA (cambio de estante) | ENVIO (crudo que sale a elaborar) | VUELTA (entra como elaborado)</summary>
     [Required, MaxLength(12)] public string Tipo { get; set; } = "";
     [Column(TypeName = "decimal(9,2)")] public decimal Antes { get; set; }
     [Column(TypeName = "decimal(9,2)")] public decimal Despues { get; set; }
@@ -43,6 +45,9 @@ public class CafeCrudoMovimiento
     [MaxLength(300)] public string? Detalle { get; set; }
     /// <summary>Lo mismo en JSON (CrudoLugares.Delta), para Deshacer.</summary>
     public string? Lugares { get; set; }
+    /// <summary>Solo VUELTA: de qué envío y cuántas de las bolsas mandadas quedan saldadas.</summary>
+    public int? EnvioId { get; set; }
+    [Column(TypeName = "decimal(9,2)")] public decimal? EnvioBolsas { get; set; }
     [MaxLength(100)] public string? Usuario { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
@@ -83,4 +88,21 @@ public class CafeCrudoArchivo
     public long Tamano { get; set; }
     [MaxLength(100)] public string? Usuario { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+/// <summary>24/12/2026: crudo que está afuera elaborándose. Pendientes = de las mandadas, las que no volvieron (0 = cerrado o anulado).</summary>
+[Table("Cafe_CrudoEnvios")]
+public class CafeCrudoEnvio
+{
+    public int Id { get; set; }
+    public int CrudoId { get; set; }
+    public int ProveedorId { get; set; }
+    [Column(TypeName = "decimal(9,2)")] public decimal Bolsas { get; set; }
+    [Column(TypeName = "decimal(9,2)")] public decimal Pendientes { get; set; }
+    /// <summary>Kilos por bolsa al salir: si después cambian los del crudo, la merma no se mueve.</summary>
+    [Column(TypeName = "decimal(6,2)")] public decimal KgBolsa { get; set; }
+    public Guid Grupo { get; set; }
+    [MaxLength(100)] public string? Usuario { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    [Timestamp] public byte[]? Version { get; set; }
 }

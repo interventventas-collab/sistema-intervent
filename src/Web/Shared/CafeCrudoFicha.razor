@@ -28,7 +28,7 @@
         <button class="cb-link" style="position:absolute;top:14px;right:18px;text-decoration:none;font-size:20px;z-index:1" aria-label="Cerrar" @onclick="OnCerrar">✕</button>
         <div class="cf-cols">
             <div style="text-align:center">
-                @CafeCrudoBolsas.Bolsa(C.Nombre, C.KgBolsa, C.Bolsas <= 0, C.Tono)
+                @CafeCrudoBolsas.Bolsa(C.Nombre, C.KgBolsa, C.Bolsas <= 0, C.Tono, C.Elaborado)
                 <div style="font-size:28px;font-weight:700">@N(C.Bolsas) <small class="cf-g">@(C.Bolsas == 1 ? "bolsa" : "bolsas")</small></div>
                 <div class="cf-g">@N(C.Bolsas * C.KgBolsa) kg</div>
             </div>
@@ -194,7 +194,7 @@
     private async Task AbrirProv() { error = null; provQ = ""; eligeProv = true; await TraerProvs(); }
     private async Task TraerProvs()
     {
-        try { provs = await Api.GetCafeCrudoProveedoresAsync(provQ.Trim()) ?? new(); }
+        try { provs = await Api.GetCafeCrudoProveedoresAsync(provQ.Trim(), C.Elaborado) ?? new(); }
         catch (Exception ex) { error = ex.Message; }
     }
     private async Task BuscarProv(ChangeEventArgs e)

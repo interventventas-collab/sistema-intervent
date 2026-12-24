@@ -9831,7 +9831,6 @@ BEGIN
         CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_CafeCrudos_Created DEFAULT SYSUTCDATETIME(),
         UltimoMovimientoAt DATETIME2 NULL
     );
-    CREATE UNIQUE INDEX UX_CafeCrudos_Nombre ON Cafe_Crudos(Nombre);
 END
 GO
 IF OBJECT_ID('Cafe_CrudoMovimientos','U') IS NULL
@@ -10025,4 +10024,37 @@ BEGIN
     );
     CREATE INDEX IX_CafeCrudoArc_Crudo ON Cafe_CrudoArchivos(CrudoId);
 END
+GO
+
+-- 24/12/2026: café ELABORADO (crudo que se manda a tostar afuera, ej. Cartujano, y vuelve en las mismas bolsas).
+-- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente.
+IF COL_LENGTH('Cafe_Crudos','Elaborado') IS NULL
+    ALTER TABLE Cafe_Crudos ADD Elaborado BIT NOT NULL CONSTRAINT DF_CafeCrudos_Elaborado DEFAULT 0;
+GO
+-- el elaborado se puede llamar igual que su crudo, y repetirse con otro peso de bolsa
+IF INDEXPROPERTY(OBJECT_ID('Cafe_Crudos'),'UX_CafeCrudos_Nombre','IndexID') IS NOT NULL
+    DROP INDEX UX_CafeCrudos_Nombre ON Cafe_Crudos;
+GO
+IF INDEXPROPERTY(OBJECT_ID('Cafe_Crudos'),'UX_CafeCrudos_NombreTipo','IndexID') IS NULL
+    CREATE UNIQUE INDEX UX_CafeCrudos_NombreTipo ON Cafe_Crudos(Elaborado, Nombre, KgBolsa);
+GO
+IF OBJECT_ID('Cafe_CrudoEnvios','U') IS NULL
+BEGIN
+    CREATE TABLE Cafe_CrudoEnvios (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        CrudoId INT NOT NULL CONSTRAINT FK_CafeCrudoEnv_Crudo REFERENCES Cafe_Crudos(Id),
+        ProveedorId INT NOT NULL CONSTRAINT FK_CafeCrudoEnv_Prov REFERENCES Cafe_Proveedores(Id),
+        Bolsas DECIMAL(9,2) NOT NULL,
+        Pendientes DECIMAL(9,2) NOT NULL CONSTRAINT CK_CafeCrudoEnv_Pend CHECK (Pendientes >= 0),
+        KgBolsa DECIMAL(6,2) NOT NULL,
+        Grupo UNIQUEIDENTIFIER NOT NULL,
+        Usuario NVARCHAR(100) NULL,
+        CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_CafeCrudoEnv_Created DEFAULT SYSUTCDATETIME(),
+        Version ROWVERSION
+    );
+    CREATE INDEX IX_CafeCrudoEnv_Crudo ON Cafe_CrudoEnvios(CrudoId);
+END
+GO
+IF COL_LENGTH('Cafe_CrudoMovimientos','EnvioId') IS NULL
+    ALTER TABLE Cafe_CrudoMovimientos ADD EnvioId INT NULL, EnvioBolsas DECIMAL(9,2) NULL;
 GO

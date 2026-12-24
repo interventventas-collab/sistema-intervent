@@ -1,0 +1,74 @@
+@inject ApiClient Api
+
+@* 24/12/2026: "Ya volvió" — entran como elaborado las bolsas que estaban en otro tostadero. Lo muestra CafeCrudoBolsas. *@
+<div class="tv-velo">
+    <div class="cb-panel ancho" role="dialog" aria-modal="true">
+        <h2 style="margin-bottom:4px">@E.Crudo · volvió de @E.Proveedor</h2>
+        <div style="color:var(--gris)">Allá hay @CafeCrudoBolsas.Bol(E.Pendientes) · @N(E.Pendientes * E.KgBolsa) kg</div>
+        @if (E.Pendientes > 0.5m)
+        {
+            <div class="cb-fila">
+                <div class="quien">¿Volvió todo lo que mandaste?</div>
+                <button class="cb-op @(parte ? "" : "on")" @onclick="() => parte = false">Sí, todo</button>
+                <button class="cb-op @(parte ? "on" : "")" @onclick="() => parte = true">Una parte</button>
+            </div>
+            @if (parte)
+            {
+                <div class="cb-fila"><div class="quien">¿Cuántas de las que mandaste?<div>las otras siguen allá</div></div>
+                    <div class="cb-cant"><input inputmode="decimal" aria-label="De las mandadas" @bind="mandadas" @bind:event="oninput" /></div></div>
+            }
+        }
+        <div class="cb-fila"><div class="quien">¿Cuántas bolsas elaboradas llegaron?</div>
+            <div class="cb-cant"><input inputmode="decimal" aria-label="Bolsas que llegaron" @bind="bolsas" @bind:event="oninput" /></div></div>
+        <div class="cb-fila"><div class="quien">¿De cuántos kilos cada una?</div>
+            <div class="cb-cant"><input inputmode="decimal" aria-label="Kilos por bolsa" @bind="kg" @bind:event="oninput" /></div></div>
+        <div class="cb-fila">
+            <div class="cb-de" style="font-size:15px">
+                <div>¿Dónde las guardás?</div>
+                <CafeCrudoDestino Codigos="Codigos" ConSinUbicar="true" @bind-Valor="estante" />
+            </div>
+        </div>
+        <div style="padding:14px 0;font-size:16px;min-height:50px">
+            @if (Llegaron is > 0 && Salieron is > 0)
+            {
+                if (Llegaron > Salieron) { <span style="color:var(--rojo)">Son @N(Llegaron.Value) kg y mandaste @N(Salieron.Value). Tostado pesa menos, revisá los números.</span> }
+                else { <text>Llegaron @N(Llegaron.Value) kg de @N(Salieron.Value) · <b>merma @N(Salieron.Value - Llegaron.Value) kg (@N(Math.Round((Salieron.Value - Llegaron.Value) / Salieron.Value * 100, 1))%)</b></text> }
+            }
+        </div>
+        @if (error is not null) { <div role="alert" style="color:var(--rojo);margin-bottom:12px">@error</div> }
+        <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap">
+            <button class="cb-btn no" disabled="@guardando" @onclick="OnCerrar">Cancelar</button>
+            <button class="cb-btn" disabled="@(guardando || !(Llegaron > 0 && Salieron > 0 && Llegaron <= Salieron))" @onclick="Guardar">@(guardando ? "Guardando…" : "Guardar en Elaborado")</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ApiClient.CafeCrudoEnvioDto E { get; set; } = default!;
+    /// <summary>Estantes donde ya hay elaborado, para tocarlos directo.</summary>
+    [Parameter] public IEnumerable<string> Codigos { get; set; } = Array.Empty<string>();
+    [Parameter] public EventCallback OnCerrar { get; set; }
+    [Parameter] public EventCallback<(Guid Grupo, string Texto)> OnGuardado { get; set; }
+
+    private bool parte, guardando;
+    private string mandadas = "", bolsas = "", kg = "";
+    private string? estante, error;
+
+    private static string N(decimal d) => CafeCrudoBolsas.N(d);
+    private decimal? Mandadas => parte ? CafeCrudoBolsas.Num(mandadas) : E.Pendientes;
+    private decimal? Salieron => Mandadas * E.KgBolsa;
+    private decimal? Llegaron => CafeCrudoBolsas.Num(bolsas) * CafeCrudoBolsas.Num(kg);
+
+    private async Task Guardar()
+    {
+        if (guardando || Mandadas is not { } m || CafeCrudoBolsas.Num(bolsas) is not { } b || CafeCrudoBolsas.Num(kg) is not { } k) return;
+        guardando = true; error = null;
+        try
+        {
+            if (await Api.VolvioCafeCrudoAsync(E.Id, m, b, k, estante) is { } g) await OnGuardado.InvokeAsync((g, $"Volvió elaborado: {CafeCrudoBolsas.Bol(b)} de {E.Crudo}"));
+            else error = "No se pudo guardar, probá de nuevo.";
+        }
+        catch (Exception ex) { error = ex.Message; }
+        guardando = false;
+    }
+}

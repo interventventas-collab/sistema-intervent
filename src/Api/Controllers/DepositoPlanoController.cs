@@ -396,7 +396,7 @@ public class DepositoPlanoController : ControllerBase
             var viejo = l.FirstOrDefault(d => d.Cara == g.Key.Cara && d.Posicion == g.Key.Pos && d.Nivel == g.Key.Nivel);
             if (viejo is not null) l.Remove(viejo);
             l.Add(new DibujoDto(g.Key.Cara, g.Key.Pos, g.Key.Nivel, "bolsas", (int)Math.Ceiling(g.Sum(x => x.l.Bolsas)),
-                string.Join(", ", g.Select(x => x.c.Nombre)), viejo?.Foto, CrudoLugares.ColoresDe(g.Select(x => (x.c.Tono, x.l.Bolsas)))));
+                string.Join(", ", g.Select(x => x.c.Nombre + (x.c.Elaborado ? " elaborado" : ""))), viejo?.Foto, CrudoLugares.ColoresDe(g.Select(x => (x.c.Tono, x.l.Bolsas)))));
         }
         return Ok(new
         {

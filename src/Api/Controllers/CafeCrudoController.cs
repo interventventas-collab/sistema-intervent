@@ -21,12 +21,12 @@ public class CafeCrudoController : ControllerBase
 
     public record LugarDto(int Id, string Codigo, string Desglose, decimal Bolsas);
     public record CrudoDto(int Id, string Nombre, decimal KgBolsa, decimal Bolsas, DateTime? UltimoMovimiento, string? Tono,
-        int? ProveedorId, string? Proveedor, List<LugarDto> Lugares, int Comentarios, int Archivos);
-    public record MovimientoDto(int Id, string Crudo, string Tipo, decimal Antes, decimal Despues, Guid Grupo, string? Usuario, DateTime Fecha, string? Detalle);
-    public record GuardarReq(string? Nombre, decimal KgBolsa, decimal? Bolsas, string? Tono = null);
+        int? ProveedorId, string? Proveedor, List<LugarDto> Lugares, int Comentarios, int Archivos, bool Elaborado);
+    public record MovimientoDto(int Id, string Crudo, string Tipo, decimal Antes, decimal Despues, Guid Grupo, string? Usuario, DateTime Fecha, string? Detalle, bool Elaborado);
+    public record GuardarReq(string? Nombre, decimal KgBolsa, decimal? Bolsas, string? Tono = null, bool Elaborado = false);
     /// <summary>LugarId (Tosté): de qué estante salen; 0 = de las sin ubicar; null = solo. Estante (Compré): dónde se guardan; null = sin ubicar.</summary>
     public record ItemReq(int Id, decimal Bolsas, int? LugarId = null, string? Estante = null);
-    public record MoverReq(string? Tipo, List<ItemReq>? Items);
+    public record MoverReq(string? Tipo, List<ItemReq>? Items, int? ProveedorId = null);
 
     /// <summary>La persona elegida en la pantalla (X-Operator-Name, igual que AuditLogService); si no, el usuario.</summary>
     private string Operador
@@ -56,7 +56,7 @@ public class CafeCrudoController : ControllerBase
         var ls = await _db.CafeCrudoUbicaciones.AsNoTracking().Include(u => u.Elemento).OrderBy(u => u.Id).ToListAsync();
         return Ok(cs.Select(x => new CrudoDto(x.c.Id, x.c.Nombre, x.c.KgBolsa, x.c.Bolsas, x.c.UltimoMovimientoAt, x.c.Tono, x.c.ProveedorId, NombreCorto(x.Prov),
             ls.Where(l => l.CrudoId == x.c.Id).Select(l => new LugarDto(l.Id, CrudoLugares.CodigoDe(l),
-                DepositoPlanoController.DesgloseEstante(l.Elemento!, l.Cara, l.Posicion, l.Nivel), l.Bolsas)).ToList(), x.Com, x.Arc)));
+                DepositoPlanoController.DesgloseEstante(l.Elemento!, l.Cara, l.Posicion, l.Nivel), l.Bolsas)).ToList(), x.Com, x.Arc, x.c.Elaborado)));
     }
 
     [HttpGet("historial")]
@@ -64,7 +64,7 @@ public class CafeCrudoController : ControllerBase
         => Ok(await (from m in _db.CafeCrudoMovimientos.AsNoTracking()
                      join c in _db.CafeCrudos.AsNoTracking() on m.CrudoId equals c.Id
                      orderby m.Id descending
-                     select new MovimientoDto(m.Id, c.Nombre, m.Tipo, m.Antes, m.Despues, m.Grupo, m.Usuario, m.CreatedAt, m.Detalle))
+                     select new MovimientoDto(m.Id, c.Nombre, m.Tipo, m.Antes, m.Despues, m.Grupo, m.Usuario, m.CreatedAt, m.Detalle, c.Elaborado))
             .Take(150).ToListAsync());
 
     /// <summary>Crea una variedad. Si existía y estaba quitada, vuelve (con su historial).</summary>
@@ -73,9 +73,15 @@ public class CafeCrudoController : ControllerBase
     {
         var nombre = Limpio(req.Nombre);
         if (Validar(nombre, req.KgBolsa) is { } err) return BadRequest(new { error = err });
-        var c = await _db.CafeCrudos.FirstOrDefaultAsync(x => x.Nombre == nombre);
-        if (c is { IsActive: true }) return BadRequest(new { error = $"Ya existe el crudo {c.Nombre}" });
-        if (c is null) _db.CafeCrudos.Add(c = new CafeCrudo());
+        // el elaborado puede llamarse como su crudo y repetirse con otro peso de bolsa
+        var c = await _db.CafeCrudos.Where(x => x.Nombre == nombre && x.Elaborado == req.Elaborado && (!req.Elaborado || x.KgBolsa == req.KgBolsa))
+            .OrderByDescending(x => x.IsActive).FirstOrDefaultAsync();
+        if (c is { IsActive: true }) return BadRequest(new { error = req.Elaborado ? $"Ya existe {c.Nombre} elaborado en bolsa de {c.KgBolsa:0.##} kg" : $"Ya existe el crudo {c.Nombre}" });
+        if (c is null)
+        {
+            _db.CafeCrudos.Add(c = new CafeCrudo { Elaborado = req.Elaborado });
+            if (req.Elaborado) c.ProveedorId = await _db.CafeProveedores.Where(p => p.IsActive && p.Nombre.StartsWith("CARTUJANO")).Select(p => (int?)p.Id).FirstOrDefaultAsync();
+        }
         c.Nombre = nombre; c.KgBolsa = req.KgBolsa; c.Tono = TonoLimpio(req.Tono); c.IsActive = true;
         if (await GuardarAsync() is { } choque) return choque;
         await _audit.LogAsync("CafeCrudo", c.Id.ToString(), "CREAR", $"{c.Nombre} · bolsa de {c.KgBolsa:0.##} kg");
@@ -92,8 +98,8 @@ public class CafeCrudoController : ControllerBase
             return BadRequest(new { error = "Las bolsas van enteras o con media (por ejemplo 3 o 3,5)" });
         var c = await _db.CafeCrudos.FirstOrDefaultAsync(x => x.Id == id && x.IsActive);
         if (c is null) return NotFound(new { error = "Ese crudo ya no existe" });
-        if (await _db.CafeCrudos.AnyAsync(x => x.Id != id && x.Nombre == nombre))
-            return BadRequest(new { error = $"Ya hay otro crudo llamado {nombre}" });
+        if (await _db.CafeCrudos.AnyAsync(x => x.Id != id && x.Nombre == nombre && x.Elaborado == c.Elaborado && (!c.Elaborado || x.KgBolsa == req.KgBolsa)))
+            return BadRequest(new { error = $"Ya hay otro llamado {nombre}" });
 
         var antes = $"{c.Nombre} · {c.KgBolsa:0.##} kg · {c.Bolsas:0.##} bolsas";
         c.Nombre = nombre; c.KgBolsa = req.KgBolsa;
@@ -123,17 +129,20 @@ public class CafeCrudoController : ControllerBase
         var c = await _db.CafeCrudos.FirstOrDefaultAsync(x => x.Id == id && x.IsActive);
         if (c is null) return NotFound(new { error = "Ese crudo ya no existe" });
         if (c.Bolsas > 0) return BadRequest(new { error = $"{c.Nombre} todavía tiene bolsas. Corregilo a 0 antes de quitarlo." });
+        if (await _db.CafeCrudoEnvios.AnyAsync(e => e.CrudoId == id && e.Pendientes > 0))
+            return BadRequest(new { error = $"{c.Nombre} tiene bolsas afuera, elaborándose. Marcá primero que volvieron." });
         c.IsActive = false;
         if (await GuardarAsync() is { } choque) return choque;
         await _audit.LogAsync("CafeCrudo", id.ToString(), "QUITAR", c.Nombre);
         return Ok(new { id });
     }
 
-    /// <summary>"Compré" (COMPRA, suma) o "Tosté" (TUESTE, resta) uno o varios crudos juntos: o entra todo o nada.</summary>
+    /// <summary>ENVIO (resta, solo crudo) lo manda a elaborar a ProveedorId: queda en Cafe_CrudoEnvios hasta que vuelve.
+    /// "Compré" (COMPRA, suma) o "Tosté" (TUESTE, resta) uno o varios crudos juntos: o entra todo o nada.</summary>
     [HttpPost("mover")]
     public async Task<IActionResult> Mover([FromBody] MoverReq req)
     {
-        if (req.Tipo is not ("COMPRA" or "TUESTE")) return BadRequest(new { error = "Elegí Compré o Tosté" });
+        if (req.Tipo is not ("COMPRA" or "TUESTE" or "ENVIO")) return BadRequest(new { error = "Elegí Compré o Tosté" });
         var items = req.Items ?? new();
         if (items.Count == 0) return BadRequest(new { error = "Marcá cuántas bolsas" });
         if (items.Any(i => i.Bolsas <= 0 || i.Bolsas > 2000 || !EsMedia(i.Bolsas)))
@@ -142,6 +151,14 @@ public class CafeCrudoController : ControllerBase
         if (ids.Distinct().Count() != ids.Count) return BadRequest(new { error = "Hay un crudo repetido" });
         var crudos = await _db.CafeCrudos.Where(c => ids.Contains(c.Id) && c.IsActive).ToDictionaryAsync(c => c.Id);
         if (crudos.Count != ids.Count) return BadRequest(new { error = "Uno de los crudos ya no existe, actualizá la pantalla" });
+
+        string? prov = null;
+        if (req.Tipo == "ENVIO")
+        {
+            if (crudos.Values.Any(c => c.Elaborado)) return BadRequest(new { error = "Ese café ya está elaborado" });
+            prov = NombreCorto(await _db.CafeProveedores.Where(p => p.Id == req.ProveedorId && p.IsActive).Select(p => p.Nombre).FirstOrDefaultAsync());
+            if (prov is null) return BadRequest(new { error = "Elegí a quién se lo mandás" });
+        }
 
         var grupo = Guid.NewGuid();
         try
@@ -155,7 +172,7 @@ public class CafeCrudoController : ControllerBase
                 var lugares = await CrudoLugares.DeAsync(_db, c.Id);
                 var deltas = new List<CrudoLugares.Delta>();
                 string? detalle = null;
-                if (req.Tipo == "TUESTE")
+                if (req.Tipo != "COMPRA")
                 {
                     var de = CrudoLugares.Sacar(_db, c, lugares, i.Bolsas, i.LugarId, deltas);
                     if (deltas.Count > 0) detalle = "de " + de;
@@ -165,6 +182,12 @@ public class CafeCrudoController : ControllerBase
                     var e = await CrudoLugares.EstanteAsync(_db, i.Estante);
                     CrudoLugares.Cambiar(_db, c, lugares, e, i.Bolsas, deltas);
                     detalle = "a " + e.Codigo;
+                }
+                if (prov is not null)
+                {
+                    detalle = $"a {prov}" + (detalle is null ? "" : ", " + detalle);
+                    _db.CafeCrudoEnvios.Add(new CafeCrudoEnvio { CrudoId = c.Id, ProveedorId = req.ProveedorId!.Value, Bolsas = i.Bolsas, Pendientes = i.Bolsas,
+                        KgBolsa = c.KgBolsa, Grupo = grupo, Usuario = Operador });
                 }
                 CrudoLugares.Anotar(_db, c, req.Tipo, queda, grupo, Operador, detalle, deltas);
             }
@@ -180,9 +203,19 @@ public class CafeCrudoController : ControllerBase
     {
         var movs = await _db.CafeCrudoMovimientos.AsNoTracking().Where(m => m.Grupo == grupo).ToListAsync();
         if (movs.Any(m => m.Tipo == "DESHECHO")) return BadRequest(new { error = "Esa carga ya estaba deshecha" });
-        if (movs.Count == 0 || movs.Any(m => m.Tipo is not ("COMPRA" or "TUESTE"))) return NotFound(new { error = "No encontré esa carga" });
+        if (movs.Count == 0 || movs.Any(m => m.Tipo is not ("COMPRA" or "TUESTE" or "ENVIO" or "VUELTA"))) return NotFound(new { error = "No encontré esa carga" });
         var ids = movs.Select(m => m.CrudoId).ToList();
         var crudos = await _db.CafeCrudos.Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id);
+        foreach (var e in await _db.CafeCrudoEnvios.Where(e => e.Grupo == grupo).ToListAsync())
+        {
+            if (e.Pendientes != e.Bolsas) return BadRequest(new { error = "Ya volvió una parte de ese envío, no se puede anular." });
+            e.Pendientes = 0;
+        }
+        foreach (var m in movs.Where(m => m.EnvioId is not null))
+        {
+            var e = await _db.CafeCrudoEnvios.FirstAsync(x => x.Id == m.EnvioId);
+            e.Pendientes += m.EnvioBolsas ?? 0;
+        }
         foreach (var m in movs)
         {
             var c = crudos[m.CrudoId];
@@ -206,6 +239,62 @@ public class CafeCrudoController : ControllerBase
         }
         if (await GuardarAsync() is { } choque) return choque;
         return Ok(new { grupo });
+    }
+
+    // ───────────── 24/12: afuera, elaborándose ─────────────
+
+    /// <summary>Lo que está en otro tostadero y todavía no volvió.</summary>
+    [HttpGet("envios")]
+    public async Task<IActionResult> Envios()
+    {
+        var l = await (from e in _db.CafeCrudoEnvios.AsNoTracking()
+                       join c in _db.CafeCrudos on e.CrudoId equals c.Id
+                       join p in _db.CafeProveedores on e.ProveedorId equals p.Id
+                       where e.Pendientes > 0
+                       orderby e.Id
+                       select new { e.Id, Crudo = c.Nombre, e.Pendientes, e.Bolsas, e.KgBolsa, Prov = p.Nombre, e.Grupo, Fecha = e.CreatedAt }).ToListAsync();
+        return Ok(l.Select(e => new { e.Id, e.Crudo, e.Pendientes, e.Bolsas, e.KgBolsa, Proveedor = NombreCorto(e.Prov), e.Grupo, e.Fecha }));
+    }
+
+    /// <summary>Mandadas: cuántas de las que salieron se dan por vueltas. Bolsas y KgBolsa: lo que llegó de verdad.</summary>
+    public record VueltaReq(decimal Mandadas, decimal Bolsas, decimal KgBolsa, string? Estante);
+
+    [HttpPost("envios/{eid:int}/vuelta")]
+    public async Task<IActionResult> Vuelta(int eid, [FromBody] VueltaReq req)
+    {
+        var e = await _db.CafeCrudoEnvios.FirstOrDefaultAsync(x => x.Id == eid);
+        if (e is null || e.Pendientes <= 0) return BadRequest(new { error = "Ese envío ya está cerrado, actualizá la pantalla" });
+        if (req.Mandadas <= 0 || !EsMedia(req.Mandadas) || req.Mandadas > e.Pendientes) return BadRequest(new { error = $"Afuera quedan {CrudoLugares.Bol(e.Pendientes)}" });
+        if (req.Bolsas <= 0 || req.Bolsas > 2000 || !EsMedia(req.Bolsas)) return BadRequest(new { error = "Las bolsas van enteras o con media (por ejemplo 3 o 3,5)" });
+        if (req.KgBolsa < 1 || req.KgBolsa > 1000 || decimal.Round(req.KgBolsa, 2) != req.KgBolsa) return BadRequest(new { error = "Poné los kilos por bolsa" });
+        var salieron = req.Mandadas * e.KgBolsa;
+        var llegaron = req.Bolsas * req.KgBolsa;
+        if (llegaron > salieron) return BadRequest(new { error = $"No pueden volver más kilos de los que mandaste ({CrudoLugares.N(salieron)} kg)" });
+
+        var crudo = await _db.CafeCrudos.AsNoTracking().FirstAsync(x => x.Id == e.CrudoId);
+        var prov = NombreCorto(await _db.CafeProveedores.Where(p => p.Id == e.ProveedorId).Select(p => p.Nombre).FirstOrDefaultAsync());
+        var c = await _db.CafeCrudos.FirstOrDefaultAsync(x => x.Elaborado && x.Nombre == crudo.Nombre && x.KgBolsa == req.KgBolsa);
+        var grupo = Guid.NewGuid();
+        try
+        {
+            var estante = string.IsNullOrWhiteSpace(req.Estante) ? null : await CrudoLugares.EstanteAsync(_db, req.Estante);
+            if (c is null)
+            {
+                _db.CafeCrudos.Add(c = new CafeCrudo { Elaborado = true, Nombre = crudo.Nombre, KgBolsa = req.KgBolsa, Tono = crudo.Tono, ProveedorId = e.ProveedorId });
+                if (await GuardarAsync() is { } ch) return ch;   // hace falta el Id para el estante
+            }
+            c.IsActive = true;
+            var deltas = new List<CrudoLugares.Delta>();
+            if (estante is not null) CrudoLugares.Cambiar(_db, c, await CrudoLugares.DeAsync(_db, c.Id), estante, req.Bolsas, deltas);
+            e.Pendientes -= req.Mandadas;
+            var merma = salieron - llegaron;
+            CrudoLugares.Anotar(_db, c, "VUELTA", c.Bolsas + req.Bolsas, grupo, Operador,
+                $"de {prov}{(estante is null ? "" : ", a " + estante.Codigo)} · salieron {CrudoLugares.N(salieron)} kg, llegaron {CrudoLugares.N(llegaron)} kg, merma {CrudoLugares.N(Math.Round(merma / salieron * 100, 1))}%", deltas);
+            var m = _db.CafeCrudoMovimientos.Local.First(x => x.Grupo == grupo);
+            m.EnvioId = e.Id; m.EnvioBolsas = req.Mandadas;
+        }
+        catch (CrudoLugares.ErrorCrudo ex) { return BadRequest(new { error = ex.Message }); }
+        return await GuardarAsync() ?? Ok(new { grupo });
     }
 
     // ───────────── 24/12: dónde está ─────────────
@@ -232,9 +321,11 @@ public class CafeCrudoController : ControllerBase
     [AllowAnonymous]
     public IActionResult BolsaSvg(string tono)
     {
-        if (!CrudoLugares.Colores.TryGetValue(tono, out var k)) return NotFound();
+        var elab = tono.EndsWith("-E");   // con la franja de elaborado
+        if (!CrudoLugares.Colores.TryGetValue(elab ? tono[..^2] : tono, out var k)) return NotFound();
+        var faja = elab ? "<path d=\"M14.5 38Q60 46 105.5 38L107 62Q60 69 13 62Z\" fill=\"#8c2f1b\"/>" : "";
         Response.Headers.CacheControl = "public, max-age=604800";
-        return Content($"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 120 140\" width=\"120\" height=\"140\"><path d=\"M23 21Q15 8 8 13Q6 23 17 31Q8 76 14 123Q16 133 29 132Q60 137 91 132Q104 133 106 123Q112 76 103 31Q114 23 112 13Q105 8 97 21Q60 28 23 21Z\" fill=\"{k.Tela}\" stroke=\"{k.Borde}\" stroke-width=\"3\"/><path d=\"M19 30Q60 38 101 30\" fill=\"none\" stroke=\"#f7ecd5\" stroke-width=\"4\" stroke-dasharray=\"8 5\"/><g transform=\"translate(60 84) scale(1.7)\" fill=\"{k.Borde}\"><ellipse cx=\"-8\" rx=\"6\" ry=\"9\" transform=\"rotate(-25 -8 0)\"/><ellipse cx=\"8\" rx=\"6\" ry=\"9\" transform=\"rotate(25 8 0)\"/></g></svg>", "image/svg+xml");
+        return Content($"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 120 140\" width=\"120\" height=\"140\"><path d=\"M23 21Q15 8 8 13Q6 23 17 31Q8 76 14 123Q16 133 29 132Q60 137 91 132Q104 133 106 123Q112 76 103 31Q114 23 112 13Q105 8 97 21Q60 28 23 21Z\" fill=\"{k.Tela}\" stroke=\"{k.Borde}\" stroke-width=\"3\"/><path d=\"M19 30Q60 38 101 30\" fill=\"none\" stroke=\"#f7ecd5\" stroke-width=\"4\" stroke-dasharray=\"8 5\"/>{faja}<g transform=\"translate(60 84) scale(1.7)\" fill=\"{k.Borde}\"><ellipse cx=\"-8\" rx=\"6\" ry=\"9\" transform=\"rotate(-25 -8 0)\"/><ellipse cx=\"8\" rx=\"6\" ry=\"9\" transform=\"rotate(25 8 0)\"/></g></svg>", "image/svg+xml");
     }
 
     // ───────────── 24/12: proveedor, comentarios y documentos ─────────────
@@ -243,14 +334,15 @@ public class CafeCrudoController : ControllerBase
     private static string? NombreCorto(string? n)
         => n is null ? null : System.Text.RegularExpressions.Regex.Replace(n.Trim(), @"[\s,]+(SOCIEDAD (DE RESPONSABILIDAD LIMITADA|ANONIMA)|S\.? ?R\.? ?L\.?|S\.? ?A\.?)$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
-    /// <summary>Solo id y nombre (Depósito no ve deudas ni datos). Sin búsqueda: los que ya venden crudo, con Nipper y Curitiba de entrada.</summary>
+    /// <summary>Solo id y nombre (Depósito no ve deudas ni datos). Sin búsqueda: los que ya venden crudo, con Nipper y Curitiba de entrada; para elaborar, Cartujano.</summary>
     [HttpGet("proveedores")]
-    public async Task<IActionResult> Proveedores([FromQuery] string? q)
+    public async Task<IActionResult> Proveedores([FromQuery] string? q, [FromQuery] bool elaborado = false)
     {
         var qy = _db.CafeProveedores.AsNoTracking().Where(p => p.IsActive);
         var t = (q ?? "").Trim();
         qy = t.Length == 0
-            ? qy.Where(p => p.Nombre.StartsWith("NIPPER") || p.Nombre.StartsWith("CURITIBA") || _db.CafeCrudos.Any(c => c.IsActive && c.ProveedorId == p.Id))
+            ? elaborado ? qy.Where(p => p.Nombre.StartsWith("CARTUJANO") || _db.CafeCrudoEnvios.Any(e => e.ProveedorId == p.Id) || _db.CafeCrudos.Any(c => c.IsActive && c.Elaborado && c.ProveedorId == p.Id))
+            : qy.Where(p => p.Nombre.StartsWith("NIPPER") || p.Nombre.StartsWith("CURITIBA") || _db.CafeCrudos.Any(c => c.IsActive && !c.Elaborado && c.ProveedorId == p.Id))
             : qy.Where(p => p.Nombre.Contains(t));
         var l = await qy.OrderBy(p => p.Nombre).Take(20).Select(p => new { p.Id, p.Nombre }).ToListAsync();
         return Ok(l.Select(p => new { p.Id, Nombre = NombreCorto(p.Nombre) }));
@@ -358,7 +450,7 @@ public class CafeCrudoController : ControllerBase
         catch (DbUpdateConcurrencyException)
         { return Conflict(new { error = "Otra persona cargó bolsas recién. Fijate cuánto hay ahora y probá de nuevo." }); }
         catch (DbUpdateException ex) when (ex.InnerException is Microsoft.Data.SqlClient.SqlException { Number: 2601 or 2627 })
-        { return Conflict(new { error = ex.InnerException.Message.Contains("UX_CafeCrudoUbi") ? "Otra persona movió bolsas recién. Fijate cómo quedó y probá de nuevo." : "Ya existe un crudo con ese nombre" }); }
+        { return Conflict(new { error = ex.InnerException.Message.Contains("UX_CafeCrudoUbi") ? "Otra persona movió bolsas recién. Fijate cómo quedó y probá de nuevo." : "Ya existe otro con ese nombre" }); }
     }
 
     private static string Limpio(string? s) => string.Join(' ', (s ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
