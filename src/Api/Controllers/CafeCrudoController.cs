@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Api.Controllers;
 
-/// <summary>2026-12-16: bolsas de café crudo (solapa "Crudo" de /cafe/stock-cafe). Ver CafeCrudo.</summary>
+/// <summary>2026-12-16: bolsas de café crudo (solapa "Crudo" de /cafe/stock-cafe). Ver CafeCrudo; los estantes, en CrudoLugares.</summary>
 [ApiController]
 [Route("api/cafe/crudo")]
 [Authorize]
@@ -19,10 +19,13 @@ public class CafeCrudoController : ControllerBase
 
     public CafeCrudoController(AppDbContext db, AuditLogService audit) { _db = db; _audit = audit; }
 
-    public record CrudoDto(int Id, string Nombre, decimal KgBolsa, decimal Bolsas, DateTime? UltimoMovimiento, string? Tono);
-    public record MovimientoDto(int Id, string Crudo, string Tipo, decimal Antes, decimal Despues, Guid Grupo, string? Usuario, DateTime Fecha);
+    public record LugarDto(int Id, string Codigo, string Desglose, decimal Bolsas);
+    public record CrudoDto(int Id, string Nombre, decimal KgBolsa, decimal Bolsas, DateTime? UltimoMovimiento, string? Tono,
+        int? ProveedorId, string? Proveedor, List<LugarDto> Lugares, int Comentarios, int Archivos);
+    public record MovimientoDto(int Id, string Crudo, string Tipo, decimal Antes, decimal Despues, Guid Grupo, string? Usuario, DateTime Fecha, string? Detalle);
     public record GuardarReq(string? Nombre, decimal KgBolsa, decimal? Bolsas, string? Tono = null);
-    public record ItemReq(int Id, decimal Bolsas);
+    /// <summary>LugarId (Tosté): de qué estante salen; 0 = de las sin ubicar; null = solo. Estante (Compré): dónde se guardan; null = sin ubicar.</summary>
+    public record ItemReq(int Id, decimal Bolsas, int? LugarId = null, string? Estante = null);
     public record MoverReq(string? Tipo, List<ItemReq>? Items);
 
     /// <summary>La persona elegida en la pantalla (X-Operator-Name, igual que AuditLogService); si no, el usuario.</summary>
@@ -43,15 +46,25 @@ public class CafeCrudoController : ControllerBase
 
     [HttpGet]
     public async Task<IActionResult> Listar()
-        => Ok(await _db.CafeCrudos.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.Nombre)
-            .Select(c => new CrudoDto(c.Id, c.Nombre, c.KgBolsa, c.Bolsas, c.UltimoMovimientoAt, c.Tono)).ToListAsync());
+    {
+        var cs = await _db.CafeCrudos.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.Nombre)
+            .Select(c => new
+            {
+                c, Prov = _db.CafeProveedores.Where(p => p.Id == c.ProveedorId).Select(p => p.Nombre).FirstOrDefault(),
+                Com = _db.CafeCrudoComentarios.Count(x => x.CrudoId == c.Id), Arc = _db.CafeCrudoArchivos.Count(x => x.CrudoId == c.Id),
+            }).ToListAsync();
+        var ls = await _db.CafeCrudoUbicaciones.AsNoTracking().Include(u => u.Elemento).OrderBy(u => u.Id).ToListAsync();
+        return Ok(cs.Select(x => new CrudoDto(x.c.Id, x.c.Nombre, x.c.KgBolsa, x.c.Bolsas, x.c.UltimoMovimientoAt, x.c.Tono, x.c.ProveedorId, NombreCorto(x.Prov),
+            ls.Where(l => l.CrudoId == x.c.Id).Select(l => new LugarDto(l.Id, CrudoLugares.CodigoDe(l),
+                DepositoPlanoController.DesgloseEstante(l.Elemento!, l.Cara, l.Posicion, l.Nivel), l.Bolsas)).ToList(), x.Com, x.Arc)));
+    }
 
     [HttpGet("historial")]
     public async Task<IActionResult> Historial()
         => Ok(await (from m in _db.CafeCrudoMovimientos.AsNoTracking()
                      join c in _db.CafeCrudos.AsNoTracking() on m.CrudoId equals c.Id
                      orderby m.Id descending
-                     select new MovimientoDto(m.Id, c.Nombre, m.Tipo, m.Antes, m.Despues, m.Grupo, m.Usuario, m.CreatedAt))
+                     select new MovimientoDto(m.Id, c.Nombre, m.Tipo, m.Antes, m.Despues, m.Grupo, m.Usuario, m.CreatedAt, m.Detalle))
             .Take(150).ToListAsync());
 
     /// <summary>Crea una variedad. Si existía y estaba quitada, vuelve (con su historial).</summary>
@@ -86,7 +99,18 @@ public class CafeCrudoController : ControllerBase
         c.Nombre = nombre; c.KgBolsa = req.KgBolsa;
         // sin Tono en el pedido (pantalla vieja abierta) = no se toca
         if (req.Tono is not null) c.Tono = TonoLimpio(req.Tono);
-        if (req.Bolsas is { } nuevas && nuevas != c.Bolsas) Anotar(c, "CORRECCION", nuevas, Guid.NewGuid());
+        if (req.Bolsas is { } nuevas && nuevas != c.Bolsas)
+        {
+            var lugares = await CrudoLugares.DeAsync(_db, c.Id);
+            var deltas = new List<CrudoLugares.Delta>();
+            var sobra = lugares.Sum(l => l.Bolsas) - nuevas;   // hay menos de las que figuran en los estantes
+            if (sobra > 0)
+            {
+                if (lugares.Count > 1) return BadRequest(new { error = $"En los racks figuran {CrudoLugares.Bol(lugares.Sum(l => l.Bolsas))}. Tocá la bolsa y sacá las que faltan del rack que corresponde; después corregí el total." });
+                CrudoLugares.Cambiar(_db, c, lugares, CrudoLugares.De(lugares[0]), -sobra, deltas);
+            }
+            CrudoLugares.Anotar(_db, c, "CORRECCION", nuevas, Guid.NewGuid(), Operador, null, deltas);
+        }
         if (await GuardarAsync() is { } choque) return choque;
         await _audit.LogAsync("CafeCrudo", id.ToString(), "EDITAR", $"{antes} → {c.Nombre} · {c.KgBolsa:0.##} kg · {c.Bolsas:0.##} bolsas");
         return Ok(new { id });
@@ -120,14 +144,32 @@ public class CafeCrudoController : ControllerBase
         if (crudos.Count != ids.Count) return BadRequest(new { error = "Uno de los crudos ya no existe, actualizá la pantalla" });
 
         var grupo = Guid.NewGuid();
-        foreach (var i in items)
+        try
         {
-            var c = crudos[i.Id];
-            var queda = req.Tipo == "COMPRA" ? c.Bolsas + i.Bolsas : c.Bolsas - i.Bolsas;
-            if (queda < 0) return BadRequest(new { error = $"De {c.Nombre} no alcanza: hay {c.Bolsas.ToString("0.##").Replace('.', ',')}" });
-            if (queda > MaxBolsas) return BadRequest(new { error = "Son demasiadas bolsas, revisá el número" });
-            Anotar(c, req.Tipo, queda, grupo);
+            foreach (var i in items)
+            {
+                var c = crudos[i.Id];
+                var queda = req.Tipo == "COMPRA" ? c.Bolsas + i.Bolsas : c.Bolsas - i.Bolsas;
+                if (queda < 0) return BadRequest(new { error = $"De {c.Nombre} no alcanza: hay {CrudoLugares.N(c.Bolsas)}" });
+                if (queda > MaxBolsas) return BadRequest(new { error = "Son demasiadas bolsas, revisá el número" });
+                var lugares = await CrudoLugares.DeAsync(_db, c.Id);
+                var deltas = new List<CrudoLugares.Delta>();
+                string? detalle = null;
+                if (req.Tipo == "TUESTE")
+                {
+                    var de = CrudoLugares.Sacar(_db, c, lugares, i.Bolsas, i.LugarId, deltas);
+                    if (deltas.Count > 0) detalle = "de " + de;
+                }
+                else if (!string.IsNullOrWhiteSpace(i.Estante))
+                {
+                    var e = await CrudoLugares.EstanteAsync(_db, i.Estante);
+                    CrudoLugares.Cambiar(_db, c, lugares, e, i.Bolsas, deltas);
+                    detalle = "a " + e.Codigo;
+                }
+                CrudoLugares.Anotar(_db, c, req.Tipo, queda, grupo, Operador, detalle, deltas);
+            }
         }
+        catch (CrudoLugares.ErrorCrudo ex) { return BadRequest(new { error = ex.Message }); }
         if (await GuardarAsync() is { } choque) return choque;
         return Ok(new { grupo });
     }
@@ -137,30 +179,177 @@ public class CafeCrudoController : ControllerBase
     public async Task<IActionResult> Deshacer(Guid grupo)
     {
         var movs = await _db.CafeCrudoMovimientos.AsNoTracking().Where(m => m.Grupo == grupo).ToListAsync();
-        if (movs.Count == 0 || movs.Any(m => m.Tipo == "CORRECCION")) return NotFound(new { error = "No encontré esa carga" });
         if (movs.Any(m => m.Tipo == "DESHECHO")) return BadRequest(new { error = "Esa carga ya estaba deshecha" });
+        if (movs.Count == 0 || movs.Any(m => m.Tipo is not ("COMPRA" or "TUESTE"))) return NotFound(new { error = "No encontré esa carga" });
         var ids = movs.Select(m => m.CrudoId).ToList();
         var crudos = await _db.CafeCrudos.Where(c => ids.Contains(c.Id)).ToDictionaryAsync(c => c.Id);
         foreach (var m in movs)
         {
             var c = crudos[m.CrudoId];
+            var no = BadRequest(new { error = $"No se puede deshacer: {c.Nombre} cambió después. Corregila con “editar”." });
             // por diferencia, no volviendo al número viejo: en el medio pudo cargar otra persona
             var queda = c.Bolsas - (m.Despues - m.Antes);
-            if (!c.IsActive || queda < 0 || queda > MaxBolsas)
-                return BadRequest(new { error = $"No se puede deshacer: {c.Nombre} cambió después. Corregila con “editar”." });
-            Anotar(c, "DESHECHO", queda, grupo);
+            if (!c.IsActive || queda < 0 || queda > MaxBolsas) return no;
+            var lugares = await CrudoLugares.DeAsync(_db, c.Id);
+            var deltas = new List<CrudoLugares.Delta>();
+            try
+            {
+                foreach (var d in System.Text.Json.JsonSerializer.Deserialize<List<CrudoLugares.Delta>>(m.Lugares ?? "[]")!)
+                {
+                    var rack = await _db.DepositoPlanoElementos.FirstOrDefaultAsync(e => e.Id == d.E);
+                    if (rack is not null) CrudoLugares.Cambiar(_db, c, lugares, new CrudoLugares.Estante(rack, d.C, d.P, d.N), -d.D, deltas);
+                }
+            }
+            catch (CrudoLugares.ErrorCrudo) { return no; }
+            if (lugares.Sum(l => l.Bolsas) > queda) return no;
+            CrudoLugares.Anotar(_db, c, "DESHECHO", queda, grupo, Operador, null, deltas);
         }
         if (await GuardarAsync() is { } choque) return choque;
         return Ok(new { grupo });
     }
 
-    private void Anotar(CafeCrudo c, string tipo, decimal queda, Guid grupo)
+    // ───────────── 24/12: dónde está ─────────────
+
+    public record MudarReq(int DesdeLugarId, string? Estante, decimal Bolsas);
+
+    /// <summary>Pasa bolsas de un lugar a otro. DesdeLugarId 0 = las sin ubicar; Estante vacío = quedan sin ubicar.</summary>
+    [HttpPost("{id:int}/mudar")]
+    public async Task<IActionResult> Mudar(int id, [FromBody] MudarReq req)
     {
-        var ahora = DateTime.UtcNow;
-        _db.CafeCrudoMovimientos.Add(new CafeCrudoMovimiento
-        { CrudoId = c.Id, Tipo = tipo, Antes = c.Bolsas, Despues = queda, Grupo = grupo, Usuario = Operador, CreatedAt = ahora });
-        c.Bolsas = queda;
-        c.UltimoMovimientoAt = ahora;
+        var c = await _db.CafeCrudos.FirstOrDefaultAsync(x => x.Id == id && x.IsActive);
+        if (c is null) return NotFound(new { error = "Ese crudo ya no existe" });
+        try
+        {
+            var hacia = string.IsNullOrWhiteSpace(req.Estante) ? null : await CrudoLugares.EstanteAsync(_db, req.Estante);
+            CrudoLugares.Mudar(_db, c, await CrudoLugares.DeAsync(_db, id), req.Bolsas, req.DesdeLugarId, hacia, Operador);
+        }
+        catch (CrudoLugares.ErrorCrudo ex) { return BadRequest(new { error = ex.Message }); }
+        return await GuardarAsync() ?? Ok(new { id });
+    }
+
+    /// <summary>La bolsita con su tono, para el plano y el 3D (sin login: la ve también el celu que entra con PIN; no dice nada más).</summary>
+    [HttpGet("bolsa/{tono}.svg")]
+    [AllowAnonymous]
+    public IActionResult BolsaSvg(string tono)
+    {
+        if (!CrudoLugares.Colores.TryGetValue(tono, out var k)) return NotFound();
+        Response.Headers.CacheControl = "public, max-age=604800";
+        return Content($"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 120 140\" width=\"120\" height=\"140\"><path d=\"M23 21Q15 8 8 13Q6 23 17 31Q8 76 14 123Q16 133 29 132Q60 137 91 132Q104 133 106 123Q112 76 103 31Q114 23 112 13Q105 8 97 21Q60 28 23 21Z\" fill=\"{k.Tela}\" stroke=\"{k.Borde}\" stroke-width=\"3\"/><path d=\"M19 30Q60 38 101 30\" fill=\"none\" stroke=\"#f7ecd5\" stroke-width=\"4\" stroke-dasharray=\"8 5\"/><g transform=\"translate(60 84) scale(1.7)\" fill=\"{k.Borde}\"><ellipse cx=\"-8\" rx=\"6\" ry=\"9\" transform=\"rotate(-25 -8 0)\"/><ellipse cx=\"8\" rx=\"6\" ry=\"9\" transform=\"rotate(25 8 0)\"/></g></svg>", "image/svg+xml");
+    }
+
+    // ───────────── 24/12: proveedor, comentarios y documentos ─────────────
+
+    /// <summary>"CURITIBA SOCIEDAD DE RESPONSABILIDAD LIMITADA" → "CURITIBA".</summary>
+    private static string? NombreCorto(string? n)
+        => n is null ? null : System.Text.RegularExpressions.Regex.Replace(n.Trim(), @"[\s,]+(SOCIEDAD (DE RESPONSABILIDAD LIMITADA|ANONIMA)|S\.? ?R\.? ?L\.?|S\.? ?A\.?)$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>Solo id y nombre (Depósito no ve deudas ni datos). Sin búsqueda: los que ya venden crudo, con Nipper y Curitiba de entrada.</summary>
+    [HttpGet("proveedores")]
+    public async Task<IActionResult> Proveedores([FromQuery] string? q)
+    {
+        var qy = _db.CafeProveedores.AsNoTracking().Where(p => p.IsActive);
+        var t = (q ?? "").Trim();
+        qy = t.Length == 0
+            ? qy.Where(p => p.Nombre.StartsWith("NIPPER") || p.Nombre.StartsWith("CURITIBA") || _db.CafeCrudos.Any(c => c.IsActive && c.ProveedorId == p.Id))
+            : qy.Where(p => p.Nombre.Contains(t));
+        var l = await qy.OrderBy(p => p.Nombre).Take(20).Select(p => new { p.Id, p.Nombre }).ToListAsync();
+        return Ok(l.Select(p => new { p.Id, Nombre = NombreCorto(p.Nombre) }));
+    }
+
+    public record ProveedorReq(int? ProveedorId);
+    [HttpPut("{id:int}/proveedor")]
+    public async Task<IActionResult> CambiarProveedor(int id, [FromBody] ProveedorReq req)
+    {
+        var c = await _db.CafeCrudos.FirstOrDefaultAsync(x => x.Id == id && x.IsActive);
+        if (c is null) return NotFound(new { error = "Ese crudo ya no existe" });
+        if (req.ProveedorId is { } pid && !await _db.CafeProveedores.AnyAsync(p => p.Id == pid && p.IsActive)) return BadRequest(new { error = "Ese proveedor no existe" });
+        c.ProveedorId = req.ProveedorId;
+        return await GuardarAsync() ?? Ok(new { id });
+    }
+
+    [HttpGet("{id:int}/ficha")]
+    public async Task<IActionResult> Ficha(int id) => Ok(new
+    {
+        comentarios = await _db.CafeCrudoComentarios.AsNoTracking().Where(x => x.CrudoId == id).OrderByDescending(x => x.Id)
+            .Select(x => new { x.Id, x.Texto, x.Usuario, Fecha = x.CreatedAt }).ToListAsync(),
+        archivos = await _db.CafeCrudoArchivos.AsNoTracking().Where(x => x.CrudoId == id).OrderByDescending(x => x.Id)
+            .Select(x => new { x.Id, x.Nombre, x.Tamano, x.Usuario, Fecha = x.CreatedAt }).ToListAsync(),
+    });
+
+    public record ComentarioReq(string? Texto);
+    [HttpPost("{id:int}/comentarios")]
+    public async Task<IActionResult> Comentar(int id, [FromBody] ComentarioReq req)
+    {
+        var t = (req.Texto ?? "").Trim();
+        if (t.Length == 0) return BadRequest(new { error = "Escribí el comentario" });
+        if (t.Length > 500) return BadRequest(new { error = "El comentario es muy largo (hasta 500 letras)" });
+        if (!await _db.CafeCrudos.AnyAsync(x => x.Id == id && x.IsActive)) return NotFound(new { error = "Ese crudo ya no existe" });
+        _db.CafeCrudoComentarios.Add(new CafeCrudoComentario { CrudoId = id, Texto = t, Usuario = Operador });
+        await _db.SaveChangesAsync();
+        return Ok(new { id });
+    }
+
+    [HttpDelete("comentarios/{cid:int}")]
+    public async Task<IActionResult> BorrarComentario(int cid)
+    {
+        var x = await _db.CafeCrudoComentarios.FirstOrDefaultAsync(x => x.Id == cid);
+        if (x is null) return NotFound(new { error = "Ese comentario ya no estaba" });
+        _db.CafeCrudoComentarios.Remove(x);
+        await _db.SaveChangesAsync();
+        await _audit.LogAsync("CafeCrudo", x.CrudoId.ToString(), "BORRAR COMENTARIO", $"{x.Usuario}: {x.Texto}");
+        return Ok(new { id = cid });
+    }
+
+    private const string DirArchivos = "/data/files/crudo";
+    private static readonly Dictionary<string, string> TiposArchivo = new()
+    {
+        [".pdf"] = "application/pdf", [".jpg"] = "image/jpeg", [".jpeg"] = "image/jpeg", [".png"] = "image/png", [".webp"] = "image/webp", [".heic"] = "image/heic",
+        [".doc"] = "application/msword", [".docx"] = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        [".xls"] = "application/vnd.ms-excel", [".xlsx"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    };
+
+    [HttpPost("{id:int}/archivos")]
+    [RequestSizeLimit(26 * 1024 * 1024)]
+    public async Task<IActionResult> Adjuntar(int id, IFormFile? file)
+    {
+        if (file is null || file.Length == 0) return BadRequest(new { error = "No llegó ningún archivo" });
+        if (file.Length > 25 * 1024 * 1024) return BadRequest(new { error = "El archivo es muy grande (máximo 25 MB)" });
+        var nombre = Path.GetFileName((file.FileName ?? "").Replace('\\', '/'));
+        var ext = Path.GetExtension(nombre).ToLowerInvariant();
+        if (!TiposArchivo.ContainsKey(ext)) return BadRequest(new { error = "Se puede adjuntar un PDF, una foto, un Word o un Excel" });
+        if (nombre.Length > 200) nombre = nombre[..(200 - ext.Length)] + ext;
+        if (!await _db.CafeCrudos.AnyAsync(x => x.Id == id && x.IsActive)) return NotFound(new { error = "Ese crudo ya no existe" });
+        Directory.CreateDirectory(DirArchivos);
+        var guardado = $"{Guid.NewGuid():N}{ext}";
+        await using (var fs = System.IO.File.Create(Path.Combine(DirArchivos, guardado))) await file.CopyToAsync(fs);
+        _db.CafeCrudoArchivos.Add(new CafeCrudoArchivo { CrudoId = id, Nombre = nombre, Archivo = guardado, Tamano = file.Length, Usuario = Operador });
+        await _db.SaveChangesAsync();
+        return Ok(new { id });
+    }
+
+    [HttpGet("archivos/{aid:int}")]
+    public async Task<IActionResult> VerArchivo(int aid)
+    {
+        var a = await _db.CafeCrudoArchivos.AsNoTracking().FirstOrDefaultAsync(x => x.Id == aid);
+        var ruta = a is null ? null : Path.Combine(DirArchivos, a.Archivo);
+        if (ruta is null || !System.IO.File.Exists(ruta)) return NotFound(new { error = "Ese archivo ya no está" });
+        var tipo = TiposArchivo[Path.GetExtension(a!.Archivo)];
+        Response.Headers.XContentTypeOptions = "nosniff";
+        // PDF y fotos se ven en el navegador; Word y Excel se bajan
+        if (tipo == "application/pdf" || (tipo.StartsWith("image/") && tipo != "image/heic")) return PhysicalFile(ruta, tipo);
+        return PhysicalFile(ruta, tipo, a.Nombre);
+    }
+
+    [HttpDelete("archivos/{aid:int}")]
+    public async Task<IActionResult> BorrarArchivo(int aid)
+    {
+        var a = await _db.CafeCrudoArchivos.FirstOrDefaultAsync(x => x.Id == aid);
+        if (a is null) return NotFound(new { error = "Ese archivo ya no estaba" });
+        _db.CafeCrudoArchivos.Remove(a);
+        await _db.SaveChangesAsync();
+        try { System.IO.File.Delete(Path.Combine(DirArchivos, a.Archivo)); } catch { }
+        await _audit.LogAsync("CafeCrudo", a.CrudoId.ToString(), "BORRAR ARCHIVO", a.Nombre);
+        return Ok(new { id = aid });
     }
 
     private async Task<IActionResult?> GuardarAsync()
@@ -169,7 +358,7 @@ public class CafeCrudoController : ControllerBase
         catch (DbUpdateConcurrencyException)
         { return Conflict(new { error = "Otra persona cargó bolsas recién. Fijate cuánto hay ahora y probá de nuevo." }); }
         catch (DbUpdateException ex) when (ex.InnerException is Microsoft.Data.SqlClient.SqlException { Number: 2601 or 2627 })
-        { return Conflict(new { error = "Ya existe un crudo con ese nombre" }); }
+        { return Conflict(new { error = ex.InnerException.Message.Contains("UX_CafeCrudoUbi") ? "Otra persona movió bolsas recién. Fijate cómo quedó y probá de nuevo." : "Ya existe un crudo con ese nombre" }); }
     }
 
     private static string Limpio(string? s) => string.Join(' ', (s ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));

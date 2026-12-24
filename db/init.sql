@@ -9973,3 +9973,56 @@ BEGIN
     CREATE INDEX IX_HEPendientes_EmpFecha ON HorasExtras_Pendientes(EmpleadoId, Fecha);
 END
 GO
+
+-- 24/12/2026: ficha de cada bolsa de crudo (proveedor, comentarios, documentos) y bolsas por estante del plano.
+-- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente.
+IF COL_LENGTH('Cafe_Crudos','ProveedorId') IS NULL
+    ALTER TABLE Cafe_Crudos ADD ProveedorId INT NULL CONSTRAINT FK_CafeCrudos_Proveedor REFERENCES Cafe_Proveedores(Id);
+GO
+IF COL_LENGTH('Cafe_Crudos','Version') IS NULL
+    ALTER TABLE Cafe_Crudos ADD Version ROWVERSION;
+GO
+IF COL_LENGTH('Cafe_CrudoMovimientos','Detalle') IS NULL
+    ALTER TABLE Cafe_CrudoMovimientos ADD Detalle NVARCHAR(300) NULL, Lugares NVARCHAR(MAX) NULL;
+GO
+IF OBJECT_ID('Cafe_CrudoUbicaciones','U') IS NULL
+BEGIN
+    CREATE TABLE Cafe_CrudoUbicaciones (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        CrudoId INT NOT NULL CONSTRAINT FK_CafeCrudoUbi_Crudo REFERENCES Cafe_Crudos(Id),
+        ElementoId INT NOT NULL CONSTRAINT FK_CafeCrudoUbi_Elemento REFERENCES Deposito_PlanoElementos(Id),
+        Cara INT NOT NULL,
+        Posicion INT NOT NULL,
+        Nivel INT NOT NULL,
+        Bolsas DECIMAL(9,2) NOT NULL CONSTRAINT CK_CafeCrudoUbi_Bolsas CHECK (Bolsas > 0)
+    );
+    CREATE UNIQUE INDEX UX_CafeCrudoUbi ON Cafe_CrudoUbicaciones(CrudoId, ElementoId, Cara, Posicion, Nivel);
+    CREATE INDEX IX_CafeCrudoUbi_Elemento ON Cafe_CrudoUbicaciones(ElementoId);
+END
+GO
+IF OBJECT_ID('Cafe_CrudoComentarios','U') IS NULL
+BEGIN
+    CREATE TABLE Cafe_CrudoComentarios (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        CrudoId INT NOT NULL CONSTRAINT FK_CafeCrudoCom_Crudo REFERENCES Cafe_Crudos(Id),
+        Texto NVARCHAR(500) NOT NULL,
+        Usuario NVARCHAR(100) NULL,
+        CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_CafeCrudoCom_Created DEFAULT SYSUTCDATETIME()
+    );
+    CREATE INDEX IX_CafeCrudoCom_Crudo ON Cafe_CrudoComentarios(CrudoId);
+END
+GO
+IF OBJECT_ID('Cafe_CrudoArchivos','U') IS NULL
+BEGIN
+    CREATE TABLE Cafe_CrudoArchivos (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        CrudoId INT NOT NULL CONSTRAINT FK_CafeCrudoArc_Crudo REFERENCES Cafe_Crudos(Id),
+        Nombre NVARCHAR(200) NOT NULL,
+        Archivo NVARCHAR(60) NOT NULL,
+        Tamano BIGINT NOT NULL,
+        Usuario NVARCHAR(100) NULL,
+        CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_CafeCrudoArc_Created DEFAULT SYSUTCDATETIME()
+    );
+    CREATE INDEX IX_CafeCrudoArc_Crudo ON Cafe_CrudoArchivos(CrudoId);
+END
+GO

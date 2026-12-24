@@ -275,7 +275,7 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
         }
 
         // 2026-11-28: llena una altura con el dibujo elegido (o las cajitas de siempre). Devuelve nada; marca data-niv.
-        function llenar(d, r, z, hz, niv, tipo, seed) {
+        function llenar(d, r, z, hz, niv, tipo, seed, cols) {   // cols: un color por bolsa de crudo que hay de verdad
             d.querySelectorAll(':scope > .p3-caja[data-niv="' + niv + '"]').forEach(x => x.remove());
             const put = (x, y, w, hh, alto, color, z2, cls) => { const c = caja(x, y, w, hh, alto, color, d, z2); c.dataset.niv = niv; if (cls) c.classList.add(cls); return c; };
             const ch = r.h * 0.72, y0 = (r.h - ch) / 2;
@@ -296,8 +296,11 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
                 const capas = Math.max(1, Math.min(5, Math.floor((hz - 4) / (0.22 * S)))), ac = Math.min((hz - 4) / capas, 0.26 * S);
                 for (let c = 0; c < capas; c++)
                     for (let j = 0; j < nb; j++) {
+                        const col = cols && cols.length ? cols[c * nb + j] : null;
+                        if (cols && cols.length && !col) return;
                         const corr = (azar(seed * 13 + c * 7 + j) - 0.5) * 4;
-                        const b = put(4 + j * wb + corr + 0.5, y0 - 3 + azar(c + j) * 2, wb - 1, ch + 5, ac * 1.12, '#d8c69e', z + 4 + c * ac, 'saco');
+                        const b = put(4 + j * wb + corr + 0.5, y0 - 3 + azar(c + j) * 2, wb - 1, ch + 5, ac * 1.12, col || '#d8c69e', z + 4 + c * ac, 'saco');
+                        if (col) continue;
                         const caras = b.children;
                         caras[0].style.background = YUTE_TAPA;
                         caras[1].style.background = YUTE_LADO; caras[2].style.background = YUTE_LADO;
@@ -491,7 +494,7 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
             niveles[0].dataset.niv = 1;
             const k = 2 + Math.floor(azar(e.id * 3) * 3), H = Math.max(14, (+e.alto || 0.6) * S);
             const dbp = dibujoDe(e, 1, null);
-            if (dbp && dbp.dibujo && dbp.dibujo !== 'cajas' && dbp.dibujo !== 'foto') llenar(d, r, 2, H, 1, dbp.dibujo, e.id);
+            if (dbp && dbp.dibujo && dbp.dibujo !== 'cajas' && dbp.dibujo !== 'foto') llenar(d, r, 2, H, 1, dbp.dibujo, e.id, dbp.colores);
             else for (let j = 0; j < k; j++) {
                 const cw = (r.w - 12) / k - 3, ch = r.h * (0.45 + azar(e.id + j) * 0.3);
                 caja(6 + j * (r.w - 12) / k, (r.h - ch) / 2, cw, ch, H * (0.6 + azar(j + e.id * 5) * 0.4), '#c9a26b', d, 2).dataset.niv = 1;
@@ -499,7 +502,7 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
             const top = div('p3-rcod', { width: r.w + 'px', height: r.h + 'px', transform: `translateZ(${H + 4}px)` }, d);
             top.textContent = cod;
             top.style.fontSize = Math.max(9, Math.min(18, r.h * 0.3, r.w / (cod.length * 0.62))) + 'px';
-            racks[e.codigo.toUpperCase()] = { e, r, H, N: 1, d, niveles, z0: 0, cod, piso: true, llenar: (niv, t) => llenar(d, r, 2, H, 1, t, e.id) };
+            racks[e.codigo.toUpperCase()] = { e, r, H, N: 1, d, niveles, z0: 0, cod, piso: true, llenar: (niv, t, cols) => llenar(d, r, 2, H, 1, t, e.id, cols) };
             porCalle['P' + (e.calle1 != null ? e.calle1 : '') + '-' + (e.nroFila || 1)] = e.codigo.toUpperCase();
             porCalle['P-' + (e.nroFila || 1)] = porCalle['P-' + (e.nroFila || 1)] || e.codigo.toUpperCase();
         }
@@ -526,7 +529,7 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
                 niveles[i].dataset.niv = i + 1;
                 const k = Math.floor(azar(e.id * 7 + i) * 3) + 1, hz = Math.min(30, gapNiv[i] - 8);
                 const db = dibujoDe(e, i + 1, null);
-                if (db && db.dibujo && db.dibujo !== 'cajas' && db.dibujo !== 'foto') { llenar(d, r, z + 2, Math.max(hz, gapNiv[i] - 4), i + 1, db.dibujo, e.id); continue; }
+                if (db && db.dibujo && db.dibujo !== 'cajas' && db.dibujo !== 'foto') { llenar(d, r, z + 2, Math.max(hz, gapNiv[i] - 4), i + 1, db.dibujo, e.id, db.colores); continue; }
                 for (let j = 0; j < k; j++) {
                     const ch = r.h * 0.7;
                     caja(6 + j * (r.w - 12) / k + azar(e.id + j) * 4, (r.h - ch) / 2, Math.min(r.w / 3.4, (r.w - 16) / k), ch, hz * (0.6 + azar(i + j + e.id) * 0.4), '#c9a26b', d, z + 2).dataset.niv = i + 1;
@@ -548,7 +551,7 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
             }
             racks[e.codigo.toUpperCase()] = { e, r, H, N, d, niveles, z0, cod: top.textContent, est: e.forma === 'estanteria', dir,
                 zNiv, gapNiv,
-                llenar: (niv, t) => llenar(d, r, zNiv[niv - 1] + 2, t && t !== 'cajas' && t !== 'foto' ? Math.max(Math.min(30, gapNiv[niv - 1] - 8), gapNiv[niv - 1] - 4) : Math.min(30, gapNiv[niv - 1] - 8), niv, t, e.id) };
+                llenar: (niv, t, cols) => llenar(d, r, zNiv[niv - 1] + 2, t && t !== 'cajas' && t !== 'foto' ? Math.max(Math.min(30, gapNiv[niv - 1] - 8), gapNiv[niv - 1] - 4) : Math.min(30, gapNiv[niv - 1] - 8), niv, t, e.id, cols) };
             if (e.calle1 != null && e.nro1 != null) porCalle[e.calle1 + '-' + e.nro1] = e.codigo.toUpperCase();
             if (e.calle2 != null && e.nro2 != null) porCalle[e.calle2 + '-' + e.nro2] = e.codigo.toUpperCase();
             if (e.fila != null && e.nroFila != null) porCalle['F' + e.fila + '-' + e.nroFila] = e.codigo.toUpperCase();
@@ -794,7 +797,7 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
                         ${x.dibujo ? `<input data-dtexto="${esc(x.codigo)}" placeholder="texto, ej. Café crudo de importación" value="${esc(x.dibujoTexto || '')}" style="margin-top:0" />` : ''}` : ''}
                     <div class="ft">${x.foto ? `<img src="${esc(x.foto)}" data-grande="${esc(x.foto)}" title="Ver grande" />` : ''}
                       ${d.editar ? `<label>${x.foto ? '📷 Cambiar foto' : '📷 Agregar foto'}<input type="file" accept="image/*" data-foto="${esc(x.codigo)}" hidden /></label>${x.foto ? `<label data-sinfoto="${esc(x.codigo)}">Sacar foto</label>` : ''}` : ''}</div>
-                    ${x.productos.length ? x.productos.map(p => `<div class="pr">${p.foto ? `<img class="fp" src="${esc(p.foto)}" data-grande="${esc(p.foto)}" loading="lazy" title="Ver grande" alt="" />` : '<span class="fp0" title="Sin foto">📦</span>'}<div><b>${esc(p.nombre)}</b>${p.cantidad ? ' · ' + esc(p.cantidad) : ''}<div class="k">${esc([p.sku, 'stock ' + (p.stock ?? 0)].filter(Boolean).join(' · '))}</div></div>${d.editar ? `<button class="x" data-sacar="${p.id}" title="Sacar de este estante">✕</button>` : ''}</div>`).join('')
+                    ${x.productos.length ? x.productos.map(p => `<div class="pr">${p.foto ? `<img class="fp" src="${esc(p.foto)}" data-grande="${esc(p.foto)}" loading="lazy" title="Ver grande" alt="" />` : '<span class="fp0" title="Sin foto">📦</span>'}<div><b>${esc(p.nombre)}</b>${p.cantidad ? ' · ' + esc(p.cantidad) : ''}<div class="k">${esc((p.productoId < 0 ? [] : [p.sku, 'stock ' + (p.stock ?? 0)]).filter(Boolean).join(' · '))}</div></div>${d.editar ? `<button class="x" data-sacar="${p.id}" title="Sacar de este estante">✕</button>` : ''}</div>`).join('')
                                          : '<div class="vac">Vacío</div>'}
                     ${d.editar ? `<input type="search" data-cod="${esc(x.codigo)}" placeholder="+ Agregar un producto acá (nombre o SKU)" autocomplete="off" /><div class="rs"></div>` : ''}
                   </div>`).join('');
@@ -806,11 +809,11 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
             // 2026-11-28: el dibujo nuevo se ve enseguida en el 3D
             if (dat) {
                 k.e.dibujos = (dat.estantes || []).filter(x => x.dibujo || x.foto)
-                    .map(x => ({ cara: x.cara, posicion: x.posicion, nivel: x.nivel, dibujo: x.dibujo, cant: x.dibujoCant, texto: x.dibujoTexto, foto: x.foto }));
+                    .map(x => ({ cara: x.cara, posicion: x.posicion, nivel: x.nivel, dibujo: x.dibujo, cant: x.dibujoCant, texto: x.dibujoTexto, foto: x.foto, colores: x.colores }));
                 if (panelDe && panelDe.k === k && k.llenar) {
                     const cara = frenteDe && frenteDe.k === k ? frenteDe.cara : null;
                     const db = (k.e.dibujos || []).filter(x => x.nivel === panelDe.niv && (cara == null || x.cara === cara)).find(x => x.dibujo) || null;
-                    k.llenar(panelDe.niv, db ? db.dibujo : null);
+                    k.llenar(panelDe.niv, db ? db.dibujo : null, db ? db.colores : null);
                 }
             }
             await pintarEstante();
@@ -828,7 +831,7 @@ ${CAPAS.map(c => `.p3-mundo.sin-${c[0]} [data-capa="${c[0]}"] { display: none !i
                     const r = await fetch('/api/deposito/plano/buscar?q=' + encodeURIComponent(q), { credentials: 'same-origin' });
                     if (yo !== nroEst || !r.ok) return;
                     const l = await r.json();
-                    rs.innerHTML = l.slice(0, 12).map(p => `<div data-pid="${p.productoId}"><b>${esc(p.nombre)}</b><br /><span>${esc([p.sku, 'stock ' + (p.stock ?? 0), p.lugares.length ? 'ya en ' + p.lugares.map(x => x.codigo).join(', ') : null].filter(Boolean).join(' · '))}</span></div>`).join('')
+                    rs.innerHTML = l.slice(0, 12).map(p => `<div data-pid="${p.productoId}"><b>${esc(p.nombre)}</b><br /><span>${esc([p.sku, p.productoId < 0 ? 'hay ' + p.bolsas + ' bolsas' : 'stock ' + (p.stock ?? 0), p.lugares.length ? 'ya en ' + p.lugares.map(x => x.codigo).join(', ') : null].filter(Boolean).join(' · '))}</span></div>`).join('')
                         || '<div style="cursor:default"><span>No encontré nada.</span></div>';
                 } catch { }
             }, 300);

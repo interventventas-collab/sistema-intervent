@@ -316,6 +316,9 @@ public class UbicarItemDto
     public int? Stock { get; set; }
     public string? Foto { get; set; }
     public string? LugarViejo { get; set; }
+    public decimal? Bolsas { get; set; }      // 24/12: café crudo (id negativo)
+    public decimal? SinUbicar { get; set; }
+    public string? Cuantas { get; set; }      // las que se guardan en el lugar elegido
     public List<UbicarLugarDto> Lugares { get; set; } = new();
 }
 
@@ -360,6 +363,8 @@ public class UbicarProductoDto
     public int? Stock { get; set; }
     public string? Foto { get; set; }
     public string? PlantaVieja { get; set; }
+    public decimal? Bolsas { get; set; }      // 24/12: café crudo (id negativo)
+    public decimal? SinUbicar { get; set; }
     public List<UbicarLugarDto> Lugares { get; set; } = new();
 }
 

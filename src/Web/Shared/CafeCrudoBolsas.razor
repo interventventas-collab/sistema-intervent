@@ -27,6 +27,12 @@
     .cb-cant button.on { background:var(--cafe); border-color:var(--cafe); color:#fff; }
     .cb-cant button:disabled { opacity:.35; cursor:default; }
     .cb-cant input { width:78px; }
+    .cb-op { font-size:15px; font-weight:600; padding:10px 14px; border-radius:12px; border:1px solid var(--linea); background:#fff; color:var(--cafe); cursor:pointer; }
+    .cb-op.on { background:var(--cafe); border-color:var(--cafe); color:#fff; }
+    .cb-de { flex-basis:100%; }
+    .cb-de > div:first-child { font-size:15px; font-weight:700; margin-bottom:6px; }
+    .cb-abre { display:block; width:100%; border:0; background:none; padding:0; color:inherit; font:inherit; cursor:pointer; }
+    .cb-dato { font-size:13px; color:var(--cafe); line-height:1.5; overflow-wrap:anywhere; }
     .cb-cant input.mal { border-color:var(--rojo); color:var(--rojo); }
     .cb-link { border:0; background:none; padding:4px; font-size:15px; font-weight:600; color:var(--cafe); text-decoration:underline; cursor:pointer; }
     .cb-otros { display:flex; gap:8px; flex-wrap:wrap; }
@@ -80,9 +86,15 @@ else
             var cc = c;
             <div @key="c.Id" class="tv-card cb-card @(c.Bolsas <= 0 ? "vacia" : c.Bolsas <= 2 ? "baja" : "")">
                 <button class="cb-edit" @onclick="() => Editar(cc)" aria-label="@($"Editar {c.Nombre}")">editar</button>
-                @Bolsa(c.Nombre, c.KgBolsa, c.Bolsas <= 0, c.Tono)
-                <div class="kg">@N(c.Bolsas) <small>@(c.Bolsas == 1 ? "bolsa" : "bolsas")</small></div>
-                <div class="meta">@N(c.Bolsas * c.KgBolsa) kg</div>
+                <button class="cb-abre" @onclick="() => fichaId = cc.Id" aria-label="@($"Ver ficha de {c.Nombre}")">
+                    @Bolsa(c.Nombre, c.KgBolsa, c.Bolsas <= 0, c.Tono)
+                    <div class="kg">@N(c.Bolsas) <small>@(c.Bolsas == 1 ? "bolsa" : "bolsas")</small></div>
+                    <div class="meta">@N(c.Bolsas * c.KgBolsa) kg</div>
+                    <div class="cb-dato" style="margin-top:6px;@(c.Proveedor is null ? "color:var(--gris)" : "")">@(c.Proveedor ?? "sin proveedor")</div>
+                    @if (c.Lugares.Count > 0) { <div class="cb-dato">📍 @foreach (var r in c.Lugares.Select(l => RackDe(l.Codigo)).Distinct()) { <b style="white-space:nowrap;margin-right:8px">@r</b><wbr /> }</div> }
+                    @if (c.Archivos + c.Comentarios > 0) { <div class="cb-dato">@string.Join(" · ", new[] { c.Archivos > 0 ? $"📎 {c.Archivos}" : null, c.Comentarios > 0 ? $"💬 {c.Comentarios}" : null }.Where(x => x is not null))</div> }
+                </button>
+                <span style="flex:1"></span>
                 <div class="cb-dos">
                     <button class="baja" disabled="@(c.Bolsas <= 0)" @onclick="() => AbrirMover(Tueste, cc)" aria-label="@($"Tosté {c.Nombre}")">− Tosté</button>
                     <button @onclick="() => AbrirMover(Compra, cc)" aria-label="@($"Compré {c.Nombre}")">+ Compré</button>
@@ -90,6 +102,11 @@ else
             </div>
         }
     </div>
+}
+
+@if (crudos?.FirstOrDefault(c => c.Id == fichaId) is { } fc)
+{
+    <CafeCrudoFicha @key="fc.Id" C="fc" OnCambio="Cargar" OnCerrar="() => fichaId = null" />
 }
 
 @if (hecho is { } h)
@@ -125,6 +142,22 @@ else
                         <input class="@(Problema(l, c) is null ? "" : "mal")" inputmode="decimal" placeholder="otra" aria-label="@($"Bolsas de {c.Nombre}")" @bind="ll.Txt" @bind:event="oninput" />
                     </div>
                     <div class="queda">quedan<b>@(q is null || Problema(l, c) is not null ? "–" : N(tipo == Tueste ? c.Bolsas - q.Value : c.Bolsas + q.Value))</b></div>
+                    @if (tipo == Compra)
+                    {
+                        <div class="cb-de"><div>¿Dónde las guardás?</div><CafeCrudoDestino Codigos="c.Lugares.Select(x => x.Codigo)" ConSinUbicar="true" @bind-Valor="ll.Estante" /></div>
+                    }
+                    else if (Origenes(c) is { Count: > 1 } deDonde)
+                    {
+                        <div class="cb-de"><div>¿De dónde las sacaste?</div>
+                            <div class="cb-otros">
+                                @foreach (var o in deDonde)
+                                {
+                                    var oo = o;
+                                    <button class="cb-op @(l.LugarId == o.Id ? "on" : "")" @onclick="() => { ll.LugarId = oo.Id; mError = null; }">@o.Texto · hay @N(o.Hay)</button>
+                                }
+                            </div>
+                        </div>
+                    }
                 </div>
             }
             <div style="padding:14px 0">
@@ -200,11 +233,12 @@ else
                         var p = g.First();
                         <tr>
                             <td style="white-space:nowrap;color:var(--gris)">@p.Fecha.AddHours(-3).ToString("dd/MM HH:mm")<br />@p.Usuario</td>
-                            <td><b>@(p.Tipo == Compra ? "Compré" : p.Tipo == Tueste ? "Tosté" : p.Tipo == "DESHECHO" ? "Deshecho" : "Corrección")</b></td>
+                            <td><b>@(p.Tipo == Compra ? "Compré" : p.Tipo == Tueste ? "Tosté" : p.Tipo == "DESHECHO" ? "Deshecho" : p.Tipo == "MUDANZA" ? "Cambio de lugar" : "Corrección")</b></td>
                             <td>
                                 @foreach (var m in g)
                                 {
-                                    <div>@m.Crudo: @(m.Despues > m.Antes ? "+" : "−")@N(Math.Abs(m.Despues - m.Antes)) <span style="color:var(--gris)">(@N(m.Antes) → @N(m.Despues))</span></div>
+                                    @if (m.Tipo == "MUDANZA") { <div>@m.Crudo: @m.Detalle</div> }
+                                    else { <div>@m.Crudo: @(m.Despues > m.Antes ? "+" : "−")@N(Math.Abs(m.Despues - m.Antes)) <span style="color:var(--gris)">(@N(m.Antes) → @N(m.Despues))@(m.Detalle is null ? "" : " " + m.Detalle)</span></div> }
                                 }
                             </td>
                         </tr>
@@ -227,7 +261,24 @@ else
     private static readonly decimal[] RapidasTueste = { 0.5m, 1, 2, 3, 4, 5 }, RapidasCompra = { 1, 2, 3, 5, 10, 20 };
 
     /// <summary>Un renglón de la ventana Tosté / Compré.</summary>
-    private sealed class Linea { public int Id; public string Txt { get; set; } = ""; }
+    private sealed class Linea { public int Id; public string Txt { get; set; } = ""; public int? LugarId; public string? Estante { get; set; } }
+
+    /// <summary>Los lugares donde hay bolsas (0 = sin ubicar).</summary>
+    private static List<(int Id, string Texto, decimal Hay)> Origenes(ApiClient.CafeCrudoDto c)
+    {
+        var l = c.Lugares.Select(x => (x.Id, x.Codigo, x.Bolsas)).ToList();
+        if (c.SinUbicar > 0) l.Add((0, "Sin ubicar", c.SinUbicar));
+        return l;
+    }
+    /// <summary>De dónde salen: lo que eligió o, si hay un solo lugar, ese.</summary>
+    private static (int Id, string Texto, decimal Hay)? Origen(Linea l, ApiClient.CafeCrudoDto c)
+    {
+        var os = Origenes(c);
+        return os.Count == 1 ? os[0] : os.Where(o => o.Id == l.LugarId).Select(o => ((int, string, decimal)?)o).FirstOrDefault();
+    }
+    /// <summary>"C1-F1-R5-A1" → "C1-F1-R5".</summary>
+    private static string RackDe(string cod) => System.Text.RegularExpressions.Regex.Replace(cod, @"-A\d+$", "");
+    private int? fichaId;
     private List<Linea>? lineas;    // null = ventana cerrada
     private string tipo = Tueste;
     private bool sumarOtro;
@@ -256,11 +307,11 @@ else
         lineas = new() { new Linea { Id = c.Id } };
     }
 
-    private static string N(decimal d) => d.ToString("#,0.##", Ar);
+    internal static string N(decimal d) => d.ToString("#,0.##", Ar);
     private static string Bol(decimal b) => N(b) + (b == 1 ? " bolsa" : " bolsas");
 
     /// <summary>Punto o coma como decimal. Null = no es un número.</summary>
-    private static decimal? Num(string? s)
+    internal static decimal? Num(string? s)
         => decimal.TryParse((s ?? "").Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var v) ? v : null;
 
     /// <summary>0 si está vacío, null si lo escrito no es un número.</summary>
@@ -271,6 +322,7 @@ else
         => Cant(l) is not { } q || !EsMedia(q) ? $"{c.Nombre}: poné bolsas enteras o con media (3 o 3,5)"
          : q > 2000 ? $"{c.Nombre}: son demasiadas bolsas, revisá el número"
          : tipo == Tueste && q > c.Bolsas ? $"{c.Nombre}: no alcanza, hay {Bol(c.Bolsas)}"
+         : tipo == Tueste && Origen(l, c) is { } o && q > o.Hay ? $"{c.Nombre}: en {o.Texto} hay {Bol(o.Hay)}. Si sacaste de dos lugares, cargalo en dos veces"
          : null;
 
     private string? ErrorCarga()
@@ -279,7 +331,10 @@ else
     private async Task Guardar()
     {
         if (guardando || crudos is null || lineas is null || ErrorCarga() is not null) return;
-        var items = lineas.Where(l => Cant(l) is > 0).Select(l => new ApiClient.CafeCrudoItem(l.Id, Cant(l)!.Value)).ToList();
+        foreach (var l in lineas.Where(l => tipo == Tueste && Cant(l) is > 0))
+            if (crudos.FirstOrDefault(x => x.Id == l.Id) is { } c && Origen(l, c) is null) { mError = $"{c.Nombre}: elegí de dónde las sacaste."; return; }
+        var items = lineas.Where(l => Cant(l) is > 0).Select(l => new ApiClient.CafeCrudoItem(l.Id, Cant(l)!.Value,
+            tipo == Tueste ? Origen(l, crudos.First(c => c.Id == l.Id))?.Id : null, tipo == Compra ? l.Estante : null)).ToList();
         if (items.Count == 0) return;
         guardando = true; mError = null;
         try
@@ -405,7 +460,7 @@ else
     }
 
     /// <summary>Bolsa de arpillera con trama, costura, orejas y el sello (granos + nombre + kilos). Vacía = tirada en el piso.</summary>
-    private static MarkupString Bolsa(string nombre, decimal kg, bool vacia, string? tono)
+    internal static MarkupString Bolsa(string nombre, decimal kg, bool vacia, string? tono)
     {
         var t0 = De(tono);
         string T(double y, double s, string t)

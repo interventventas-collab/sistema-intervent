@@ -82,17 +82,23 @@
                 }
             </span>
             <span class="ee-fila">
+                @if (SoloElegir) { <button type="button" class="ee-btn" disabled="@(Codigo is null)" @onclick="() => OnElegido.InvokeAsync(Codigo)">@(Codigo is null ? "Elegí la altura" : $"Va en {Codigo}")</button> }
+                else {
                 <input class="ee-in" @bind="cantidad" @bind:event="oninput" maxlength="50" placeholder="Cantidad (opcional)" />
                 <button type="button" class="ee-btn" disabled="@(Codigo is null || guardando)" @onclick="Guardar">
                     @(guardando ? "Guardando…" : Codigo is null ? (cara is null ? "Elegí el lado" : (rack.Posiciones ?? 1) > 1 ? "Elegí altura y lugar" : "Elegí la altura") : $"Guardar en {Codigo}")
                 </button>
+                }
             </span>
         }
     }
 </span>
 
 @code {
-    [Parameter, EditorRequired] public int ProductoId { get; set; }
+    [Parameter] public int ProductoId { get; set; }
+    /// <summary>24/12: no guarda nada, solo avisa el código elegido por OnElegido (bolsas de crudo).</summary>
+    [Parameter] public bool SoloElegir { get; set; }
+    [Parameter] public EventCallback<string?> OnElegido { get; set; }
     /// <summary>Si viene (PB / P1), los racks de esa planta salen primero.</summary>
     [Parameter] public string? Planta { get; set; }
     /// <summary>Avisa al padre el código del estante donde quedó (ej. "H-1-2") y la planta del rack.</summary>

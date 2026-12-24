@@ -78,7 +78,7 @@
                     <span class="ed-foto0">📦</span>
                 }
                 <div>
-                    <b>@p.Nombre</b> <span class="ed-sku">@p.Sku</span> <span class="ed-gris">· stock @(p.Stock ?? 0)</span>
+                    <b>@p.Nombre</b> @if (p.ProductoId > 0) { <span class="ed-sku">@p.Sku</span> <span class="ed-gris">· @p.StockTxt</span> }
                     @if (!string.IsNullOrWhiteSpace(p.Cantidad)) { <div>@p.Cantidad</div> }
                     @if (!string.IsNullOrWhiteSpace(p.Nota)) { <div class="ed-gris">@p.Nota</div> }
                 </div>

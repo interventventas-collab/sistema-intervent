@@ -86,6 +86,8 @@
     .pd-ub-go { width: 100%; margin-top: 8px; border: none; border-radius: 8px; padding: 10px; background: #2563eb; color: #fff; font-weight: 800; font-size: .9rem; cursor: pointer; }
     .pd-ub-go:disabled { background: #cbd5e1; cursor: default; }
     .pd-ub-mini { background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 7px 9px; color: #1e3a8a; font-weight: 700; font-size: .8rem; }
+    .pd-bolsas { display:flex; flex-wrap:wrap-reverse; gap:2px; margin:3px 0; }
+    .pd-bolsas i { flex:0 0 26px; height:9px; border-radius:4px; border:1px solid rgba(0,0,0,.35); }
     .pd-ub-mov { display: flex; gap: 6px; align-items: center; font-size: .78rem; margin-top: 6px; color: #374151; }
     .pd-ub-tip { margin-top: 8px; color: #1e3a8a; }
     .pd-ub-rkt { font-weight: 800; margin: 10px 0 4px; font-size: .92rem; }
@@ -616,12 +618,12 @@
                                         @if (!string.IsNullOrEmpty(p.Foto)) { <img src="@p.Foto" alt="" loading="lazy" /> } else { <span class="f0">📦</span> }
                                         <div class="tx">
                                             <b>@p.Nombre</b>
-                                            <div class="pd-g">@p.Sku@(p.Marca is null ? "" : " · " + p.Marca) · stock @(p.Stock?.ToString() ?? "—")</div>
+                                            <div class="pd-g">@if (p.ProductoId < 0) { @TxtBolsas(p.Bolsas, p.SinUbicar) } else { <text>@p.Sku@(p.Marca is null ? "" : " · " + p.Marca) · stock @(p.Stock?.ToString() ?? "—")</text> }</div>
                                             @if (p.Lugares.Count > 0)
                                             {
                                                 <div class="lug">📍 @string.Join(", ", p.Lugares.Select(l => l.Codigo))</div>
                                             }
-                                            else
+                                            else if (p.ProductoId > 0)
                                             {
                                                 <div class="pd-g">Sin lugar · @(p.PlantaVieja == "P1" ? "estaba arriba" : p.PlantaVieja == "PB" ? "estaba abajo" : "sin pista")
                                                     <button class="pd-ub-pl" title="Corregir la pista de planta" @onclick:stopPropagation="true" @onclick="() => CambiarPista(pp)">@(p.PlantaVieja == "P1" ? "Es de abajo" : "Es de arriba")</button>
@@ -636,9 +638,13 @@
                         else
                         {
                             <div class="pd-ub-mini">@string.Join(" · ", llevar.Select(i => i.Nombre))</div>
-                            @if (llevar.Any(i => i.Lugares.Count > 0))
+                            @foreach (var ic in llevar.Where(i => i.ProductoId < 0))
                             {
-                                <label class="pd-ub-mov"><input type="checkbox" @bind="llevarMover" /> Sacarlos de donde están hoy (@string.Join(", ", llevar.SelectMany(i => i.Lugares).Select(l => l.Codigo).Distinct().Take(4)))</label>
+                                <label class="pd-ub-mov">@ic.Nombre: guardar <input style="width:64px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px;text-align:center;font:inherit" inputmode="decimal" aria-label="@($"Bolsas de {ic.Nombre}")" @bind="ic.Cuantas" @bind:event="oninput" /> bolsas <span class="pd-g">(@TxtBolsas(ic.Bolsas, ic.SinUbicar))</span></label>
+                            }
+                            @if (llevar.Any(i => i.ProductoId > 0 && i.Lugares.Count > 0))
+                            {
+                                <label class="pd-ub-mov"><input type="checkbox" @bind="llevarMover" /> Sacarlos de donde están hoy (@string.Join(", ", llevar.Where(i => i.ProductoId > 0).SelectMany(i => i.Lugares).Select(l => l.Codigo).Distinct().Take(4)))</label>
                             }
                             @if (llevarPiso is { } lpz)
                             {
@@ -1447,7 +1453,12 @@
                                 var hit = string.Equals(cod, celdaSel, StringComparison.OrdinalIgnoreCase);
                                 <button class="pd-cel @(hit ? "hit" : "")" style="@(n == 0 ? "border-style:dashed" : "")" title="@(est?.Desglose ?? ApiClient.DesgloseEstante(cod))" @onclick="@(() => ElegirCelda(cod))">
                                     <span class="pd-cod">@cod</span>@if (!string.IsNullOrWhiteSpace(est?.Nota)) { <span title="@est!.Nota"> 📝</span> }<br />
-                                    @if (est?.Dibujo is not null)
+                                    @if (est?.Colores is { Count: > 0 } cols12)
+                                    {
+                                        @* 24/12: las bolsas de crudo que hay de verdad, con su tono *@
+                                        <span class="pd-bolsas" aria-hidden="true">@foreach (var cb in cols12) { <i style="background:@cb"></i> }</span>
+                                    }
+                                    else if (est?.Dibujo is not null)
                                     {
                                         @* 2026-11-28: lo que se ve acá aunque no tenga stock *@
                                         <span style="color:#92400e">@(DibujosEstante.FirstOrDefault(x => x.Item1 == est.Dibujo).Item2)@(est.DibujoCant is int dc ? $" · {dc}" : "")@(string.IsNullOrWhiteSpace(est.DibujoTexto) ? "" : " · " + est.DibujoTexto)</span><br />
@@ -1464,7 +1475,7 @@
                                             var buscado = productoBuscado == pr.ProductoId;
                                             <span>@if (buscado) { <b>@pr.Nombre</b> } else { @pr.Nombre }@if (!string.IsNullOrWhiteSpace(pr.Cantidad)) { <span class="pd-g"> · @pr.Cantidad</span> }</span><br />
                                             @* 2026-11-27: SKU y stock a la vista *@
-                                            <span class="pd-g pd-skustk">@(string.IsNullOrWhiteSpace(pr.Sku) ? "" : pr.Sku + " · ")stock @(pr.Stock ?? 0)</span><br />
+                                            <span class="pd-g pd-skustk">@(pr.ProductoId < 0 || string.IsNullOrWhiteSpace(pr.Sku) ? "" : pr.Sku + " · ")@pr.StockTxt</span><br />
                                         }
                                         @if (est.Productos.Count > 3)
                                         {
@@ -1552,7 +1563,7 @@
                                         <span class="pd-fp0" title="Sin foto">📦</span>
                                     }
                                     <div>
-                                        <b>@pr.Nombre</b> <span class="pd-sku">@pr.Sku</span> <span class="pd-g">· stock @(pr.Stock ?? 0)</span>
+                                        <b>@pr.Nombre</b> @if (pr.ProductoId > 0) { <span class="pd-sku">@pr.Sku</span> <span class="pd-g">· @pr.StockTxt</span> }
                                         @if (!string.IsNullOrWhiteSpace(pr.Cantidad)) { <span> · @pr.Cantidad</span> }
                                         @if (!string.IsNullOrWhiteSpace(pr.Nota)) { <div class="pd-g">@pr.Nota</div> }
                                         @if (pr.At is not null || !string.IsNullOrWhiteSpace(pr.Por))
@@ -2233,7 +2244,7 @@
                 var est = rack.Estantes.FirstOrDefault(x => string.Equals(x.Codigo, celdaSel, StringComparison.OrdinalIgnoreCase));
                 var pl = rack.Elemento.Planta ?? planta;
                 if (est is not null && est.Productos.Count > 0)
-                    items.AddRange(est.Productos.Select(a => (object)new { id = (int?)null, sku = a.Sku, n = a.Nombre, c = $"stock {a.Stock ?? 0}", est = est.Codigo, planta = pl }));
+                    items.AddRange(est.Productos.Select(a => (object)new { id = (int?)null, sku = a.Sku, n = a.Nombre, c = a.ProductoId < 0 ? a.Cantidad : a.StockTxt, est = est.Codigo, planta = pl }));
                 else
                     items.Add(new { id = (int?)null, sku = (string?)null, n = "Estante " + celdaSel, c = (string?)null, est = celdaSel, planta = pl });
                 inicio = celdaSel;
@@ -2264,7 +2275,7 @@
     private List<long> meliNums = new();
 
     private static List<int> Ids(string? q) => (q ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-        .Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n > 0).Distinct().ToList();
+        .Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n != 0).Distinct().ToList();   // negativo = café crudo
 
     private string ColorDe(int g) => grupos.Count == 1 ? ColoresGrupo[0] : ColoresGrupo[g % ColoresGrupo.Length];
 
@@ -2516,11 +2527,21 @@
 
     private void EmpezarLlevar()
     {
-        llevar = grupos.SelectMany(g => g.Items).Where(i => i.ProductoId > 0).DistinctBy(i => i.ProductoId).ToList();
+        llevar = grupos.SelectMany(g => g.Items).Where(i => i.ProductoId != 0).DistinctBy(i => i.ProductoId).ToList();
+        PonerCuantas();
         llevarRack = null; llevarPiso = null; llevarCara = null; llevarPos = 1; llevarCod = null; llevarRackDet = null;
         llevarMover = true;
         rack = null; celdaSel = null; cartel = null; pinBusca = null; infoSel = null;
     }
+
+    /// <summary>24/12: del crudo propone las bolsas sin ubicar (o todas, si ya estaban en racks).</summary>
+    private void PonerCuantas()
+    {
+        foreach (var i in llevar.Where(i => i.ProductoId < 0))
+            i.Cuantas = (i.SinUbicar > 0 ? i.SinUbicar : i.Bolsas)?.ToString("0.##", new System.Globalization.CultureInfo("es-AR"));
+    }
+    private static string TxtBolsas(decimal? hay, decimal? sin)
+        => $"hay {Web.Shared.CafeCrudoBolsas.N(hay ?? 0)} {(hay == 1 ? "bolsa" : "bolsas")}" + (sin > 0 ? $" · {Web.Shared.CafeCrudoBolsas.N(sin.Value)} sin ubicar" : "");
 
     private void LlevarMarcados() => EmpezarLlevar();
 
@@ -2608,7 +2629,8 @@
 
     private void EmpezarUbicar()
     {
-        llevar = ubSel.Values.Select(p => new UbicarItemDto { ProductoId = p.ProductoId, Sku = p.Sku, Nombre = p.Nombre, Stock = p.Stock, Foto = p.Foto, Lugares = p.Lugares }).ToList();
+        llevar = ubSel.Values.Select(p => new UbicarItemDto { ProductoId = p.ProductoId, Sku = p.Sku, Nombre = p.Nombre, Stock = p.Stock, Foto = p.Foto, Lugares = p.Lugares, Bolsas = p.Bolsas, SinUbicar = p.SinUbicar }).ToList();
+        PonerCuantas();
         llevarRack = null; llevarPiso = null; llevarCara = null; llevarPos = 1; llevarCod = null; llevarRackDet = null;
         llevarMover = true;
         rack = null; celdaSel = null; cartel = null; pinBusca = null; infoSel = null;
@@ -2682,12 +2704,13 @@
         var ok = 0; var errores = new List<string>();
         foreach (var it in llevar.ToList())
         {
-            try { await Api.GuardarProductoEnEstanteAsync(cod, it.ProductoId, null, null, llevarMover && it.Lugares.Count > 0); ok++; }
+            try { await Api.GuardarProductoEnEstanteAsync(cod, it.ProductoId, it.ProductoId < 0 ? it.Cuantas : null, null, llevarMover && it.Lugares.Count > 0); ok++; }
             catch (Exception ex) { errores.Add($"{it.Nombre}: {ex.Message}"); }
         }
         guardandoLlevar = false;
         if (ok > 0) ToastService.Success(ok == 1 ? $"Guardado en {cod}" : $"Guardados {ok} en {cod}");
         foreach (var er in errores.Take(3)) ToastService.Error(er);
+        if (ok == 0 && llevar.Any(i => i.ProductoId < 0)) { StateHasChanged(); return; }   // corrige la cantidad sin empezar de nuevo
         var ids = llevar.Select(i => i.ProductoId).ToList();
         CancelarLlevar();
         foreach (var id in ids) ProductoAcomodado(id);
