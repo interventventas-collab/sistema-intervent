@@ -283,6 +283,7 @@ public class CafeCrudoController : ControllerBase
                 _db.CafeCrudos.Add(c = new CafeCrudo { Elaborado = true, Nombre = crudo.Nombre, KgBolsa = req.KgBolsa, Tono = crudo.Tono, ProveedorId = e.ProveedorId });
                 if (await GuardarAsync() is { } ch) return ch;   // hace falta el Id para el estante
             }
+            if (!c.IsActive) c.Tono = crudo.Tono;   // estaba quitada: vuelve con el color que tiene hoy su crudo
             c.IsActive = true;
             var deltas = new List<CrudoLugares.Delta>();
             if (estante is not null) CrudoLugares.Cambiar(_db, c, await CrudoLugares.DeAsync(_db, c.Id), estante, req.Bolsas, deltas);
@@ -295,6 +296,65 @@ public class CafeCrudoController : ControllerBase
         }
         catch (CrudoLugares.ErrorCrudo ex) { return BadRequest(new { error = ex.Message }); }
         return await GuardarAsync() ?? Ok(new { grupo });
+    }
+
+    /// <summary>CrudoId: qué café de los crudos es; null = otro, que se escribe en Nombre.
+    /// BajanCrudo: cuántas bolsas de ese crudo se descuentan (null = ninguna) y LugarId de dónde salen, igual que en Tosté.</summary>
+    public record CargarElaboradoReq(int? CrudoId, string? Nombre, decimal Bolsas, decimal KgBolsa, string? Estante, decimal? BajanCrudo, int? LugarId);
+
+    /// <summary>"Cargar elaborado": café que ya está elaborado y no pasó por la tostadora de la pantalla. Se deshace entero con su Grupo.</summary>
+    [HttpPost("elaborado")]
+    public async Task<IActionResult> CargarElaborado([FromBody] CargarElaboradoReq req)
+    {
+        if (req.Bolsas <= 0 || req.Bolsas > 2000 || !EsMedia(req.Bolsas)) return BadRequest(new { error = "Las bolsas van enteras o con media (por ejemplo 3 o 3,5)" });
+        CafeCrudo? crudo = null;
+        if (req.CrudoId is { } cid)
+        {
+            crudo = await _db.CafeCrudos.FirstOrDefaultAsync(x => x.Id == cid && x.IsActive && !x.Elaborado);
+            if (crudo is null) return BadRequest(new { error = "Ese crudo ya no existe, actualizá la pantalla" });
+        }
+        var nombre = crudo?.Nombre ?? Limpio(req.Nombre);
+        if (Validar(nombre, req.KgBolsa) is { } err) return BadRequest(new { error = err });
+        if (req.BajanCrudo is { } b)
+        {
+            if (crudo is null) return BadRequest(new { error = "Elegí de qué crudo se descuentan" });
+            if (b <= 0 || !EsMedia(b)) return BadRequest(new { error = "Las bolsas van enteras o con media (por ejemplo 3 o 3,5)" });
+            if (b > crudo.Bolsas) return BadRequest(new { error = $"De {crudo.Nombre} crudo no alcanza: hay {CrudoLugares.N(crudo.Bolsas)}" });
+            if (req.Bolsas * req.KgBolsa > b * crudo.KgBolsa) return BadRequest(new { error = $"No puede haber más kilos elaborados que los que salieron de crudo ({CrudoLugares.N(b * crudo.KgBolsa)} kg)" });
+        }
+
+        var grupo = Guid.NewGuid();
+        try
+        {
+            var estante = string.IsNullOrWhiteSpace(req.Estante) ? null : await CrudoLugares.EstanteAsync(_db, req.Estante);
+            var c = await _db.CafeCrudos.FirstOrDefaultAsync(x => x.Elaborado && x.Nombre == nombre && x.KgBolsa == req.KgBolsa);
+            if (c is null)
+            {
+                _db.CafeCrudos.Add(c = new CafeCrudo
+                {
+                    // el estante necesita su Id: se guarda apagada y se prende con la carga, así si algo falla no aparece vacía
+                    IsActive = false, Elaborado = true, Nombre = nombre, KgBolsa = req.KgBolsa,
+                    Tono = crudo?.Tono ?? await _db.CafeCrudos.Where(x => x.Nombre == nombre && x.IsActive).Select(x => x.Tono).FirstOrDefaultAsync(),
+                    ProveedorId = await _db.CafeProveedores.Where(p => p.IsActive && p.Nombre.StartsWith("CARTUJANO")).Select(p => (int?)p.Id).FirstOrDefaultAsync(),
+                });
+                if (await GuardarAsync() is { } ch) return ch;
+            }
+            if (c.Bolsas + req.Bolsas > MaxBolsas) return BadRequest(new { error = "Son demasiadas bolsas, revisá el número" });
+            if (!c.IsActive && crudo is not null) c.Tono = crudo.Tono;
+            c.IsActive = true;
+            if (crudo is not null && req.BajanCrudo is { } bajan)
+            {
+                var dc = new List<CrudoLugares.Delta>();
+                var de = CrudoLugares.Sacar(_db, crudo, await CrudoLugares.DeAsync(_db, crudo.Id), bajan, req.LugarId, dc);
+                CrudoLugares.Anotar(_db, crudo, "ENVIO", crudo.Bolsas - bajan, grupo, Operador, "ya elaborado" + (dc.Count > 0 ? ", de " + de : ""), dc);
+            }
+            var deltas = new List<CrudoLugares.Delta>();
+            if (estante is not null) CrudoLugares.Cambiar(_db, c, await CrudoLugares.DeAsync(_db, c.Id), estante, req.Bolsas, deltas);
+            CrudoLugares.Anotar(_db, c, "COMPRA", c.Bolsas + req.Bolsas, grupo, Operador, estante is null ? null : "a " + estante.Codigo, deltas);
+        }
+        catch (CrudoLugares.ErrorCrudo ex) { return BadRequest(new { error = ex.Message }); }
+        if (await GuardarAsync() is { } choque) return choque;
+        return Ok(new { grupo });
     }
 
     // ───────────── 24/12: dónde está ─────────────
