@@ -366,14 +366,25 @@
             document.body.appendChild(f);
         });
     }
+    // Solo las de etiquetas; las de hojas, PDF, fax, etc. quedan atrás de "Ver todas". La Zebra figura dos veces
+    // (Browser Print la nombra por su número de serie y QZ Tray por su nombre de Windows): se muestra una.
+    var DE_ETIQUETAS = /zebra|zdesigner|\btsc\b|\bttp-?\d|\btdp-?\d|hprt|\bzpl\b|godex|xprinter/i, ES_ZEBRA = /zebra|zdesigner/i;
+    function impresorasCortas(lista) {
+        var bp = lista.filter(function (i) { return i.via === "bp"; }).length, qz = lista.filter(function (i) { return i.via === "qz" && ES_ZEBRA.test(i.nombre); }).length;
+        return lista.filter(function (i) { return i.via === "bp" || (DE_ETIQUETAS.test(i.nombre) && !(ES_ZEBRA.test(i.nombre) && qz <= bp)); });
+    }
+    function nombreImpresora(i) { return i.via === "bp" && !ES_ZEBRA.test(i.nombre) ? "Zebra · " + i.nombre : i.nombre; }
     async function elegirImpresora(lista) {
-        var h = "<h3>¿En qué impresora está el rollo de " + esc(nombreMedida(m).split(" · ")[0]) + "?</h3><p>Queda anotada en esta compu.</p>";
-        lista = lista.slice().sort(function (a, b) { return b.termica - a.termica; });
-        var r = await ventana(h + '<div class="ee-lista">' + lista.map(function (i, n) { return '<button type="button" class="ee-b" data-i="' + n + '">' + esc(i.nombre) + "</button>"; }).join("") + "</div>",
+        var cortas = impresorasCortas(lista), clave = claveMedida(m);
+        function botones(l) { return l.map(function (i) { return '<button type="button" class="ee-b" data-i="' + lista.indexOf(i) + '">' + esc(nombreImpresora(i)) + "</button>"; }).join(""); }
+        var r = await ventana("<h3>¿En qué impresora está el rollo de " + esc(nombreMedida(m).split(" · ")[0]) + "?</h3><p>Queda anotada en esta compu.</p>" +
+            '<div class="ee-lista">' + botones(cortas.length ? cortas : lista) + "</div>" + (cortas.length && cortas.length < lista.length ? '<button type="button" class="ee-l ee-todas">No está acá: ver todas</button>' : ""),
             [["Cancelar", null]], function (f, cerrar) {
-                f.querySelectorAll("[data-i]").forEach(function (b) { b.onclick = function () { cerrar(lista[+b.dataset.i]); }; });
+                f.querySelector(".ee-lista").onclick = function (ev) { var b = ev.target.closest("[data-i]"); if (b) cerrar(lista[+b.dataset.i]); };
+                var t = f.querySelector(".ee-todas");
+                if (t) t.onclick = function () { f.querySelector(".ee-lista").innerHTML = botones(lista); t.remove(); };
             });
-        if (r) { anotar("etq-imp-" + claveMedida(m), r.v.nombre); verImpresora(); }
+        if (r) { anotar("etq-imp-" + clave, r.v.nombre); verImpresora(); }
         return r && r.v;
     }
     function verImpresora() { var s = $(".ee-imp"); if (s) s.textContent = leer("etq-imp-" + claveMedida(m), "") || "se elige al imprimir"; }
@@ -395,7 +406,10 @@
                 await imprimirVentana(t); return;
             }
             var guardada = leer("etq-imp-" + claveMedida(m), "");
-            var imp = lista.find(function (i) { return i.nombre === guardada; }) || (lista.length === 1 ? lista[0] : await elegirImpresora(lista));
+            var imp = lista.find(function (i) { return i.nombre === guardada; });
+            // la anotada no está (QZ Tray cerrado, por ejemplo): nunca mandar a otra, que tiene otro rollo
+            if (!imp && guardada) return aviso("No encuentro la impresora “" + guardada + "”. Fijate que esté prendida y que QZ Tray esté abierto, o tocá “cambiar”.", true);
+            if (!imp) imp = await elegirImpresora(lista);
             if (!imp) return;
             var r = await window.zebraMandar(imp, t);
             if (r === "ok") aviso(cantidad === 1 ? "Etiqueta enviada a la impresora" : cantidad + " etiquetas enviadas a la impresora");
