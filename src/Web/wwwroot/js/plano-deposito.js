@@ -1,5 +1,5 @@
 // 2026-11-26: "Plano del depósito" (/deposito/plano). Maneja el dedo / mouse sobre el dibujo:
-//  - agrandar/achicar con la ruedita, con los botones + / − o con dos dedos (cambia el viewBox);
+//  - agrandar/achicar con Ctrl + ruedita (la ruedita sola baja la página), con los botones + / − o con dos dedos (cambia el viewBox);
 //  - mover el plano arrastrando el fondo (un dedo en el celu);
 //  - en modo editar, arrastrar una cosa del plano (los <g data-id>) y soltarla: avisa a Blazor
 //    ElementoMovido(id, x, y) con las medidas del PLANO (metros, redondeado a 10 cm);
@@ -64,6 +64,8 @@ window.planoDeposito = (function () {
 
     function down(e) {
       if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+      // 2026-12-26: botones dibujados adentro del plano (🖨 Etiqueta): el toque es de ellos
+      if (e.target && e.target.closest && e.target.closest('[data-boton]')) return;
       st.punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
       try { svg.setPointerCapture(e.pointerId); } catch (_) { }
       if (st.punteros.size === 2) {
@@ -170,7 +172,9 @@ window.planoDeposito = (function () {
       if (m && m.tipo === 'etiqueta' && m.g) m.g.removeAttribute('transform');
     }
 
+    // 2026-12-26: la ruedita SOLA baja la página (antes el plano se la quedaba y no se llegaba al panel del rack)
     function wheel(e) {
+      if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
       var p = aSvg(svg, e.clientX, e.clientY);
       zoomEn(svg, e.deltaY < 0 ? 1.15 : 1 / 1.15, p.x, p.y);

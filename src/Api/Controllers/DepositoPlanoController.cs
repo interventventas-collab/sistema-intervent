@@ -1723,18 +1723,14 @@ public class DepositoPlanoController : ControllerBase
         Content = "<p>" + System.Net.WebUtility.HtmlEncode(texto) + "</p>"
     };
 
-    /// <summary>Una etiqueta por estante (por lado, posición y nivel) para la Zebra, rollo de MeLi 10×20 cm
-    /// (812×1624 puntos a 203 dpi, troquel arriba): el código grande (C3-R4-A3), escrito "Calle 3 · Rack 4 ·
-    /// Altura 3" y un QR que abre la página del estante. Se la pasa a window.zebraImprimir(url).</summary>
+    /// <summary>Etiquetas de UN rack para la Zebra: una por estante, una por lado (porRack) o la de un solo estante.
+    /// Se la pasa a window.zebraImprimir(url).</summary>
     [HttpGet("racks/{id:int}/etiquetas.zpl")]
     public async Task<IActionResult> Etiquetas(int id, [FromQuery] string? origen, [FromQuery] string? estante = null, [FromQuery] bool porRack = false)
     {
         // 2026-11-27: ?estante=C3-F4-R1-A3 imprime solo la etiqueta de ese estante
         var solo = string.IsNullOrWhiteSpace(estante) ? null : estante.Trim();
-        var o = (origen ?? "").Trim().TrimEnd('/');
-        if (!o.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !o.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-            || !Uri.TryCreate(o, UriKind.Absolute, out _) || o.Contains('^') || o.Contains('~'))
-            return ErrorZpl(400, "Falta la dirección de la página (origen) para armar el QR.");
+        if (OrigenValido(origen) is not string o) return ErrorZpl(400, FaltaOrigen);
 
         var e = await _db.DepositoPlanoElementos.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.Tipo == "rack");
         if (e is null) return ErrorZpl(404, "Ese rack no existe.");
@@ -1743,85 +1739,171 @@ public class DepositoPlanoController : ControllerBase
         var sb = new StringBuilder();
         // 2026-11-28: ?porRack=true → UNA etiqueta por lado del rack; el QR abre el rack y en el celu se elige
         // la altura. Los lugares en el piso ya son un solo estante: siguen con la suya de siempre.
-        if (porRack && !EsPiso(e))
-        {
-            foreach (var cara in Caras(e))
-            {
-                var cod = CodigoRack(e, cara);
-                var url = $"{o}/deposito/estante/{cod}";
-                var desg = DesgloseRack(e, cara);
-                var alturas = (e.Niveles ?? 1) == 1 ? "1 altura" : $"alturas A1 a A{e.Niveles}";
-                sb.Append("^XA\n^CI28\n^PW812\n^LL1624\n^LH0,0\n");
-                // troquel: el código del rack en negro, por si quieren pegar otro en el otro parante
-                sb.Append("^FO16,16^GB780,268,2^FS\n");
-                sb.Append("^FO28,26^GB510,248,248^FS\n");
-                sb.Append($"^FO28,60^A0N,{(cod.Length <= 6 ? 150 : 110)},{(cod.Length <= 6 ? 90 : cod.Length <= 8 ? 62 : 50)}^FR^FB510,1,0,C,0^FD{cod}^FS\n");
-                sb.Append($"^FO28,200^A0N,30,26^FR^FB510,1,0,C,0^FDElegí la altura en el celu^FS\n");
-                sb.Append($"^FO552,14^BQN,2,7^FDLA,{url}^FS\n");
-                const int T0 = 300;
-                string Acostado(int u, int v, int alto, int ancho, string s)
-                    => $"^FO{812 - (v + alto)},{T0 + u}^A0R,{alto},{ancho}^FB860,1,0,C,0^FD{s}^FS\n";
-                var grande = cod.Length <= 5 ? (300, 200) : cod.Length <= 8 ? (230, 125) : (200, 105);
-                sb.Append(Acostado(20, 80, grande.Item1, grande.Item2, cod));
-                sb.Append(Acostado(20, 420, 66, 56, desg));
-                sb.Append(Acostado(20, 505, 42, 38, $"Escaneá y elegí la altura ({alturas})"));
-                sb.Append(Acostado(20, 600, 40, 36, "Una sola etiqueta para todo el rack"));
-                sb.Append($"^FO226,{T0 + 920}^BQN,2,11^FDLA,{url}^FS\n");
-                sb.Append("^XZ\n");
-            }
-            return Content(sb.ToString(), "text/plain; charset=utf-8");
-        }
         // 2026-11-27: una etiqueta por estante de CADA lado que da a una calle (los racks del medio, dos juegos)
         foreach (var cara in Caras(e))
-        for (int pos = 1; pos <= PosicionesDe(e, cara); pos++)
-            for (int niv = 1; niv <= e.Niveles; niv++)
-            {
-                var cod = CodigoEstante(e, cara, pos, niv);
-                if (solo is not null && !string.Equals(cod, solo, StringComparison.OrdinalIgnoreCase)) continue;
-                var desglose = DesgloseEstante(e, cara, pos, niv);
-                var url = $"{o}/deposito/estante/{cod}";
-                // 2026-11-27: mismo rollo que las etiquetas de envío de MeLi (10 x 20 cm, troquel arriba).
-                sb.Append("^XA\n^CI28\n^PW812\n^LL1624\n^LH0,0\n");
-                // troquel (talón de arriba, como en MeLi). 2026-11-27: es el cartel de ALTURA que se pega en
-                // el estante donde va la mercadería (el QR grande de abajo se pega a una altura cómoda para
-                // escanear): A3 grande en negro, el código, y el mismo QR chico (aumento 7, se lee bien).
-                sb.Append("^FO16,16^GB780,268,2^FS\n");
-                sb.Append("^FO28,26^GB230,248,248^FS\n");
-                if (EsPiso(e))
+        {
+            if (porRack && !EsPiso(e)) { ZplRack(sb, e, cara, o); continue; }
+            for (int pos = 1; pos <= PosicionesDe(e, cara); pos++)
+                // 2026-12-26: la del piso (nivel 0) sale solo si la piden
+                for (int niv = solo is null ? 1 : NivelMin(e, cara); niv <= e.Niveles; niv++)
                 {
-                    // 2026-11-27: lugar en el piso de una calle: "P1" grande (lugar 1) en vez de la altura
-                    sb.Append($"^FO28,40^A0N,220,{((e.NroFila ?? 1) < 10 ? 110 : 80)}^FR^FB230,1,0,C,0^FDP{e.NroFila ?? 1}^FS\n");
-                    sb.Append($"^FO282,36^A0N,34,30^FB262,1,0,L,0^FDPISO · LUGAR {e.NroFila ?? 1}^FS\n");
-                    sb.Append($"^FO282,76^A0N,24,22^FB262,1,0,L,0^FD{(e.Calle1 is int cl ? $"en la calle {cl}" : "en el piso")}^FS\n");
+                    if (niv == 0 && pos > 1) continue;
+                    if (solo is not null && !string.Equals(CodigoEstante(e, cara, pos, niv), solo, StringComparison.OrdinalIgnoreCase)) continue;
+                    ZplEstante(sb, e, cara, pos, niv, o);
                 }
-                else
-                {
-                    sb.Append($"^FO28,40^A0N,220,{(niv < 10 ? 130 : 88)}^FR^FB230,1,0,C,0^FDA{niv}^FS\n");
-                    sb.Append($"^FO282,36^A0N,34,30^FB262,1,0,L,0^FDALTURA {niv}^FS\n");
-                    sb.Append($"^FO282,76^A0N,24,22^FB262,1,0,L,0^FD{(EsEstanteria(e) ? "contando desde abajo" : "contando desde el piso")}^FS\n");
-                }
-                sb.Append($"^FO282,130^A0N,46,{(cod.Length <= 11 ? 32 : 24)}^FB262,1,0,L,0^FD{cod}^FS\n");
-                sb.Append("^FO282,190^A0N,24,22^FB262,3,0,L,0^FDPegalo en el estante donde va la mercadería^FS\n");
-                sb.Append($"^FO552,14^BQN,2,7^FDLA,{url}^FS\n");
-                // La parte grande de abajo va ACOSTADA (se pega a lo largo del fierro del rack, que es
-                // angosto): campos girados (R), se lee girando la etiqueta. A la izquierda el código
-                // grande y abajo ESCRITO (calle · rack · altura), a la derecha el QR.
-                // (u, v) = posición en la etiqueta acostada; u a lo largo (0..1324), v a lo alto (0..812).
-                const int T0 = 300;
-                string Acostado(int u, int v, int alto, int ancho, string s)
-                    => $"^FO{812 - (v + alto)},{T0 + u}^A0R,{alto},{ancho}^FB860,1,0,C,0^FD{s}^FS\n";
-                var grande = cod.Length <= 5 ? (300, 200) : cod.Length <= 8 ? (230, 125) : (200, 105);
-                sb.Append(Acostado(20, 80, grande.Item1, grande.Item2, cod));
-                sb.Append(Acostado(20, 420, 66, 56, desglose));
-                sb.Append(Acostado(20, 505, 42, 38, EsPiso(e) ? "Mercadería apoyada en el piso de la calle"
-                    : EsEstanteria(e) ? $"Altura {niv} contando desde abajo"
-                    : niv == 1 ? "Altura 1 = el piso" : $"Altura {niv} contando desde el piso"));
-                sb.Append(Acostado(20, 600, 40, 36, "Escaneá con el celu para ver o guardar productos"));
-                // QR (aumento 11 ≈ 360 puntos con la dirección larga de C-F-R-A; se lee en cualquier sentido)
-                sb.Append($"^FO226,{T0 + 920}^BQN,2,11^FDLA,{url}^FS\n");
-                sb.Append("^XZ\n");
-            }
+        }
         if (sb.Length == 0) return ErrorZpl(404, "Ese estante no está en este rack.");
         return Content(sb.ToString(), "text/plain; charset=utf-8");
+    }
+
+    public record EtiquetaDto(string Clave, string Codigo, int Nivel, int Posicion);
+    public record EtiquetaLadoDto(int RackId, string Planta, int? Calle, string Codigo, string Titulo, bool Esquina, string? Forma,
+        string Clave, List<EtiquetaDto> Alturas);
+
+    /// <summary>2026-12-26: todas las etiquetas que se pueden imprimir (las dos plantas), un renglón por lado del
+    /// rack que da a una calle. Clave = lo que se manda a etiquetas.zpl?items=: "rack.lado" (la del rack entero)
+    /// o "rack.lado.posición.altura".</summary>
+    [HttpGet("etiquetas")]
+    public async Task<IActionResult> EtiquetasLista()
+    {
+        var racks = await _db.DepositoPlanoElementos.AsNoTracking().Where(x => x.Tipo == "rack").ToListAsync();
+        var lados = racks.Where(e => (e.Posiciones ?? 0) >= 1 && (e.Niveles ?? 0) >= 1)
+            .SelectMany(e => Caras(e).Select(cara => (e, cara)))
+            .OrderBy(x => x.e.Planta == "P1" ? 1 : 0).ThenBy(x => CalleDe(x.e, x.cara) ?? 999)
+            .ThenBy(x => x.e.Fila ?? 999).ThenBy(x => x.e.NroFila ?? 999).ThenBy(x => x.e.Codigo)
+            .Select(x =>
+            {
+                var alturas = new List<EtiquetaDto>();
+                // un lugar en el piso es un solo estante: no se elige altura
+                if (!EsPiso(x.e))
+                    for (int niv = x.e.Niveles!.Value; niv >= NivelMin(x.e, x.cara); niv--)
+                        for (int pos = 1; pos <= (niv == 0 ? 1 : PosicionesDe(x.e, x.cara)); pos++)
+                            alturas.Add(new EtiquetaDto($"{x.e.Id}.{x.cara}.{pos}.{niv}", CodigoEstante(x.e, x.cara, pos, niv), niv, pos));
+                return new EtiquetaLadoDto(x.e.Id, x.e.Planta, CalleDe(x.e, x.cara), CodigoRack(x.e, x.cara), DesgloseRack(x.e, x.cara),
+                    x.cara >= 3, x.e.Forma, $"{x.e.Id}.{x.cara}", alturas);
+            }).ToList();
+        return Ok(lados);
+    }
+
+    /// <summary>2026-12-26: varias etiquetas elegidas, de cualquier rack, en un solo envío (en el orden pedido).</summary>
+    [HttpGet("etiquetas.zpl")]
+    public async Task<IActionResult> EtiquetasElegidas([FromQuery] string? origen, [FromQuery] string? items)
+    {
+        if (OrigenValido(origen) is not string o) return ErrorZpl(400, FaltaOrigen);
+        var pedidas = new List<int[]>();
+        foreach (var t in (items ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct())
+        {
+            var n = t.Split('.').Select(x => int.TryParse(x, NumberStyles.None, CultureInfo.InvariantCulture, out var v) ? v : -1).ToArray();
+            if (n.Length is not (2 or 4) || n.Contains(-1)) return ErrorZpl(400, "No entendí qué etiquetas imprimir.");
+            pedidas.Add(n);
+        }
+        if (pedidas.Count == 0) return ErrorZpl(400, "Elegí al menos una etiqueta.");
+
+        var ids = pedidas.Select(n => n[0]).Distinct().ToList();
+        var racks = await _db.DepositoPlanoElementos.AsNoTracking()
+            .Where(x => x.Tipo == "rack" && ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id);
+        var sb = new StringBuilder();
+        foreach (var n in pedidas)
+        {
+            // si cambiaron el plano mientras elegían, no se imprime una etiqueta que ya no existe
+            if (!racks.TryGetValue(n[0], out var e) || !Caras(e).Contains(n[1])
+                || n.Length == 4 && (n[2] < 1 || n[2] > PosicionesDe(e, n[1]) || n[3] < NivelMin(e, n[1]) || n[3] > (e.Niveles ?? 0)))
+                return ErrorZpl(404, "El plano cambió: cerrá la ventana de etiquetas y volvé a abrirla.");
+            if (n.Length == 4) ZplEstante(sb, e, n[1], n[2], n[3], o);
+            else if (!EsPiso(e)) ZplRack(sb, e, n[1], o);
+            else for (int pos = 1; pos <= PosicionesDe(e, n[1]); pos++) ZplEstante(sb, e, n[1], pos, 1, o);
+        }
+        return Content(sb.ToString(), "text/plain; charset=utf-8");
+    }
+
+    private const string FaltaOrigen = "Falta la dirección de la página (origen) para armar el QR.";
+
+    private static string? OrigenValido(string? origen)
+    {
+        var o = (origen ?? "").Trim().TrimEnd('/');
+        return (o.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || o.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            && Uri.TryCreate(o, UriKind.Absolute, out _) && !o.Contains('^') && !o.Contains('~') ? o : null;
+    }
+
+    /// <summary>La etiqueta única de un lado del rack: el QR trae el rack sin altura (se elige en el celu).</summary>
+    private static void ZplRack(StringBuilder sb, DepositoPlanoElemento e, int cara, string o)
+    {
+        var cod = CodigoRack(e, cara);
+        var url = $"{o}/deposito/estante/{cod}";
+        var desg = DesgloseRack(e, cara);
+        var alturas = (e.Niveles ?? 1) == 1 ? "1 altura" : $"alturas A1 a A{e.Niveles}";
+        sb.Append("^XA\n^CI28\n^PW812\n^LL1624\n^LH0,0\n");
+        // troquel: el código del rack en negro, por si quieren pegar otro en el otro parante
+        sb.Append("^FO16,16^GB780,268,2^FS\n");
+        sb.Append("^FO28,26^GB510,248,248^FS\n");
+        sb.Append($"^FO28,60^A0N,{(cod.Length <= 6 ? 150 : 110)},{(cod.Length <= 6 ? 90 : cod.Length <= 8 ? 62 : 50)}^FR^FB510,1,0,C,0^FD{cod}^FS\n");
+        sb.Append($"^FO28,200^A0N,30,26^FR^FB510,1,0,C,0^FDElegí la altura en el celu^FS\n");
+        sb.Append($"^FO552,14^BQN,2,7^FDLA,{url}^FS\n");
+        const int T0 = 300;
+        string Acostado(int u, int v, int alto, int ancho, string s)
+            => $"^FO{812 - (v + alto)},{T0 + u}^A0R,{alto},{ancho}^FB860,1,0,C,0^FD{s}^FS\n";
+        var grande = cod.Length <= 5 ? (300, 200) : cod.Length <= 8 ? (230, 125) : (200, 105);
+        sb.Append(Acostado(20, 80, grande.Item1, grande.Item2, cod));
+        sb.Append(Acostado(20, 420, 66, 56, desg));
+        sb.Append(Acostado(20, 505, 42, 38, $"Escaneá y elegí la altura ({alturas})"));
+        sb.Append(Acostado(20, 600, 40, 36, "Una sola etiqueta para todo el rack"));
+        sb.Append($"^FO226,{T0 + 920}^BQN,2,11^FDLA,{url}^FS\n");
+        sb.Append("^XZ\n");
+    }
+
+    /// <summary>La etiqueta de un estante, rollo de MeLi 10×20 cm (812×1624 puntos a 203 dpi, troquel arriba): el
+    /// código grande, escrito "Calle 3 · Rack 4 · Altura 3" y un QR que abre la página del estante.</summary>
+    private static void ZplEstante(StringBuilder sb, DepositoPlanoElemento e, int cara, int pos, int niv, string o)
+    {
+        var cod = CodigoEstante(e, cara, pos, niv);
+        var desglose = DesgloseEstante(e, cara, pos, niv);
+        var url = $"{o}/deposito/estante/{cod}";
+        // 2026-11-27: mismo rollo que las etiquetas de envío de MeLi (10 x 20 cm, troquel arriba).
+        sb.Append("^XA\n^CI28\n^PW812\n^LL1624\n^LH0,0\n");
+        // troquel (talón de arriba, como en MeLi). 2026-11-27: es el cartel de ALTURA que se pega en
+        // el estante donde va la mercadería (el QR grande de abajo se pega a una altura cómoda para
+        // escanear): A3 grande en negro, el código, y el mismo QR chico (aumento 7, se lee bien).
+        sb.Append("^FO16,16^GB780,268,2^FS\n");
+        sb.Append("^FO28,26^GB230,248,248^FS\n");
+        if (niv == 0)
+        {
+            // 2026-12-26: el piso de la calle, frente al rack (C1-F1-R7-PISO)
+            sb.Append("^FO28,96^A0N,110,84^FR^FB230,1,0,C,0^FDPISO^FS\n");
+            sb.Append("^FO282,36^A0N,34,30^FB262,1,0,L,0^FDEN EL PISO^FS\n");
+            sb.Append("^FO282,76^A0N,24,22^FB262,1,0,L,0^FDfrente al rack^FS\n");
+        }
+        else if (EsPiso(e))
+        {
+            // 2026-11-27: lugar en el piso de una calle: "P1" grande (lugar 1) en vez de la altura
+            sb.Append($"^FO28,40^A0N,220,{((e.NroFila ?? 1) < 10 ? 110 : 80)}^FR^FB230,1,0,C,0^FDP{e.NroFila ?? 1}^FS\n");
+            sb.Append($"^FO282,36^A0N,34,30^FB262,1,0,L,0^FDPISO · LUGAR {e.NroFila ?? 1}^FS\n");
+            sb.Append($"^FO282,76^A0N,24,22^FB262,1,0,L,0^FD{(e.Calle1 is int cl ? $"en la calle {cl}" : "en el piso")}^FS\n");
+        }
+        else
+        {
+            sb.Append($"^FO28,40^A0N,220,{(niv < 10 ? 130 : 88)}^FR^FB230,1,0,C,0^FDA{niv}^FS\n");
+            sb.Append($"^FO282,36^A0N,34,30^FB262,1,0,L,0^FDALTURA {niv}^FS\n");
+            sb.Append($"^FO282,76^A0N,24,22^FB262,1,0,L,0^FD{(EsEstanteria(e) ? "contando desde abajo" : "contando desde el piso")}^FS\n");
+        }
+        sb.Append($"^FO282,130^A0N,46,{(cod.Length <= 11 ? 32 : 24)}^FB262,1,0,L,0^FD{cod}^FS\n");
+        sb.Append($"^FO282,190^A0N,24,22^FB262,3,0,L,0^FD{(niv == 0 ? "Pegalo abajo, donde va la mercadería" : "Pegalo en el estante donde va la mercadería")}^FS\n");
+        sb.Append($"^FO552,14^BQN,2,7^FDLA,{url}^FS\n");
+        // La parte grande de abajo va ACOSTADA (se pega a lo largo del fierro del rack, que es
+        // angosto): campos girados (R), se lee girando la etiqueta. A la izquierda el código
+        // grande y abajo ESCRITO (calle · rack · altura), a la derecha el QR.
+        // (u, v) = posición en la etiqueta acostada; u a lo largo (0..1324), v a lo alto (0..812).
+        const int T0 = 300;
+        string Acostado(int u, int v, int alto, int ancho, string s)
+            => $"^FO{812 - (v + alto)},{T0 + u}^A0R,{alto},{ancho}^FB860,1,0,C,0^FD{s}^FS\n";
+        var grande = cod.Length <= 5 ? (300, 200) : cod.Length <= 8 ? (230, 125) : (200, 105);
+        sb.Append(Acostado(20, 80, grande.Item1, grande.Item2, cod));
+        sb.Append(Acostado(20, 420, 66, 56, desglose));
+        sb.Append(Acostado(20, 505, 42, 38, EsPiso(e) || niv == 0 ? "Mercadería apoyada en el piso de la calle"
+            : EsEstanteria(e) ? $"Altura {niv} contando desde abajo"
+            : niv == 1 ? "Altura 1 = el piso" : $"Altura {niv} contando desde el piso"));
+        sb.Append(Acostado(20, 600, 40, 36, "Escaneá con el celu para ver o guardar productos"));
+        // QR (aumento 11 ≈ 360 puntos con la dirección larga de C-F-R-A; se lee en cualquier sentido)
+        sb.Append($"^FO226,{T0 + 920}^BQN,2,11^FDLA,{url}^FS\n");
+        sb.Append("^XZ\n");
     }
 }

@@ -1,0 +1,208 @@
+@* 2026-12-26: ventana "🏷 Etiquetas" del Plano del depósito. Se eligen etiquetas QR de cualquier rack (una calle
+   entera, solo las esquinas, un rack o una altura suelta) y salen todas juntas por la impresora. *@
+@inject ApiClient Api
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@inject ToastService ToastService
+
+<style>
+    .er-fondo { position: fixed; inset: 0; z-index: 9500; background: rgba(15,23,42,.45); display: flex; align-items: center; justify-content: center; padding: 12px; }
+    .er { background: #fff; border-radius: 12px; width: 860px; max-width: 100%; max-height: 92vh; display: flex; flex-direction: column; color: #111827; }
+    .er-cab { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px 6px; }
+    .er-cab h2 { margin: 0; font-size: 1.15rem; }
+    .er-x { border: none; background: none; font-size: 1.2rem; cursor: pointer; color: #6b7280; padding: 4px 8px; }
+    .er-filtros { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 18px 10px; }
+    .er button.er-b { border: 1px solid #d1d5db; background: #fff; border-radius: 8px; padding: 6px 12px; font-size: .88rem; font-weight: 600; cursor: pointer; color: #111827; }
+    .er button.er-b.on { background: #111827; border-color: #111827; color: #fff; }
+    .er-todas { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 18px; border-top: 1px solid #e5e7eb; border-bottom: 1px solid #e5e7eb; font-size: .88rem; color: #4b5563; }
+    .er-lista { overflow: auto; min-height: 0; flex: 1; padding: 0 18px 10px; }
+    .er-lista h3 { margin: 14px 0 4px; font-size: .95rem; }
+    .er-f { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid #f3f4f6; flex-wrap: wrap; }
+    .er-n { width: 165px; font-weight: 700; }
+    .er-n small { font-weight: 400; color: #6b7280; margin-left: 4px; }
+    .er-op { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+    .er-op i { width: 1px; height: 22px; background: #d1d5db; margin: 0 4px; }
+    .er button.er-e { border: 1px solid #d1d5db; background: #fff; border-radius: 7px; padding: 5px 11px; min-width: 44px; font-size: .88rem; cursor: pointer; color: #111827; }
+    .er button.er-e.on { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 700; }
+    .er-pie { border-top: 1px solid #e5e7eb; padding: 12px 18px; display: flex; gap: 12px; align-items: center; }
+    .er-pie > div { flex: 1; min-width: 0; }
+    .er-cods { font-size: .82rem; color: #6b7280; max-height: 3.6em; overflow: auto; }
+    .er button.er-go { border: none; background: #2563eb; color: #fff; border-radius: 9px; padding: 11px 20px; font-weight: 700; font-size: .95rem; cursor: pointer; white-space: nowrap; }
+    .er button:disabled { opacity: .5; cursor: default; }
+</style>
+
+<div class="er-fondo">
+    <div class="er" role="dialog" aria-label="Etiquetas de los racks">
+        <div class="er-cab">
+            <h2>Etiquetas de los racks</h2>
+            <button class="er-x" title="Cerrar" disabled="@imprimiendo" @onclick="OnCerrar">✕</button>
+        </div>
+        @if (lados is null)
+        {
+            <div class="er-lista">@(error ?? "Cargando…")</div>
+        }
+        else
+        {
+            <div class="er-filtros">
+                @foreach (var f in Filtros())
+                {
+                    var ff = f;
+                    <button class="er-b @(filtro == ff.Clave ? "on" : "")" @onclick="() => filtro = ff.Clave">@ff.Texto</button>
+                }
+            </div>
+            <div class="er-todas">
+                <span>Marcar todo lo de esta lista:</span>
+                <button class="er-b" @onclick="() => Marcar(false)">Una por rack</button>
+                <button class="er-b" @onclick="() => Marcar(true)">Una por altura</button>
+                @if (elegidas.Count > 0)
+                {
+                    <button class="er-b" @onclick="() => elegidas.Clear()">Desmarcar todo</button>
+                }
+            </div>
+            <div class="er-lista">
+                @foreach (var g in Visibles().GroupBy(Grupo))
+                {
+                    <h3>@g.Key</h3>
+                    @foreach (var l in g)
+                    {
+                        var ll = l;
+                        <div class="er-f" @key="ll.Clave">
+                            <div class="er-n" title="@ll.Titulo">@ll.Codigo@if (ll.Esquina) { <small>esquina</small> }</div>
+                            <div class="er-op">
+                                <button class="er-e @On(ll.Clave)" @onclick="() => Tocar(ll.Clave)">@(ll.Forma == "piso" ? "Este lugar" : "Rack entero")</button>
+                                @if (ll.Alturas.Count > 0)
+                                {
+                                    <i></i>
+                                    @foreach (var a in ll.Alturas)
+                                    {
+                                        var aa = a;
+                                        <button class="er-e @On(aa.Clave)" title="@aa.Codigo" @onclick="() => Tocar(aa.Clave)">@TextoAltura(ll, aa)</button>
+                                    }
+                                }
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+            <div class="er-pie">
+                <div>
+                    <b>@(elegidas.Count == 0 ? "Tocá las etiquetas que querés imprimir" : elegidas.Count == 1 ? "Va a salir 1 etiqueta" : $"Van a salir {elegidas.Count} etiquetas")</b>
+                    <div class="er-cods">@string.Join(" · ", EnOrden().Select(x => x.Codigo))</div>
+                </div>
+                <button class="er-go" disabled="@(imprimiendo || elegidas.Count == 0)" @onclick="Imprimir">@(imprimiendo ? $"Imprimiendo… {enviadas} de {elegidas.Count}" : "🖨 Imprimir")</button>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>Si viene, arranca mostrando solo ese rack.</summary>
+    [Parameter] public int? RackId { get; set; }
+    [Parameter] public EventCallback OnCerrar { get; set; }
+
+    private const string TODAS = "todas", ESQUINAS = "esquinas", OTRAS = "otras", RACK = "rack";
+    // de a pocas: con todas juntas la impresora puede tardar más de lo que espera el navegador
+    private const int TANDA = 10;
+
+    private List<EtiquetaLadoDto>? lados;
+    private string? error;
+    private string filtro = TODAS;
+    private readonly HashSet<string> elegidas = new();
+    private bool imprimiendo;
+    private int enviadas;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { lados = await Api.GetEtiquetasPlanoAsync(); }
+        catch { error = "No pude traer la lista de racks. Cerrá y probá de nuevo."; return; }
+        if (RackId is int id && lados.Any(l => l.RackId == id)) filtro = RACK;
+    }
+
+    private IEnumerable<(string Clave, string Texto)> Filtros()
+    {
+        if (RackId is int id && lados!.FirstOrDefault(l => l.RackId == id) is { } r)
+            yield return (RACK, r.Forma is null ? "Rack " + System.Text.RegularExpressions.Regex.Replace(r.Codigo, @"^C\d+-", "") : r.Codigo);
+        yield return (TODAS, "Todas");
+        foreach (var c in lados!.Where(l => l.Calle is not null).Select(l => l.Calle!.Value).Distinct().OrderBy(c => c))
+            yield return ("c" + c, $"Calle {c}");
+        if (lados!.Any(l => l.Esquina)) yield return (ESQUINAS, "Solo esquinas");
+        if (lados!.Any(l => l.Calle is null)) yield return (OTRAS, "Sin calle");
+    }
+
+    private IEnumerable<EtiquetaLadoDto> Visibles() => lados!.Where(l => filtro switch
+    {
+        TODAS => true,
+        RACK => l.RackId == RackId,
+        ESQUINAS => l.Esquina,
+        OTRAS => l.Calle is null,
+        _ => filtro == "c" + l.Calle,
+    });
+
+    private static string Grupo(EtiquetaLadoDto l)
+        => (l.Calle is int c ? $"Calle {c}" : "Sin calle") + (l.Planta == "P1" ? " · planta alta" : "");
+
+    private static string TextoAltura(EtiquetaLadoDto l, EtiquetaAlturaDto a)
+        => a.Nivel == 0 ? "Piso" : $"A{a.Nivel}" + (l.Alturas.Any(x => x.Posicion > 1) ? ApiClient.LetraPosicion(a.Posicion) : "");
+
+    private string On(string clave) => elegidas.Contains(clave) ? "on" : "";
+
+    private void Tocar(string clave)
+    {
+        if (imprimiendo) return;
+        if (!elegidas.Remove(clave)) elegidas.Add(clave);
+    }
+
+    /// <summary>Marca lo que se ve de una de las dos formas (y saca la otra, para no imprimir doble).</summary>
+    private void Marcar(bool porAltura)
+    {
+        if (imprimiendo) return;
+        foreach (var l in Visibles())
+        {
+            elegidas.Remove(l.Clave);
+            foreach (var a in l.Alturas) elegidas.Remove(a.Clave);
+            if (porAltura && l.Alturas.Count > 0)
+                foreach (var a in l.Alturas.Where(a => a.Nivel > 0)) elegidas.Add(a.Clave);
+            else elegidas.Add(l.Clave);
+        }
+    }
+
+    /// <summary>Lo elegido en el orden de la lista (calle por calle), así sale ordenado para ir pegando.</summary>
+    private List<(string Clave, string Codigo)> EnOrden() => lados!
+        .SelectMany(l => l.Alturas.Select(a => (a.Clave, a.Codigo)).Prepend((l.Clave, l.Codigo)))
+        .Where(x => elegidas.Contains(x.Item1)).ToList();
+
+    private async Task Imprimir()
+    {
+        var claves = EnOrden().Select(x => x.Clave).ToList();
+        var origen = Nav.BaseUri.TrimEnd('/');
+        imprimiendo = true; enviadas = 0;
+        try
+        {
+            foreach (var tanda in claves.Chunk(TANDA))
+            {
+                string r;
+                try { r = await JS.InvokeAsync<string>("zebraImprimir", ApiClient.UrlEtiquetasElegidasPlano(origen, tanda)); }
+                catch { r = enviadas == 0 ? "sin-zebra" : "error:La impresora dejó de responder."; }
+                if (r == "sin-zebra" && enviadas == 0)
+                {
+                    ToastService.Warning("No encontré el programa de la impresora (Zebra Browser Print o QZ Tray) en esta compu: te bajo el archivo .txt");
+                    try { await JS.InvokeVoidAsync("zebraBajar", ApiClient.UrlEtiquetasElegidasPlano(origen, claves)); } catch { }
+                    return;
+                }
+                if (r != "ok")
+                {
+                    var motivo = r.StartsWith("error:") ? r[6..] : "Se cortó la conexión con la impresora.";
+                    // las que ya salieron se desmarcan: quedan marcadas solo las que faltan
+                    foreach (var c in claves.Take(enviadas)) elegidas.Remove(c);
+                    ToastService.Error(enviadas == 0 ? motivo : $"{motivo} Ya mandé {enviadas}; quedaron marcadas las que faltan.");
+                    return;
+                }
+                enviadas += tanda.Length;
+                StateHasChanged();
+            }
+            ToastService.Success(claves.Count == 1 ? "Etiqueta enviada a la impresora" : $"{claves.Count} etiquetas enviadas a la impresora");
+            elegidas.Clear();
+        }
+        finally { imprimiendo = false; }
+    }
+}

@@ -234,3 +234,27 @@ public class PlanoSinEstanteDto
     public string? Zona { get; set; }
     public int Stock { get; set; }
 }
+
+/// <summary>2026-12-26: un lado de un rack con sus etiquetas (ventana 🖨 Etiquetas del plano).</summary>
+public class EtiquetaLadoDto
+{
+    public int RackId { get; set; }
+    public string Planta { get; set; } = "PB";
+    public int? Calle { get; set; }
+    public string Codigo { get; set; } = "";
+    public string Titulo { get; set; } = "";
+    /// <summary>Es la punta del rack (la esquina que da a una calle cruzada).</summary>
+    public bool Esquina { get; set; }
+    public string? Forma { get; set; }
+    /// <summary>La etiqueta del rack entero (o la del lugar en el piso).</summary>
+    public string Clave { get; set; } = "";
+    public List<EtiquetaAlturaDto> Alturas { get; set; } = new();
+}
+
+public class EtiquetaAlturaDto
+{
+    public string Clave { get; set; } = "";
+    public string Codigo { get; set; } = "";
+    public int Nivel { get; set; }
+    public int Posicion { get; set; }
+}
