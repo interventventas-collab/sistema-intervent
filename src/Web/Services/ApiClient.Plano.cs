@@ -281,6 +281,14 @@ public partial class ApiClient
         => $"/api/deposito/plano/racks/{rackId}/etiquetas.zpl?origen={Uri.EscapeDataString(origen)}"
            + (string.IsNullOrWhiteSpace(estante) ? "" : $"&estante={Uri.EscapeDataString(estante)}")
            + (porRack ? "&porRack=true" : "");
+
+    /// <summary>2026-12-26: varias etiquetas elegidas (claves de GetEtiquetasPlanoAsync) en un solo envío.</summary>
+    public static string UrlEtiquetasElegidasPlano(string origen, IEnumerable<string> claves)
+        => $"/api/deposito/plano/etiquetas.zpl?origen={Uri.EscapeDataString(origen)}&items={string.Join(",", claves)}";
+
+    /// <summary>2026-12-26: todas las etiquetas de racks que se pueden imprimir.</summary>
+    public async Task<List<EtiquetaLadoDto>> GetEtiquetasPlanoAsync()
+        => await _http.GetFromJsonAsync<List<EtiquetaLadoDto>>("/api/deposito/plano/etiquetas") ?? new();
 }
 
 // 2026-11-29: globitos en el plano — dónde está cada producto de una o varias ventas / pedidos (o productos sueltos).

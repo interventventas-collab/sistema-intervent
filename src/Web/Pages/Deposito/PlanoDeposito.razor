@@ -242,6 +242,11 @@
     }
 </style>
 
+@if (verEtiquetas)
+{
+    <EtiquetasRacks RackId="etiquetasRack" OnCerrar="() => verEtiquetas = false" />
+}
+
 <div class="pd">
     <div class="pd-cab">
         <h1>Plano del depósito</h1>
@@ -324,6 +329,8 @@
                 </div>
                 <button class="pd-btn" style="background:#0f172a;color:#fdba74;border-color:#0f172a;font-weight:800" @onclick="Ver3D">🧭 Ver en 3D</button>
                 <a class="pd-btn" href="/deposito/plano/imprimir?planta=@planta" style="text-decoration:none;">🖨 Imprimir / PDF</a>
+                @* 2026-12-26: elegir etiquetas de varios racks (una calle, las esquinas, sueltas) y mandarlas juntas *@
+                <button class="pd-btn" @onclick="() => AbrirEtiquetas(null)">🏷 Etiquetas</button>
             }
             @if (esAdmin)
             {
@@ -1118,6 +1125,32 @@
                             <g><text x="@F(r.CX)" y="@F(cy + 0.65)" font-size="0.48" font-weight="700" fill="#fff" text-anchor="middle" pointer-events="none">@cartel</text></g>
                         }
                     }
+                    @* 2026-12-26: al tocar un rack, los botones de etiqueta ahí mismo (el panel queda abajo y no se veía) *@
+                    @if (!editar && llevar.Count == 0 && rack is not null && elementos.FirstOrDefault(x => x.Id == rack.Elemento.Id) is { } re)
+                    {
+                        var r = Rect(re);
+                        // los de la mitad de arriba del plano lo llevan debajo, para que no se corte
+                        var abajo = r.CY < (double)WT / 2;
+                        var by = abajo ? r.Y + r.H + 0.2 : r.Y - 0.2;
+                        var ty = abajo ? 8 : -46;
+                        var nEt = re.EsPiso ? 1 : Math.Max(1, rack.Caras.Count);
+                        var txEt = nEt == 1 ? "🖨 Etiqueta" : $"🖨 Etiquetas ({nEt} lados)";
+                        var w1 = nEt == 1 ? 104 : 168;
+                        const int w2 = 78;
+                        var x0 = -(w1 + w2 + 6) / 2;
+                        <g class="pd-fijo" data-boton="1" data-x="@F(r.CX)" data-y="@F(by)" transform="translate(@F(r.CX) @F(by)) scale(0.04)" style="font-family:Arial,Helvetica,sans-serif">
+                            <g style="cursor:pointer;@(imprimiendo ? "opacity:.5;pointer-events:none" : "")" @onclick="@(() => ImprimirEtiquetas(null, true))">
+                                <title>Imprimir la etiqueta QR de este rack</title>
+                                <rect x="@x0" y="@ty" width="@w1" height="38" rx="9" fill="#2563eb" stroke="#fff" stroke-width="2" />
+                                <text x="@(x0 + w1 / 2)" y="@(ty + 24)" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">@txEt</text>
+                            </g>
+                            <g style="cursor:pointer" @onclick="@(() => AbrirEtiquetas(re.Id))">
+                                <title>Elegir qué etiquetas de este rack imprimir</title>
+                                <rect x="@(x0 + w1 + 6)" y="@ty" width="@w2" height="38" rx="9" fill="#fff" stroke="#2563eb" stroke-width="2" />
+                                <text x="@(x0 + w1 + 6 + w2 / 2)" y="@(ty + 24)" font-size="14" font-weight="700" fill="#1e3a8a" text-anchor="middle">Elegir…</text>
+                            </g>
+                        </g>
+                    }
                     @* 2026-11-30: llevando: el rack elegido (azul) o el punto del piso donde va *@
                     @if (!editar && llevar.Count > 0)
                     {
@@ -1240,7 +1273,7 @@
             }
             @if (!editar)
             {
-                <div class="pd-nota">Tocás cualquier rack y a la derecha aparece su <b>vista de frente</b>. La calle queda a la izquierda; el plano se agranda con la ruedita, con + / − o con dos dedos en el celu, y se mueve arrastrando.</div>
+                <div class="pd-nota">Tocás cualquier rack y te aparece el botón para imprimir su <b>etiqueta</b>; más abajo está su <b>vista de frente</b>. La calle queda a la izquierda; el plano se agranda con + / −, con Ctrl + ruedita o con dos dedos en el celu, y se mueve arrastrando.</div>
             }
             else
             {
@@ -1597,7 +1630,7 @@
                     {
                         @* 2026-11-28: UNA etiqueta por lado del rack; al escanearla se elige la altura en el celu *@
                         <button class="pd-btn" disabled="@imprimiendo" @onclick="@(() => ImprimirEtiquetas(null, true))">🖨 Etiqueta QR del rack (@EtiquetasRack())</button>
-                        <button class="pd-btn" style="font-size:.8rem;opacity:.8" disabled="@imprimiendo" @onclick="@(() => ImprimirEtiquetas(null))">Una por altura (@rack.Estantes.Count)</button>
+                        <button class="pd-btn" style="font-size:.8rem;opacity:.8" disabled="@imprimiendo" @onclick="@(() => ImprimirEtiquetas(null))">Una por altura (@rack.Estantes.Count(x => x.Nivel > 0))</button>
                     }
                 </div>
             }
@@ -2463,6 +2496,11 @@
     /// <summary>2026-11-28: cuántas etiquetas únicas lleva el rack (una por lado que da a una calle).</summary>
     private string EtiquetasRack() => rack is null ? "" : rack.Caras.Count <= 1 ? "1" : $"{rack.Caras.Count}, una por lado";
 
+    // 2026-12-26: ventana 🏷 Etiquetas (de todo el depósito o arrancando en un rack)
+    private bool verEtiquetas;
+    private int? etiquetasRack;
+    private void AbrirEtiquetas(int? rackId) { etiquetasRack = rackId; verEtiquetas = true; }
+
     private async Task ImprimirEtiquetas(string? estante, bool porRack = false)
     {
         if (rack is null) return;
@@ -2472,7 +2510,7 @@
             var url = ApiClient.UrlEtiquetasRackPlano(rack.Elemento.Id, Nav.BaseUri.TrimEnd('/'), estante, porRack);
             string r;
             try { r = await JS.InvokeAsync<string>("zebraImprimir", url); } catch { r = "sin-zebra"; }
-            if (r == "ok") { ToastService.Success(porRack ? "Etiqueta del rack enviada a la impresora" : estante is null ? $"Etiquetas enviadas a la impresora ({rack.Estantes.Count})" : $"Etiqueta {estante} enviada a la impresora"); return; }
+            if (r == "ok") { ToastService.Success(porRack ? "Etiqueta del rack enviada a la impresora" : estante is null ? $"Etiquetas enviadas a la impresora ({rack.Estantes.Count(x => x.Nivel > 0)})" : $"Etiqueta {estante} enviada a la impresora"); return; }
             if (r.StartsWith("error:")) { ToastService.Error(r[6..]); return; }
             ToastService.Warning("No encontré el programa de la impresora (Zebra Browser Print o QZ Tray) en esta compu: te bajo el archivo .txt");
             try { await JS.InvokeVoidAsync("zebraBajar", url); } catch { }
