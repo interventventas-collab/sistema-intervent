@@ -206,6 +206,7 @@ public class AppDbContext : DbContext
     public DbSet<DinaMovimiento> DinaMovimientos => Set<DinaMovimiento>();  // 30/11/2026 DINA (ahorro cifrado)
     // Postits del dashboard
     public DbSet<Postit> Postits => Set<Postit>();
+    public DbSet<EtiquetaTermicaModelo> EtiquetasModelos => Set<EtiquetaTermicaModelo>();
     // Recibos de Visita / cambios (2026-08-05)
     public DbSet<Visita> Visitas => Set<Visita>();
     // Chat interno entre usuarios (2026-07-02)

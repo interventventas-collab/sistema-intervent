@@ -121,6 +121,8 @@ public static class MenuNuevoCatalogo
             // 02/12/2026: devoluciones de MeLi que vuelven al depósito (el stock se suma al confirmar).
             new("Devoluciones MeLi", "/stock/devoluciones"),
             new("Vencimientos", "/cafe/vencimientos"),
+            // 26/12/2026: editor de etiquetas térmicas con modelos guardados.
+            new("Crear etiquetas", "/etiquetas"),
             new("Historial stock", "/cafe/historial-stock"),
             new("Faltantes para pedir", "/stock/ideal"),
             new("Reposición / pedidos", "/stock/reposicion"),

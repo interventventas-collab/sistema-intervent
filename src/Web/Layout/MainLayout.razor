@@ -1356,7 +1356,7 @@
                    2026-06-09: Stock masivo + Historial stock vuelven aca tambien (ademas de Favoritos)
                    porque el usuario penso que Favoritos era solo acceso directo y no encontraba Stock. *@
                 <NavGroup Label="📦 Stock y compras" Icon="@SvgIcons.Store" FlyoutMode="true"
-                          HasActiveChild="@(IsActive("/cafe/compras") || IsActive("/cafe/depositos") || IsActive("/cafe/stock-masivo") || IsActive("/cafe/historial-stock") || IsActive("/stock/reposicion") || IsActive("/stock/ranking") || IsActive("/cafe/ubicaciones") || IsActive("/deposito/plano") || IsActive("/deposito/tareas") || IsActive("/cafe/vencimientos") || IsActive("/stock/valuacion") || IsActive("/stock/ideal") || IsActive("/stock/devoluciones"))">
+                          HasActiveChild="@(IsActive("/cafe/compras") || IsActive("/cafe/depositos") || IsActive("/cafe/stock-masivo") || IsActive("/cafe/historial-stock") || IsActive("/stock/reposicion") || IsActive("/stock/ranking") || IsActive("/cafe/ubicaciones") || IsActive("/deposito/plano") || IsActive("/deposito/tareas") || IsActive("/cafe/vencimientos") || IsActive("/etiquetas") || IsActive("/stock/valuacion") || IsActive("/stock/ideal") || IsActive("/stock/devoluciones"))">
                     <NavItem Href="/cafe/historial-stock" Label="📊 Historial stock" Icon="@SvgIcons.Tag"
                              IsActive="@IsActive("/cafe/historial-stock")" OnClick="@(() => NavigateTo("/cafe/historial-stock"))" />
                     @* 2026-06-15: pantalla nueva — listar reservas activas con detalle por orden MeLi *@
@@ -1386,6 +1386,9 @@
                     @* 2026-11-04: cantidad + fecha de vencimiento por producto *@
                     <NavItem Href="/cafe/vencimientos" Label="📅 Asignar vencimientos" Icon="@SvgIcons.Tag"
                              IsActive="@IsActive("/cafe/vencimientos")" OnClick="@(() => NavigateTo("/cafe/vencimientos"))" />
+                    @* 2026-12-26: editor de etiquetas térmicas (10x15, 10x20 con troquel, 5x2,5) con modelos guardados *@
+                    <NavItem Href="/etiquetas" Label="🏷 Crear etiquetas" Icon="@SvgIcons.Tag"
+                             IsActive="@IsActive("/etiquetas")" OnClick="@(() => NavigateTo("/etiquetas"))" />
                     @* 2026-07-09: valor de stock a costo (con exclusión de stock falso por marca/producto) *@
                     <NavItem Href="/stock/valuacion" Label="💰 Valor de stock" Icon="@SvgIcons.Database"
                              IsActive="@IsActive("/stock/valuacion")" OnClick="@(() => NavigateTo("/stock/valuacion"))" />
@@ -3140,6 +3143,7 @@
         { "stock/ideal", ("📦", "Stock ideal / Faltantes", "/stock/ideal") },
         { "stock/devoluciones", ("📦", "Devoluciones MeLi", "/stock/devoluciones") },
         { "cafe/vencimientos", ("📅", "Asignar vencimientos", "/cafe/vencimientos") },
+        { "etiquetas", ("🏷", "Crear etiquetas", "/etiquetas") },
         { "cafe/preparacion", ("📋", "Imprimir pedidos de Osmar", "/cafe/preparacion") },
         { "cafe/pedidos-whatsapp", ("💬", "Pedidos WhatsApp", "/cafe/pedidos-whatsapp") },
         { "cafe/preventas", ("🛒", "Pedidos de Gaby", "/cafe/preventas") },
@@ -4020,6 +4024,7 @@
             "cafe/stock-cafe",     // 2026-12-17: tolvas y bolsas de crudo (pastillas arriba de Stock)
             "cafe/preparacion",
             "deposito/ordenes-meli", // 2026-09-21: botón "Órdenes MeLi" del armado (sin plata)
+            "etiquetas",           // 2026-12-26: editor de etiquetas térmicas (sin plata), para todos
             "cafe/fotos-chroma",   // 2026-10-02: fotos con fondo verde/azul (botón 📷 Fotos del inicio)
             "stock",
             "compartido",          // permiso propio del rol (carpetas compartidas, hoy en Nube)
