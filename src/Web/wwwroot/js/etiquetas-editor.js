@@ -1,6 +1,9 @@
 // 2026-12-26: editor de etiquetas térmicas (/etiquetas). Tres vistas: modelos, crear y usar.
 // Todo se guarda en MILÍMETROS y se dibuja en puntos de la térmica (203 dpi = 8 puntos por mm), así la
 // vista previa es lo mismo que sale impreso. x/y/w/h = caja tal como se VE (con el giro ya aplicado).
+// ancho/alto = la etiqueta como se la ve al diseñar. Si "gir" está puesto, está acostada respecto del rollo:
+// al imprimir se gira 90° (la izquierda del diseño es la punta de arriba del rollo, donde está el troquel).
+// Se guarda la medida del ROLLO y, adelante de los elementos, {t:"hoja",gir:true}.
 // Un texto con {Algo} es un dato que se completa al usar el modelo.
 (function () {
     "use strict";
@@ -31,10 +34,16 @@
     function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }
     function clon(o) { return JSON.parse(JSON.stringify(o)); }
     function $(s) { return raiz.querySelector(s); }
-    function medida(x) { return MEDIDAS.find(function (k) { return k.ancho === x.ancho && k.alto === x.alto && k.troquel === x.troquel; }); }
+    function papel(x) { return x.gir ? { ancho: x.alto, alto: x.ancho } : { ancho: x.ancho, alto: x.alto }; }
+    // Zonas de la etiqueta: el cuerpo y, si hay, el talón del troquel (arriba, o a la izquierda si está girada)
+    function cuerpo(x) { return x.gir ? { x: x.troquel, y: 0, w: x.ancho - x.troquel, h: x.alto } : { x: 0, y: x.troquel, w: x.ancho, h: x.alto - x.troquel }; }
+    function talon(x) { return x.gir ? { x: 0, y: 0, w: x.troquel, h: x.alto } : { x: 0, y: 0, w: x.ancho, h: x.troquel }; }
+    function enTalon(x, e) { return x.troquel > 0 && (x.gir ? e.x + e.w / 2 : e.y + e.h / 2) < x.troquel; }
+    function zonaDe(e) { return enTalon(m, e) ? talon(m) : cuerpo(m); }
+    function medida(x) { var h = papel(x); return MEDIDAS.find(function (k) { return k.ancho === h.ancho && k.alto === h.alto && k.troquel === x.troquel; }); }
     function cm(n) { return String(n / 10).replace(".", ","); }
-    function nombreMedida(x) { var k = medida(x); return k ? k.nombre + (k.nota ? " · " + k.nota : "") : cm(x.ancho) + " × " + cm(x.alto) + " cm" + (x.troquel ? " · con troquel" : ""); }
-    function claveMedida(x) { return x.ancho + "x" + x.alto; }
+    function nombreMedida(x) { var k = medida(x), h = papel(x); return k ? k.nombre + (k.nota ? " · " + k.nota : "") : cm(h.ancho) + " × " + cm(h.alto) + " cm" + (x.troquel ? " · con troquel" : ""); }
+    function claveMedida(x) { var h = papel(x); return h.ancho + "x" + h.alto; }
     function leer(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
     function anotar(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
     function hoy() { return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(new Date()); }
@@ -283,7 +292,7 @@
     function filaRollo(mod) { // cuántas entran al lado y con qué separación
         var k = medida(mod), col = k ? k.col : 1;
         var sep = col > 1 ? Math.min(6, Math.max(0, parseFloat(leer("etq-sep-" + claveMedida(mod), "2")) || 0)) : 0;
-        return { col: col, sep: sep, ancho: mod.ancho * col + sep * (col - 1) };
+        return { col: col, sep: sep, ancho: papel(mod).ancho * col + sep * (col - 1) };
     }
     function hojaFila(una, f, alto, cuantas) {
         var c = document.createElement("canvas");
@@ -295,6 +304,12 @@
         for (i = 0; i < a.length; i += 4) a[i] = a[i + 1] = a[i + 2] = (a[i] + a[i + 1] + a[i + 2] < 420) ? 0 : 255;
         x.putImageData(d, 0, 0);
         return c;
+    }
+    function girada(c) { // un cuarto de vuelta a la derecha, punto por punto
+        var g = document.createElement("canvas"); g.width = c.height; g.height = c.width;
+        var x = g.getContext("2d"); x.imageSmoothingEnabled = false;
+        x.setTransform(0, 1, -1, 0, g.width, 0); x.drawImage(c, 0, 0);
+        return g;
     }
     function zplDe(c, copias) {
         var w = c.width, h = c.height, a = c.getContext("2d").getImageData(0, 0, w, h).data;
@@ -328,14 +343,16 @@
     async function armarTrabajo(mod, vals, cant) {
         await preparar(mod, vals);
         var una = document.createElement("canvas"); pintar(una, mod, vals, P);
+        if (mod.gir) una = girada(una);
+        var alto = papel(mod).alto;
         var f = filaRollo(mod), llenas = Math.floor(cant / f.col), resto = cant % f.col, hojas = [];
-        if (llenas) hojas.push([hojaFila(una, f, mod.alto, f.col), llenas]);
-        if (resto) hojas.push([hojaFila(una, f, mod.alto, resto), 1]);
+        if (llenas) hojas.push([hojaFila(una, f, alto, f.col), llenas]);
+        if (resto) hojas.push([hojaFila(una, f, alto, resto), 1]);
         // al final la impresora queda como la espera la etiqueta de MeLi (10 × 20)
         return {
             zpl: hojas.map(function (h) { return zplDe(h[0], h[1]); }).join("") + "^XA^PW812^LL1624^XZ\n",
             paginas: hojas.map(function (h) { return { png: h[0].toDataURL("image/png").split(",")[1], copias: h[1] }; }),
-            ancho: f.ancho, alto: mod.alto
+            ancho: f.ancho, alto: alto
         };
     }
     function imprimirVentana(t) {
@@ -413,14 +430,18 @@
         raiz.innerHTML = '<div class="ee-top"><h1>Etiquetas</h1><span class="ee-sp"></span><input class="ee-in ee-busca" placeholder="Buscar modelo…" aria-label="Buscar modelo" value="' + esc(buscar) + '"><button class="ee-b go" data-a="nueva">+ Crear etiqueta</button></div><div class="ee-mods"><p class="ee-nota">Cargando…</p></div>';
         $(".ee-busca").oninput = function () { buscar = this.value; listar(); };
         try {
-            modelos = (await api("GET", "/api/etiquetas-modelos")).map(function (d) { d.els = JSON.parse(d.diseno); delete d.diseno; return d; });
+            modelos = (await api("GET", "/api/etiquetas-modelos")).map(function (d) {
+                d.els = JSON.parse(d.diseno); delete d.diseno;
+                if (d.els[0] && d.els[0].t === "hoja") { var w = d.ancho; d.gir = !!d.els.shift().gir; if (d.gir) { d.ancho = d.alto; d.alto = w; } }
+                return d;
+            });
             if (vista === "modelos") listar();
         } catch (e) { if (vista === "modelos") $(".ee-mods").innerHTML = '<p class="ee-nota">' + esc(e.message) + ' <button class="ee-l" data-a="modelos">Probar de nuevo</button></p>'; }
     }
     function listar() {
         var q = buscar.trim().toLowerCase(), v = modelos.filter(function (x) { return x.nombre.toLowerCase().indexOf(q) >= 0; }), grupos = {};
         v.forEach(function (x) { (grupos[claveMedida(x) + "t" + x.troquel] = grupos[claveMedida(x) + "t" + x.troquel] || []).push(x); });
-        var h = Object.keys(grupos).map(function (k) { return grupos[k]; }).sort(function (a, b) { return a[0].alto - b[0].alto; }).map(function (g) {
+        var h = Object.keys(grupos).map(function (k) { return grupos[k]; }).sort(function (a, b) { return papel(a[0]).alto - papel(b[0]).alto; }).map(function (g) {
             return "<h2>" + esc(nombreMedida(g[0])) + '</h2><div class="ee-grilla">' + g.map(function (x) {
                 return '<div class="ee-m"><button class="ee-mi" data-a="usar" data-id="' + x.id + '" aria-label="Usar ' + esc(x.nombre) + '"><canvas data-id="' + x.id + '"></canvas></button><b>' + esc(x.nombre) + '</b><div class="ee-f"><button class="ee-b on" data-a="usar" data-id="' + x.id + '">Usar</button><button class="ee-b" data-a="editar" data-id="' + x.id + '">Editar</button><button class="ee-b" data-a="copiar" data-id="' + x.id + '">Copiar</button></div></div>';
             }).join("") + "</div>";
@@ -493,7 +514,7 @@
         raiz.innerHTML = '<div class="ee-top"><h1>' + (m.id ? "Editar etiqueta" : "Crear etiqueta") + '</h1><span class="ee-g">' + esc(m.nombre) + '</span><span class="ee-sp"></span><button class="ee-b" data-a="deshacer">↶ Deshacer</button><button class="ee-b" data-a="modelos">Ver los modelos</button>' +
             (m.id ? '<button class="ee-b" data-a="borrarModelo">Borrar modelo</button><button class="ee-b" data-a="guardarNuevo">Guardar como nuevo</button>' : "") + '<button class="ee-b on" data-a="guardar">Guardar modelo</button></div>' +
             '<div class="ee-cu"><div class="ee-iz"><p class="ee-t">Medida</p><div class="ee-bs">' + MEDIDAS.map(function (k, i) { return '<button class="ee-b ' + (medida(m) === k ? "on" : "") + '" data-a="medida" data-i="' + i + '">' + k.nombre + (k.nota ? "<small>" + k.nota + "</small>" : "") + "</button>"; }).join("") +
-            '<button class="ee-b ' + (otra ? "on" : "") + '" data-a="otraMedida">' + (otra ? esc(nombreMedida(otra)) : "+ Otra medida") + '</button></div><p class="ee-t">Agregar</p><div class="ee-bs">' + AGREGAR.map(function (a) { return '<button class="ee-b" data-a="agregar" data-t="' + a[0] + '"><i>' + a[1] + "</i>" + a[2] + "</button>"; }).join("") + '</div><input type="file" accept="image/*" hidden></div>' +
+            '<button class="ee-b ' + (otra ? "on" : "") + '" data-a="otraMedida">' + (otra ? esc(nombreMedida(otra)) : "+ Otra medida") + '</button></div>' + (m.ancho === m.alto ? "" : '<p class="ee-t">Posición</p><div class="ee-f ee-pos"><button class="ee-b ' + (m.alto > m.ancho ? "on" : "") + '" data-a="posicion" data-x="v">Vertical</button><button class="ee-b ' + (m.ancho > m.alto ? "on" : "") + '" data-a="posicion" data-x="h">Horizontal</button></div>') + '<p class="ee-t">Agregar</p><div class="ee-bs">' + AGREGAR.map(function (a) { return '<button class="ee-b" data-a="agregar" data-t="' + a[0] + '"><i>' + a[1] + "</i>" + a[2] + "</button>"; }).join("") + '</div><input type="file" accept="image/*" hidden></div>' +
             '<div class="ee-ce"><div class="ee-hoja"><canvas></canvas><div class="ee-capa"></div></div><div class="ee-pie"></div></div><div class="ee-de"><div class="ee-prop"></div>' + htmlImprimir() + "</div></div>";
         $("input[type=file]").onchange = subirFoto;
         $(".ee-capa").addEventListener("pointerdown", apretar);
@@ -517,16 +538,19 @@
     function capa(guia) {
         var c = $(".ee-capa"); if (!c) return;
         var h = "";
-        if (m.troquel) h += '<div class="ee-corte" style="top:' + m.troquel * escala + 'px"><span>se corta acá</span></div>';
-        if (guia) h += '<div class="ee-guia" style="left:' + m.ancho / 2 * escala + 'px"></div>';
+        if (m.troquel) h += m.gir ? '<div class="ee-corte lado" style="left:' + m.troquel * escala + 'px"><span>se corta acá</span></div>' : '<div class="ee-corte" style="top:' + m.troquel * escala + 'px"><span>se corta acá</span></div>';
+        if (guia) h += '<div class="ee-guia" style="left:' + guia * escala + 'px"></div>';
         var e = m.els[sel];
         if (e && !lapiz) h += '<div class="ee-sel" style="left:' + e.x * escala + "px;top:" + e.y * escala + "px;width:" + e.w * escala + "px;height:" + e.h * escala + 'px"><i data-m="esq"></i>' + (e.t === "texto" || e.t === "caja" || e.t === "barras" || e.t === "linea" ? '<i data-m="' + (e.t === "linea" && e.h > e.w ? "aba" : e.t === "texto" && e.giro % 180 ? "aba" : "der") + '"></i>' : "") + "</div>";
         c.innerHTML = h; c.classList.toggle("lapiz", !!lapiz);
-        var cruza = m.troquel && m.els.some(function (x) { return x.y < m.troquel - .5 && x.y + x.h > m.troquel + .5 && !(x.t === "linea" && x.w > x.h); });
+        var cruza = m.troquel && m.els.some(function (x) {
+            var a = m.gir ? x.x : x.y, l = m.gir ? x.w : x.h, otro = m.gir ? x.h : x.w;
+            return a < m.troquel - .5 && a + l > m.troquel + .5 && !(x.t === "linea" && otro > l);
+        });
         $(".ee-pie").textContent = lapiz ? "Dibujá con el mouse o el dedo y tocá Listo" : cruza ? "Ojo: hay algo justo arriba del corte del troquel" : m.els.length ? "Arrastrá para mover, tirá del puntito para agrandar" : "Tocá algo de Agregar para empezar";
         $(".ee-pie").classList.toggle("ojo", !!cruza && !lapiz);
     }
-    function marcar() { atras.push(clon({ els: m.els, ancho: m.ancho, alto: m.alto, troquel: m.troquel })); if (atras.length > 40) atras.shift(); cambiado = true; }
+    function marcar() { atras.push(clon({ els: m.els, ancho: m.ancho, alto: m.alto, troquel: m.troquel, gir: !!m.gir })); if (atras.length > 40) atras.shift(); cambiado = true; }
     function deshacer() {
         var a = atras.pop(); if (!a) return aviso("No hay nada para deshacer");
         var otra = a.ancho !== m.ancho || a.alto !== m.alto || a.troquel !== m.troquel;
@@ -536,25 +560,26 @@
     function agregar(e) {
         marcar();
         e.giro = e.giro || 0;
-        if (e.x == null) e.x = (m.ancho - e.w) / 2;
+        var z = cuerpo(m);
+        if (e.x == null) e.x = z.x + (z.w - e.w) / 2;
         if (e.y == null) {
             // abajo de lo último que se agregó, si entra; si no, al medio
-            var piso = m.els.reduce(function (y, o) { return o.t === "caja" ? y : Math.max(y, o.y + o.h); }, m.troquel) + m.alto * .02;
-            e.y = piso + e.h <= m.alto ? piso : m.troquel + (m.alto - m.troquel - e.h) / 2;
+            var piso = m.els.reduce(function (y, o) { return o.t === "caja" || (m.gir && enTalon(m, o)) ? y : Math.max(y, o.y + o.h); }, z.y) + m.alto * .02;
+            e.y = piso + e.h <= m.alto ? piso : z.y + (z.h - e.h) / 2;
         }
         m.els.push(e); acomodar(e); sel = m.els.length - 1; panel(); repintar();
     }
-    function chica() { return Math.min(m.ancho, m.alto - m.troquel); }
-    function nuevoTexto(txt, extra) { return Object.assign({ t: "texto", w: m.ancho * .88, h: 5, txt: txt, tam: Math.max(3, Math.round(chica() * .12)), negrita: true, al: "c" }, extra); }
+    function chica() { var z = cuerpo(m); return Math.min(z.w, z.h); }
+    function nuevoTexto(txt, extra) { return Object.assign({ t: "texto", w: cuerpo(m).w * .88, h: 5, txt: txt, tam: Math.max(3, Math.round(chica() * .12)), negrita: true, al: "c" }, extra); }
 
     async function accionAgregar(t) {
-        var c = chica(), r;
+        var c = chica(), z = cuerpo(m), r;
         cerrarLapiz();
         if (t === "texto") {
             agregar(nuevoTexto("Escribí acá"));
             var i = $(".ee-prop textarea"); if (i) { i.focus(); i.select(); }
-        } else if (t === "linea") agregar({ t: "linea", w: m.ancho * .88, h: c >= 60 ? .8 : .4 });
-        else if (t === "caja") agregar({ t: "caja", x: m.ancho * .04, y: m.troquel + m.ancho * .04, w: m.ancho * .92, h: m.alto - m.troquel - m.ancho * .08, gr: c >= 60 ? .8 : .4 });
+        } else if (t === "linea") agregar({ t: "linea", w: z.w * .88, h: c >= 60 ? .8 : .4 });
+        else if (t === "caja") agregar({ t: "caja", x: z.x + c * .04, y: z.y + c * .04, w: z.w - c * .08, h: z.h - c * .08, gr: c >= 60 ? .8 : .4 });
         else if (t === "dibujo") { lapiz = { gr: c >= 60 ? 1 : .5, i: -1 }; sel = -1; panel(); capa(); }
         else if (t === "imagen") $("input[type=file]").click();
         else if (t === "dato") {
@@ -581,7 +606,7 @@
     }
     function ponerBarras(d) {
         if (!code128(d)) return aviso("El código de barras no acepta acentos ni ñ: usá un QR", true);
-        agregar({ t: "barras", dato: d, num: true, w: m.ancho * .8, h: chica() * .3 });
+        agregar({ t: "barras", dato: d, num: true, w: cuerpo(m).w * .8, h: chica() * .3 });
         if (barrasFinas(m.els[sel])) aviso("Es muy largo para el ancho de la etiqueta: puede no leerse. Probá con un QR.", true);
     }
     function barrasFinas(e) {
@@ -638,10 +663,11 @@
                 if (!marcado) { if (Math.hypot(dx, dy) * escala < 3) return; marcar(); marcado = true; e = m.els[sel]; }
                 if (modo === "mover") {
                     e.x = o.x + dx; e.y = o.y + dy;
-                    if (Math.abs(e.x + e.w / 2 - m.ancho / 2) * escala < 6) { e.x = (m.ancho - e.w) / 2; guia = true; }
+                    var zo = zonaDe(e), medio = zo.x + zo.w / 2;
+                    if (Math.abs(e.x + e.w / 2 - medio) * escala < 6) { e.x = medio - e.w / 2; guia = medio; }
                     adentro(e);
                 } else agrandar(e, o, modo, dx, dy);
-                repintar(); if (guia) capa(true);
+                repintar(); if (guia) capa(guia);
             };
         }
         function mv(x) { mover(punto(x)); }
@@ -708,25 +734,44 @@
     }
     function conSel(f) { var e = m.els[sel]; if (!e) return; marcar(); f(e); acomodar(e); panel(); repintar(); }
 
-    function cambiarMedida(n) {
-        if (n.ancho === m.ancho && n.alto === m.alto && n.troquel === m.troquel) return;
+    // Pasa todo a otra medida o posición: el cuerpo al cuerpo y el talón al talón, achicando o agrandando parejo
+    function pasarA(n) {
         marcar();
-        var k = Math.min(n.ancho / m.ancho, (n.alto - n.troquel) / (m.alto - m.troquel)), dx = (n.ancho - m.ancho * k) / 2, t0 = m.troquel;
-        m.els.forEach(function (e) {
-            e.x = e.x * k + dx; e.y = Math.max(0, (e.y - t0) * k + n.troquel); e.w *= k; e.h *= k;
+        var v = { ancho: m.ancho, alto: m.alto, troquel: m.troquel, gir: m.gir };
+        function llevar(e, de, a) {
+            var k = Math.min(a.w / de.w, a.h / de.h);
+            e.x = a.x + (a.w - de.w * k) / 2 + (e.x - de.x) * k; e.y = a.y + (a.h - de.h * k) / 2 + (e.y - de.y) * k; e.w *= k; e.h *= k;
             if (e.tam) e.tam *= k; if (e.gr) e.gr *= k;
+        }
+        m.els.forEach(function (e) {
+            var t = enTalon(v, e);
+            if (t && n.troquel) llevar(e, talon(v), talon(n)); else llevar(e, cuerpo(v), cuerpo(n));
+            if (t && !n.troquel) { e.x = Math.max(0, e.x); e.y = Math.max(0, e.y); }
         });
-        m.ancho = n.ancho; m.alto = n.alto; m.troquel = n.troquel;
+        m.ancho = n.ancho; m.alto = n.alto; m.troquel = n.troquel; m.gir = n.gir;
         m.els.forEach(acomodar);
-        cantidad = medida(m) ? medida(m).col : 1; sel = -1; lapiz = null;
+        sel = -1; lapiz = null;
+    }
+    function cambiarMedida(n, gir) { // n = medida del rollo
+        var h = papel(m);
+        if (gir === undefined) gir = !!m.gir && (h.ancho > h.alto) === (n.ancho > n.alto);
+        if (n.ancho === h.ancho && n.alto === h.alto && n.troquel === m.troquel && gir === !!m.gir) return;
+        pasarA({ ancho: gir ? n.alto : n.ancho, alto: gir ? n.ancho : n.alto, troquel: n.troquel, gir: gir });
+        cantidad = medida(m) ? medida(m).col : 1;
+        dibujarEditor();
+    }
+    function posicion(x) {
+        if ((m.ancho > m.alto) === (x === "h")) return;
+        pasarA({ ancho: m.alto, alto: m.ancho, troquel: m.troquel, gir: !m.gir });
         dibujarEditor();
     }
     async function otraMedida() {
-        var r = await ventana('<h3>Otra medida</h3><div class="ee-f"><label class="ee-c">Ancho (cm) <input class="ee-in ancho" name="a" inputmode="decimal" value="' + cm(m.ancho) + '"></label><label class="ee-c">Alto (cm) <input class="ee-in ancho" name="h" inputmode="decimal" value="' + cm(m.alto) + '"></label></div>', [["Cancelar", null], ["Usar", 1, "on"]]);
+        var r = await ventana('<h3>Otra medida</h3><div class="ee-f"><label class="ee-c">Ancho (cm) <input class="ee-in ancho" name="a" inputmode="decimal" value="' + cm(papel(m).ancho) + '"></label><label class="ee-c">Alto (cm) <input class="ee-in ancho" name="h" inputmode="decimal" value="' + cm(papel(m).alto) + '"></label></div>', [["Cancelar", null], ["Usar", 1, "on"]]);
         if (!r || !m) return;
         var a = Math.round(parseFloat(r.d.a.replace(",", ".")) * 100) / 10, h = Math.round(parseFloat(r.d.h.replace(",", ".")) * 100) / 10;
+        var gir; if (a > 104 && h <= 104) { gir = a; a = h; h = gir; gir = true; } // 15 × 10 = el rollo de 10 × 15 acostado
         if (!(a >= 15 && a <= 104 && h >= 10 && h <= 300)) return aviso("El ancho va de 1,5 a 10,4 cm y el alto de 1 a 30 cm", true);
-        cambiarMedida(MEDIDAS.find(function (k) { return k.ancho === a && k.alto === h; }) || { ancho: a, alto: h, troquel: 0 });
+        cambiarMedida(MEDIDAS.find(function (k) { return k.ancho === a && k.alto === h; }) || { ancho: a, alto: h, troquel: 0 }, gir);
     }
     async function guardar(comoNuevo) {
         cerrarLapiz();
@@ -737,9 +782,9 @@
             if (!r || !m) return;
             nombre = r.d.n.trim(); if (!nombre) return aviso("Ponele un nombre al modelo", true);
         }
-        var este = m, els = JSON.stringify(m.els);
+        var este = m, els = JSON.stringify(m.els), h = papel(m), diseno = m.gir ? JSON.stringify([{ t: "hoja", gir: true }].concat(m.els)) : els;
         try {
-            var d = await api(esNuevo ? "POST" : "PUT", "/api/etiquetas-modelos" + (esNuevo ? "" : "/" + m.id), { nombre: nombre, ancho: m.ancho, alto: m.alto, troquel: m.troquel, diseno: els, version: m.version || 0 });
+            var d = await api(esNuevo ? "POST" : "PUT", "/api/etiquetas-modelos" + (esNuevo ? "" : "/" + m.id), { nombre: nombre, ancho: h.ancho, alto: h.alto, troquel: m.troquel, diseno: diseno, version: m.version || 0 });
             este.id = d.id; este.nombre = d.nombre; este.version = d.version;
             if (m === este && vista === "crear") { if (JSON.stringify(m.els) === els) cambiado = false; var s = sel; dibujarEditor(); sel = s; panel(); capa(); }
             aviso("Modelo guardado");
@@ -761,6 +806,7 @@
         usar: function (b) { abrirUsar(modelo(b)); },
         editar: function (b) { abrirEditor(clon(modelo(b))); },
         copiar: function (b) { var x = clon(modelo(b)); delete x.id; delete x.version; x.nombre += " (copia)"; abrirEditor(x); cambiado = true; },
+        posicion: function (b) { posicion(b.dataset.x); },
         medida: function (b) { cambiarMedida(MEDIDAS[+b.dataset.i]); },
         agregar: function (b) { accionAgregar(b.dataset.t); },
         imprimir: function () { imprimir(false); }, ventana: function () { imprimir(true); },
@@ -770,9 +816,9 @@
         tam: function (b) { conSel(function (e) { var k = b.dataset.x > 0 ? 1.12 : 1 / 1.12; e.tam = Math.min(120, Math.max(1.5, e.tam * k)); }); },
         todoAncho: function () {
             conSel(function (e) {
-                var mar = m.ancho * .05, g = e.giro % 180, largo = g ? m.alto - m.troquel - mar * 2 : m.ancho - mar * 2;
+                var z = zonaDe(e), mar = z.w * .05, g = e.giro % 180, largo = (g ? z.h : z.w) - mar * 2;
                 e.tam = Math.min(120, e.tam * largo / renglones(resolver(e.txt, null) || " ", e.tam, e.negrita, 1e6).max * .995);
-                if (g) { e.h = largo; e.y = m.troquel + mar; } else { e.w = largo; e.x = mar; }
+                if (g) { e.h = largo; e.y = z.y + mar; } else { e.w = largo; e.x = z.x + mar; }
             });
         },
         prop: function (b) { conSel(function (e) { e[b.dataset.x] = !e[b.dataset.x]; }); },
@@ -781,9 +827,9 @@
         lineaGr: function (b) { conSel(function (e) { if (e.h > e.w) e.w = +b.dataset.x; else e.h = +b.dataset.x; }); },
         lugar: function (b) {
             conSel(function (e) {
-                var l = b.dataset.x, mar = m.ancho * .04;
-                if (e.t === "texto" && !(e.giro % 180)) { e.al = l; if (e.w < m.ancho - mar * 2) { e.x = Math.min(e.x, mar); e.w = m.ancho - e.x * 2; if (e.x < mar) { e.x = mar; e.w = m.ancho - mar * 2; } } }
-                else e.x = l === "i" ? mar : l === "d" ? m.ancho - e.w - mar : (m.ancho - e.w) / 2;
+                var l = b.dataset.x, z = zonaDe(e), mar = z.w * .04;
+                if (e.t === "texto" && !(e.giro % 180)) { e.al = l; if (e.w < z.w - mar * 2) { e.x = z.x + mar; e.w = z.w - mar * 2; } }
+                else e.x = z.x + (l === "i" ? mar : l === "d" ? z.w - e.w - mar : (z.w - e.w) / 2);
             });
         },
         girar: function () { conSel(function (e) { var cx = e.x + e.w / 2, cy = e.y + e.h / 2, w = e.w; e.w = e.h; e.h = w; e.x = cx - e.w / 2; e.y = cy - e.h / 2; if (e.t !== "linea" && e.t !== "caja") e.giro = ((e.giro || 0) + 90) % 360; }); },
