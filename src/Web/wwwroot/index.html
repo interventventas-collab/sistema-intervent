@@ -63,6 +63,10 @@
     <script src="js/nv-renglones.js?v=20261204"></script>
     <script src="js/lista-visor.js?v=20260922"></script>
     <script src="js/reloj.js?v=20260826b"></script>
+    <script>
+        // 2026-12-26: marca que se bajó en la página (el depósito muestra su 🏠 Inicio flotante)
+        window.addEventListener('scroll', function () { document.body.classList.toggle('ta-bajo', window.scrollY > 90); }, { passive: true });
+    </script>
     <script src="js/clientes-sync.js?v=20261008"></script>
     <script src="js/whatsapp-llamadas.js?v=20260802"></script>
     <script src="js/telefono.js?v=20261202a"></script>

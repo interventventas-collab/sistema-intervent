@@ -177,6 +177,12 @@
     .ta-acciones { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; }
     .ta-acciones .tb-nuevo .keys { display: none; }
     .ta-menu-lbl { font-size: 0.85rem; font-weight: 600; }
+    .topbar-back-btn.ta-inicio { background: #111827; border-color: #111827; color: #fff; font-weight: 700; margin-right: 0.3rem; }
+    .topbar-back-btn.ta-inicio:hover { background: #374151; color: #fff; }
+    /* Aparece recién cuando se bajó (body.ta-bajo la pone index.html al desplazar la página). */
+    .ta-inicio-flot { position: fixed; left: 10px; bottom: 14px; z-index: 150; visibility: hidden; }
+    .ta-inicio-flot .ta-inicio { margin: 0; padding: 0.6rem 1rem; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+    body.ta-bajo .ta-inicio-flot { visibility: visible; }
     .ta-tabs { display: flex; align-items: center; gap: 0.1rem; flex-wrap: wrap; margin-left: 0.5rem; }
     .ta-tab {
         border: none; background: transparent; color: #111827; font-size: 0.85rem; font-family: inherit;
@@ -456,7 +462,7 @@
     .mn-organizar:hover, .mn-organizar.abierto { background: rgba(255,255,255,.06); }
     .mn-organizar-car { color: #9ca3af; font-weight: 400; }
     @@media (max-width: 768px) {
-        .ta-solo-pc, .ta-tabs { display: none !important; }
+        .ta-solo-pc, .ta-tabs, .ta-inicio-flot { display: none !important; }
         .ta-solo-celu { display: contents !important; }
     }
 
@@ -1935,7 +1941,8 @@
             var taLista = depoEditando ? depoEdLista : DepoTabsOrdenadas();
             <nav class="ta-tabs @(depoEditando ? "editando" : "")" aria-label="Pantallas del depósito">
                 @* 2026-11-07: el depósito no tiene la franja de abajo (donde vivía "← Volver"): va acá. *@
-                @if (!depoEditando) { <BackButton /> }
+                @* 2026-12-26: 🏠 Inicio siempre primero, en todas las pantallas (antes había que volver de a una). *@
+                @if (!depoEditando) { @BotonInicioDepo <BackButton /> }
                 @for (var n = 0; n < taLista.Count; n++)
                 {
                     var t = taLista[n];
@@ -2145,6 +2152,7 @@
                 @SvgIcons.Menu
                 @if (TodoArriba) { <span class="ta-menu-lbl">Menú</span> }
             </button>
+            @if (TodoArribaDepo) { <span class="ta-solo-celu" style="display:contents;">@BotonInicioDepo</span> }
             <BackButton />
             @* 2026-07-08: empresa, usuario, candado y reloj se movieron a la fila de chips
                de arriba (.topstrip, ver arriba del <header>). Acá quedan solo el menú y Volver. *@
@@ -2405,6 +2413,11 @@
    donde el menú lateral se esconde. Al ser position:fixed nunca se pierde de vista aunque una tabla
    ancha empuje la pantalla para el costado — garantiza que siempre se pueda volver a abrir el menú.
    Se oculta cuando el menú ya está abierto o en modo embebido. *@
+@* 2026-12-26: al bajar en una pantalla larga la barra de arriba se va: este 🏠 Inicio queda flotando (solo compu). *@
+@if (TodoArribaDepo && !Pantalla.Enorme)
+{
+    <div class="ta-inicio-flot">@BotonInicioDepo</div>
+}
 @if (!IsEmbedded && !sidebarOpen)
 {
     <button class="floating-menu-btn" @onclick="ToggleSidebar" aria-label="Abrir menú" title="Abrir menú">
@@ -3408,6 +3421,8 @@
     /// ni disco. La oficina sigue como estaba hasta que el dueño diga.</summary>
     private bool TodoArriba => !IsEmbedded && ((MenuNuevo && (HasPerm("cafe") || HasPerm("oficina"))) || IsRoleWithCustomSidebar());
     private bool TodoArribaDepo => TodoArriba && IsRoleWithCustomSidebar();
+    /// <summary>2026-12-26: botón fijo del depósito: de cualquier pantalla a la principal con un toque.</summary>
+    private RenderFragment BotonInicioDepo => @<button class="topbar-back-btn ta-inicio" title="Ir a la pantalla principal" @onclick="@(() => NavigateTo(GetHomeRouteForUser()))">🏠 Inicio</button>;
     private bool chatEquipoAbierto;
 
     // ───── 2026-11-07: "✏ Acomodar" del depósito: orden y color de sus pestañas (para todos los

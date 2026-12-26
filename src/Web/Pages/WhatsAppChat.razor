@@ -27,7 +27,7 @@
 <div class="wa-fs">
 <div class="wa-topbar" style="@(soloMode ? "display:none;" : "")">
     <div class="wa-tabs-top">
-        <button class="wa-volver-sistema" @onclick="VolverAlSistema" title="Volver al sistema (cierra esta pantalla de WhatsApp)">← Volver</button>
+        <button class="wa-volver-sistema" @onclick="VolverAlSistema" title="Volver al sistema (cierra esta pantalla de WhatsApp)">@(esDeposito ? "🏠 Inicio" : "← Volver")</button>
         <span class="wa-tab-top active">💬 Chats</span>
         @* 2026-08-27: "Pedidos y configuración" se fue de acá al engranaje ⚙️ de la tira de iconos
            del borde derecho. Osmar casi no lo usa y esta fila le comía alto a la conversación. *@
@@ -7882,7 +7882,8 @@
 
     // 2026-08-17: "← Volver" de la pantalla completa. Como esta pantalla tapa el menú del sistema
     // (igual que el Mapeo), este botón es la salida: lleva al Dashboard.
-    private void VolverAlSistema() => Nav.NavigateTo("/");
+    // 2026-12-26: el depósito vuelve a su pantalla principal (Pedidos para armar), igual que su botón 🏠 Inicio.
+    private void VolverAlSistema() => Nav.NavigateTo(esDeposito ? "/cafe/preparacion" : "/");
 
     // 2026-08-27: el PANEL DERECHO de contacto + conversación se borró (todo lo suyo subió al
     // encabezado del chat o se mudó a "Editar contacto"). Con él se fueron el interruptor de
