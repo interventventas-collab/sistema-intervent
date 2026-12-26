@@ -10058,3 +10058,29 @@ GO
 IF COL_LENGTH('Cafe_CrudoMovimientos','EnvioId') IS NULL
     ALTER TABLE Cafe_CrudoMovimientos ADD EnvioId INT NULL, EnvioBolsas DECIMAL(9,2) NULL;
 GO
+
+-- ============================================================
+-- 2026-12-26: editor de etiquetas térmicas (/etiquetas): modelos compartidos. Medidas en mm.
+-- Los dos modelos de arranque se cargan solo al crear la tabla.
+-- ============================================================
+IF OBJECT_ID('Etiquetas_Modelos','U') IS NULL
+BEGIN
+    CREATE TABLE Etiquetas_Modelos (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        Nombre NVARCHAR(100) NOT NULL,
+        Ancho DECIMAL(6,1) NOT NULL,
+        Alto DECIMAL(6,1) NOT NULL,
+        Troquel DECIMAL(6,1) NOT NULL CONSTRAINT DF_EtiqMod_Troquel DEFAULT 0,
+        Diseno NVARCHAR(MAX) NOT NULL,
+        Version INT NOT NULL CONSTRAINT DF_EtiqMod_Version DEFAULT 1,
+        Activo BIT NOT NULL CONSTRAINT DF_EtiqMod_Activo DEFAULT 1,
+        CreadoPor NVARCHAR(100) NULL,
+        EditadoPor NVARCHAR(100) NULL,
+        CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_EtiqMod_Created DEFAULT SYSUTCDATETIME(),
+        UpdatedAt DATETIME2 NOT NULL CONSTRAINT DF_EtiqMod_Updated DEFAULT SYSUTCDATETIME()
+    );
+    INSERT INTO Etiquetas_Modelos (Nombre, Ancho, Alto, Troquel, Diseno) VALUES
+    (N'Vencimiento', 50, 25, 0, N'[{"t":"texto","x":2,"y":1.6,"w":46,"h":4.8,"txt":"{Producto}","tam":4.2,"negrita":true,"al":"i","giro":0},{"t":"linea","x":2,"y":7,"w":46,"h":0.4,"gr":0.4},{"t":"texto","x":2,"y":8.2,"w":46,"h":3.4,"txt":"VENCE","tam":3,"al":"i","giro":0},{"t":"texto","x":2,"y":11,"w":46,"h":9,"txt":"{Vence}","tam":8,"negrita":true,"al":"i","giro":0},{"t":"texto","x":2,"y":20.8,"w":46,"h":2.7,"txt":"Lote {Lote} · Envasado {Envasado}","tam":2.4,"al":"i","giro":0}]'),
+    (N'Frágil con contenido', 100, 150, 0, N'[{"t":"caja","x":4,"y":4,"w":92,"h":142,"gr":0.8,"redondo":true},{"t":"texto","x":10,"y":12,"w":64,"h":19,"txt":"FRÁGIL","tam":17,"negrita":true,"al":"i","giro":0},{"t":"simbolo","x":76,"y":10,"w":15,"h":20,"id":"copa"},{"t":"linea","x":4,"y":35,"w":92,"h":0.8,"gr":0.8},{"t":"texto","x":10,"y":41,"w":80,"h":6.7,"txt":"Contenido","tam":6,"al":"i","giro":0},{"t":"texto","x":10,"y":50,"w":80,"h":22.4,"txt":"{Contenido}","tam":10,"negrita":true,"al":"i","giro":0},{"t":"linea","x":10,"y":82,"w":80,"h":0.5,"gr":0.5,"punt":true},{"t":"simbolo","x":36,"y":92,"w":28,"h":30,"id":"arriba"},{"t":"texto","x":10,"y":126,"w":80,"h":7.8,"txt":"este lado para arriba","tam":7,"al":"c","giro":0}]');
+END
+GO
