@@ -407,7 +407,47 @@ else
            || o.Numero.ToString().Contains(t) || o.NumeroVenta.ToString().Contains(t)
            || o.Productos.Any(p => p.Titulo.Contains(t, StringComparison.OrdinalIgnoreCase));
 
-    protected override async Task OnInitializedAsync() => await Cargar();
+    // 2026-12-26: la lista se pone al día sola cada minuto. Antes quedaba como al abrirla y mostraba
+    // "pendiente de impresión" etiquetas que ya se habían impreso desde otra compu o desde MeLi.
+    private System.Threading.Timer? timer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Cargar();
+        if (cerrada) return;
+        timer = new System.Threading.Timer(async _ =>
+        {
+            if (cerrada) return;
+            try { await InvokeAsync(RefrescarSolo); } catch { }
+        }, null, 60000, 60000);
+    }
+
+    /// <summary>Trae la lista de nuevo sin avisar errores (se reintenta al minuto) y sin tocar filtros ni tildes.</summary>
+    private async Task RefrescarSolo()
+    {
+        if (cargando) return;
+        var (d, c) = (dias, cuenta);
+        try
+        {
+            var r = await Api.GetMeliDepoOrdenesAsync(d, c, null, null, null);
+            // si mientras tanto cambió la fecha o la cuenta, o hay otra carga en curso, esta respuesta ya no sirve
+            if (r is null || cerrada || cargando || d != dias || c != cuenta) return;
+            PonerLista(r);
+            StateHasChanged();
+        }
+        catch { }
+    }
+
+    private void PonerLista(MeliDepoListado r)
+    {
+        // Una tildada para imprimir que mientras tanto se imprimió en otro lado se destilda, para no imprimirla dos veces.
+        // (Las que ya estaban impresas y se tildaron a propósito para reimprimir quedan tildadas.)
+        var faltaban = ordenes.Where(o => !o.EtiquetaImpresa && o.NumeroEnvio.HasValue).Select(o => o.NumeroEnvio!.Value).ToHashSet();
+        foreach (var o in r.Ordenes)
+            if (o.EtiquetaImpresa && o.NumeroEnvio is long n && faltaban.Contains(n)) tildadas.Remove(n);
+        ordenes = r.Ordenes;
+        cuentas = r.Cuentas;
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -483,8 +523,7 @@ else
             var r = await Api.GetMeliDepoOrdenesAsync(dias, cuenta, null, null, null);
             if (r is not null)
             {
-                ordenes = r.Ordenes;
-                cuentas = r.Cuentas;
+                PonerLista(r);
             }
         }
         catch (Exception ex) { ToastService.Error("No pude traer las órdenes: " + ex.Message); }
@@ -567,5 +606,9 @@ else
 
     private static string FmtCant(decimal c) => c == Math.Floor(c) ? ((long)c).ToString() : c.ToString("0.##");
 
-    public void Dispose() => cerrada = true;
+    public void Dispose()
+    {
+        cerrada = true;
+        timer?.Dispose();
+    }
 }
