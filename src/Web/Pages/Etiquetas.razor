@@ -1,0 +1,110 @@
+@page "/etiquetas"
+@attribute [Authorize]
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject OperatorService Operator
+
+@* 2026-12-26: editor de etiquetas térmicas para oficina y depósito. Toda la pantalla la arma
+   js/etiquetas-editor.js adentro de este div (dibujo, arrastre, impresión); Blazor no lo toca. *@
+
+<PageTitle>Etiquetas</PageTitle>
+
+<style>
+    .ee { color: #1a1a2e; font-size: .92rem; }
+    .ee * { box-sizing: border-box; }
+    .ee-g, .ee-nota { color: #64748b; }
+    .ee-nota { font-size: .84rem; margin: 7px 0; display: block; }
+    .ee-nota.ojo, .ee-pasada { color: #b91c1c; }
+    .ee-top { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; padding: 0 0 12px; }
+    .ee-top h1 { font-size: 1.25rem; margin: 0; }
+    .ee-sp { flex: 1; }
+    .ee-b { border: 1px solid #d1d5db; background: #fff; color: #1a1a2e; border-radius: 8px; padding: 8px 12px; font: inherit; font-weight: 600; cursor: pointer; text-align: center; }
+    .ee-b:hover { border-color: #64748b; }
+    .ee-b.on { background: #1a1a2e; border-color: #1a1a2e; color: #fff; }
+    .ee-b.go { background: #047857; border-color: #047857; color: #fff; }
+    .ee-b.go.ancho { font-size: 1.02rem; padding: 12px; }
+    .ee-b:disabled { opacity: .6; cursor: default; }
+    .ee-b small { font-weight: 400; margin-left: 7px; opacity: .8; }
+    .ee-b i { font-style: normal; display: inline-block; width: 24px; }
+    .ee-l { border: 0; background: none; padding: 3px 0; font: inherit; color: #1d4ed8; text-decoration: underline; cursor: pointer; }
+    .ee button:focus-visible, .ee .ee-in:focus-visible { outline: 3px solid #93c5fd; outline-offset: 1px; }
+    .ee-in { border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; font: inherit; background: #fff; color: #1a1a2e; }
+    .ee-in.fecha { font-size: 1.2rem; font-weight: 700; }
+    .ancho { width: 100%; }
+    .ee-cant { width: 80px; text-align: center; font-weight: 700; }
+    .ee-sep { width: 68px; padding: 4px 6px; }
+    .ee-f { display: flex; gap: 6px; flex-wrap: wrap; }
+    .ee-f.fin { justify-content: flex-end; margin-top: 16px; }
+    .ee-f > .ee-c { flex: 1; min-width: 90px; }
+    .ee-t { font-weight: 700; margin: 0 0 7px; }
+    .ee-c { display: block; margin-bottom: 12px; }
+    .ee-f.ee-c { display: flex; }
+    .ee-c > label, .ee-c > .ee-g { display: block; margin-bottom: 4px; }
+    .ee-c .ee-f { margin-top: 6px; }
+    .ee-cu { display: flex; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; }
+    .ee-iz { width: 215px; padding: 14px; overflow: auto; border-right: 1px solid #e2e8f0; flex: none; }
+    .ee-bs { display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; }
+    .ee-bs .ee-b { text-align: left; }
+    .ee-de { width: 300px; padding: 14px; overflow: auto; border-left: 1px solid #e2e8f0; flex: none; }
+    .ee-de hr { border: 0; border-top: 1px solid #e2e8f0; margin: 14px 0; }
+    .ee-usar { width: 390px; padding: 20px; overflow: auto; border-right: 1px solid #e2e8f0; flex: none; }
+    .ee-ce { flex: 1; min-width: 0; background: #e8ecf1; display: flex; align-items: center; justify-content: center; position: relative; }
+    .ee-hoja { position: relative; background: #fff; box-shadow: 0 2px 12px rgba(0,0,0,.2); flex: none; }
+    .ee canvas { letter-spacing: normal; word-spacing: normal; font-kerning: auto; text-rendering: auto; }
+    .ee-hoja canvas { width: 100%; height: 100%; display: block; }
+    .ee-capa { position: absolute; inset: 0; touch-action: none; cursor: default; }
+    .ee-capa.lapiz { cursor: crosshair; }
+    .ee-sel { position: absolute; outline: 2px solid #2563eb; outline-offset: 2px; cursor: move; }
+    .ee-sel i { position: absolute; width: 16px; height: 16px; background: #fff; border: 2px solid #2563eb; border-radius: 50%; }
+    .ee-sel i::after { content: ""; position: absolute; inset: -8px; }
+    .ee-sel i[data-m=esq] { right: -11px; bottom: -11px; cursor: nwse-resize; }
+    .ee-sel i[data-m=der] { right: -11px; top: calc(50% - 8px); cursor: ew-resize; }
+    .ee-sel i[data-m=aba] { bottom: -11px; left: calc(50% - 8px); cursor: ns-resize; }
+    .ee-corte { position: absolute; left: 0; right: 0; border-top: 2px dashed #94a3b8; pointer-events: none; }
+    .ee-corte span { position: absolute; right: 4px; top: -19px; font-size: .74rem; color: #64748b; background: rgba(255,255,255,.85); }
+    .ee-guia { position: absolute; top: 0; bottom: 0; border-left: 1px solid #2563eb; pointer-events: none; }
+    .ee-pie { position: absolute; bottom: 9px; left: 8px; right: 8px; text-align: center; color: #475569; font-size: .84rem; }
+    .ee-pie.ojo { color: #b91c1c; font-weight: 600; }
+    .ee-mods h2 { font-size: 1.02rem; margin: 14px 0 8px; }
+    .ee-grilla { display: flex; flex-wrap: wrap; gap: 14px; }
+    .ee-m { width: 251px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; }
+    .ee-m b { display: block; margin: 9px 0; overflow-wrap: anywhere; }
+    .ee-mi { width: 100%; height: 210px; border: 0; border-radius: 6px; background: #e8ecf1; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+    .ee-mi canvas { box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+    .ee-res button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #f1f5f9; background: #fff; color: inherit; padding: 8px 4px; font: inherit; cursor: pointer; }
+    .ee-res button:hover { background: #f1f5f9; }
+    .ee-fondo { position: fixed; inset: 0; z-index: 9500; background: rgba(15,23,42,.45); display: flex; align-items: center; justify-content: center; padding: 12px; }
+    .ee-vent { background: #fff; border-radius: 12px; padding: 18px; width: 460px; max-width: 100%; max-height: 90vh; overflow: auto; }
+    .ee-vent h3 { margin: 0 0 10px; font-size: 1.08rem; }
+    .ee-vent p { margin: 0 0 12px; color: #64748b; }
+    .ee-lista { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 12px; }
+    .ee-simbolos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .ee-simbolos button { border: 1px solid #d1d5db; border-radius: 8px; background: #fff; color: inherit; padding: 9px 5px; font: inherit; font-size: .82rem; cursor: pointer; }
+    .ee-simbolos svg { display: block; width: 46px; height: 46px; margin: 0 auto 5px; }
+    .ee-aviso { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 9600; max-width: 92vw; background: #1a1a2e; color: #fff; padding: 11px 18px; border-radius: 9px; }
+    .ee-aviso.mal { background: #b91c1c; }
+    @@media (max-width: 900px) {
+        .ee-cu { flex-direction: column; }
+        .ee-iz, .ee-de, .ee-usar { width: 100%; border: 0; }
+        .ee-iz .ee-bs { flex-direction: row; flex-wrap: wrap; margin-bottom: 10px; }
+        .ee-ce { flex: none; height: 62vh; }
+    }
+</style>
+
+<div class="ee" @ref="caja"></div>
+
+@code {
+    private ElementReference caja;
+
+    protected override bool ShouldRender() => false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await JS.InvokeVoidAsync("etiquetasEditor.montar", caja, Operator.Current ?? "");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("etiquetasEditor.desmontar"); } catch { /* se cerró la pestaña */ }
+    }
+}

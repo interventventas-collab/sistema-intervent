@@ -138,4 +138,53 @@
         a.click();
         a.remove();
     };
+
+    // ── 2026-12-26: editor de etiquetas (/etiquetas): elegir impresora y mandarle un dibujo ──
+    var TERMICA = /hprt|zpl|zebra|zdesigner/i;
+
+    // Impresoras de esta compu: [{ via:"bp"|"qz", nombre, termica }]. Vacío = no hay programa de impresión.
+    window.zebraListar = async function () {
+        var lista = [];
+        for (var i = 0; i < BASES.length && !lista.length; i++) {
+            try {
+                var r = await conTiempo(fetch(BASES[i] + "/available"), 2500);
+                if (!r.ok) continue;
+                var d = await r.json();
+                (d.printer || []).forEach(function (p) { lista.push({ via: "bp", base: BASES[i], dev: p, nombre: p.name, termica: true }); });
+            } catch (e) { /* probar la siguiente */ }
+        }
+        try {
+            if (await qzConectar()) {
+                var todas = await conTiempo(qz.printers.find(), 5000);
+                (Array.isArray(todas) ? todas : todas ? [todas] : []).forEach(function (n) {
+                    if (!lista.some(function (x) { return x.nombre === n; })) lista.push({ via: "qz", nombre: n, termica: TERMICA.test(n) });
+                });
+            }
+        } catch (e) { /* sin QZ Tray */ }
+        return lista;
+    };
+
+    // trabajo = { zpl, paginas: [{ png (base64), copias }], ancho, alto (mm) }. Las que entienden ZPL reciben
+    // el ZPL; a las demás se les manda el dibujo por su driver de Windows.
+    window.zebraMandar = async function (imp, trabajo) {
+        try {
+            if (imp.via === "bp") {
+                var w = await conTiempo(fetch(imp.base + "/write", { method: "POST", body: JSON.stringify({ device: imp.dev, data: trabajo.zpl }) }), 30000);
+                return w.ok ? "ok" : "error:La impresora no aceptó la etiqueta (" + w.status + ").";
+            }
+            if (!(await qzConectar())) return "error:QZ Tray está cerrado en esta compu.";
+            if (imp.termica) {
+                await qz.print(qz.configs.create(imp.nombre), [{ type: "raw", format: "command", flavor: "plain", data: trabajo.zpl }]);
+            } else {
+                for (var i = 0; i < trabajo.paginas.length; i++) {
+                    var p = trabajo.paginas[i];
+                    await qz.print(qz.configs.create(imp.nombre, { size: { width: trabajo.ancho, height: trabajo.alto }, units: "mm", margins: 0, copies: p.copias, colorType: "blackwhite", interpolation: "nearest-neighbor" }),
+                        [{ type: "pixel", format: "image", flavor: "base64", data: p.png }]);
+                }
+            }
+            return "ok";
+        } catch (e) {
+            return "error:No se pudo imprimir: " + (e && e.message ? e.message : e);
+        }
+    };
 })();
