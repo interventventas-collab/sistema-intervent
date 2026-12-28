@@ -114,6 +114,8 @@ public class MeliMe1ShipmentDto
     public string? RepartidorAsignadoNombre { get; set; }
     public int? EntregadoPorRepartidorId { get; set; }
     public string? EntregadoPorRepartidorNombre { get; set; }
+    public string? RecibioNombre { get; set; }
+    public string? RecibioDni { get; set; }
     public DateTime? EntregadoPorRepartidorAt { get; set; }
 }
 

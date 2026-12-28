@@ -160,6 +160,10 @@
                         {
                             <div style="margin-top: 0.35rem; font-size: 0.75rem; color: #15803d;">
                                 ✅ Entregó @s.EntregadoPorRepartidorNombre
+                                @if (!string.IsNullOrWhiteSpace(s.RecibioNombre))
+                                {
+                                    <span style="color:#374151;"> · Recibió <b>@s.RecibioNombre</b>, DNI @s.RecibioDni</span>
+                                }
                             </div>
                         }
                     </div>
@@ -176,6 +180,12 @@
                                 title="Sumar este envío ME1 al mapa de reparto">
                             🗺️ Al mapa
                         </button>
+                        @if (s.Status != "cancelled" && s.Status != "not_delivered")
+                        {
+                            <a href="@($"/api/meli/me1/shipments/{s.Id}/recibo-entrega.pdf")" download
+                               style="font-size:0.72rem; padding:0.2rem 0.55rem; border:1px solid #bbf7d0; color:#15803d; border-radius:6px; text-decoration:none;"
+                               title="Descargar el recibo de entrega en PDF">🧾 Recibo</a>
+                        }
                         @if (!isFinal)
                         {
                             <select class="form-input" style="padding: 0.3rem 0.4rem; font-size: 0.8rem; max-width: 190px;"

@@ -379,6 +379,7 @@ builder.Services.AddScoped<QrRepartidorService>();
 builder.Services.AddScoped<CafeReciboCobranzaPdfService>();
 // 2026-06-22: Recibo de entrega PDF (cuando el repartidor confirma entrega)
 builder.Services.AddScoped<CafeReciboEntregaPdfService>();
+builder.Services.AddScoped<Me1ReciboEntregaPdfService>();
 // 2026-07-31: PDF del listado de ruta del Mapeo (Descargar / Compartir ruta)
 builder.Services.AddScoped<MapeoRutaPdfService>();
 builder.Services.AddScoped<HojaDeRutaService>();   // 02/12/2026: hoja de ruta impresa del repartidor
