@@ -40,6 +40,12 @@ const { armarPagina, GRUPO } = require('./wa-simulado');
   x = await reaccionarGrupo(page, { nombre: GRUPO, ids: ['A040'], emoji: '✅' }, { pausa });
   assert.strictEqual(x[0].detalle, 'ok');
   assert.strictEqual(await page.evaluate(() => window.reacciones.A040), '✅');
+  // ❌ y ⏳ de los pedidos de Osmar: uno pisa al otro.
+  for (const emoji of ['❌', '⏳']) {
+    x = await reaccionarGrupo(page, { nombre: GRUPO, ids: ['A040'], emoji }, { pausa });
+    assert.strictEqual(x[0].detalle, 'ok', 'pone ' + emoji);
+    assert.strictEqual(await page.evaluate(() => window.reacciones.A040), emoji);
+  }
   // Como en WhatsApp real: si la charla quedo muy arriba, lo nuevo no esta cargado hasta que se baja.
   await page.evaluate(() => {
     const sc = document.querySelector('#sc'), todas = Array.from(document.querySelectorAll('#filas > div'));

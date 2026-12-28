@@ -418,7 +418,8 @@ const queSeVe = (page) => page.evaluate(() => JSON.stringify(Array.from(document
 
 // Reacciona a UN mensaje. Devuelve 'ok' | 'ya-estaba' | motivo de la falla.
 // Que escribir en el buscador de emojis de WhatsApp para que aparezca cada uno (WhatsApp en castellano o en ingles).
-const PALABRAS = { '💰': ['dinero', 'bolsa', 'money'], '✅': ['marca', 'check', 'verificacion'], '💻': ['computadora', 'laptop', 'portátil'] };   // 💻 = pedidos de Osmar (21/12)
+const PALABRAS = { '💰': ['dinero', 'bolsa', 'money'], '✅': ['marca', 'check', 'verificacion'], '💻': ['computadora', 'laptop', 'portátil'],
+  '❌': ['cruz', 'equis', 'cross'], '⏳': ['reloj de arena', 'arena', 'hourglass'] };   // pedidos de Osmar: 💻 cargado (21/12), ❌ no se puede y ⏳ después (28/12)
 
 async function reaccionarUno(page, id, emoji) {
   const fila = porId(page, id);

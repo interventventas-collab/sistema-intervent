@@ -29,5 +29,9 @@ public class PedidoGrupoMensaje
     /// <summary>null = no lleva / PENDIENTE / OK / FALLO</summary>
     [MaxLength(10)] public string? Reaccion { get; set; }
     [MaxLength(200)] public string? ReaccionDetalle { get; set; }
+    /// <summary>28/12/2026: cuántas veces falló poner el 💻 (ver PedidosGrupoService.MaxReintentos).</summary>
+    public int ReaccionIntentos { get; set; }
+    /// <summary>28/12/2026: emoji puesto a mano en un pedido sin cargar (PedidosGrupoService.EmojisSueltos). null = el 💻 de cargado.</summary>
+    [MaxLength(8)] public string? ReaccionEmoji { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

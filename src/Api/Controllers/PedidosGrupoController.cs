@@ -23,7 +23,7 @@ public class PedidosGrupoController : ControllerBase
     public record ParteDto(int Id, string Texto, List<string> Fotos, string? Documento, bool SinFoto, DateTime Cuando);
     public record PedidoDto(int Id, string? Autor, bool Mio, DateTime Cuando, List<ParteDto> Partes, string? Estado,
         int? VentaId, string? VentaNumero, string? VentaCliente, string? MarcadoPor, DateTime? MarcadoAt, string? Reaccion, string? ReaccionDetalle,
-        string? Tipo, int? SigueA, List<PedidoGrupoLector.Sugerido> Clientes, bool ClienteSeguro);
+        string? Tipo, int? SigueA, List<PedidoGrupoLector.Sugerido> Clientes, bool ClienteSeguro, string? ReaccionEmoji);
     public record EstadoDto(string Grupo, bool Activo, bool Leyendo, DateTime? LeidoAt, string? Error, int SinCargar, List<PedidoDto> Pedidos);
     public record MarcarRequest(int VentaId);
     public record MarcarVariosRequest(List<int> Ids, int VentaId);
@@ -52,7 +52,7 @@ public class PedidosGrupoController : ControllerBase
             return new PedidoDto(c.Id, c.Autor, c.Mio, c.Cuando,
                 new() { new ParteDto(c.Id, c.Texto, PedidosGrupoService.FotosDe(c), c.Documento, c.SinFoto, c.Cuando) },
                 c.Estado, c.VentaId, v?.Numero, v?.ClienteNombreSnapshot, c.MarcadoPor, c.MarcadoAt, c.Reaccion, c.ReaccionDetalle,
-                PedidoGrupoLector.Tipo(c.Texto), p.SigueA, s.Clientes, s.Seguro);
+                PedidoGrupoLector.Tipo(c.Texto), p.SigueA, s.Clientes, s.Seguro, c.ReaccionEmoji);
         }).ToList();
         return Ok(new EstadoDto(grupo, activo, _svc.Leyendo, _svc.LeidoAt, _svc.Error, lista.Count(p => p.Estado is null), lista));
     }
@@ -79,12 +79,39 @@ public class PedidosGrupoController : ControllerBase
         {
             m.Estado = "CARGADA"; m.VentaId = v.Id; m.MarcadoPor = Quien(); m.MarcadoAt = DateTime.UtcNow;
             // El 💻 se pone una sola vez y solo a lo reciente (más viejo habría que subir mucho la charla).
-            if (m.Reaccion is null or "FALLO" && m.Cuando >= DateTime.UtcNow.AddDays(-10))
-            { m.Reaccion = "PENDIENTE"; m.ReaccionDetalle = null; reaccionar = true; }
+            if ((m.Reaccion is null or "FALLO" || m.ReaccionEmoji is not null) && m.Cuando >= DateTime.UtcNow.AddDays(-PedidosGrupoService.DiasParaReaccionar))
+            { m.Reaccion = "PENDIENTE"; m.ReaccionDetalle = null; m.ReaccionIntentos = 0; m.ReaccionEmoji = null; reaccionar = true; }
         }
         await _db.SaveChangesAsync();
         if (reaccionar) _svc.MandarReacciones();
         return Ok(new { numero = v.Numero });
+    }
+
+    public record ReaccionarRequest(string? Emoji);
+
+    /// <summary>28/12/2026: sin emoji = volver a intentar el que falló. Con emoji (❌ / ⏳) = ponerlo en un pedido sin cargar;
+    /// no lo marca como cargado, y si después se carga la venta el 💻 lo reemplaza. Abre el WhatsApp en el momento.</summary>
+    [HttpPost("{id:int}/reaccionar")]
+    public async Task<IActionResult> Reaccionar(int id, [FromBody] ReaccionarRequest r)
+    {
+        if (!await _svc.ActivoAsync(_db)) return BadRequest(new { error = "El WhatsApp del grupo está apagado en esta versión" });
+        var m = await _db.PedidosGrupo.FirstOrDefaultAsync(x => x.Id == id);
+        if (m is null) return NotFound(new { error = "No encontré ese pedido" });
+        if (string.IsNullOrEmpty(r.Emoji))
+        {
+            if (m.Reaccion != "FALLO") return Ok();   // ya lo tiene, o se está poniendo
+        }
+        else
+        {
+            if (!PedidosGrupoService.EmojisSueltos.Contains(r.Emoji)) return BadRequest(new { error = "Ese emoji no está en la lista" });
+            if (m.Estado == "CARGADA") return BadRequest(new { error = "Ese pedido ya está cargado" });
+            if (m.ReaccionEmoji == r.Emoji && m.Reaccion != "FALLO") return Ok();
+            m.ReaccionEmoji = r.Emoji;
+        }
+        m.Reaccion = "PENDIENTE"; m.ReaccionDetalle = null; m.ReaccionIntentos = 0;
+        await _db.SaveChangesAsync();
+        _svc.MandarReacciones();
+        return Ok();
     }
 
     /// <summary>Las pestañas que quedaron abiertas con la versión anterior marcan de a uno.</summary>

@@ -19,8 +19,12 @@ public class PedidosGrupoService : BackgroundService
     public const string KeyAuto = "pedidos.grupo_auto";
     private const string KeySeparado = "pedidos.grupo_separado";
     public const string EmojiCargado = "💻";
+    /// <summary>28/12/2026: los que se pueden poner a mano en un pedido sin cargar. Cada uno necesita sus palabras en Playwright/grupo.js.</summary>
+    public static readonly string[] EmojisSueltos = { "❌", "⏳" };   // no se puede / queda para después
     public const int DiasQueSeVen = 4;
     public const int HoraDesde = 8, HoraHasta = 21;
+    /// <summary>28/12/2026: si un 💻 falla se prueba de nuevo en la lectura siguiente (el WhatsApp ya está abierto), hasta 3 veces.</summary>
+    public const int MaxReintentos = 3, DiasParaReaccionar = 10;
     private const int MinutoDeLaHora = 2;      // primero arranca gastos: así WhatsApp se abre una sola vez
     private const int MaxPorHora = 3;          // si falla, reintenta cada 10 min hasta 3 veces en esa hora
     private static readonly TimeSpan EntreIntentos = TimeSpan.FromMinutes(10);
@@ -158,6 +162,9 @@ public class PedidosGrupoService : BackgroundService
         await db.SaveChangesAsync();
         LeidoAt = DateTime.UtcNow; Error = null;
         if (nuevos > 0) _log.LogInformation("[pedidos grupo] {N} nuevos de {T}", nuevos, r.Mensajes.Count);
+        var limite = DateTime.UtcNow.AddDays(-DiasParaReaccionar);
+        await db.PedidosGrupo.Where(m => m.Grupo == grupo && (m.Estado == "CARGADA" || m.ReaccionEmoji != null) && m.Reaccion == "FALLO" && m.ReaccionIntentos <= MaxReintentos && m.Cuando >= limite)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.Reaccion, "PENDIENTE"));
         await ReaccionarPendientesAsync(db, robot, grupo);
     }
 
@@ -186,11 +193,17 @@ public class PedidosGrupoService : BackgroundService
     private async Task<bool> ReaccionarPendientesAsync(AppDbContext db, HttpClient robot, string grupo)
     {
         var pend = await db.PedidosGrupo.Where(m => m.Grupo == grupo && m.Reaccion == "PENDIENTE").OrderBy(m => m.Cuando).Take(20).ToListAsync();
-        if (pend.Count == 0) return true;
+        foreach (var g in pend.GroupBy(m => m.ReaccionEmoji))
+            if (!await ReaccionarConAsync(db, robot, grupo, g.Key, g.ToList())) return false;
+        return true;
+    }
+
+    private async Task<bool> ReaccionarConAsync(AppDbContext db, HttpClient robot, string grupo, string? emoji, List<PedidoGrupoMensaje> pend)
+    {
         List<RReaccion> res = new(); string? error = null;
         try
         {
-            var r = await robot.PostAsJsonAsync("/whatsapp/grupo/reaccionar", new { nombre = grupo, ids = pend.Select(m => m.Clave), emoji = EmojiCargado });
+            var r = await robot.PostAsJsonAsync("/whatsapp/grupo/reaccionar", new { nombre = grupo, ids = pend.Select(m => m.Clave), emoji = emoji ?? EmojiCargado });
             if ((int)r.StatusCode == 429) return false;   // ocupado: queda PENDIENTE
             if (r.IsSuccessStatusCode) res = (await r.Content.ReadFromJsonAsync<RReacciones>())?.Resultados ?? new();
             else error = await ErrorDeAsync(r);
@@ -199,10 +212,13 @@ public class PedidosGrupoService : BackgroundService
         foreach (var m in pend)
         {
             var x = res.FirstOrDefault(y => y.Id == m.Clave);
-            m.Reaccion = x?.Ok == true ? "OK" : "FALLO";
-            m.ReaccionDetalle = m.Reaccion == "OK" ? null : Recortar(x?.Detalle ?? error ?? "sin respuesta", 200);
+            var ok = x?.Ok == true;
+            var detalle = ok ? null : Recortar(x?.Detalle ?? error ?? "sin respuesta", 200);
+            // Solo si sigue pidiendo ESE emoji: mientras el robot trabajaba pudieron cargar la venta o elegir otro.
+            await db.PedidosGrupo.Where(y => y.Id == m.Id && y.Reaccion == "PENDIENTE" && y.ReaccionEmoji == emoji).ExecuteUpdateAsync(s => s
+                .SetProperty(y => y.Reaccion, ok ? "OK" : "FALLO").SetProperty(y => y.ReaccionDetalle, detalle)
+                .SetProperty(y => y.ReaccionIntentos, y => y.ReaccionIntentos + (ok ? 0 : 1)));
         }
-        await db.SaveChangesAsync();
         return true;
     }
 
