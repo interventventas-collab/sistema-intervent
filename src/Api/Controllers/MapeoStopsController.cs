@@ -750,6 +750,7 @@ public class MapeoStopsController : ControllerBase
         var desde = dia.AddDays(-VentasDiasAtras);
         return await _db.CafeVentas.Include(v => v.ClienteNav)
             .Where(v => v.EntregadoPorRepartidorId == null && v.Estado != "anulado"
+                     && v.FacturadaComoVentaId == null   // 28/12/2026: va su factura (Lucio salió dos veces)
                      && v.Fecha >= desde && v.Fecha < dia.AddDays(1))
             .ToListAsync();
     }
@@ -757,7 +758,7 @@ public class MapeoStopsController : ControllerBase
     // 2026-12-23: lo que NO va en el reparto. Hasta hoy "Traer masivo › Ventas" también se llevaba al mapa
     // las que retira el cliente, los presupuestos, las notas de crédito y las ya entregadas a mano.
     private static bool VaEnReparto(CafeVenta v)
-        => v.Estado != "anulado" && !v.Retira && v.EntregadoAt is null && v.EntregadoPorRepartidorId is null
+        => v.Estado != "anulado" && v.FacturadaComoVentaId is null && !v.Retira && v.EntregadoAt is null && v.EntregadoPorRepartidorId is null
            && v.EstadoPreparacion != "ENTREGADO" && v.TipoComprobante != "PRO" && !(v.TipoComprobante ?? "").StartsWith("NC");
 
     private async Task<List<CafeVenta>> VentasParaTraerAsync(DateTime dia)
@@ -854,7 +855,7 @@ public class MapeoStopsController : ControllerBase
         foreach (var v in await _db.CafeVentas.Include(x => x.ClienteNav).Where(x => vIds.Contains(x.Id)).ToListAsync())
         {
             // Pudo cambiar mientras la ventana estaba abierta.
-            if (!VaEnReparto(v)) { fallas.Add($"{v.Numero}: ya se entregó, se anuló o la retiran"); continue; }
+            if (!VaEnReparto(v)) { fallas.Add($"{v.Numero}: ya se entregó, se facturó, se anuló o la retiran"); continue; }
             var r = await _ventaMapeo.SumarVentaAsync(v, fecha: dia);
             if (!r.Ok) fallas.Add($"{v.Numero}: {r.Mensaje}");
             else if (!r.YaEstaba) { nv++; if (r.SinUbicacion) sinUbic++; }
@@ -1006,7 +1007,7 @@ public class MapeoStopsController : ControllerBase
         var desdeVentas = dia.AddDays(-VentasDiasAtras);
 
         var ventas = await _db.CafeVentas.AsNoTracking().Include(v => v.ClienteNav).Include(v => v.Items)
-            .Where(v => v.Estado != "anulado" && v.TipoComprobante != "PRO" && !v.TipoComprobante.StartsWith("NC")
+            .Where(v => v.Estado != "anulado" && v.FacturadaComoVentaId == null && v.TipoComprobante != "PRO" && !v.TipoComprobante.StartsWith("NC")
                      && v.EntregadoAt == null && v.EntregadoPorRepartidorId == null
                      && (v.EstadoPreparacion == null || v.EstadoPreparacion != "ENTREGADO")
                      && (v.EstadoPreparacion != null || v.Fecha >= desdeVentas))
@@ -1275,7 +1276,7 @@ public class MapeoStopsController : ControllerBase
         }
 
         var ventas = await _db.CafeVentas.AsNoTracking().Include(v => v.ClienteNav)
-            .Where(v => v.Estado != "anulado" && v.TipoComprobante != "PRO" && !v.TipoComprobante.StartsWith("NC")
+            .Where(v => v.Estado != "anulado" && v.FacturadaComoVentaId == null && v.TipoComprobante != "PRO" && !v.TipoComprobante.StartsWith("NC")
                      && v.EntregadoAt == null && v.EntregadoPorRepartidorId == null
                      && (v.EstadoPreparacion == null || v.EstadoPreparacion != "ENTREGADO")
                      && (v.CreatedAt >= desde || v.EstadoPreparacion != null)
