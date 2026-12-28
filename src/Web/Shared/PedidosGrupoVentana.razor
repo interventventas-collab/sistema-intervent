@@ -86,14 +86,6 @@
                                 <span> · </span><button type="button" class="pgo-link" @onclick="() => Deshacer(p)" title="Me equivoqué: vuelve a sin cargar">deshacer</button>
                             }
                         </div>
-                        @if (p.Reaccion == "PENDIENTE")
-                        {
-                            <div class="pgo-gris">💻 poniéndolo en el grupo…</div>
-                        }
-                        else if (p.Reaccion == "FALLO")
-                        {
-                            <div class="pgo-gris" title="@p.ReaccionDetalle">No se pudo poner el 💻 en el grupo (queda cargada igual)</div>
-                        }
                     }
                     else if (p.Estado == "NOPEDIDO")
                     {
@@ -178,6 +170,13 @@
                                         }
                                     }
                                     <button type="button" class="pgo-b" @onclick="() => AbrirElegir(p.Id)" title="Ya se cargó por otro lado: elegí la venta">🔗 Ya está cargada</button>
+                                    @foreach (var (emoji, dice) in EmojisSueltos)
+                                    {
+                                        @if (p.ReaccionEmoji != emoji)
+                                        {
+                                            <button type="button" class="pgo-b" disabled="@(poniendo != 0)" @onclick="() => Poner(p, emoji)" title="@($"Pone {emoji} en el mensaje del grupo. El pedido sigue sin cargar")">@emoji @dice</button>
+                                        }
+                                    }
                                     <button type="button" class="pgo-link" @onclick="() => NoEsPedido(p)" title="Es charla, no un pedido: deja de contar como sin cargar">no es pedido</button>
                                 </div>
                                 @if (eligiendo == p.Id)
@@ -191,10 +190,27 @@
                     {
                         <div class="pgo-gris">⏳ sin cargar</div>
                     }
-                    <div class="pgo-hora">@p.Partes[^1].Cuando.ToArTime().ToString("HH:mm")</div>
-                    @if (p.Estado == "CARGADA" && p.Reaccion == "OK")
+                    @if (p.Estado == "CARGADA" || p.ReaccionEmoji is not null)
                     {
-                        <span class="pgo-reac" title="Ya tiene el 💻 en el grupo">💻</span>
+                        var emo = p.ReaccionEmoji ?? "💻";
+                        @if (p.Reaccion == "PENDIENTE")
+                        {
+                            <div class="pgo-gris">@emo poniéndolo en el grupo…</div>
+                        }
+                        else if (p.Reaccion == "FALLO")
+                        {
+                            <div class="pgo-gris" title="@p.ReaccionDetalle">No se pudo poner el @emo en el grupo@(p.Estado == "CARGADA" ? " (queda cargada igual)" : "")
+                                @if (PuedeMarcar)
+                                {
+                                    <span> · </span><button type="button" class="pgo-link" disabled="@(poniendo != 0)" @onclick="() => Poner(p)" title="Abre el WhatsApp y lo intenta ahora">Poner @emo</button>
+                                }
+                            </div>
+                        }
+                    }
+                    <div class="pgo-hora">@p.Partes[^1].Cuando.ToArTime().ToString("HH:mm")</div>
+                    @if ((p.Estado == "CARGADA" || p.ReaccionEmoji is not null) && p.Reaccion == "OK")
+                    {
+                        <span class="pgo-reac" title="@($"Ya tiene el {p.ReaccionEmoji ?? "💻"} en el grupo")">@(p.ReaccionEmoji ?? "💻")</span>
                     }
                 </div>
             }
@@ -542,6 +558,22 @@
         var err = await Api.PedidoGrupoNoEsPedidoAsync(p.Id);
         if (err is not null) { Toast.Error(err); return; }
         await Refrescar();
+    }
+
+    // Los mismos que PedidosGrupoService.EmojisSueltos.
+    private static readonly (string Emoji, string Dice)[] EmojisSueltos = { ("❌", "no se puede"), ("⏳", "después") };
+    private int poniendo;
+    private async Task Poner(ApiClient.PedidoGrupoDto p, string? emoji = null)
+    {
+        if (poniendo != 0) return;
+        poniendo = p.Id;
+        try
+        {
+            var err = await Api.PedidoGrupoReaccionarAsync(p.Id, emoji);
+            if (err is not null) { Toast.Error(err); return; }
+            await Refrescar();
+        }
+        finally { poniendo = 0; }
     }
 
     private async Task Deshacer(ApiClient.PedidoGrupoDto p)

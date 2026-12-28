@@ -438,6 +438,8 @@ public class AppDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        // Comparación exacta: con la de la base, dos emojis distintos pueden dar iguales.
+        modelBuilder.Entity<PedidoGrupoMensaje>().Property(m => m.ReaccionEmoji).UseCollation("Latin1_General_BIN2");
         base.OnModelCreating(modelBuilder);
 
         // 2026-11-18: segunda sociedad en el Galicia. Todo lo que ya existe (cobranzas, Salieron,
