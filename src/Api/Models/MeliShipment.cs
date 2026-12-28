@@ -86,6 +86,11 @@ public class MeliShipment
     /// <summary>2026-06-17: cuando el repartidor toco "Entregue" desde /mis-pedidos.</summary>
     public DateTime? EntregadoPorRepartidorAt { get; set; }
 
+    /// <summary>28/12/2026: ME1 — quién recibió el paquete, lo carga el repartidor al marcar entregado.
+    /// Queda solo en el sistema: a MercadoLibre no se le manda.</summary>
+    [MaxLength(100)] public string? RecibioNombre { get; set; }
+    [MaxLength(20)] public string? RecibioDni { get; set; }
+
     /// <summary>2026-11-18: ME1 — día (Argentina) en que sale del depósito, elegido al imprimir la etiqueta
     /// ("¿Sale hoy?"). Ese día a la mañana el job Me1Avisos le avisa a MeLi "En camino".</summary>
     public DateTime? Me1SaleFecha { get; set; }

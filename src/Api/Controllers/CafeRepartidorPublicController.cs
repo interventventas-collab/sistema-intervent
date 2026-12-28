@@ -2199,7 +2199,7 @@ public class CafeRepartidorPublicController : ControllerBase
     /// Llama a la API de MeLi (irreversible). Doble confirmacion se hace en el frontend.
     /// Valida que el envio este asignado a este repartidor y que aun no este entregado.</summary>
     [HttpPost("mis-pedidos/{tokenRepartidor}/me1/{shipmentId:int}/entregar")]
-    public async Task<IActionResult> EntregarMe1(string tokenRepartidor, int shipmentId)
+    public async Task<IActionResult> EntregarMe1(string tokenRepartidor, int shipmentId, [FromBody] EntregarMe1Request? req)
     {
         var r = await _db.CafeRepartidores.FirstOrDefaultAsync(x => x.PublicToken == tokenRepartidor && x.IsActive);
         if (r is null) return NotFound(new { error = "Enlace invalido o repartidor inactivo" });
@@ -2209,6 +2209,13 @@ public class CafeRepartidorPublicController : ControllerBase
         if (ship.RepartidorAsignadoId != r.Id) return Forbid();
         if (ship.Status == "delivered") return BadRequest(new { error = "Este envio ya esta entregado en MeLi" });
 
+        // 28/12/2026: nombre y DNI de quien recibe, obligatorios. Se controla ANTES de avisarle a MeLi,
+        // porque eso no se puede deshacer.
+        var recibio = req?.RecibioNombre?.Trim() ?? "";
+        var dni = new string((req?.RecibioDni ?? "").Where(char.IsAsciiDigit).ToArray());
+        if (recibio.Length < 3) return BadRequest(new { error = "Falta el nombre de quien recibe. Si no ves el casillero, actualizá la página." });
+        if (dni.Length is < 7 or > 8) return BadRequest(new { error = "El DNI tiene que tener 7 u 8 números." });
+
         var (ok, error) = await _me1Service.SetMe1StatusAsync(
             shipmentId, "delivered", null, null, null,
             $"Entregado por {r.Nombre} via app");
@@ -2216,10 +2223,14 @@ public class CafeRepartidorPublicController : ControllerBase
 
         ship.EntregadoPorRepartidorId = r.Id;
         ship.EntregadoPorRepartidorAt = DateTime.UtcNow;
+        ship.RecibioNombre = recibio.Length > 100 ? recibio[..100] : recibio;
+        ship.RecibioDni = dni;
         await _db.SaveChangesAsync();
 
         return Ok(new { ok = true });
     }
+
+    public record EntregarMe1Request(string? RecibioNombre, string? RecibioDni);
 
     /// <summary>2026-11-25: "Avisar despacho" desde el celu del repartidor (si la oficina no lo avisó al
     /// armar el recorrido). Es el mismo "Sí, sale hoy": MeLi le avisa al comprador "En camino" y, como ya

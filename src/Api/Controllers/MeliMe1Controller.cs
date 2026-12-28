@@ -111,8 +111,24 @@ public class MeliMe1Controller : ControllerBase
             repartidorAsignadoNombre = s.RepartidorAsignadoId.HasValue && repartidores.TryGetValue(s.RepartidorAsignadoId.Value, out var nA) ? nA : null,
             entregadoPorRepartidorId = s.EntregadoPorRepartidorId,
             entregadoPorRepartidorNombre = s.EntregadoPorRepartidorId.HasValue && repartidores.TryGetValue(s.EntregadoPorRepartidorId.Value, out var nE) ? nE : null,
-            entregadoPorRepartidorAt = s.EntregadoPorRepartidorAt
+            entregadoPorRepartidorAt = s.EntregadoPorRepartidorAt,
+            recibioNombre = s.RecibioNombre,
+            recibioDni = s.RecibioDni
         }));
+    }
+
+    /// <summary>28/12/2026: recibo de entrega en PDF. Si todavía no se entregó (o es una entrega vieja, sin
+    /// nombre ni DNI) sale con los renglones vacíos para completar a mano.</summary>
+    [HttpGet("shipments/{id:int}/recibo-entrega.pdf")]
+    public async Task<IActionResult> ReciboEntrega(int id, [FromServices] Me1ReciboEntregaPdfService recibos)
+    {
+        var s = await _db.MeliShipments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.Mode == "me1");
+        if (s is null) return NotFound(new { error = "Envio no encontrado" });
+        var repId = s.EntregadoPorRepartidorId ?? (s.Status == "delivered" ? null : s.RepartidorAsignadoId);
+        var repartidor = repId is null ? null
+            : await _db.CafeRepartidores.Where(r => r.Id == repId).Select(r => r.Nombre).FirstOrDefaultAsync();
+        var bytes = await recibos.GenerarAsync(s, repartidor, await _db.CafeSettings.AsNoTracking().FirstOrDefaultAsync(c => c.Id == 1));
+        return File(bytes, "application/pdf", $"Recibo de entrega ME1 {s.MeliOrderId ?? s.MeliShipmentId}.pdf");
     }
 
     public record SyncMe1Request(int Days = 45, int MaxOrders = 300);

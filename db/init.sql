@@ -10084,3 +10084,9 @@ BEGIN
     (N'Frágil con contenido', 100, 150, 0, N'[{"t":"caja","x":4,"y":4,"w":92,"h":142,"gr":0.8,"redondo":true},{"t":"texto","x":10,"y":12,"w":64,"h":19,"txt":"FRÁGIL","tam":17,"negrita":true,"al":"i","giro":0},{"t":"simbolo","x":76,"y":10,"w":15,"h":20,"id":"copa"},{"t":"linea","x":4,"y":35,"w":92,"h":0.8,"gr":0.8},{"t":"texto","x":10,"y":41,"w":80,"h":6.7,"txt":"Contenido","tam":6,"al":"i","giro":0},{"t":"texto","x":10,"y":50,"w":80,"h":22.4,"txt":"{Contenido}","tam":10,"negrita":true,"al":"i","giro":0},{"t":"linea","x":10,"y":82,"w":80,"h":0.5,"gr":0.5,"punt":true},{"t":"simbolo","x":36,"y":92,"w":28,"h":30,"id":"arriba"},{"t":"texto","x":10,"y":126,"w":80,"h":7.8,"txt":"este lado para arriba","tam":7,"al":"c","giro":0}]');
 END
 GO
+
+-- 28/12/2026: ME1, nombre y DNI de quien recibió (los carga el repartidor al marcar entregado).
+-- En PROD correr a mano ANTES de publicar la API. Idempotente.
+IF COL_LENGTH('MeliShipments','RecibioNombre') IS NULL
+    ALTER TABLE MeliShipments ADD RecibioNombre NVARCHAR(100) NULL, RecibioDni NVARCHAR(20) NULL;
+GO

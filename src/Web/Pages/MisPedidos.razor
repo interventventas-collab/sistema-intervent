@@ -2331,6 +2331,14 @@
                         <div style="font-size: 0.72rem; color: #6b7280; margin-top: 0.3rem; font-family: monospace;">Venta MeLi #@m.MeliOrderId</div>
                     }
                 </div>
+                <label style="display:block; font-size:0.85rem; font-weight:700; color:#374151; margin-bottom:0.25rem;">Nombre de quien recibe *</label>
+                <input type="text" class="mp-input" @bind="me1RecibioNombre" @bind:event="oninput" maxlength="100" autocomplete="off" placeholder="Ej: Juan Pérez" style="font-size:1rem;" />
+                @if (!string.IsNullOrWhiteSpace(m.ReceiverName) && me1RecibioNombre != m.ReceiverName)
+                {
+                    <button type="button" class="btn btn-secondary" style="width:100%; margin-top:0.35rem; font-size:0.85rem;" @onclick="() => me1RecibioNombre = m.ReceiverName!">👤 Recibió el comprador</button>
+                }
+                <label style="display:block; font-size:0.85rem; font-weight:700; color:#374151; margin:0.7rem 0 0.25rem;">DNI de quien recibe *</label>
+                <input type="text" class="mp-input" @bind="me1RecibioDni" @bind:event="oninput" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="Ej: 30123456" style="font-size:1rem; margin-bottom:0.7rem;" />
                 @if (!string.IsNullOrEmpty(me1EntregaError))
                 {
                     <div style="background: #fee2e2; color: #991b1b; padding: 0.5rem 0.7rem; border-radius: 6px; font-size: 0.85rem; margin-bottom: 0.5rem;">⚠ @me1EntregaError</div>
@@ -2800,6 +2808,7 @@
     private Me1PedidoDto? me1ConfirmEntrega; // setea cuando se abre el modal de doble confirmacion
     private bool me1Entregando = false;
     private string? me1EntregaError;
+    private string me1RecibioNombre = "", me1RecibioDni = "";   // 28/12/2026: quién recibe el ME1
     // 2026-06-09: filtro de fecha para las entregas + arqueo
     private string filtroFecha = "hoy"; // hoy / ayer / semana / todos
 
@@ -4931,6 +4940,7 @@
         if (FaltaCoche(() => { AbrirEntregarMe1(m); return Task.CompletedTask; })) return;
         me1ConfirmEntrega = m;
         me1EntregaError = null;
+        me1RecibioNombre = ""; me1RecibioDni = "";
     }
 
     private void CerrarMe1Modal()
@@ -4942,13 +4952,15 @@
 
     private async Task ConfirmarEntregarMe1()
     {
-        if (me1ConfirmEntrega is null) return;
+        if (me1ConfirmEntrega is null || me1Entregando) return;
+        if (me1RecibioNombre.Trim().Length < 3) { me1EntregaError = "Escribí el nombre de quien recibe."; return; }
+        if (me1RecibioDni.Count(char.IsAsciiDigit) is < 7 or > 8) { me1EntregaError = "El DNI tiene que tener 7 u 8 números."; return; }
         me1Entregando = true; me1EntregaError = null; StateHasChanged();
         try
         {
-            var resp = await Http.PostAsync(
+            var resp = await Http.PostAsJsonAsync(
                 $"api/cafe/repartidor-public/mis-pedidos/{Token}/me1/{me1ConfirmEntrega.Id}/entregar",
-                content: null);
+                new { RecibioNombre = me1RecibioNombre.Trim(), RecibioDni = me1RecibioDni });
             if (resp.IsSuccessStatusCode)
             {
                 MostrarToast("✅ Marcado entregado en MeLi", false);
