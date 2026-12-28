@@ -28,12 +28,11 @@ public class PedidosGrupoController : ControllerBase
     public record MarcarRequest(int VentaId);
     public record MarcarVariosRequest(List<int> Ids, int VentaId);
 
-    /// <summary>Lo que se ve en la ventanita. Llamarlo = "alguien está mirando": el grupo se lee cada ~30 s.</summary>
+    /// <summary>Lo que se ve en la ventanita. Solo muestra lo ya leído: mirar NO hace leer el grupo (se lee cada 1 hora o con el botón).</summary>
     [HttpGet]
     public async Task<IActionResult> Ver()
     {
         var activo = await _svc.ActivoAsync(_db);
-        if (activo) _svc.Mirado();
         var grupo = await PedidosGrupoService.GrupoAsync(_db);
         var desde = DateTime.UtcNow.AddDays(-PedidosGrupoService.DiasQueSeVen);
         var ms = await _db.PedidosGrupo.AsNoTracking().Where(m => m.Grupo == grupo && m.Cuando >= desde).ToListAsync();
