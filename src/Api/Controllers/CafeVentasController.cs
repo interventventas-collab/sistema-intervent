@@ -800,7 +800,10 @@ public class CafeVentasController : ControllerBase
         // la edita + re-sube, la revivimos al tablero con flag "MODIFICADO". El armador va a ver
         // un chip naranja en la card avisando que el pedido cambio.
         var yaArmada = v.EstadoPreparacion == "LISTO" || v.EstadoPreparacion == "EN_CAMINO" || v.EstadoPreparacion == "ENTREGADO";
-        if (yaArmada)
+        // 28/12/2026: una cotización ya facturada solo guarda su PDF: en el tablero va la factura.
+        var yaFacturada = v.FacturadaComoVentaId.HasValue;
+        if (yaFacturada) { }
+        else if (yaArmada)
         {
             var estadoAnt = v.EstadoPreparacion;
             v.EstadoPreparacion = "PARA_PREPARAR";
@@ -841,7 +844,7 @@ public class CafeVentasController : ControllerBase
             });
         }
         // Si la venta estaba "oculta" del tablero, al re-subir a Drive la volvemos a mostrar.
-        v.PreparacionOcultoAt = null;
+        if (!yaFacturada) v.PreparacionOcultoAt = null;
 
         // 14/10/2026: la venta entra al tablero de armado ANTES de tocar Drive y se graba ya.
         // Antes se grababa todo junto al final: el 13/10 y el 14/10 el respaldo automático anotó el
@@ -1486,6 +1489,14 @@ public class CafeVentasController : ControllerBase
     [NonAction]
     public void CompletarDomicilioEntregaImpreso(CafeVenta v)
     {
+        // 28/12/2026: la cotización ya facturada dice "FACTURADA", no "PAGADA".
+        if (v.FacturadaComoVentaId is int facId)
+        {
+            var f = _db.CafeVentas.AsNoTracking().Where(x => x.Id == facId)
+                .Select(x => new { x.Numero, x.ArcaPtoVta, x.ArcaCbteNro }).FirstOrDefault();
+            v.FacturadaComoImpreso = f is null ? null
+                : f.ArcaPtoVta.HasValue && f.ArcaCbteNro.HasValue ? $"{f.ArcaPtoVta:D5}-{f.ArcaCbteNro:D8}" : f.Numero;
+        }
         try
         {
             var entrega = v.ClienteDomicilioEntregaSnapshot?.Trim();
@@ -2848,10 +2859,15 @@ public class CafeVentasController : ControllerBase
             var cobrable = creadaEntity.ArcaImpTotal is > 0m ? creadaEntity.ArcaImpTotal.Value : creadaEntity.Total;
             creadaEntity.IsPaid = pagado > 0m && pagado >= cobrable - 0.01m;
             original.IsPaid = true;   // la cotización ya no es deuda: la deuda vive en la factura
+            await PasarTableroAFacturaAsync(original, creadaEntity);
         }
         await _db.SaveChangesAsync();
 
-        return Ok(creada with { IsPaid = creadaEntity?.IsPaid ?? creada.IsPaid });
+        return Ok(creada with
+        {
+            IsPaid = creadaEntity?.IsPaid ?? creada.IsPaid,
+            EstadoPreparacion = creadaEntity?.EstadoPreparacion
+        });
     }
 
     /// <summary>2026-06-18 — Helper para ConvertirAFactura: si Create falla despues de haber
@@ -3844,7 +3860,54 @@ public class CafeVentasController : ControllerBase
         origen.IsPaid = pagado > 0m && pagado >= origen.Total - 0.01m;
         origen.FacturadaComoVentaId = null;
         origen.UpdatedAt = DateTime.UtcNow;
+        await MoverPedidoDelTableroAsync(factura, origen, $"Se dio de baja la factura {factura.Numero}: vuelve la cotización");
         return true;
+    }
+
+    /// <summary>28/12/2026 — Al facturar una cotización, la factura ocupa su lugar en "Imprimir pedidos".
+    /// Antes quedaba la cotización y el depósito imprimía esa (CAFE-2026-3517, con el sello PAGADA).</summary>
+    private async Task PasarTableroAFacturaAsync(CafeVenta cotizacion, CafeVenta factura)
+    {
+        if (!EstaParaArmar(cotizacion)) return;
+        // Lo que el depósito y el reparto necesitan ver, que la factura nueva no trae.
+        factura.ClienteDomicilioEntregaSnapshot = cotizacion.ClienteDomicilioEntregaSnapshot;
+        factura.ClienteComentariosComprobante = cotizacion.ClienteComentariosComprobante;
+        factura.MapeoLink = cotizacion.MapeoLink;
+        factura.EnRadar = cotizacion.EnRadar;
+        factura.Retira = cotizacion.Retira;
+        factura.PorTransporte = cotizacion.PorTransporte;
+        factura.TransporteEmpresa = cotizacion.TransporteEmpresa;
+        factura.TransporteDestino = cotizacion.TransporteDestino;
+        factura.TransporteId = cotizacion.TransporteId;
+        factura.RemitenteId = cotizacion.RemitenteId;
+        factura.CantidadBultos = cotizacion.CantidadBultos;
+        factura.EsFragil = cotizacion.EsFragil;
+        factura.ComentarioArmado = cotizacion.ComentarioArmado;
+        factura.Sellos = cotizacion.Sellos;
+        factura.SolicitarFirmaEntrega = cotizacion.SolicitarFirmaEntrega;
+        factura.EntregaPor = cotizacion.EntregaPor;
+        await MoverPedidoDelTableroAsync(cotizacion, factura, $"Se facturó la cotización {cotizacion.Numero}: imprimir esta factura");
+    }
+
+    private static bool EstaParaArmar(CafeVenta v) =>
+        v.PreparacionOcultoAt is null && v.EntregadoAt is null
+        && v.EstadoPreparacion is "PARA_PREPARAR" or "EN_PREPARACION" or "LISTO";
+
+    /// <summary>Pasa el pedido del tablero de un comprobante al otro, con su repartidor. Si ya estaba armado
+    /// vuelve a "para armar" como MODIFICADO, porque falta imprimir el papel nuevo. No guarda.</summary>
+    private async Task MoverPedidoDelTableroAsync(CafeVenta de, CafeVenta a, string nota)
+    {
+        if (!EstaParaArmar(de)) return;
+        var operador = NormOperatorName(Request.Headers["X-Operator-Name"].FirstOrDefault());
+        var yaArmada = de.EstadoPreparacion == "LISTO";
+        a.ModificadoDespuesDeArmar = yaArmada || de.ModificadoDespuesDeArmar;
+        a.PreparacionOcultoAt = null;
+        AplicarEstadoPreparacion(_db, a, yaArmada ? "PARA_PREPARAR" : de.EstadoPreparacion!, operador, nota);
+        AplicarEstadoPreparacion(_db, de, "", operador, $"Lo reemplaza {a.Numero} en el tablero");
+        // Sin estado pero con PDF en Drive el tablero la seguiría mostrando: hay que ocultarla.
+        de.PreparacionOcultoAt = DateTime.UtcNow;
+        var cargados = await _db.CafeQrEscaneos.Where(e => e.VentaId == de.Id && e.Accion == "cargado").ToListAsync();
+        foreach (var e in cargados) e.VentaId = a.Id;
     }
 
     // ============================================================
@@ -4964,6 +5027,11 @@ public class CafeVentasController : ControllerBase
         if (v.Estado == "anulado") return BadRequest(new { error = "La venta está anulada." });
         if (string.Equals(v.TipoComprobante, "PRO", StringComparison.OrdinalIgnoreCase))
             return BadRequest(new { error = "Los presupuestos no van al tablero de armado." });
+        if (v.FacturadaComoVentaId is int facId)
+        {
+            var facNumero = await _db.CafeVentas.Where(x => x.Id == facId).Select(x => x.Numero).FirstOrDefaultAsync();
+            return BadRequest(new { error = $"{v.Numero} ya se facturó: traé la factura {facNumero}." });
+        }
 
         // 14/10/2026: lo entregado o en camino no se vuelve a armar desde el tablero.
         if (v.EntregadoAt != null || v.EstadoPreparacion == "ENTREGADO")
@@ -5199,6 +5267,15 @@ public class CafeVentasController : ControllerBase
             .Take(50)
             .ToList();
         if (idList.Count == 0 && alqList.Count == 0) return BadRequest(new { error = "IDs invalidos" });
+
+        // 28/12/2026: si una cotización ya se facturó, se imprime la factura (una pantalla sin actualizar
+        // puede seguir mandando la cotización).
+        var facturadas = await _db.CafeVentas.AsNoTracking()
+            .Where(o => idList.Contains(o.Id) && o.FacturadaComoVentaId != null
+                && _db.CafeVentas.Any(f => f.Id == o.FacturadaComoVentaId && f.Estado != "anulado"
+                    && f.ArcaEstado == "autorizado" && f.NotaCreditoVentaId == null))
+            .ToDictionaryAsync(o => o.Id, o => o.FacturadaComoVentaId!.Value);
+        idList = idList.Select(x => facturadas.TryGetValue(x, out var f) ? f : x).Distinct().ToList();
 
         var cfg = await _db.CafeSettings.FindAsync(1);
         var ventas = await _db.CafeVentas

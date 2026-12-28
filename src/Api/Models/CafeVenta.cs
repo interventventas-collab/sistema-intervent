@@ -41,6 +41,11 @@ public class CafeVenta
     [NotMapped]
     public string? DomicilioEntregaImpreso { get; set; }
 
+    /// <summary>28/12/2026: número de la factura que reemplazó a esta cotización, para el sello
+    /// FACTURADA del PDF. No se guarda: se completa junto con el domicilio impreso.</summary>
+    [NotMapped]
+    public string? FacturadaComoImpreso { get; set; }
+
     public string? ClienteComentariosComprobante { get; set; }
 
     [MaxLength(50)]
