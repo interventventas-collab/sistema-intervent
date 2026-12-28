@@ -26,6 +26,19 @@ const app = express();
 // 15 MB en JSON ≈ 11 MB en bytes reales (base64 = 4/3 del binario).
 app.use(express.json({ limit: '15mb' }));
 
+// 28/12/2026 — cada pedido que usa WhatsApp Web cuenta como 'uso'. Preguntar el estado no cuenta
+// (las pantallas lo hacen solas cada minuto), y los grupos tampoco si los lee el otro celu.
+const RUTAS_QUE_NO_USAN = new Set(['/whatsapp/status', '/whatsapp/check-linked', '/whatsapp/qr']);
+app.use(async (req, res, next) => {
+  if (!req.path.startsWith('/whatsapp/') || RUTAS_QUE_NO_USAN.has(req.path)) return next();
+  if (req.path.startsWith('/whatsapp/grupo/') && celuActivo()) return next();
+  state.usos++;
+  state.ultimoUso = Date.now();
+  res.on('close', () => { state.usos--; state.ultimoUso = Date.now(); });
+  if (state.cerrando) await state.cerrando.catch(() => {});
+  next();
+});
+
 // --- Estado en memoria (single-session) ---
 const state = {
   browser: null,
@@ -41,6 +54,12 @@ const state = {
   consecutiveLinkedFails: 0,
   lastHeartbeatAt: null,
   lastDisconnectedAt: null,
+  // 28/12/2026 — REPOSO: WhatsApp Web se cierra solo si nadie lo usa (ver 'Reposo' mas abajo).
+  dormido: false,          // cerrado a proposito, con la cuenta vinculada
+  despertandoHasta: 0,     // recien reabierto: mientras cargan los chats no es 'desvinculado'
+  cerrando: null,          // promesa del cierre en curso
+  usos: 0,                 // pedidos en curso que usan WhatsApp Web
+  ultimoUso: Date.now(),
 };
 
 // --- Utilidades ---
@@ -211,8 +230,12 @@ async function cerrarCartelesBloqueantes(page) {
 }
 
 async function startSession({ useStorageState }) {
+  const dormia = useStorageState && state.dormido;
   await closeBrowserSafely();
   const { browser, context, page } = await launchContext(useStorageState);
+  state.dormido = false;
+  state.despertandoHasta = dormia ? Date.now() + 90000 : 0;
+  state.ultimoUso = Date.now();
   state.browser = browser;
   state.context = context;
   state.page = page;
@@ -235,6 +258,62 @@ async function ensureSessionAlive() {
   }
 }
 
+// ---------- Reposo (28/12/2026) ----------
+// Pedido del dueño: WhatsApp Web gastaba ~2 GB abierto todo el dia y hay dias que ni se mira. Se abre
+// solo cuando alguien lo usa (ventana en vivo o un envio) y se cierra a los 10 minutos sin uso. La
+// cuenta queda guardada en el perfil de Chrome: no pide QR al volver.
+const REPOSO_MS = (Number(process.env.WA_REPOSO_MIN) || 10) * 60 * 1000;
+const paginaAbierta = () => !!(state.page && !state.page.isClosed());
+
+async function hayQrALaVista() {
+  if (!paginaAbierta()) return false;
+  const q = await state.page.$('canvas[aria-label*="QR" i], canvas[aria-label*="Scan" i], canvas[aria-label*="Escane" i], div[data-ref] canvas').catch(() => null);
+  return !!q && await q.isVisible().catch(() => false);
+}
+
+// Lo que hay que contestar cuando preguntan si esta vinculado: en reposo SI lo esta, y mientras
+// vuelven a cargar los chats tambien (salvo que aparezca el QR).
+async function vinculadoAhora() {
+  if (!paginaAbierta()) return state.dormido && !state.isLinking;
+  if (await isLinkedOnPage(state.page).catch(() => false)) { state.despertandoHasta = 0; return true; }
+  return Date.now() < state.despertandoHasta && !await hayQrALaVista();
+}
+
+// Recien abierto: con muchos chats tarda. Espera hasta que carguen, o corta si aparece el QR.
+async function esperarVinculado(ms = 60000) {
+  const hasta = Date.now() + ms;
+  let qr = 0;
+  while (Date.now() < hasta && paginaAbierta()) {
+    if (waBusy) waBusyAt = Date.now();
+    if (await isLinkedOnPage(state.page).catch(() => false)) { state.linked = true; state.despertandoHasta = 0; return true; }
+    qr = await hayQrALaVista() ? qr + 1 : 0;
+    if (qr >= 3) return false;
+    await sleep(1000);
+  }
+  return false;
+}
+
+async function reposoVigilar() {
+  if (vivo.clientes.size > 0 || state.usos > 0 || waBusy || state.isLinking || vivo.abriendo) {
+    state.ultimoUso = Date.now();
+    return;
+  }
+  if (!paginaAbierta() || state.cerrando || Date.now() - state.ultimoUso < REPOSO_MS) return;
+  if (!acquireWaLock('reposo')) return;
+  state.cerrando = (async () => {
+    const vinculado = await isLinkedOnPage(state.page).catch(() => false);
+    if (state.usos > 0 || vivo.clientes.size > 0) return;   // justo lo pidieron
+    state.dormido = vinculado;
+    state.linked = vinculado;
+    state.consecutiveLinkedFails = 0;
+    await closeBrowserSafely();
+    console.log(`[wa] reposo: cierro WhatsApp Web por falta de uso (${vinculado ? 'sigue vinculado' : 'sin vincular'})`);
+  })();
+  try { await state.cerrando; } catch (err) { console.warn('[wa] reposo:', err.message); }
+  finally { state.cerrando = null; releaseWaLock(); }
+}
+setInterval(reposoVigilar, 15000);
+
 // ---------- Endpoints ----------
 
 // POST /whatsapp/link - Inicia el flujo de vinculación (QR)
@@ -246,6 +325,7 @@ app.post('/whatsapp/link', async (req, res) => {
 
     stopLinkingPolling();
     state.linked = false;
+    state.dormido = false;
     state.isLinking = true;
     state.lastInfo = 'Abriendo WhatsApp Web...';
 
@@ -342,8 +422,10 @@ app.get('/whatsapp/qr', async (req, res) => {
 app.get('/whatsapp/status', async (req, res) => {
   try {
     let linked = false;
-    if (state.page && !state.page.isClosed()) {
-      const liveCheck = await isLinkedOnPage(state.page).catch(() => null);
+    if (!paginaAbierta()) {
+      linked = await vinculadoAhora();
+    } else {
+      const liveCheck = await vinculadoAhora().catch(() => null);
       if (liveCheck === true) {
         linked = true;
         state.consecutiveLinkedFails = 0;
@@ -369,6 +451,7 @@ app.get('/whatsapp/status', async (req, res) => {
       info: state.lastInfo,
       lastHeartbeatAt: state.lastHeartbeatAt || null,
       lastDisconnectedAt: state.lastDisconnectedAt || null,
+      enReposo: state.dormido && !paginaAbierta(),
       // 2026-08-31: "hay una cuenta escaneada guardada en el disco", que NO es lo mismo que
       // "la sesion esta viva en este momento". Al reiniciar el container el navegador todavia
       // no abrio, asi que linked da false por unos segundos aunque la cuenta siga vinculada.
@@ -384,10 +467,7 @@ app.get('/whatsapp/status', async (req, res) => {
 // GET /whatsapp/check-linked - version ligera para polling
 app.get('/whatsapp/check-linked', async (req, res) => {
   try {
-    let linked = false;
-    if (state.page && !state.page.isClosed()) {
-      linked = await isLinkedOnPage(state.page).catch(() => false);
-    }
+    const linked = await vinculadoAhora().catch(() => false);
     state.linked = linked;
     if (!linked) state.consecutiveLinkedFails = (state.consecutiveLinkedFails || 0) + 1;
     else state.consecutiveLinkedFails = 0;
@@ -403,8 +483,8 @@ app.get('/whatsapp/check-linked', async (req, res) => {
 const HEARTBEAT_INTERVAL_MS = 90000;
 async function whatsappHeartbeat() {
   try {
-    if (!state.page || state.page.isClosed()) {
-      if (state.linked) {
+    if (!paginaAbierta()) {
+      if (state.linked && !state.dormido) {
         console.log('[wa] heartbeat: pagina cerrada -> marcando desconectado');
         state.linked = false;
         state.lastDisconnectedAt = new Date().toISOString();
@@ -412,7 +492,7 @@ async function whatsappHeartbeat() {
       state.lastHeartbeatAt = new Date().toISOString();
       return;
     }
-    const ok = await isLinkedOnPage(state.page).catch(() => false);
+    const ok = await vinculadoAhora().catch(() => false);
     if (ok) {
       if (!state.linked) console.log('[wa] heartbeat: reconectado');
       state.linked = true;
@@ -438,6 +518,7 @@ app.post('/whatsapp/unlink', async (req, res) => {
     stopLinkingPolling();
     await closeBrowserSafely();
     state.linked = false;
+    state.dormido = false;
     state.lastInfo = null;
     if (fs.existsSync(STORAGE_STATE_PATH)) {
       try { fs.unlinkSync(STORAGE_STATE_PATH); } catch {}
@@ -457,6 +538,7 @@ app.post('/whatsapp/cancel-link', async (req, res) => {
     stopLinkingPolling();
     await closeBrowserSafely();
     state.linked = false;
+    state.dormido = false;
     state.lastInfo = 'Linking cancelado';
     res.json({ ok: true });
   } catch (err) {
@@ -488,9 +570,7 @@ app.post('/whatsapp/send-bulk', async (req, res) => {
         return res.status(400).json({ error: 'WhatsApp no esta vinculado' });
       }
       await startSession({ useStorageState: true });
-      // Esperar que se cargue la app y aparezcan chats
-      await sleep(5000);
-      const linked = await isLinkedOnPage(state.page);
+      const linked = await esperarVinculado();
       if (!linked) {
         releaseWaLock();
         return res.status(400).json({ error: 'WhatsApp no esta vinculado' });
@@ -556,8 +636,7 @@ app.post('/whatsapp/send-with-pdf', async (req, res) => {
         return res.status(400).json({ error: 'WhatsApp no esta vinculado' });
       }
       await startSession({ useStorageState: true });
-      await sleep(5000);
-      const linked = await isLinkedOnPage(state.page);
+      const linked = await esperarVinculado();
       if (!linked) {
         return res.status(400).json({ error: 'WhatsApp no esta vinculado' });
       }
@@ -1199,7 +1278,7 @@ app.post('/whatsapp/messages/list', async (req, res) => {
     // Asegurar sesión
     const alive = await ensureSessionAlive();
     if (!alive) {
-      try { await startSession({ useStorageState: true }); } catch {}
+      try { await startSession({ useStorageState: true }); await esperarVinculado(); } catch {}
       if (!state.page || state.page.isClosed()) {
         releaseWaLock();
         return res.status(503).json({ error: 'WhatsApp no vinculado' });
@@ -1587,7 +1666,7 @@ app.post('/whatsapp/chat/open-by-name', async (req, res) => {
   try {
     const alive = await ensureSessionAlive();
     if (!alive) {
-      try { await startSession({ useStorageState: true }); } catch {}
+      try { await startSession({ useStorageState: true }); await esperarVinculado(); } catch {}
       if (!state.page || state.page.isClosed()) {
         releaseWaLock();
         return res.status(503).json({ error: 'WhatsApp no vinculado' });
@@ -1693,7 +1772,7 @@ app.post('/whatsapp/chat/open-by-index', async (req, res) => {
   try {
     const alive = await ensureSessionAlive();
     if (!alive) {
-      try { await startSession({ useStorageState: true }); } catch {}
+      try { await startSession({ useStorageState: true }); await esperarVinculado(); } catch {}
       if (!state.page || state.page.isClosed()) {
         releaseWaLock();
         return res.status(503).json({ error: 'WhatsApp no vinculado' });
@@ -1902,7 +1981,7 @@ app.post('/whatsapp/chats/list', async (req, res) => {
   try {
     const alive = await ensureSessionAlive();
     if (!alive) {
-      try { await startSession({ useStorageState: true }); } catch {}
+      try { await startSession({ useStorageState: true }); await esperarVinculado(); } catch {}
       if (!state.page || state.page.isClosed()) {
         releaseWaLock();
         return res.status(503).json({ error: 'WhatsApp no vinculado' });
@@ -3956,7 +4035,7 @@ async function vivoVigilar() {
       await vivoArrancarScreencast();
     }
     if (state.page && !state.page.isClosed() && !state.isLinking && !waBusy) {
-      const ok = await isLinkedOnPage(state.page).catch(() => false);
+      const ok = await vinculadoAhora().catch(() => false);
       if (ok && !state.linked) console.log('[wa][vivo] WhatsApp vinculado (visto desde la ventana en vivo)');
       state.linked = ok;
       // Escaneado desde la ventana en vivo: dejar la MARCA de cuenta vinculada que usan los
@@ -4095,7 +4174,7 @@ app.post('/whatsapp/vivo/preparar', async (req, res) => {
     if (!state.page || state.page.isClosed()) {
       return res.status(503).json({ error: 'WhatsApp no esta abierto' });
     }
-    if (!await isLinkedOnPage(state.page).catch(() => false)) {
+    if (!await esperarVinculado()) {
       return res.status(409).json({ error: 'WhatsApp no esta vinculado: escanea el QR en la ventana' });
     }
 
