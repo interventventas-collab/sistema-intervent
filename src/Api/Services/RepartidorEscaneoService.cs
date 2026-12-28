@@ -36,6 +36,7 @@ public class RepartidorEscaneoService
     /// <summary>La venta tiene que venir con ClienteNav.</summary>
     public async Task<string> EscanearVentaAsync(CafeRepartidor rep, CafeVenta v, string? ip)
     {
+        v = await VentaMapeoService.FacturaOVentaAsync(_db, v);
         var turno = Turnos[v.Id % Turnos.Length];
         await turno.WaitAsync();
         try

@@ -784,6 +784,7 @@ public class CafeRepartidorPublicController : ControllerBase
     {
         var v = await _db.CafeVentas.Include(x => x.ClienteNav).FirstOrDefaultAsync(x => x.PublicToken == tokenVenta);
         if (v is null) return NotFound(new EscanearResult(false, "Venta no encontrada (QR invalido)", null, null, null, null, false));
+        v = await VentaMapeoService.FacturaOVentaAsync(_db, v);   // 28/12/2026: papel viejo de algo ya facturado
         var msg = await HttpContext.RequestServices.GetRequiredService<RepartidorEscaneoService>()
             .EscanearVentaAsync(rep, v, Request.HttpContext.Connection.RemoteIpAddress?.ToString());
         var totalCobrable = (v.ArcaImpTotal.HasValue && v.ArcaImpTotal.Value > 0m) ? v.ArcaImpTotal.Value : v.Total;

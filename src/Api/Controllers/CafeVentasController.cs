@@ -2860,6 +2860,7 @@ public class CafeVentasController : ControllerBase
             creadaEntity.IsPaid = pagado > 0m && pagado >= cobrable - 0.01m;
             original.IsPaid = true;   // la cotización ya no es deuda: la deuda vive en la factura
             await PasarTableroAFacturaAsync(original, creadaEntity);
+            await MoverRepartoAsync(original, creadaEntity);
         }
         await _db.SaveChangesAsync();
 
@@ -3861,6 +3862,7 @@ public class CafeVentasController : ControllerBase
         origen.FacturadaComoVentaId = null;
         origen.UpdatedAt = DateTime.UtcNow;
         await MoverPedidoDelTableroAsync(factura, origen, $"Se dio de baja la factura {factura.Numero}: vuelve la cotización");
+        await MoverRepartoAsync(factura, origen);
         return true;
     }
 
@@ -3893,7 +3895,7 @@ public class CafeVentasController : ControllerBase
         v.PreparacionOcultoAt is null && v.EntregadoAt is null
         && v.EstadoPreparacion is "PARA_PREPARAR" or "EN_PREPARACION" or "LISTO";
 
-    /// <summary>Pasa el pedido del tablero de un comprobante al otro, con su repartidor. Si ya estaba armado
+    /// <summary>Pasa el pedido del tablero de un comprobante al otro. Si ya estaba armado
     /// vuelve a "para armar" como MODIFICADO, porque falta imprimir el papel nuevo. No guarda.</summary>
     private async Task MoverPedidoDelTableroAsync(CafeVenta de, CafeVenta a, string nota)
     {
@@ -3906,8 +3908,25 @@ public class CafeVentasController : ControllerBase
         AplicarEstadoPreparacion(_db, de, "", operador, $"Lo reemplaza {a.Numero} en el tablero");
         // Sin estado pero con PDF en Drive el tablero la seguiría mostrando: hay que ocultarla.
         de.PreparacionOcultoAt = DateTime.UtcNow;
+    }
+
+    /// <summary>28/12/2026: si el pedido ya estaba en el mapa o en la lista de un repartidor, pasa al otro
+    /// comprobante con su parada y su orden, para que no queden dos entregas del mismo pedido. No guarda.</summary>
+    private async Task MoverRepartoAsync(CafeVenta de, CafeVenta a)
+    {
+        if (de.EntregadoAt is not null || de.EntregadoPorRepartidorId is not null) return;
         var cargados = await _db.CafeQrEscaneos.Where(e => e.VentaId == de.Id && e.Accion == "cargado").ToListAsync();
         foreach (var e in cargados) e.VentaId = a.Id;
+        var refDe = de.Id.ToString();
+        var hoy = DateTime.UtcNow.AddHours(-3).Date;
+        var paradas = await _db.MapeoStops.Where(s => s.Origin == "venta_cafe" && s.OriginRefId == refDe
+            && s.FechaReparto >= hoy && s.InternalStatus == "pending").ToListAsync();
+        foreach (var s in paradas)
+        {
+            s.OriginRefId = a.Id.ToString();
+            if (s.Notas == $"Venta {de.Numero}") s.Notas = $"Venta {a.Numero}";
+            s.UpdatedAt = DateTime.UtcNow;
+        }
     }
 
     // ============================================================

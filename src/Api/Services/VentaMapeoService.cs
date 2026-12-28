@@ -108,9 +108,17 @@ public class VentaMapeoService
         return null;
     }
 
+    /// <summary>28/12/2026: si la cotización ya se facturó, lo que se reparte es la factura (el papel viejo
+    /// puede seguir dando vueltas con su QR). Si no, la misma venta. Viene con ClienteNav.</summary>
+    public static async Task<CafeVenta> FacturaOVentaAsync(AppDbContext db, CafeVenta v)
+        => v.FacturadaComoVentaId is int facId
+            ? await db.CafeVentas.Include(x => x.ClienteNav).FirstOrDefaultAsync(x => x.Id == facId && x.Estado != "anulado") ?? v
+            : v;
+
     /// <summary>Suma la venta al mapa. La venta debe venir con ClienteNav incluido.</summary>
     public async Task<Result> SumarVentaAsync(CafeVenta v, string? direccion = null, string? link = null, DateTime? fecha = null)
     {
+        v = await FacturaOVentaAsync(_db, v);
         var cli = v.ClienteNav;
         var nombre = FirstNonEmpty(v.ClienteNombreSnapshot, cli?.Nombre) ?? "Cliente";
         var dir = FirstNonEmpty(v.ClienteDomicilioEntregaSnapshot, v.ClienteDireccionSnapshot, cli?.DomicilioEntrega, cli?.Direccion);
