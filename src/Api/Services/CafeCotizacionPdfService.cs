@@ -224,7 +224,15 @@ public class CafeCotizacionPdfService
                             if (v.TipoComprobante == "X")
                                 c.Item().PaddingTop(2).Text("Documento no válido como factura")
                                     .FontSize(7).Italic().FontColor(Colors.Grey.Darken1);
-                            if (v.IsPaid && v.Estado != "anulado")
+                            if (v.FacturadaComoVentaId.HasValue && v.Estado != "anulado")
+                            {
+                                c.Item().PaddingTop(3).Row(rr =>
+                                {
+                                    rr.AutoItem().Background(Colors.Purple.Lighten4).Border(1).BorderColor(Colors.Purple.Medium)
+                                        .Padding(3).Text($"FACTURADA {v.FacturadaComoImpreso}".Trim()).FontSize(11).Bold().FontColor(Colors.Purple.Darken3);
+                                });
+                            }
+                            else if (v.IsPaid && v.Estado != "anulado")
                             {
                                 c.Item().PaddingTop(3).Row(rr =>
                                 {
@@ -338,7 +346,13 @@ public class CafeCotizacionPdfService
                                                 .Border(0.5f).BorderColor(Colors.Blue.Lighten1).Padding(3).AlignCenter()
                                                 .Text("EN RADAR").Bold().FontSize(8).FontColor(Colors.Blue.Darken3);
                                         }
-                                        if (v.IsPaid)
+                                        if (v.FacturadaComoVentaId.HasValue)
+                                        {
+                                            chips.Item().PaddingTop(2).Background(Colors.Purple.Lighten4)
+                                                .Border(0.5f).BorderColor(Colors.Purple.Lighten1).Padding(3).AlignCenter()
+                                                .Text("FACTURADA").Bold().FontSize(8).FontColor(Colors.Purple.Darken3);
+                                        }
+                                        else if (v.IsPaid)
                                         {
                                             chips.Item().PaddingTop(2).Background(Colors.Green.Lighten4)
                                                 .Border(0.5f).BorderColor(Colors.Green.Lighten1).Padding(3).AlignCenter()
@@ -520,7 +534,12 @@ public class CafeCotizacionPdfService
                                     cc.Item().Text("FORMA DE PAGO").FontSize(7).Bold().FontColor(Colors.Grey.Darken2).LetterSpacing(0.05f);
                                     cc.Item().Text(CondicionPagoLabel(v.CondicionPago)).FontSize(11).Bold().FontColor(Colors.Black);
                                 });
-                                if (v.IsPaid)
+                                if (v.FacturadaComoVentaId.HasValue)
+                                {
+                                    r.AutoItem().AlignMiddle().Background(Colors.Purple.Lighten4).Border(0.5f).BorderColor(Colors.Purple.Lighten1)
+                                        .Padding(4).Text("FACTURADA").Bold().FontSize(9).FontColor(Colors.Purple.Darken3);
+                                }
+                                else if (v.IsPaid)
                                 {
                                     r.AutoItem().AlignMiddle().Background(Colors.Green.Lighten4).Border(0.5f).BorderColor(Colors.Green.Lighten1)
                                         .Padding(4).Text("✓ PAGADA").Bold().FontSize(9).FontColor(Colors.Green.Darken3);

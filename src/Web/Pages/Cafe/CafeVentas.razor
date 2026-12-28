@@ -11999,6 +11999,13 @@
             else
                 ToastService.Success($"Venta {nuevaVenta.Numero} creada");
 
+            // 28/12/2026: si la factura reemplazó a la cotización en el tablero del depósito, su PDF va a Drive.
+            if (nuevaVenta.EstadoPreparacion == "PARA_PREPARAR" || nuevaVenta.EstadoPreparacion == "EN_PREPARACION")
+            {
+                try { await Api.SubirVentaADriveAsync(nuevaVenta.Id); }
+                catch (Exception exDrive) { ToastService.Error("La factura está en el tablero, pero no se subió a Drive: " + exDrive.Message); }
+            }
+
             // Si veniamos de edicion, cerrar tambien el modal de edicion al exito.
             if (convirtiendoDesdeEdicion)
             {
