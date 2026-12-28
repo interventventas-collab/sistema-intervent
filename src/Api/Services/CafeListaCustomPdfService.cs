@@ -29,7 +29,7 @@ public class CafeListaCustomPdfService
     }
 
     public record PdfInput(CafeSetting Negocio, ListaInfo Lista, List<SeccionInfo> Secciones);
-    public record ListaInfo(string Nombre, string? NumeroLista, string? Observaciones, string? TipoCliente, string? ClienteNombre, string? BackgroundUrl, string? BadgeColor = null, bool MostrarMarca = true);
+    public record ListaInfo(string Nombre, string? NumeroLista, string? Observaciones, string? TipoCliente, string? ClienteNombre, string? BackgroundUrl, string? BadgeColor = null, bool MostrarMarca = true, DateTime? VigenteDesde = null);
     public record SeccionInfo(string Titulo, List<ItemInfo> Items);
     /// <summary>2026-06-17: Precio1Kg/PrecioMedio/PrecioCuarto se completan SOLO para CAFE (3 columnas en el PDF).
     /// Para combos / packs / "otros", se usa Precio (precio unico) y los tres anteriores quedan null.</summary>
@@ -124,6 +124,10 @@ public class CafeListaCustomPdfService
                     headerCol.Item().PaddingBottom(4).AlignCenter()
                         .Text("LOS PRECIOS NO INCLUYEN IVA").FontSize(10).Bold()
                         .FontColor(Colors.Red.Darken3);
+
+                    if (inp.Lista.VigenteDesde is DateTime vd)
+                        headerCol.Item().PaddingBottom(4).AlignCenter()
+                            .Text($"PRECIOS VIGENTES DESDE EL {vd:dd/MM/yyyy}").FontSize(11).Bold();
                 });
 
                 // ═══════════ CONTENIDO ═══════════

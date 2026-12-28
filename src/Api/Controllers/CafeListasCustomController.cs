@@ -848,17 +848,18 @@ public class CafeListasCustomController : ControllerBase
     // FASE 3 — Descargar PDF (estilo TAKE AWAY)
     // ═══════════════════════════════════════════════════════════════════════
     [HttpGet("{listaId:int}/pdf")]
-    public async Task<IActionResult> DescargarPdf(int listaId)
+    public async Task<IActionResult> DescargarPdf(int listaId, [FromQuery] DateTime? vigencia = null)
     {
-        var (pdf, filename) = await GenerarPdfBytesAsync(listaId);
+        var (pdf, filename) = await GenerarPdfBytesAsync(listaId, vigencia);
         if (pdf is null) return NotFound();
         return File(pdf, "application/pdf", filename);
     }
 
     /// <summary>2026-07-23: genera el PDF de una lista (la MISMA lógica que el botón descargar)
-    /// para poder reusarlo desde el chat de WhatsApp. Devuelve (null, "") si la lista no existe.</summary>
+    /// para poder reusarlo desde el chat de WhatsApp. Devuelve (null, "") si la lista no existe.
+    /// 2026-12-28: con `vigencia` futura sale con los precios programados para esa fecha y lo dice en el PDF.</summary>
     [NonAction]
-    public async Task<(byte[]? Bytes, string Filename)> GenerarPdfBytesAsync(int listaId)
+    public async Task<(byte[]? Bytes, string Filename)> GenerarPdfBytesAsync(int listaId, DateTime? vigencia = null)
     {
         var lista = await _db.CafeListasPreciosCustom
             .Include(l => l.ClienteNav)
@@ -894,6 +895,11 @@ public class CafeListasCustomController : ControllerBase
         var esBar = string.Equals(lista.TipoCliente, "BAR", StringComparison.OrdinalIgnoreCase);
         var tipoCli = esBar ? Services.CafePricingService.TIPO_BAR : Services.CafePricingService.TIPO_OTRO;
 
+        var fechaPara = vigencia?.Date;
+        DateTime? vigenteDesde = fechaPara > DateTime.UtcNow.AddHours(-3).Date ? fechaPara : null;
+        decimal PrecioCafe(CafeProducto p, string formato) =>
+            Services.CafePricingService.CalcularPrecioBreakdown(p, formato, tipoCli, negocio, 0m, vigenteDesde).PrecioFinal;
+
         var seccionesPdf = secciones.Select(s => new CafeListaCustomPdfService.SeccionInfo(
             s.Titulo,
             s.Items.OrderBy(i => i.Orden).ThenBy(i => i.Id).Select(i =>
@@ -911,13 +917,16 @@ public class CafeListasCustomController : ControllerBase
                         if (string.Equals(p.Categoria, "CAFE", StringComparison.OrdinalIgnoreCase))
                         {
                             // Para CAFE: calcular precio 1 kg / ½ kg / ¼ kg con CafePricingService.
-                            p1Kg = Services.CafePricingService.CalcularPrecioUnitario(p, Services.CafePricingService.FORMATO_1KG, tipoCli, negocio);
-                            pMedio = Services.CafePricingService.CalcularPrecioUnitario(p, Services.CafePricingService.FORMATO_MEDIO, tipoCli, negocio);
-                            pCuarto = Services.CafePricingService.CalcularPrecioUnitario(p, Services.CafePricingService.FORMATO_CUARTO, tipoCli, negocio);
+                            p1Kg = PrecioCafe(p, Services.CafePricingService.FORMATO_1KG);
+                            pMedio = PrecioCafe(p, Services.CafePricingService.FORMATO_MEDIO);
+                            pCuarto = PrecioCafe(p, Services.CafePricingService.FORMATO_CUARTO);
                         }
                         else
                         {
-                            precio = esBar ? (p.PrecioBar ?? p.PrecioOtro) : (p.PrecioOtro ?? p.PrecioBar);
+                            var futuro = vigenteDesde.HasValue && p.FechaAplicaPreciosFuturos <= vigenteDesde;
+                            var bar = (futuro ? p.PrecioBarFuturo : null) ?? p.PrecioBar;
+                            var otro = (futuro ? p.PrecioOtroFuturo : null) ?? p.PrecioOtro;
+                            precio = esBar ? (bar ?? otro) : (otro ?? bar);
                         }
                     }
                 }
@@ -945,13 +954,14 @@ public class CafeListasCustomController : ControllerBase
 
         var input = new CafeListaCustomPdfService.PdfInput(
             negocio,
-            new CafeListaCustomPdfService.ListaInfo(lista.Nombre, lista.NumeroLista, lista.Observaciones, lista.TipoCliente, lista.ClienteNav?.Nombre, lista.BackgroundUrl, lista.BadgeColor, lista.MostrarMarca),
+            new CafeListaCustomPdfService.ListaInfo(lista.Nombre, lista.NumeroLista, lista.Observaciones, lista.TipoCliente, lista.ClienteNav?.Nombre, lista.BackgroundUrl, lista.BadgeColor, lista.MostrarMarca, vigenteDesde),
             seccionesPdf
         );
 
         var pdf = _pdfService.GenerarPdf(input);
         var safeName = string.Concat((lista.Nombre ?? "lista").Where(c => char.IsLetterOrDigit(c) || c == ' ' || c == '-').ToArray()).Trim();
         if (string.IsNullOrEmpty(safeName)) safeName = $"lista-{listaId}";
+        if (vigenteDesde.HasValue) safeName += $" desde {vigenteDesde:dd-MM-yyyy}";
         return (pdf, $"{safeName}.pdf");
     }
 }
