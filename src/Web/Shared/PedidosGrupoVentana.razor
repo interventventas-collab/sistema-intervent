@@ -1,10 +1,10 @@
-@* 21/12/2026 — Pedidos del grupo de WhatsApp "Imprimir pedidos de Osmar", casi en vivo (lo lee el celu de los grupos).
+@* 21/12/2026 — Pedidos del grupo de WhatsApp "Imprimir pedidos de Osmar", leídos cada 1 hora o con el botón (los lee el celu de los grupos).
    Se ve igual que WhatsApp. Desde acá NUNCA se escribe en el grupo: solo se mira y se marca.
    - Modo "venta" (Nueva venta): ✍ Cargar esta venta (al Emitir queda cargada y se pone 💻 en el grupo),
      🔗 Ya está cargada (elegís la venta y pone 💻), "no es pedido" para la charla.
      22/12/2026: un cuadro por mensaje, con tilde para juntar varios en una venta, y sugerencia de cliente y comprobante.
    - Modo "deposito": solo para mirar, con ⏳ / 💻. Grande = pantalla completa, letra grande.
-   Se pide cada 10 s; el servidor lee el grupo cada ~30 s mientras alguien mira (ver PedidosGrupoService). *@
+   La pantalla se refresca cada 10 s; el grupo se lee cada 1 hora de 8 a 21 o al tocar Leer ahora (ver PedidosGrupoService). *@
 @using Web.Services
 @using Web.Models
 @inject ApiClient Api
@@ -20,7 +20,7 @@
         </div>
         <div class="pgo-sub-r">
             <label class="pgo-chk"><input type="checkbox" @bind="soloSinCargar" /> solo sin cargar</label>
-            <button type="button" class="pgo-ref" title="Traer mensajes ahora (sirve a cualquier hora, también de madrugada)" @onclick="LeerYa" disabled="@(estado?.Activo != true || estado?.Leyendo == true)">@(estado?.Leyendo == true ? "⏳ Trayendo…" : "⟳ Traer ahora")</button>
+            <button type="button" class="pgo-ref" title="Lee el grupo en este momento, sin esperar la hora. Puede tardar un minuto o algo más" @onclick="LeerYa" disabled="@(estado?.Activo != true || estado?.Leyendo == true)">@(estado?.Leyendo == true ? "⏳ Leyendo…" : "⟳ Leer ahora")</button>
         </div>
     </div>
 
@@ -250,7 +250,7 @@
     .pgo-vivo.err { color: #b42318; }
     .pgo-sub-r { display: flex; align-items: center; gap: 6px; flex: none; }
     .pgo-chk { font-size: 0.74rem; color: #444; display: flex; align-items: center; gap: 3px; cursor: pointer; white-space: nowrap; }
-    .pgo-ref { border: 1px solid #16a34a; background: #f0fdf4; color: #047857; font-weight: 700; font-size: 0.72rem; border-radius: 6px; padding: 0 8px; height: 24px; cursor: pointer; white-space: nowrap; }
+    .pgo-ref { border: 1px solid #15803d; background: #16a34a; color: #fff; font-weight: 800; font-size: 0.78rem; border-radius: 7px; padding: 0 11px; height: 28px; cursor: pointer; white-space: nowrap; }
     .pgo-ref:disabled { opacity: 0.55; cursor: default; }
     /* fotos: girar en el chat y visor grande con girar y zoom */
     .pgo-fwrap { position: relative; display: inline-block; margin: 4px 0; }
@@ -459,7 +459,7 @@
             if (!string.IsNullOrEmpty(estado.Error)) return "⚠ " + estado.Error;
             if (estado.LeidoAt is not DateTime l) return estado.Leyendo ? "leyendo el grupo…" : "esperando la primera lectura…";
             var s = (int)Math.Max(0, (DateTime.UtcNow - DateTime.SpecifyKind(l, DateTimeKind.Utc)).TotalSeconds);
-            return "● en vivo · " + (s < 60 ? $"hace {s} s" : s < 3600 ? $"hace {s / 60} min" : "a las " + l.ToArTime().ToString("HH:mm"));
+            return "✓ leído " + (s < 60 ? "recién" : s < 3600 ? $"hace {s / 60} min" : "a las " + l.ToArTime().ToString("HH:mm")) + " · se lee cada 1 hora";
         }
     }
 
@@ -477,7 +477,7 @@
     private async Task LeerYa()
     {
         var err = await Api.PedidosGrupoLeerYaAsync();
-        if (err is not null) Toast.Error(err); else Toast.Info("Leyendo el grupo…");
+        if (err is not null) Toast.Error(err); else Toast.Info("Leyendo el grupo… puede tardar un minuto o algo más");
         await Task.Delay(1500); await Refrescar();
     }
 

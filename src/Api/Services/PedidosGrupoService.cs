@@ -8,9 +8,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Api.Services;
 
 /// <summary>21/12/2026 — grupo de PEDIDOS de WhatsApp ("Imprimir pedidos de Osmar"), leído con el celu de los grupos (el
-/// mismo que lee gastos y Voladoras). Se ve casi en vivo en Nueva venta y en Depósito: mientras alguien tiene la ventanita
-/// abierta se lee cada ~30 s; si nadie mira, cada 10 min de 8 a 21. Al cargar la venta del pedido se le pone 💻 en el
-/// grupo. Desde el sistema nunca se escribe en el grupo: solo se lee y se reacciona.
+/// mismo que lee gastos y Voladoras). Se ve en Nueva venta y en Depósito. 28/12/2026 (pedido del dueño, para que el Chrome de los
+/// grupos se cierre y no gaste memoria): se lee UNA vez por hora, de 8 a 21, después de la lectura de gastos, haya o no
+/// pantallas abiertas; y cuando alguien toca "Leer ahora". Al cargar la venta del pedido se le pone 💻 en el grupo. Desde el sistema nunca se escribe en el grupo: solo se lee y se reacciona.
 /// En desarrollo no lee ni reacciona (salvo que se prenda "pedidos.grupo_auto" = 1), para no usar WhatsApp real.</summary>
 public class PedidosGrupoService : BackgroundService
 {
@@ -20,19 +20,23 @@ public class PedidosGrupoService : BackgroundService
     private const string KeySeparado = "pedidos.grupo_separado";
     public const string EmojiCargado = "💻";
     public const int DiasQueSeVen = 4;
-    private static readonly TimeSpan CadaMirando = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan CadaSinMirar = TimeSpan.FromMinutes(10);
+    public const int HoraDesde = 8, HoraHasta = 21;
+    private const int MinutoDeLaHora = 2;      // primero arranca gastos: así WhatsApp se abre una sola vez
+    private const int MaxPorHora = 3;          // si falla, reintenta cada 10 min hasta 3 veces en esa hora
+    private static readonly TimeSpan EntreIntentos = TimeSpan.FromMinutes(10);
 
     private readonly IServiceScopeFactory _scopes;
     private readonly IHttpClientFactory _http;
     private readonly IHostEnvironment _env;
+    private readonly GastosGrupoService _gastos;
     private readonly ILogger<PedidosGrupoService> _log;
     private readonly SemaphoreSlim _turno = new(1, 1);
     private int _leyendo;
-    private DateTime _miradoAt = DateTime.MinValue, _intentoAt = DateTime.MinValue;
+    private DateTime _intentoAt = DateTime.MinValue, _horaIntentos = DateTime.MinValue;
+    private int _intentos;
 
-    public PedidosGrupoService(IServiceScopeFactory scopes, IHttpClientFactory http, IHostEnvironment env, ILogger<PedidosGrupoService> log)
-    { _scopes = scopes; _http = http; _env = env; _log = log; }
+    public PedidosGrupoService(IServiceScopeFactory scopes, IHttpClientFactory http, IHostEnvironment env, GastosGrupoService gastos, ILogger<PedidosGrupoService> log)
+    { _scopes = scopes; _http = http; _env = env; _gastos = gastos; _log = log; }
 
     public bool Leyendo => Volatile.Read(ref _leyendo) == 1;
     public DateTime? LeidoAt { get; private set; }
@@ -44,13 +48,6 @@ public class PedidosGrupoService : BackgroundService
     public async Task<bool> ActivoAsync(AppDbContext db)
         => (await db.AppSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == KeyAuto))?.Value is { } v ? v == "1" : _env.IsProduction();
 
-    /// <summary>Alguien tiene la ventanita abierta: si hace más de 30 s que no se lee, se lee ya.</summary>
-    public void Mirado()
-    {
-        _miradoAt = DateTime.UtcNow;
-        if (DateTime.UtcNow - _intentoAt >= CadaMirando) Leer();
-    }
-
     /// <summary>Lee de fondo. false si ya había una lectura en curso.</summary>
     public bool Leer()
     {
@@ -60,7 +57,7 @@ public class PedidosGrupoService : BackgroundService
         {
             await _turno.WaitAsync();
             try { await LeerAsync(); }
-            catch (Exception ex) { _log.LogWarning(ex, "[pedidos grupo] leer"); Error = "No se pudo leer el grupo. Se reintenta solo"; }
+            catch (Exception ex) { _log.LogWarning(ex, "[pedidos grupo] leer"); Error = "No se pudo leer el grupo. Se reintenta solo, o tocá Leer ahora"; }
             finally { _turno.Release(); Volatile.Write(ref _leyendo, 0); }
         });
         return true;
@@ -76,11 +73,16 @@ public class PedidosGrupoService : BackgroundService
             {
                 try
                 {
-                    var ahora = DateTime.UtcNow; var hora = ahora.AddHours(-3).Hour;
-                    var mirando = ahora - _miradoAt < TimeSpan.FromMinutes(2);
-                    var toca = mirando ? ahora - _intentoAt >= CadaMirando : hora is >= 8 and <= 21 && ahora - _intentoAt >= CadaSinMirar;
+                    var ahora = DateTime.UtcNow; var ar = ahora.AddHours(-3);
+                    var hora = ar.Date.AddHours(ar.Hour + 3);   // la hora en punto que corre, en UTC
+                    if (_horaIntentos != hora) { _horaIntentos = hora; _intentos = 0; }
+                    // LeidoAt también cuenta si la leyó alguien con el botón dentro de esta hora.
+                    var toca = ar.Hour is >= HoraDesde and <= HoraHasta && ar.Minute >= MinutoDeLaHora
+                        && !(LeidoAt >= hora) && _intentos < MaxPorHora && (_intentos == 0 || ahora - _intentoAt >= EntreIntentos)
+                        && !Leyendo && !_gastos.Leyendo;
                     if (toca)
                     {
+                        _intentos++;
                         using var scope = _scopes.CreateScope();
                         if (await ActivoAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>())) Leer();
                         else _intentoAt = ahora;
@@ -132,7 +134,7 @@ public class PedidosGrupoService : BackgroundService
             nombre = grupo, desde = DateTime.SpecifyKind(desde, DateTimeKind.Utc).ToString("o"),
             conocidos = ya.Values.Where(m => !m.SinFoto).Select(m => m.Clave).ToList(),
         });
-        if ((int)resp.StatusCode == 429) { _log.LogInformation("[pedidos grupo] celu ocupado, va en la próxima"); return; }
+        if ((int)resp.StatusCode == 429) { _log.LogInformation("[pedidos grupo] celu ocupado, se reintenta"); return; }
         if (!resp.IsSuccessStatusCode) { Error = await ErrorDeAsync(resp); _log.LogWarning("[pedidos grupo] {E}", Error); return; }
         var r = await resp.Content.ReadFromJsonAsync<RLectura>() ?? throw new InvalidOperationException("vacío");
 
@@ -162,28 +164,34 @@ public class PedidosGrupoService : BackgroundService
     /// <summary>Marca el 💻 para mandar y lo manda de fondo. Si falla, la marca en el sistema queda igual.</summary>
     public void MandarReacciones() => _ = Task.Run(async () =>
     {
-        await _turno.WaitAsync();
-        try
+        // Si el celu está ocupado se prueba de nuevo al minuto: la próxima lectura puede faltar casi una hora.
+        for (var i = 0; i < 4; i++)
         {
-            using var scope = _scopes.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            if (!await ActivoAsync(db)) return;
-            using var robot = Robot();
-            await ReaccionarPendientesAsync(db, robot, await GrupoAsync(db));
+            if (i > 0) await Task.Delay(TimeSpan.FromMinutes(1));
+            await _turno.WaitAsync();
+            try
+            {
+                using var scope = _scopes.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                if (!await ActivoAsync(db)) return;
+                using var robot = Robot();
+                if (await ReaccionarPendientesAsync(db, robot, await GrupoAsync(db))) return;
+            }
+            catch (Exception ex) { _log.LogWarning(ex, "[pedidos grupo] reacciones"); return; }
+            finally { _turno.Release(); }
         }
-        catch (Exception ex) { _log.LogWarning(ex, "[pedidos grupo] reacciones"); }
-        finally { _turno.Release(); }
     });
 
-    private async Task ReaccionarPendientesAsync(AppDbContext db, HttpClient robot, string grupo)
+    /// <summary>false = el celu estaba ocupado y quedaron PENDIENTES.</summary>
+    private async Task<bool> ReaccionarPendientesAsync(AppDbContext db, HttpClient robot, string grupo)
     {
         var pend = await db.PedidosGrupo.Where(m => m.Grupo == grupo && m.Reaccion == "PENDIENTE").OrderBy(m => m.Cuando).Take(20).ToListAsync();
-        if (pend.Count == 0) return;
+        if (pend.Count == 0) return true;
         List<RReaccion> res = new(); string? error = null;
         try
         {
             var r = await robot.PostAsJsonAsync("/whatsapp/grupo/reaccionar", new { nombre = grupo, ids = pend.Select(m => m.Clave), emoji = EmojiCargado });
-            if ((int)r.StatusCode == 429) return;   // ocupado: queda PENDIENTE para la próxima vuelta
+            if ((int)r.StatusCode == 429) return false;   // ocupado: queda PENDIENTE
             if (r.IsSuccessStatusCode) res = (await r.Content.ReadFromJsonAsync<RReacciones>())?.Resultados ?? new();
             else error = await ErrorDeAsync(r);
         }
@@ -195,6 +203,7 @@ public class PedidosGrupoService : BackgroundService
             m.ReaccionDetalle = m.Reaccion == "OK" ? null : Recortar(x?.Detalle ?? error ?? "sin respuesta", 200);
         }
         await db.SaveChangesAsync();
+        return true;
     }
 
     private static async Task<string> GuardarFotosAsync(AppDbContext db, RMensaje m)
