@@ -139,5 +139,13 @@ public class MeliItem
     /// Ahora se marca publicación por publicación. Null = nunca se le mandó.</summary>
     public DateTime? LastStockPushedAt { get; set; }
 
+    /// <summary>2026-12-29: cambia cómo se envía. Si SALIÓ de Full, MeLi suele dejarle el stock propio en 0:
+    /// se borra la marca de "stock ya mandado" para que el job de respaldo se lo mande de nuevo.</summary>
+    public void CambiarLogistica(string? nueva)
+    {
+        if (LogisticType == "fulfillment" && !string.IsNullOrEmpty(nueva) && nueva != "fulfillment") LastStockPushedAt = null;
+        LogisticType = nueva;
+    }
+
     public MeliAccount? MeliAccount { get; set; }
 }

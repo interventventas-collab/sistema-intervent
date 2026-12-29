@@ -1,6 +1,7 @@
 @* 2026-11-23: ventana al CENTRO de la pantalla (solo admin) cuando entró stock a una publicación de MeLi
    y quedó pausada porque deja menos del 10% / da pérdida (NO_ACTIVADA). Sale de a una ("1 de 3"),
    no se cierra con la cruz: hay que elegir Activar, Dejar pausada o Después (vuelve en 1 hora).
+   29/12: también salta SACAR_FULL (MeLi no toma el stock hasta que se le saque Full a mano).
    Las que se activaron solas dejando menos del 40% (ACTIVADA_POCO) no saltan solas: se abren desde
    la tarjeta MercadoLibre de Inicio. Revisa cada 60 s. *@
 @using System.Globalization
@@ -13,11 +14,12 @@
 @if (actual is not null)
 {
     var a = actual;
-    var grave = a.Tipo == "NO_ACTIVADA";
+    var full = a.Tipo == "SACAR_FULL";
+    var grave = full || a.Tipo == "NO_ACTIVADA";
     <div class="am-velo">
         <div class="am-modal" role="dialog" aria-modal="true">
             <div class="am-top @(grave ? "" : "poco")">
-                <span class="am-tag">@(grave ? "🔴 MERCADOLIBRE · NO SE ACTIVÓ" : "🟢 MERCADOLIBRE · SE ACTIVÓ CON POCA GANANCIA")</span>
+                <span class="am-tag">@(full ? "🟠 MERCADOLIBRE · SACALE FULL A ESTA PUBLICACIÓN" : grave ? "🔴 MERCADOLIBRE · NO SE ACTIVÓ" : "🟢 MERCADOLIBRE · SE ACTIVÓ CON POCA GANANCIA")</span>
                 <span class="am-cont">@(idx + 1) de @cola.Count@(cola.Count - idx - 1 > 0 ? $" · sigue{(cola.Count - idx - 1 == 1 ? "" : "n")} {cola.Count - idx - 1}" : "")
                     <button class="am-x" title="Cerrar y seguir trabajando (quedan en la tarjeta MercadoLibre; vuelven a aparecer en 1 hora)" @onclick="CerrarTodo">✕</button></span>
             </div>
@@ -25,12 +27,14 @@
                 <div class="am-tit"><span>@(a.Titulo ?? a.MeliItemId)</span><a class="am-ver" href="@UrlPubli(a)" target="_blank" title="Abrir la publicación en MercadoLibre">Ver publicación ↗</a></div>
                 <div class="am-cod">@(string.IsNullOrEmpty(a.Sku) ? "" : a.Sku + " · ")@a.MeliItemId · stock @a.Stock · @Hace(a.UpdatedAt)</div>
                 <div class="am-que">
-                    @if (grave)
+                    @if (grave && !full)
                     {
                         <text>Entró stock pero la publicación sigue <b>pausada</b>. </text>
                     }
-                    <span class="@(a.MargenPct is null || a.MargenPct < 10 ? "am-rojo" : "")">@a.Motivo</span>
+                    <span class="@(!full && (a.MargenPct is null || a.MargenPct < 10) ? "am-rojo" : "")">@a.Motivo</span>
                 </div>
+                @if (!full)
+                {
                 <div class="am-precios">
                     @if (a.Precio40 is decimal p40)
                     {
@@ -42,6 +46,7 @@
                     }
                     <div class="am-pr am-pr-act">Como está<b>@(a.PrecioActual is decimal pa ? P(pa) : "—")</b></div>
                 </div>
+                }
                 @if (otro)
                 {
                     <div class="am-otro">
@@ -55,6 +60,14 @@
                 @if (trabajando)
                 {
                     <span class="am-trab">Haciendo el cambio en MeLi…</span>
+                }
+                else if (full)
+                {
+                    <a class="am-b p" style="text-decoration:none" href="@UrlPubli(a)" target="_blank">Abrir en MercadoLibre ↗</a>
+                    <button class="am-b" @onclick="() => Activar(null)">Ya le saqué Full</button>
+                    <button class="am-b g" @onclick="Dejar">Dejar pausada</button>
+                    <button class="am-b g" @onclick="Despues">Después (1 h)</button>
+                    <button class="am-b am-sig" @onclick="Saltar" title="Pasar a la siguiente sin hacer nada con esta (vuelve a aparecer en 15 min)">@(idx + 1 < cola.Count ? "Siguiente ›" : "Terminar por ahora")</button>
                 }
                 else
                 {
@@ -158,7 +171,7 @@
             if (actual is not null || trabajando) { StateHasChanged(); return; }
             // Saltan solas solo las graves que no están pospuestas.
             var ahora = DateTime.UtcNow;
-            var due = lista.Where(a => a.Tipo == "NO_ACTIVADA" && a.Estado == "ABIERTA"
+            var due = lista.Where(a => a.Tipo is "NO_ACTIVADA" or "SACAR_FULL" && a.Estado == "ABIERTA"
                 && (a.PospuestaHasta is null || DateTime.SpecifyKind(a.PospuestaHasta.Value, DateTimeKind.Utc) <= ahora)
                 && !(saltadas.TryGetValue(a.Id, out var hasta) && hasta > ahora)).ToList();
             if (due.Count > 0) Mostrar(due);
@@ -171,7 +184,7 @@
     {
         _ = InvokeAsync(() =>
         {
-            var lista = Alertas.Alertas.Where(a => a.Tipo == tipo && a.Estado == "ABIERTA").ToList();
+            var lista = Alertas.Alertas.Where(a => (a.Tipo == tipo || (tipo == "NO_ACTIVADA" && a.Tipo == "SACAR_FULL")) && a.Estado == "ABIERTA").ToList();
             if (lista.Count == 0) return;
             Mostrar(lista);
             StateHasChanged();
@@ -228,7 +241,7 @@
     // ✕: cierra la ventana; las que faltan quedan pospuestas 1 h (la tarjeta MercadoLibre sigue en rojo con "Ver ›").
     private async Task CerrarTodo()
     {
-        var resto = cola.Skip(idx).Where(x => x.Tipo == "NO_ACTIVADA").Select(x => x.Id).ToList();
+        var resto = cola.Skip(idx).Where(x => x.Tipo is "NO_ACTIVADA" or "SACAR_FULL").Select(x => x.Id).ToList();
         cola = new(); idx = 0; StateHasChanged();
         foreach (var id in resto) { try { await Api.DespuesAlertaPausadaAsync(id); } catch { } }
         await Cargar();

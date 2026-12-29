@@ -9,7 +9,7 @@ public class AlertasMeliService
     /// <summary>La tarjeta pide abrir la ventana: "NO_ACTIVADA" o "ACTIVADA_POCO".</summary>
     public event Action<string>? OnAbrir;
 
-    public int SinActivar => Alertas.Count(a => a.Tipo == "NO_ACTIVADA");
+    public int SinActivar => Alertas.Count(a => a.Tipo is "NO_ACTIVADA" or "SACAR_FULL");
     public int ConPoco => Alertas.Count(a => a.Tipo == "ACTIVADA_POCO");
 
     public void Poner(List<ApiClient.AlertaPausadaDto> lista) { Alertas = lista; OnChange?.Invoke(); }

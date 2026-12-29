@@ -9249,7 +9249,7 @@ BEGIN
         Id INT PRIMARY KEY IDENTITY(1,1),
         MeliItemId NVARCHAR(30) NOT NULL,
         MeliAccountId INT NULL,
-        Tipo NVARCHAR(20) NOT NULL,            -- NO_ACTIVADA | ACTIVADA_POCO
+        Tipo NVARCHAR(20) NOT NULL,            -- NO_ACTIVADA | ACTIVADA_POCO | SACAR_FULL
         Estado NVARCHAR(20) NOT NULL,          -- ABIERTA | AUTORIZADA | RESUELTA | DEJADA
         Titulo NVARCHAR(300) NULL,
         Sku NVARCHAR(100) NULL,

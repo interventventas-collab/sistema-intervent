@@ -6,6 +6,7 @@ namespace Api.Models;
 /// <summary>2026-11-23: alerta de una publicación MeLi cuando entró stock y:
 /// - NO_ACTIVADA: quedó pausada porque deja menos del 10% (o da pérdida, o no se pudo calcular).
 /// - ACTIVADA_POCO: se activó sola pero deja entre 10% y 40%.
+/// - SACAR_FULL (2026-12-29): MeLi no acepta el stock porque sigue en Full; hay que sacarlo a mano.
 /// Una sola fila ABIERTA por publicación (se actualiza, no se repite). Salta al centro de la
 /// pantalla del admin (NO_ACTIVADA) y se ve en la tarjeta MercadoLibre de Inicio.
 /// Estado: ABIERTA → (botón) RESUELTA / DEJADA; AUTORIZADA = el admin tocó "Activar" y el
