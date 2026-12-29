@@ -418,8 +418,21 @@ public class MeliStockPushService
             // Reserva ya aplicada DENTRO de los calculadores (al producto base, antes de dividir).
             var qtySellingAddress = Math.Max(0, stockFullProp);
 
-            return await PushSellingAddressForFullAsync(http, upgId!, qtySellingAddress, ct);
+            var resFull = await PushSellingAddressForFullAsync(http, upgId!, qtySellingAddress, ct);
+            // 2026-12-29: en Full + pausada, MeLi contesta 400 y antes se reintentaba cada 15 min sin avisar
+            // (2248 negro: 40 días en 0 con 11 en depósito). Queda como Error (se sigue reintentando) + aviso.
+            if (resFull.Item1 == PushOutcome.Ok)
+                await _pausadas.CerrarSacarFullAsync(meliItemId, ct);
+            else if (qtySellingAddress > 0 && resFull.Item2?.StartsWith("FULL PUT 400") == true
+                && doc.TryGetProperty("status", out var stF) && stF.GetString() == "paused")
+            {
+                _logger.LogWarning("[StockPush] {Mla} trabada en Full con stock {S}: {Msg}", meliItemId, qtySellingAddress, resFull.Item2);
+                await _pausadas.RegistrarSacarFullAsync(rows.First(), MeliPausadasAlertaService.LeerDatos(meliItemId, doc), qtySellingAddress, http, ct);
+            }
+            return resFull;
         }
+
+        await _pausadas.CerrarSacarFullAsync(meliItemId, ct);   // ya no está en Full
 
         // ¿Tiene variations en MeLi?
         var meliVariationIds = new List<long>();

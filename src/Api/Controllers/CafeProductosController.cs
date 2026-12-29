@@ -649,7 +649,7 @@ public class CafeProductosController : ControllerBase
                     if (sh.TryGetProperty("logistic_type", out var lt) && lt.ValueKind == System.Text.Json.JsonValueKind.String)
                         logistic = lt.GetString();
                 }
-                item.LogisticType = logistic;
+                item.CambiarLogistica(logistic);
                 item.UpdatedAt = DateTime.UtcNow;
                 updated++;
                 details.Add(new { item.MeliItemId, logistic });

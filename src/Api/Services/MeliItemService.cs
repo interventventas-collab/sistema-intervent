@@ -2356,7 +2356,7 @@ public class MeliItemService
             // 2026-11-06: si MeLi la pasó sola de me1 a me2 (envío gratis a cargo nuestro), el guardián la vuelve a me1.
             if (status is "active" or "paused" && MeliEnvioMe1GuardianService.EsPaseDeMe1AMe2(existing.LogisticType, logisticType))
                 MeliEnvioMe1GuardianService.Encolar(meliItemId);
-            if (logisticType != null) existing.LogisticType = logisticType;
+            if (logisticType != null) existing.CambiarLogistica(logisticType);
             // 2026-06-08: aplicar auto-linkeo si se encontró match por SKU
             if (autoComboId.HasValue) existing.CafeComboId = autoComboId;
             else if (autoProductoId.HasValue) existing.CafeProductoId = autoProductoId;
@@ -2774,7 +2774,7 @@ public class MeliItemService
                 cambios.Add($"envío: {EnvioLegible(item.LogisticType)} → {EnvioLegible(logi)}");
                 if (MeliEnvioMe1GuardianService.EsPaseDeMe1AMe2(item.LogisticType, logi))
                     MeliEnvioMe1GuardianService.Encolar(item.MeliItemId);
-                item.LogisticType = logi;
+                item.CambiarLogistica(logi);
             }
             var gratis = sh.TryGetProperty("free_shipping", out var fs2) && fs2.ValueKind == JsonValueKind.True;
             if (item.FreeShipping != gratis)
@@ -2806,7 +2806,7 @@ public class MeliItemService
                 {
                     o.InstallmentTag = item.InstallmentTag; o.Status = item.Status;
                     o.ListingTypeId = item.ListingTypeId; o.CatalogListing = item.CatalogListing;
-                    o.LogisticType = item.LogisticType; o.FreeShipping = item.FreeShipping;
+                    o.CambiarLogistica(item.LogisticType); o.FreeShipping = item.FreeShipping;
                     o.UpdatedAt = item.UpdatedAt;
                 }
             }
@@ -4418,7 +4418,7 @@ public class MeliItemService
             // Cachear para futuras consultas
             if (MeliEnvioMe1GuardianService.EsPaseDeMe1AMe2(item.LogisticType, lt.GetString()))
                 MeliEnvioMe1GuardianService.Encolar(item.MeliItemId);
-            item.LogisticType = lt.GetString();
+            item.CambiarLogistica(lt.GetString());
         }
 
         var liveVariantIds = new List<long>();

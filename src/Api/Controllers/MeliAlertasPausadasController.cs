@@ -37,7 +37,7 @@ public class MeliAlertasPausadasController : ControllerBase
         await _svc.AutoResolverAsync(ct);
         return await _db.MeliAlertasPausadas.AsNoTracking()
             .Where(a => a.Estado == "ABIERTA" || a.Estado == "AUTORIZADA")
-            .OrderBy(a => a.Tipo == MeliPausadasAlertaService.NO_ACTIVADA ? 0 : 1).ThenBy(a => a.CreatedAt)
+            .OrderBy(a => a.Tipo == MeliPausadasAlertaService.ACTIVADA_POCO ? 1 : 0).ThenBy(a => a.CreatedAt)
             .Select(a => new AlertaDto(a.Id, a.MeliItemId, a.Tipo, a.Estado, a.Titulo, a.Sku, a.Permalink, a.Motivo,
                 a.PrecioActual, a.MargenPct, a.Precio40, a.Precio50, a.Stock, a.PospuestaHasta, a.CreatedAt, a.UpdatedAt))
             .ToListAsync(ct);
@@ -51,6 +51,26 @@ public class MeliAlertasPausadasController : ControllerBase
         if (a is null) return NotFound();
         using var http = await _svc.ClienteParaAsync(a.MeliAccountId, ct);
         if (http is null) return Ok(new RespuestaDto(false, "No hay token de MeLi para esa cuenta"));
+
+        // 29/12: "Ya le saqué Full" → se le manda el stock ahora, con las reglas de siempre (sin autorizar margen).
+        if (a.Tipo == MeliPausadasAlertaService.SACAR_FULL)
+        {
+            var rf = await _push.PushStockForMeliItemsAsync(new List<string> { a.MeliItemId }, ct);
+            if (await _svc.EstadoEnVivoAsync(http, a.MeliItemId, ct) == "active")
+            {
+                foreach (var row in await _db.MeliItems.Where(x => x.MeliItemId == a.MeliItemId).ToListAsync(ct)) row.Status = "active";
+                await _db.SaveChangesAsync(ct);
+                await _svc.CerrarSacarFullAsync(a.MeliItemId, ct);
+                return Ok(new RespuestaDto(true, "Activada en MeLi"));
+            }
+            await _db.Entry(a).ReloadAsync(ct);
+            if (a.Estado == "ABIERTA" && a.Tipo == MeliPausadasAlertaService.SACAR_FULL)
+                return Ok(new RespuestaDto(false, rf.Mensajes.Any(m => m.Contains("FULL PUT 400"))
+                    ? "MercadoLibre todavía la tiene en Full. Si recién se lo sacaste, esperá unos minutos y probá de nuevo."
+                    : "No se le pudo mandar el stock ahora. El sistema reintenta solo cada 15 minutos."));
+            return Ok(new RespuestaDto(false, "Ya salió de Full, pero sigue pausada: "
+                + (a.Estado == "ABIERTA" ? a.Motivo : string.Join(" · ", rf.Mensajes.Take(2)))));
+        }
 
         if (req.Precio is > 0)
         {
@@ -98,7 +118,7 @@ public class MeliAlertasPausadasController : ControllerBase
     {
         var a = await _db.MeliAlertasPausadas.FirstOrDefaultAsync(x => x.Id == id, ct);
         if (a is null) return NotFound();
-        if (a.Tipo == MeliPausadasAlertaService.NO_ACTIVADA) Cerrar(a, "DEJADA", "Dejó pausada");
+        if (a.Tipo != MeliPausadasAlertaService.ACTIVADA_POCO) Cerrar(a, "DEJADA", "Dejó pausada");
         else Cerrar(a, "RESUELTA", "Dejó así");
         await _db.SaveChangesAsync(ct);
         return Ok(new RespuestaDto(true, "Listo"));

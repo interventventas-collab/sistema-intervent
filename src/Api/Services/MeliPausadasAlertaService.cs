@@ -14,6 +14,7 @@ namespace Api.Services;
 /// - deja entre 10% y 40% → se activa sola y queda aviso en la tarjeta MercadoLibre (ACTIVADA_POCO).
 /// - deja menos de 10%, da pérdida o no se puede calcular → NO se activa; alerta al centro de la
 ///   pantalla + Telegram (NO_ACTIVADA).
+/// - 2026-12-29: MeLi no acepta el stock porque sigue en Full → SACAR_FULL ("sacale Full a mano").
 /// Comisión y envío salen EN VIVO de MeLi (listing_prices + shipping_options/free), así el % es real.
 /// Umbrales en AppSettings: meli.pausadas.activar_min_pct (10) y meli.pausadas.avisar_bajo_pct (40).</summary>
 public class MeliPausadasAlertaService
@@ -32,6 +33,9 @@ public class MeliPausadasAlertaService
 
     public const string NO_ACTIVADA = "NO_ACTIVADA";
     public const string ACTIVADA_POCO = "ACTIVADA_POCO";
+    /// <summary>2026-12-29: publicación en Full, pausada y en 0: MeLi rechaza nuestro stock (400) hasta que
+    /// el dueño deje de ofrecer Full en el panel de MeLi (por API no se puede).</summary>
+    public const string SACAR_FULL = "SACAR_FULL";
 
     public async Task<(decimal ActivarMin, decimal AvisarBajo)> UmbralesAsync(CancellationToken ct = default)
     {
@@ -184,7 +188,9 @@ public class MeliPausadasAlertaService
                 var dejada = await _db.MeliAlertasPausadas.AsNoTracking()
                     .Where(a => a.MeliItemId == row0.MeliItemId && a.Estado == "DEJADA")
                     .OrderByDescending(a => a.Id).FirstOrDefaultAsync(ct);
-                if (dejada is not null && dejada.Stock == stock && dejada.Costo == costo) return;
+                if (dejada is not null && dejada.Tipo == SACAR_FULL && tipo == SACAR_FULL)
+                { if (stock <= dejada.Stock) return; }   // con cada venta baja el stock: solo re-avisa si ENTRÓ más
+                else if (dejada is not null && dejada.Stock == stock && dejada.Costo == costo) return;
             }
 
             decimal? p40 = null, p50 = null;
@@ -215,7 +221,12 @@ public class MeliPausadasAlertaService
             if (abierta is null) _db.MeliAlertasPausadas.Add(a);
             await _db.SaveChangesAsync(ct);
 
-            if (nueva && tipo == NO_ACTIVADA)
+            if (nueva && tipo == SACAR_FULL)
+            {
+                var txt = $"🟠 MERCADOLIBRE · SACALE FULL A ESTA PUBLICACIÓN\n{a.Titulo ?? a.MeliItemId}\n{a.Sku} · {a.MeliItemId} · stock {stock}\n{motivo}\n{a.Permalink}";
+                try { await _telegram.SendMessageAsync(txt.TrimEnd(), ct: ct); } catch { }
+            }
+            else if (nueva && tipo == NO_ACTIVADA)
             {
                 var sb = new StringBuilder();
                 sb.AppendLine("🔴 MERCADOLIBRE · ENTRÓ STOCK Y NO SE ACTIVÓ");
@@ -233,6 +244,31 @@ public class MeliPausadasAlertaService
         }
     }
 
+    /// <summary>MeLi rechazó nuestro stock porque la publicación sigue en Full: avisa para que lo saquen a mano.</summary>
+    public async Task RegistrarSacarFullAsync(MeliItem row0, DatosPubli d, int stock, HttpClient http, CancellationToken ct)
+    {
+        var gemelas = string.IsNullOrEmpty(row0.UserProductId) ? 0 : await _db.MeliItems.AsNoTracking()
+            .Where(i => i.MeliAccountId == row0.MeliAccountId && i.UserProductId == row0.UserProductId
+                && i.MeliItemId != row0.MeliItemId && i.LogisticType == "fulfillment" && i.Status == "paused")
+            .Select(i => i.MeliItemId).Distinct().CountAsync(ct);
+        var motivo = $"Hay {stock} en nuestro depósito, pero MercadoLibre no los toma porque la publicación sigue en Full. "
+            + "Entrá a MercadoLibre y dejá de ofrecer Full"
+            + (gemelas == 0 ? "." : $" en esta y en {(gemelas == 1 ? "otra igual" : $"otras {gemelas} iguales")} ({row0.Sku}).")
+            + " Después el sistema le manda el stock solo.";
+        await RegistrarAsync(SACAR_FULL, row0, d, stock, null, null, motivo, http, ct);
+    }
+
+    /// <summary>La publicación ya no está en Full, o ya aceptó el stock: se cierra el aviso SACAR_FULL.</summary>
+    public async Task CerrarSacarFullAsync(string meliItemId, CancellationToken ct)
+    {
+        var abiertas = await _db.MeliAlertasPausadas
+            .Where(a => a.MeliItemId == meliItemId && a.Tipo == SACAR_FULL && a.Estado == "ABIERTA").ToListAsync(ct);
+        if (abiertas.Count == 0) return;
+        foreach (var a in abiertas)
+        { a.Estado = "RESUELTA"; a.Accion = "Ya no está trabada en Full"; a.ResueltaPor = "sistema"; a.ResueltaAt = a.UpdatedAt = DateTime.UtcNow; }
+        await _db.SaveChangesAsync(ct);
+    }
+
     public static string Plata(decimal v) => "$" + v.ToString("N0", CultureInfo.GetCultureInfo("es-AR"));
 
     /// <summary>Cierra solas las alertas NO_ACTIVADA cuya publicación ya está activa (alguien la activó
@@ -240,7 +276,7 @@ public class MeliPausadasAlertaService
     public async Task AutoResolverAsync(CancellationToken ct = default)
     {
         var abiertas = await _db.MeliAlertasPausadas
-            .Where(a => a.Tipo == NO_ACTIVADA && (a.Estado == "ABIERTA" || a.Estado == "AUTORIZADA")).ToListAsync(ct);
+            .Where(a => (a.Tipo == NO_ACTIVADA || a.Tipo == SACAR_FULL) && (a.Estado == "ABIERTA" || a.Estado == "AUTORIZADA")).ToListAsync(ct);
         if (abiertas.Count == 0) return;
         var ids = abiertas.Select(a => a.MeliItemId).Distinct().ToList();
         var activas = await _db.MeliItems.AsNoTracking().Where(i => ids.Contains(i.MeliItemId) && i.Status == "active")
