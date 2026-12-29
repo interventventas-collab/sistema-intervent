@@ -49,20 +49,21 @@ public class MeliPausadasAlertaService
 
     // ── Datos de la publicación que hacen falta para calcular en vivo ─────────────────────────
     public record DatosPubli(string ItemId, string? CategoryId, string? ListingTypeId, long? SellerId,
-        string? LogisticType, bool FreeShipping, decimal PrecioActual, string? Permalink, string? Titulo);
+        string? LogisticType, bool FreeShipping, decimal PrecioActual, string? Permalink, string? Titulo, string? Modo = null);
 
     public static DatosPubli LeerDatos(string itemId, JsonElement doc)
     {
         string? S(string p) => doc.TryGetProperty(p, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
         long? seller = doc.TryGetProperty("seller_id", out var sv) && sv.ValueKind == JsonValueKind.Number ? sv.GetInt64() : null;
         decimal precio = doc.TryGetProperty("price", out var pv) && pv.ValueKind == JsonValueKind.Number ? pv.GetDecimal() : 0m;
-        string? lt = null; bool free = false;
+        string? lt = null, modo = null; bool free = false;
         if (doc.TryGetProperty("shipping", out var sh) && sh.ValueKind == JsonValueKind.Object)
         {
             if (sh.TryGetProperty("logistic_type", out var l) && l.ValueKind == JsonValueKind.String) lt = l.GetString();
+            if (sh.TryGetProperty("mode", out var m) && m.ValueKind == JsonValueKind.String) modo = m.GetString();
             if (sh.TryGetProperty("free_shipping", out var f) && f.ValueKind is JsonValueKind.True) free = true;
         }
-        return new DatosPubli(itemId, S("category_id"), S("listing_type_id"), seller, lt, free, precio, S("permalink"), S("title"));
+        return new DatosPubli(itemId, S("category_id"), S("listing_type_id"), seller, lt, free, precio, S("permalink"), S("title"), modo);
     }
 
     // ── Comisión, envío y % en vivo ───────────────────────────────────────────────────────────
@@ -99,6 +100,9 @@ public class MeliPausadasAlertaService
     /// <summary>Lo que nos cobra MeLi por el envío gratis a ese precio (0 si lo paga el comprador).</summary>
     private async Task<decimal?> EnvioAsync(HttpClient http, DatosPubli d, decimal precio, CancellationToken ct)
     {
+        // 2026-12-29: ME1 sin envío gratis = el envío lo paga el comprador, a cualquier precio. Antes se le
+        // descontaba el envío de ME2 y daba "pérdida" falsa (mesita $47.399: -817% en vez de ~94%).
+        if (d.Modo == "me1" && !d.FreeShipping) return 0m;
         // Abajo de $33.000 el envío lo paga el comprador, salvo que la publi ya tenga envío gratis
         // estando abajo de 33k (se lo dimos nosotros).
         var pagamos = precio >= 33000m || (d.FreeShipping && d.PrecioActual < 33000m);
