@@ -569,11 +569,7 @@
                     }
                     <div class="fac-fila"><span>Factura</span><span>@b.Empresa · @b.EmpresaCuit</span></div>
                     <div class="fac-fila"><span>Comprobante</span><span><b>@(b.CondicionIvaId is 1 or 6 ? "Factura A" : "Factura B")</b> · con fecha de hoy</span></div>
-                    <div class="form-group" style="margin: 0.6rem 0;">
-                        <label class="form-label">A nombre de</label>
-                        <input class="form-input" maxlength="200" @bind="b.Nombre" />
-                    </div>
-                    <div style="display: flex; gap: 0.6rem; margin-bottom: 0.6rem;">
+                    <div style="display: flex; gap: 0.6rem; margin: 0.6rem 0;">
                         <div style="flex: 0 0 150px;">
                             <label class="form-label">Documento</label>
                             <select class="form-input" @bind="b.DocTipo">
@@ -584,8 +580,17 @@
                         </div>
                         <div style="flex: 1;">
                             <label class="form-label">Número</label>
-                            <input class="form-input" @bind="b.DocNro" disabled="@(b.DocTipo == 99)" />
+                            <input class="form-input" @bind="b.DocNro" @bind:after="BuscarEnArca" disabled="@(b.DocTipo == 99)" />
                         </div>
+                        @if (b.DocTipo == 80)
+                        {
+                            <button class="btn btn-secondary" style="align-self: flex-end;" @onclick="BuscarEnArca" disabled="@facBuscando"
+                                    title="Trae el nombre, el domicilio y la condición de IVA que figuran en ARCA para ese CUIT">@(facBuscando ? "Buscando…" : "Buscar en ARCA")</button>
+                        }
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0.6rem;">
+                        <label class="form-label">A nombre de</label>
+                        <input class="form-input" maxlength="200" @bind="b.Nombre" />
                     </div>
                     <div class="form-group" style="margin-bottom: 0.6rem;">
                         <label class="form-label">Condición de IVA</label>
@@ -602,6 +607,10 @@
                         <label class="form-label">Domicilio</label>
                         <input class="form-input" maxlength="300" @bind="b.Domicilio" />
                     </div>
+                    @if (b.DeArca)
+                    {
+                        <p style="margin: 0 0 0.6rem; font-size: 0.8rem; color: #6b7280;">Nombre y domicilio traídos de ARCA.</p>
+                    }
                     @if (!string.IsNullOrEmpty(b.Aviso))
                     {
                         <p style="margin: 0 0 0.6rem; font-size: 0.82rem; color: #92400e;">@b.Aviso</p>
@@ -628,7 +637,7 @@
                 <button class="btn btn-secondary" @onclick="CerrarFactura" disabled="@facEmitiendo">@(facDatos is null ? "Cerrar" : "Cancelar")</button>
                 @if (facDatos is not null)
                 {
-                    <button class="btn btn-primary" @onclick="EmitirFactura" disabled="@facEmitiendo">
+                    <button class="btn btn-primary" @onclick="EmitirFactura" disabled="@(facEmitiendo || facBuscando)">
                         @(facEmitiendo ? "Emitiendo…" : facDatos.ModoPrueba ? "Probar (no emite)" : "Emitir factura")
                     </button>
                 }
@@ -1525,7 +1534,7 @@
     private MeliOrderDto? facOrden;
     private ApiClient.MeliFacturaBorradorDto? facDatos;
     private string? facError;
-    private bool facCargando, facEmitiendo;
+    private bool facCargando, facEmitiendo, facBuscando;
 
     private async Task CargarFacturasAsync()
     {
@@ -1583,6 +1592,37 @@
         facDatos = d; facError = e; facCargando = false;
         // Si MeLi avisó que ya la facturó, el cartel de la lista se corrige.
         if (d is null) await CargarFacturasAsync();
+    }
+
+    private async Task BuscarEnArca()
+    {
+        var b = facDatos;
+        if (b is null || facBuscando || b.DocTipo != 80) return;
+        // Lo que trajo ARCA es del CUIT anterior: se borra para no facturarle a otro.
+        if (b.DeArca)
+        {
+            b.Nombre = ""; b.Domicilio = ""; b.DeArca = false;
+            if (b.CondicionIvaId is 1 or 4 or 6) b.CondicionIvaId = 5;
+        }
+        var cuit = new string((b.DocNro ?? "").Where(char.IsDigit).ToArray());
+        if (cuit.Length != 11) { facError = "El CUIT tiene que tener 11 números"; return; }
+        facBuscando = true; facError = null;
+        try
+        {
+            var r = await Api.ConsultarPadronArcaAsync(cuit);
+            if (r is { Found: true })
+            {
+                if (!string.IsNullOrWhiteSpace(r.RazonSocial)) { b.Nombre = r.RazonSocial; b.Aviso = null; }
+                var dom = string.Join(", ", new[] { r.Direccion, r.Localidad, r.Provincia }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                if (dom != "") b.Domicilio = dom;
+                // "CF" de ARCA = sin IVA registrado: se respeta la condición que ya estaba.
+                b.CondicionIvaId = r.CondicionIva switch { "RI" => 1, "MO" => 6, "EX" => 4, _ => b.CondicionIvaId is 1 or 4 or 6 ? 5 : b.CondicionIvaId };
+                b.DeArca = true;
+            }
+            else facError = "ARCA no devolvió datos para ese CUIT. Revisá los números, probá de nuevo en un rato o completalos a mano.";
+        }
+        catch (Exception) { facError = "No pude consultar ARCA. Probá de nuevo o completá los datos a mano."; }
+        facBuscando = false;
     }
 
     private void CerrarFactura() { facOrden = null; facDatos = null; facError = null; }
