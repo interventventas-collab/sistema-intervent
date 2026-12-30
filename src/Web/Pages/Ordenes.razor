@@ -78,6 +78,8 @@
         }
         else
         {
+            CalcularPagina();
+            <div id="ordenes-lista" style="scroll-margin-top: 90px;"></div>
             @if (HasActiveFilters())
             {
                 <div class="active-filters-bar">
@@ -99,6 +101,7 @@
                     <button class="btn-clear-all" @onclick="ClearAllFilters">Limpiar todos</button>
                 </div>
             }
+            @Paginador(false)
             <div class="table-responsive">
                 <table class="data-table">
                     <thead>
@@ -323,7 +326,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (var group in GetFilteredAndSortedOrders())
+                        @foreach (var group in visibles)
                         {
                             @if (group.IsPack)
                             {
@@ -492,6 +495,7 @@
                     </tbody>
                 </table>
             </div>
+            @Paginador(true)
         }
     </div>
 </div>
@@ -1852,14 +1856,56 @@
 
     // ── 2026-09-24: franja con el detalle de cada venta (mensajes, preguntas, compras anteriores,
     // notas en MeLi, post-its), la misma pieza que usa Depósito (Shared/DetalleEnvioMeli). Se trae de
-    // a 4 porque mensajes y notas se le piden a MeLi en vivo; solo las primeras ventas de la lista
-    // se traen solas, el resto con "Traer detalle".
+    // a 4 porque mensajes y notas se le piden a MeLi en vivo; se traen solas las de la página que se
+    // está mirando.
     private readonly Dictionary<long, MeliDepoFicha> fichas = new();
     private readonly HashSet<long> pedidas = new();
     private readonly HashSet<long> fallidas = new();
     private bool cargandoDetalles;
     private bool cerrada;
-    private const int MaxDetallesAuto = 60;
+
+    // ── 30/12/2026: de a 50 por página. Dibujar las ~2.000 del mes de una trababa el navegador 10 s o más.
+    // Filtros, orden, buscador y contadores trabajan sobre TODAS; solo se dibuja la página.
+    private const int PorPagina = 50;
+    private int pagina = 1, totalPaginas = 1, totalVentas;
+    private string claveVista = "";
+    private List<OrderGroup> visibles = new();
+
+    /// <summary>Se llama una vez por dibujo. Si cambió un filtro, el orden, las fechas o la búsqueda, vuelve a la página 1.</summary>
+    private void CalcularPagina()
+    {
+        var clave = $"{busqueda}|{onlyMe1}|{onlySinFacturar}|{sortColumn}|{sortAsc}|{fechasCargadas}|"
+            + string.Join(";", textFilters.Where(f => !string.IsNullOrEmpty(f.Value)).Select(f => f.Key + "=" + f.Value)) + "|"
+            + string.Join(";", checkboxFilters.Where(f => f.Value.Count > 0).Select(f => f.Key + "=" + string.Join(",", f.Value)));
+        if (clave != claveVista) { claveVista = clave; pagina = 1; }
+        var todas = GetFilteredAndSortedOrders();
+        totalVentas = todas.Count;
+        totalPaginas = Math.Max(1, (totalVentas + PorPagina - 1) / PorPagina);
+        pagina = Math.Clamp(pagina, 1, totalPaginas);
+        visibles = todas.Skip((pagina - 1) * PorPagina).Take(PorPagina).ToList();
+    }
+
+    private async Task IrAPagina(int p)
+    {
+        pagina = p;
+        StateHasChanged();
+        try { await JS.InvokeVoidAsync("eval", "document.getElementById('ordenes-lista')?.scrollIntoView({block:'start'})"); } catch { }
+    }
+
+    private RenderFragment Paginador(bool abajo) => __builder =>
+    {
+        if (abajo && totalPaginas == 1) return;
+        <div style="display:flex; gap:0.6rem; align-items:center; justify-content:flex-end; flex-wrap:wrap; padding:0.5rem 1.1rem; font-size:0.85rem; color:#374151;">
+            <span>@(totalVentas == 0 ? "Ninguna venta con esos filtros" : $"{(pagina - 1) * PorPagina + 1} a {Math.Min(pagina * PorPagina, totalVentas)} de {totalVentas}")</span>
+            @if (totalPaginas > 1)
+            {
+                <button type="button" class="btn btn-sm btn-secondary" disabled="@(pagina == 1)" @onclick="() => IrAPagina(1)">Primera</button>
+                <button type="button" class="btn btn-sm btn-secondary" disabled="@(pagina == 1)" @onclick="() => IrAPagina(pagina - 1)">‹ Anterior</button>
+                <span>Página <b>@pagina</b> de @totalPaginas</span>
+                <button type="button" class="btn btn-sm btn-secondary" disabled="@(pagina == totalPaginas)" @onclick="() => IrAPagina(pagina + 1)">Siguiente ›</button>
+            }
+        </div>
+    };
 
     /// <summary>Número del envío de un grupo: el mismo que usa Depósito (envío, si no pack, si no orden).</summary>
     private static long ClaveEnvio(OrderGroup g)
@@ -1904,7 +1950,7 @@
         {
             while (!cerrada)
             {
-                var faltan = GetFilteredAndSortedOrders().Take(MaxDetallesAuto).Select(ClaveEnvio)
+                var faltan = visibles.Select(ClaveEnvio)
                     .Where(n => !pedidas.Contains(n)).Distinct().Take(4).ToList();
                 if (faltan.Count == 0) break;
                 foreach (var n in faltan) pedidas.Add(n);
@@ -1945,7 +1991,7 @@
             catch { }
         }
         if (!isLoading && !cargandoDetalles
-            && GetFilteredAndSortedOrders().Take(MaxDetallesAuto).Any(g => !pedidas.Contains(ClaveEnvio(g))))
+            && visibles.Any(g => !pedidas.Contains(ClaveEnvio(g))))
             _ = CargarDetalles();
     }
 
@@ -2081,6 +2127,7 @@
         await LoadOrders();
     }
 
+    private string fechasCargadas = "";
     private async Task LoadOrders()
     {
         isLoading = true;
@@ -2093,6 +2140,7 @@
             {
                 orders = response.Orders;
                 totalOrders = response.Total;
+                fechasCargadas = $"{dateFrom:yyyyMMdd}-{dateTo:yyyyMMdd}";
             }
         }
         catch
@@ -2411,7 +2459,12 @@
         }
 
         if (sortColumn is not null)
-            return groups; // Already sorted via individual orders
+        {
+            // Cada pack va donde cae su primera venta: si no, los packs quedaban todos juntos en la página 1.
+            var puesto = new Dictionary<int, int>(list.Count);
+            for (var i = 0; i < list.Count; i++) puesto[list[i].Id] = i;
+            return groups.OrderBy(g => puesto[g.Orders[0].Id]).ToList();
+        }
 
         return groups.OrderByDescending(g => g.SortDate).ToList();
     }
