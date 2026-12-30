@@ -28,6 +28,8 @@ public class MeliFacturaBorradorDto
     /// <summary>ME1: envío que pagó el comprador y cobramos nosotros. No está sumado.</summary>
     public decimal EnvioCobrado { get; set; }
     public string? Aviso { get; set; }
+    /// <summary>True si nombre y domicilio salieron de ARCA.</summary>
+    public bool DeArca { get; set; }
     /// <summary>True en desarrollo: no se emite nada real.</summary>
     public bool ModoPrueba { get; set; }
 }
@@ -58,16 +60,17 @@ public class MeliFacturacionPropiaService
     private readonly ArcaWsService _ws;
     private readonly ArcaInvoicePdfService _pdf;
     private readonly ArcaEmisorService _emisores;
+    private readonly ArcaPadronService _padron;
     private readonly IHttpClientFactory _http;
     private readonly IHostEnvironment _env;
     private readonly ILogger<MeliFacturacionPropiaService> _log;
 
     public MeliFacturacionPropiaService(AppDbContext db, ContadoraService contadora, MeliAccountService cuentas,
-        ArcaInvoiceService arca, ArcaWsService ws, ArcaInvoicePdfService pdf, ArcaEmisorService emisores,
+        ArcaInvoiceService arca, ArcaWsService ws, ArcaInvoicePdfService pdf, ArcaEmisorService emisores, ArcaPadronService padron,
         IHttpClientFactory http, IHostEnvironment env, ILogger<MeliFacturacionPropiaService> log)
     {
         _db = db; _contadora = contadora; _cuentas = cuentas; _arca = arca; _ws = ws; _pdf = pdf;
-        _emisores = emisores; _http = http; _env = env; _log = log;
+        _emisores = emisores; _padron = padron; _http = http; _env = env; _log = log;
     }
 
     public static string NombreCondicion(int id) => id switch
@@ -200,9 +203,28 @@ public class MeliFacturacionPropiaService
         catch (Exception ex)
         {
             _log.LogWarning(ex, "[FacturaMeli] sin datos fiscales de la orden {O}", orderId);
-            dto.Aviso = "No pude traer los datos fiscales del comprador. Completalos a mano.";
+            dto.Aviso = "No pude traer los datos fiscales del comprador. Poné el CUIT y los busco en ARCA.";
         }
+        if (dto.DocTipo == 80) await CompletarDesdeArcaAsync(dto);
         return (dto, null);
+    }
+
+    /// <summary>Con CUIT manda lo que figura en ARCA: MeLi corta los nombres largos a 30 letras.
+    /// La condición solo se pisa si ARCA dice inscripto, monotributo o exento: "CF" ahí quiere decir
+    /// "sin IVA registrado", y en ese caso vale la que mandó MeLi (no categorizado, no alcanzado, etc.).</summary>
+    private async Task CompletarDesdeArcaAsync(MeliFacturaBorradorDto dto)
+    {
+        try
+        {
+            var r = await _padron.ConsultarAsync(dto.DocNro);
+            if (!r.Found) return;
+            if (!string.IsNullOrWhiteSpace(r.RazonSocial)) { dto.Nombre = r.RazonSocial; dto.Aviso = null; }
+            var dom = string.Join(", ", new[] { r.Direccion, r.Localidad, r.Provincia }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            if (dom != "") dto.Domicilio = dom;
+            dto.CondicionIvaId = r.CondicionIva switch { "RI" => 1, "MO" => 6, "EX" => 4, _ => dto.CondicionIvaId };
+            dto.DeArca = true;
+        }
+        catch (Exception ex) { _log.LogWarning(ex, "[FacturaMeli] ARCA no contestó el padrón"); }
     }
 
     private async Task CompletarDesdeMeliAsync(MeliFacturaBorradorDto dto, List<MeliOrder> ordenes)

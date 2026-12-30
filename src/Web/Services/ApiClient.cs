@@ -5448,6 +5448,7 @@ public partial class ApiClient
         public decimal Total { get; set; }
         public decimal EnvioCobrado { get; set; }
         public string? Aviso { get; set; }
+        public bool DeArca { get; set; }
         public bool ModoPrueba { get; set; }
     }
     public record MeliFacturaResultadoDto(bool Ok, string Mensaje, int? PropiaId);
