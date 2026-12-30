@@ -23,8 +23,8 @@ public class MeliFacturacionPropiaController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<IActionResult> Estados([FromQuery] DateTime from, [FromQuery] DateTime to, CancellationToken ct)
-        => await PuedeAsync() ? Ok(await _svc.EstadosAsync(from, to, ct)) : Forbid();
+    public async Task<IActionResult> Estados([FromQuery] DateTime from, [FromQuery] DateTime to, CancellationToken ct, [FromQuery] string? buscar = null)
+        => await PuedeAsync() ? Ok(await _svc.EstadosAsync(from, to, buscar, ct)) : Forbid();
 
     [HttpGet("borrador/{orderId:long}")]
     public async Task<IActionResult> Borrador(long orderId)
@@ -37,6 +37,11 @@ public class MeliFacturacionPropiaController : ControllerBase
     [HttpPost("emitir/{orderId:long}")]
     public async Task<IActionResult> Emitir(long orderId, [FromBody] MeliFacturaEmitirRequest req)
         => await PuedeAsync() ? Ok(await _svc.EmitirAsync(orderId, req, User.Identity?.Name)) : Forbid();
+
+    /// <summary>Adjunta (o reintenta adjuntar) el PDF a la venta en MercadoLibre.</summary>
+    [HttpPost("{id:int}/subir")]
+    public async Task<IActionResult> Subir(int id)
+        => await PuedeAsync() ? Ok(await _svc.SubirAMeliAsync(id)) : Forbid();
 
     [HttpGet("{id:int}/pdf")]
     public async Task<IActionResult> Pdf(int id)

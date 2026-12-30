@@ -5412,12 +5412,12 @@ public partial class ApiClient
     }
 
     // --- MercadoLibre Orders ---
-    public async Task<MeliOrdersResponse?> GetMeliOrdersAsync(DateTime from, DateTime to, int? accountId = null)
+    public async Task<MeliOrdersResponse?> GetMeliOrdersAsync(DateTime from, DateTime to, int? accountId = null, string? buscar = null)
     {
         var url = $"/api/meli/orders?from={from:yyyy-MM-ddTHH:mm:ss}&to={to:yyyy-MM-ddTHH:mm:ss}";
         if (accountId.HasValue)
             url += $"&accountId={accountId.Value}";
-        return await GetAsync<MeliOrdersResponse>(url);
+        return await GetAsync<MeliOrdersResponse>(url + BuscarQs(buscar));
     }
 
     // 2026-09-28: cuánto deja cada venta de MeLi (lo que informa Mercado Pago + costo del sistema).
@@ -5425,14 +5425,17 @@ public partial class ApiClient
     public record OrdenFinanzaDto(long MeliOrderId, long? PackId, decimal Vendido,
         decimal? Comision, decimal? Envio, decimal? Retenciones, decimal? Otros, decimal? Neto,
         decimal? Costo, bool Consultado);
-    public async Task<List<OrdenFinanzaDto>?> GetOrdenesFinanzasAsync(DateTime from, DateTime to)
+    /// <summary>Con texto, el listado busca en todas las fechas (por usuario o número de venta).</summary>
+    private static string BuscarQs(string? b) => string.IsNullOrWhiteSpace(b) ? "" : $"&buscar={Uri.EscapeDataString(b.Trim())}";
+    public async Task<List<OrdenFinanzaDto>?> GetOrdenesFinanzasAsync(DateTime from, DateTime to, string? buscar = null)
     {
-        try { return await GetAsync<List<OrdenFinanzaDto>>($"/api/meli/orders/finanzas?from={from:yyyy-MM-ddTHH:mm:ss}&to={to:yyyy-MM-ddTHH:mm:ss}"); }
+        try { return await GetAsync<List<OrdenFinanzaDto>>($"/api/meli/orders/finanzas?from={from:yyyy-MM-ddTHH:mm:ss}&to={to:yyyy-MM-ddTHH:mm:ss}" + BuscarQs(buscar)); }
         catch { return null; }
     }
 
     // 30/12/2026: cartel de factura y botón Facturar de Órdenes (ventas que MeLi no facturó).
-    public record MeliFacturaEstadoDto(long MeliOrderId, string Estado, string? Numero, int? PropiaId, string? Aviso);
+    public record MeliFacturaEstadoDto(long MeliOrderId, string Estado, string? Numero, int? PropiaId, string? Aviso,
+        bool FaltaSubir = false, string? SubidaError = null);
     public record MeliFacturaRenglon(string Descripcion, decimal Cantidad, decimal PrecioConIva);
     public class MeliFacturaBorradorDto
     {
@@ -5452,9 +5455,9 @@ public partial class ApiClient
         public bool ModoPrueba { get; set; }
     }
     public record MeliFacturaResultadoDto(bool Ok, string Mensaje, int? PropiaId);
-    public async Task<List<MeliFacturaEstadoDto>?> GetMeliFacturasEstadoAsync(DateTime from, DateTime to)
+    public async Task<List<MeliFacturaEstadoDto>?> GetMeliFacturasEstadoAsync(DateTime from, DateTime to, string? buscar = null)
     {
-        try { return await GetAsync<List<MeliFacturaEstadoDto>>($"/api/meli/orders/facturas?from={from:yyyy-MM-ddTHH:mm:ss}&to={to:yyyy-MM-ddTHH:mm:ss}"); }
+        try { return await GetAsync<List<MeliFacturaEstadoDto>>($"/api/meli/orders/facturas?from={from:yyyy-MM-ddTHH:mm:ss}&to={to:yyyy-MM-ddTHH:mm:ss}" + BuscarQs(buscar)); }
         catch { return null; }
     }
     public async Task<(MeliFacturaBorradorDto? Dto, string? Error)> GetMeliFacturaBorradorAsync(long orderId)
@@ -5471,6 +5474,9 @@ public partial class ApiClient
     public async Task<MeliFacturaResultadoDto?> EmitirMeliFacturaAsync(long orderId, MeliFacturaBorradorDto b)
         => await PostAsync<MeliFacturaResultadoDto>($"/api/meli/orders/facturas/emitir/{orderId}",
             new { b.Nombre, b.Domicilio, b.DocTipo, b.DocNro, b.CondicionIvaId, TotalVisto = b.Total });
+
+    public async Task<MeliFacturaResultadoDto?> SubirMeliFacturaAsync(int id)
+        => await PostAsync<MeliFacturaResultadoDto>($"/api/meli/orders/facturas/{id}/subir", new { });
 
     public async Task<MeliOrderSyncResult?> SyncMeliOrdersAsync(DateTime from, DateTime to)
     {

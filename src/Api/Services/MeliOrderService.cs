@@ -23,11 +23,16 @@ public class MeliOrderService
         _auditLog = auditLog;
     }
 
-    public async Task<MeliOrdersResponse> GetOrdersAsync(DateTime from, DateTime to, int? meliAccountId = null)
+    public async Task<MeliOrdersResponse> GetOrdersAsync(DateTime from, DateTime to, int? meliAccountId = null, string? buscar = null)
     {
-        var query = _db.MeliOrders
-            .Include(o => o.MeliAccount)
-            .Where(o => o.DateCreated >= from && o.DateCreated <= to);
+        var query = _db.MeliOrders.Include(o => o.MeliAccount).AsQueryable();
+        if (string.IsNullOrWhiteSpace(buscar))
+            query = query.Where(o => o.DateCreated >= from && o.DateCreated <= to);
+        else
+        {
+            var ids = await MeliOrderBusqueda.IdsAsync(_db, buscar);
+            query = query.Where(o => ids.Contains(o.MeliOrderId));
+        }
 
         if (meliAccountId.HasValue)
             query = query.Where(o => o.MeliAccountId == meliAccountId.Value);

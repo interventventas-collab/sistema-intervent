@@ -32,12 +32,13 @@ public class MeliOrdenesFinanzasController : ControllerBase
         decimal? Costo, bool Consultado);
 
     [HttpGet]
-    public async Task<IActionResult> Listar([FromQuery] DateTime from, [FromQuery] DateTime to, CancellationToken ct)
+    public async Task<IActionResult> Listar([FromQuery] DateTime from, [FromQuery] DateTime to, CancellationToken ct, [FromQuery] string? buscar = null)
     {
         if (!await PuedeVerAsync()) return Forbid();
 
+        var ids = string.IsNullOrWhiteSpace(buscar) ? null : await MeliOrderBusqueda.IdsAsync(_db, buscar, ct);
         var ordenes = await _db.MeliOrders.AsNoTracking()
-            .Where(o => o.DateCreated >= from && o.DateCreated <= to)
+            .Where(o => ids != null ? ids.Contains(o.MeliOrderId) : o.DateCreated >= from && o.DateCreated <= to)
             .Select(o => new { o.MeliOrderId, o.PackId, o.TotalAmount, o.ItemId, o.VariationId, o.Quantity,
                 o.FinComision, o.FinEnvio, o.FinRetenciones, o.FinOtros, o.FinNeto, o.FinConsultadoAt })
             .ToListAsync(ct);

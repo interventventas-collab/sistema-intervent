@@ -38,4 +38,8 @@ public class MeliFacturaPropia
     public string ItemsJson { get; set; } = "[]";
     [MaxLength(100)] public string? CreadoPor { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    /// <summary>Cuándo se adjuntó el PDF a la venta en MercadoLibre (UTC). Null = falta subirlo.</summary>
+    public DateTime? MeliSubidaAt { get; set; }
+    /// <summary>Por qué falló el último intento de subirlo.</summary>
+    [MaxLength(300)] public string? MeliSubidaError { get; set; }
 }
