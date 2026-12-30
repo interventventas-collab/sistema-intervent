@@ -42,4 +42,8 @@ public class MeliFacturaPropia
     public DateTime? MeliSubidaAt { get; set; }
     /// <summary>Por qué falló el último intento de subirlo.</summary>
     [MaxLength(300)] public string? MeliSubidaError { get; set; }
+    /// <summary>Cuándo se le mandó el PDF al comprador por los mensajes de la venta (UTC). Null = no se mandó desde acá.</summary>
+    public DateTime? MensajeEnviadoAt { get; set; }
+    /// <summary>Por qué falló el último intento de mandarla por mensaje.</summary>
+    [MaxLength(300)] public string? MensajeError { get; set; }
 }

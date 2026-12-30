@@ -11,7 +11,7 @@ public record MeliFacturaRenglon(string Descripcion, decimal Cantidad, decimal P
 
 /// <summary>Estado: MELI | PROPIA | PROCESO | SIN | REVISAR.</summary>
 public record MeliFacturaEstadoDto(long MeliOrderId, string Estado, string? Numero, int? PropiaId, string? Aviso,
-    bool FaltaSubir = false, string? SubidaError = null);
+    bool FaltaSubir = false, string? SubidaError = null, DateTime? MensajeAt = null, string? MensajeError = null, bool PuedeMandar = false);
 
 public class MeliFacturaBorradorDto
 {
@@ -124,7 +124,8 @@ public class MeliFacturacionPropiaService
                 var aviso = x.Status == "cancelled" ? "Venta cancelada: hay que hacer la nota de crédito"
                     : MeliLaFacturo(x.F) ? "Ojo: MercadoLibre también la facturó" : null;
                 res.Add(new(x.MeliOrderId, "PROPIA", Numero(p.CbteTipo, p.PtoVta, p.CbteNro), p.Id, aviso,
-                    p.MeliSubidaAt is null && x.Status != "cancelled", p.MeliSubidaError));
+                    p.MeliSubidaAt is null && x.Status != "cancelled", p.MeliSubidaError,
+                    p.MensajeEnviadoAt, p.MensajeError, p.MensajeEnviadoAt is null && x.Status != "cancelled"));
                 continue;
             }
             if (x.Status != "paid") continue;
@@ -484,6 +485,54 @@ public class MeliFacturacionPropiaService
     {
         using var r = await http.GetAsync(url, ct);
         return ((int)r.StatusCode, await r.Content.ReadAsStringAsync(ct));
+    }
+
+    // ── Mandársela al comprador por los mensajes de la venta ────────────────
+    /// <summary>De a una por vez: dos toques seguidos no le mandan dos mensajes al comprador.</summary>
+    private static readonly SemaphoreSlim _mensajes = new(1, 1);
+
+    /// <summary>Manda el PDF al comprador por la mensajería de la venta. Nunca tira excepción.</summary>
+    public async Task<MeliFacturaResultadoDto> MandarAlCompradorAsync(int id)
+    {
+        if (!await _mensajes.WaitAsync(TimeSpan.FromSeconds(45))) return new(false, "Se está mandando otra factura. Probá en un minuto", id);
+        try
+        {
+            var f = await _db.MeliFacturasPropias.FirstOrDefaultAsync(x => x.Id == id && x.Estado == "AUTORIZADA");
+            if (f is null) return new(false, "No encontré esa factura");
+            if (f.MensajeEnviadoAt is not null) return new(true, "Ya se la habías mandado al comprador", id);
+            if (_env.IsDevelopment()) return new(false, "Modo prueba: acá no se le manda nada al comprador", id);
+            string? error;
+            try { error = await MandarAsync(f); }
+            catch (Exception ex)
+            {
+                _log.LogWarning(ex, "[FacturaMeli] no se pudo mandar por mensaje la factura {Id}", id);
+                error = "MercadoLibre no contestó";
+            }
+            f.MensajeEnviadoAt = error is null ? DateTime.UtcNow : null;
+            f.MensajeError = error is null ? null : Cortar(error, 300);
+            try { await _db.SaveChangesAsync(); }
+            catch (Exception ex) { _log.LogWarning(ex, "[FacturaMeli] no se pudo anotar el mensaje de {Id}", id); }
+            return error is null ? new(true, "Listo: el comprador ya la tiene en los mensajes de la venta", id)
+                : new(false, $"No se mandó: {error}", id);
+        }
+        finally { _mensajes.Release(); }
+    }
+
+    private async Task<string?> MandarAsync(MeliFacturaPropia f)
+    {
+        var ordenes = f.OrderIds.Split(',').Select(long.Parse).ToList();
+        if (await _db.MeliOrders.AsNoTracking().AnyAsync(o => ordenes.Contains(o.MeliOrderId) && o.Status == "cancelled"))
+            return "la venta está cancelada";
+        var pdf = await PdfAsync(f.Id);
+        if (pdf is null) return "no pude armar el PDF";
+        var acc = (await _cuentas.GetAllAccountEntitiesAsync()).FirstOrDefault(a => a.Id == f.MeliAccountId);
+        var token = acc is null ? null : await _cuentas.GetValidTokenAsync(acc);
+        if (token is null) return "la cuenta está desconectada";
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var http = _http.CreateClient();
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return await MeliMensajeAdjunto.EnviarAsync(http, acc!.MeliUserId, ordenes[0],
+            "¡Hola! Te adjunto la factura de tu compra. ¡Gracias!", pdf.Value.Bytes, pdf.Value.Nombre.Replace(' ', '-'), cts.Token);
     }
 
     // ── PDF ─────────────────────────────────────────────────────────────────

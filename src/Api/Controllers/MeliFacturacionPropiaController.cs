@@ -43,13 +43,18 @@ public class MeliFacturacionPropiaController : ControllerBase
     public async Task<IActionResult> Subir(int id)
         => await PuedeAsync() ? Ok(await _svc.SubirAMeliAsync(id)) : Forbid();
 
+    /// <summary>Le manda el PDF al comprador por los mensajes de la venta.</summary>
+    [HttpPost("{id:int}/mensaje")]
+    public async Task<IActionResult> Mensaje(int id)
+        => await PuedeAsync() ? Ok(await _svc.MandarAlCompradorAsync(id)) : Forbid();
+
     [HttpGet("{id:int}/pdf")]
-    public async Task<IActionResult> Pdf(int id)
+    public async Task<IActionResult> Pdf(int id, [FromQuery] bool bajar = false)
     {
         if (!await PuedeAsync()) return Forbid();
         var r = await _svc.PdfAsync(id);
         if (r is null) return NotFound();
-        Response.Headers.ContentDisposition = $"inline; filename=\"{r.Value.Nombre}\"";
+        Response.Headers.ContentDisposition = $"{(bajar ? "attachment" : "inline")}; filename=\"{r.Value.Nombre}\"";
         return File(r.Value.Bytes, "application/pdf");
     }
 
