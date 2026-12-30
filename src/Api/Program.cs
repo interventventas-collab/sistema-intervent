@@ -428,6 +428,7 @@ builder.Services.AddScoped<MeliEtiquetaMe1Service>();   // 2026-09-24: etiqueta 
 builder.Services.AddScoped<MeliItemService>();
 builder.Services.AddScoped<MeliQuestionService>();
 builder.Services.AddScoped<MeliShipmentService>();
+builder.Services.AddScoped<DevolucionProveedorService>();   // 2026-12-30: Stock → Devolver a Colombraro
 builder.Services.AddScoped<MeliDevolucionesService>();   // 2026-12-02: Stock → Vuelven al depósito
 builder.Services.AddScoped<Me1AvisosService>();   // 2026-11-18: avisos de estado ME1 a MeLi
 builder.Services.AddScoped<MeliClientesService>();

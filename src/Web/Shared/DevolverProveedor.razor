@@ -1,0 +1,538 @@
+@implements IAsyncDisposable
+@inject ApiClient Api
+@inject IJSRuntime JS
+
+@* 2026-12-30: "Devolver a Colombraro". Una devolución siempre abierta que se va llenando desde el celu o la PC.
+   Maqueta aprobada: scratchpad/Devolucion_Colombraro_PROPUESTA.png. Texto plano, color solo para avisos.
+   El stock baja al cargar cada renglón (o no, si se elige "solo anotar"). *@
+
+<div class="dv">
+    <div class="dv-cab">
+        <h2>Devolver a Colombraro</h2>
+        <ComoFunciona Pantalla="Devolver a Colombraro">
+            <h4>Para qué es</h4>
+            <p>Para ir armando la mercadería que <b>nosotros le devolvemos a Colombraro</b>. Lo que vuelve de clientes va en Devoluciones MeLi.</p>
+            <h4>Cómo se carga</h4>
+            <ol>
+                <li>Escaneá el producto o escribí el código o el nombre.</li>
+                <li>Elegí el color y la cantidad.</li>
+                <li>Elegí si sale del stock o si <b>solo se anota</b> (algo roto o que no estaba contado).</li>
+            </ol>
+            <p>Lo que sale del stock se descuenta en el momento. Si borrás el renglón, vuelve.</p>
+            <h4>Cuando vienen a buscarla</h4>
+            <p>Imprimí la hoja (salen 2 copias para firmar), bajá el Excel y tocá <b>Se la llevaron, cerrar</b>.</p>
+        </ComoFunciona>
+    </div>
+
+    @if (abierta is null)
+    {
+        <p class="dv-g">@(error ?? "Cargando…")</p>
+        @if (error is not null) { <button class="dv-b" @onclick="Cargar">Probar de nuevo</button> }
+    }
+    else
+    {
+        <div class="dv-sub">@(abierta.Unidades == 0 ? "No hay nada cargado todavía." : $"Abierta desde el {abierta.CreatedAt?.ToArTime():dd/MM} · {abierta.Codigos} {(abierta.Codigos == 1 ? "código" : "códigos")} · {abierta.Unidades} {(abierta.Unidades == 1 ? "unidad" : "unidades")}")</div>
+
+        <div class="dv-cols">
+            <div class="dv-izq">
+                @if (editando is null)
+                {
+                    @if (grupo is null && !manual)
+                    {
+                        <button class="dv-b neg dv-escanear" @onclick="Escanear">@(camara ? "Cerrar cámara" : "📷 Escanear")</button>
+                    }
+                    @if (camara) { <div id="dv-reader" class="dv-reader"></div> }
+                    <div class="dv-fila">
+                        <input class="dv-in" id="dv-buscar" placeholder="Código, nombre o lector…" autocomplete="off" @bind="texto" @bind:event="oninput" @bind:after="Tipeo" @onkeydown="TeclaBuscar" />
+                        @if (texto != "") { <button class="dv-b chico" title="Borrar" @onclick="Limpiar">✕</button> }
+                    </div>
+                }
+                @if (error is not null) { <div class="dv-rojo" role="alert">@error</div> }
+                @if (enFila > 0) { <div class="dv-hecho" role="status">Guardando…</div> }
+                else if (hecho is not null) { <div class="dv-hecho" role="status">@hecho</div> }
+
+                @if (grupo is null && editando is null && grupos is not null)
+                {
+                    @foreach (var g in grupos)
+                    {
+                        <button class="dv-res" @onclick="() => Elegir(g)">
+                            <span><b>@(g.Codigo == "" ? "sin código" : g.Codigo)</b> · @g.Nombre</span>
+                            <span class="dv-g">@(g.Variantes.Count == 1 ? $"hay {Hay(g.Variantes[0])}" : $"{g.Variantes.Count} colores")</span>
+                        </button>
+                    }
+                    @if (!buscando)
+                    {
+                        @if (grupos.Count == 0) { <div class="dv-g">No encontré "@texto" entre los productos de Colombraro.</div> }
+                        <button class="dv-link" @onclick="AMano">No está en el sistema: anotarlo a mano</button>
+                    }
+                }
+
+                @if (grupo is not null || manual || editando is not null)
+                {
+                    <div class="dv-carga">
+                        <div class="dv-t">@Titulo</div>
+
+                        @if (grupo is { Variantes.Count: > 1 })
+                        {
+                            <div class="dv-q">¿Qué color?</div>
+                            <div class="dv-colores">
+                                @foreach (var v in grupo.Variantes)
+                                {
+                                    <button class="dv-op @(variante == v ? "on" : "")" @onclick="() => ElegirColor(v)">@v.Color<small>@(v.Armado ? "armado · " : "")hay @Hay(v)</small></button>
+                                }
+                            </div>
+                        }
+
+                        @if (variante is not null || manual || editando is not null)
+                        {
+                            <div class="dv-q">Código para Colombraro</div>
+                            @if (codigoAbierto)
+                            {
+                                <input class="dv-in dv-cod" inputmode="numeric" placeholder="Ej.: 4303" @bind="codigo" @bind:event="oninput" />
+                            }
+                            else
+                            {
+                                <div><b class="dv-codtxt">@codigo</b> <button class="dv-link" @onclick="() => codigoAbierto = true">cambiar</button></div>
+                            }
+
+                            <div class="dv-q">¿Cuántas?</div>
+                            <div class="dv-cant">
+                                <button class="dv-pm" aria-label="Una menos" @onclick="() => Sumar(-1)">−</button>
+                                <input id="dv-cant" type="number" inputmode="numeric" min="1" @bind="cantidad" @bind:event="oninput" @bind:after="AjustarDescuento" @onkeydown="TeclaCantidad" />
+                                <button class="dv-pm" aria-label="Una más" @onclick="() => Sumar(1)">+</button>
+                            </div>
+
+                            @if (TieneStock)
+                            {
+                                <div class="dv-q">¿Lo saco del stock?</div>
+                                <div class="dv-dos">
+                                    <button class="dv-op @(sacar ? "on" : "")" disabled="@(Max == 0)" @onclick="() => PonerSacar(true)">
+                                        @(Alcanza ? "Sí, sacarlo" : $"Sacar los {Max} que hay")
+                                        <small>@(Max == 0 ? "no hay en stock" : Infinito ? "siempre disponible" : $"queda en {Max - Math.Min(cantidad, Max)}")</small>
+                                    </button>
+                                    <button class="dv-op @(!sacar ? "on" : "")" @onclick="() => PonerSacar(false)">No, solo anotar<small>@(editando is { Descontado: > 0 } ? $"vuelven {editando.Descontado} al stock" : "el stock queda igual")</small></button>
+                                </div>
+                                @if (!Alcanza && Max > 0)
+                                {
+                                    <div class="dv-rojo">En stock hay @Max y vas a devolver @cantidad.@(sacar ? $" Se descuentan {Max} y las otras {cantidad - Max} quedan anotadas." : "")</div>
+                                }
+                            }
+                            else { <div class="dv-g" style="margin-top:0.8rem;">No está en el sistema: se anota y no toca ningún stock.</div> }
+
+                            <div class="dv-dos" style="margin-top:1.1rem;">
+                                <button class="dv-b" disabled="@guardando" @onclick="Cancelar">Cancelar</button>
+                                <button class="dv-b neg" disabled="@(guardando || cantidad < 1 || codigo.Trim() == "")" @onclick="Guardar">@(guardando ? "Guardando…" : editando is null ? "Agregar y seguir" : "Guardar")</button>
+                            </div>
+                            @if (editando is not null)
+                            {
+                                <button class="dv-link dv-rojo" disabled="@guardando" @onclick="Borrar">@(confirmaBorrar ? $"Tocá de nuevo para borrarlo{(editando.Descontado > 0 ? $" (vuelven {editando.Descontado} al stock)" : "")}" : "Borrar este renglón")</button>
+                            }
+                        }
+                        else { <button class="dv-link" @onclick="Cancelar">Cancelar</button> }
+                    </div>
+                }
+            </div>
+
+            <div class="dv-der">
+                @if (abierta.Items.Count > 0)
+                {
+                    <div class="dv-q" style="margin-top:0;">Lo que ya está cargado</div>
+                    @foreach (var g in abierta.Items.GroupBy(i => i.Codigo).OrderByDescending(g => g.Max(i => i.Id)))
+                    {
+                        <div class="dv-reng">
+                            <div class="dv-rcab"><span><b>@g.Key</b> · @(g.First().Nombre == "" ? "anotado a mano" : SinColor(g.First()))</span><span class="dv-n">@g.Sum(i => i.Cantidad)</span></div>
+                            @foreach (var i in g)
+                            {
+                                <button class="dv-det" title="Corregir o borrar" @onclick="() => Editar(i)">@i.Cantidad @(i.Variante ?? "")@Nota(i) <span>✎</span></button>
+                            }
+                        </div>
+                    }
+
+                    <div class="dv-fin">
+                        <button class="dv-b neg" disabled="@bajando" @onclick="() => Imprimir(abierta.Id)">🖨 Imprimir 2 copias</button>
+                        <button class="dv-b" disabled="@bajando" @onclick="() => Excel(abierta.Id)">⬇ Descargar Excel</button>
+                        <button class="dv-b" disabled="@(guardando || enFila > 0)" @onclick="Cerrar">@(confirmaCerrar ? "Tocá de nuevo para cerrarla" : "Se la llevaron, cerrar")</button>
+                    </div>
+                    <div class="dv-g">Al cerrarla no se toca más. Lo próximo que cargues abre una devolución nueva.</div>
+                }
+
+                else { <div class="dv-g">Acá va apareciendo lo que cargues.</div> }
+
+                @if (cerradas is { Count: > 0 })
+                {
+                    <div class="dv-q" style="margin-top:1.6rem;">Anteriores</div>
+                    @foreach (var c in cerradas)
+                    {
+                        <div class="dv-ant">
+                            <div>
+                                N° @c.Id · @(c.CerradaAt?.ToArTime().ToString("dd/MM/yyyy")) · @c.Unidades unidades
+                                <div class="dv-g">@(c.NotaCreditoAt is null ? "Falta la nota de crédito" : $"Nota de crédito recibida el {c.NotaCreditoAt.Value.ToArTime():dd/MM}")</div>
+                            </div>
+                            <div class="dv-antb">
+                                <button class="dv-link" @onclick="() => Excel(c.Id)">Excel</button>
+                                <button class="dv-link" @onclick="() => Imprimir(c.Id)">Hoja</button>
+                                <button class="dv-link" @onclick="() => NotaCredito(c)">@(c.NotaCreditoAt is null ? "Llegó la nota" : "Desmarcar")</button>
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    }
+</div>
+
+<style>
+    .dv { color: #111827; font-size: 1rem; padding-bottom: 2rem; }
+    .dv-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+    .dv-cab h2 { margin: 0; font-size: 1.5rem; }
+    .dv-sub, .dv-g { color: #6b7280; font-size: 0.92rem; line-height: 1.4; }
+    .dv-sub { margin: 0.2rem 0 1rem; }
+    .dv-cols { display: grid; grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); gap: 2rem; align-items: start; }
+    .dv-izq, .dv-der { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 1rem; min-width: 0; }
+    .dv-b { font: inherit; font-weight: 700; background: #fff; color: #111827; border: 1px solid #cbd0d8; border-radius: 10px; padding: 0.8rem 1rem; min-height: 48px; cursor: pointer; }
+    .dv-b.neg, .dv-op.on { background: #1f2937; color: #fff; border-color: #1f2937; }
+    .dv-b.chico { padding: 0 0.9rem; }
+    .dv-b:disabled, .dv-op:disabled { opacity: 0.5; cursor: default; }
+    .dv-escanear { width: 100%; margin-bottom: 0.6rem; }
+    .dv-reader { width: 100%; background: #000; border-radius: 10px; overflow: hidden; margin-bottom: 0.6rem; min-height: 180px; }
+    .dv-fila { display: flex; gap: 0.5rem; }
+    .dv-in { font: inherit; width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid #cbd0d8; border-radius: 10px; padding: 0.75rem 0.9rem; min-height: 48px; }
+    .dv-res { display: flex; justify-content: space-between; gap: 0.8rem; width: 100%; font: inherit; color: inherit; text-align: left; background: none; border: 0; border-bottom: 1px solid #eceef1; padding: 0.8rem 0.1rem; cursor: pointer; }
+    .dv-res:hover { background: #f9fafb; }
+    .dv-res .dv-g { white-space: nowrap; }
+    .dv-link { font: inherit; font-size: 0.95rem; background: none; border: 0; padding: 0.6rem 0; color: #374151; text-decoration: underline; cursor: pointer; }
+    .dv-rojo { color: #b91c1c; font-size: 0.95rem; margin-top: 0.6rem; }
+    .dv-hecho { margin-top: 0.7rem; font-weight: 600; }
+    .dv-carga { margin-top: 0.8rem; }
+    .dv-t { font-size: 1.15rem; font-weight: 800; line-height: 1.3; }
+    .dv-q { color: #6b7280; font-size: 0.92rem; margin: 1rem 0 0.45rem; }
+    .dv-colores, .dv-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+    .dv-op { font: inherit; font-weight: 700; background: #fff; color: #111827; border: 1px solid #cbd0d8; border-radius: 10px; padding: 0.7rem 0.5rem; min-height: 60px; cursor: pointer; overflow-wrap: anywhere; }
+    .dv-op small { display: block; font-weight: 400; opacity: 0.75; font-size: 0.85rem; }
+    .dv-codtxt { font-size: 1.2rem; }
+    .dv-cant { display: flex; gap: 0.7rem; justify-content: center; }
+    .dv-cant input { width: 7.5rem; font: inherit; font-size: 2rem; font-weight: 800; text-align: center; border: 1px solid #cbd0d8; border-radius: 10px; }
+    .dv-pm { width: 56px; height: 56px; font-size: 1.7rem; background: #fff; color: #111827; border: 1px solid #cbd0d8; border-radius: 10px; cursor: pointer; }
+    .dv-reng { border-bottom: 1px solid #eceef1; padding: 0.6rem 0; }
+    .dv-rcab, .dv-ant { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+    .dv-n { font-size: 1.35rem; font-weight: 800; }
+    .dv-det { display: block; font: inherit; font-size: 0.95rem; color: #4b5563; background: none; border: 0; padding: 0.45rem 0; cursor: pointer; text-align: left; }
+    .dv-fin { display: flex; flex-wrap: wrap; gap: 0.6rem; margin: 1.1rem 0 0.6rem; }
+    .dv-ant { border-bottom: 1px solid #eceef1; padding: 0.6rem 0; }
+    .dv-antb { display: flex; flex-wrap: wrap; gap: 0 0.9rem; justify-content: flex-end; }
+    @@media (max-width: 860px) {
+        .dv-cols { grid-template-columns: minmax(0, 1fr); gap: 0.8rem; }
+        .dv-fin { flex-direction: column; }
+    }
+</style>
+
+@code {
+    /// <summary>Pase de la clave del día (celu del depósito). Null = entró con usuario.</summary>
+    [Parameter] public string? Pase { get; set; }
+    [Parameter] public EventCallback OnVencido { get; set; }
+
+    private DevolverDto? abierta;
+    private List<DevolverFilaDto>? cerradas;
+    private List<DevolverGrupoDto>? grupos;
+    private DevolverGrupoDto? grupo;
+    private DevolverVarianteDto? variante;
+    private DevolverItemDto? editando;
+    private bool manual, camara, arrancarCamara, buscando, guardando, bajando, sacar, codigoAbierto, confirmaBorrar, confirmaCerrar;
+    private string texto = "", codigo = "";
+    private int cantidad = 1;
+    private string? error, hecho, enfocar;
+    private int pedido;
+    private DotNetObjectReference<DevolverProveedor>? yo;
+    private System.Threading.Timer? reloj;
+
+    private bool TieneStock => variante is not null || editando is { ConProducto: true };
+    private bool Infinito => variante?.Infinito ?? editando?.StockInfinito ?? false;
+    /// <summary>Hasta cuántas se pueden sacar. Al corregir, cuentan también las que ya se habían sacado.</summary>
+    private int Max => Infinito ? int.MaxValue : variante?.Stock ?? (editando?.StockAhora ?? 0) + (editando?.Descontado ?? 0);
+    private bool Alcanza => cantidad <= Max;
+    private int Descontar => TieneStock && sacar ? Math.Min(cantidad, Max) : 0;
+    private string Titulo => manual ? "Anotar a mano" : editando is not null
+        ? (editando.Nombre == "" ? $"Código {editando.Codigo}" : editando.Nombre)
+        : grupo!.Variantes.Count == 1 ? grupo.Variantes[0].Nombre : $"{grupo.Codigo} · {grupo.Nombre}";
+
+    /// <summary>El nombre sin el color del final: en la lista los colores van abajo.</summary>
+    private static string SinColor(DevolverItemDto i)
+        => i.Variante is { Length: > 0 } v && i.Nombre.EndsWith(" " + v, StringComparison.OrdinalIgnoreCase) ? i.Nombre[..^v.Length].TrimEnd() : i.Nombre;
+
+    private static string Hay(DevolverVarianteDto v) => v.Infinito ? "siempre" : v.Stock.ToString();
+    private static string Nota(DevolverItemDto i) => i.Descontado == i.Cantidad ? ""
+        : i.Descontado == 0 ? " · no se sacó del stock" : $" · del stock salieron {i.Descontado}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Cargar();
+        // Cargan varios a la vez: la lista se pone al día sola mientras nadie está completando un renglón.
+        reloj = new(_ => InvokeAsync(async () =>
+        {
+            if (guardando || enFila > 0 || editando is not null || abierta is null) return;
+            var r = await Api.DevolverAsync<DevolverDto>(Pase, HttpMethod.Get, "abierta");
+            if (r.Dato is null || guardando || enFila > 0 || editando is not null) return;
+            abierta = r.Dato; StateHasChanged();
+        }), null, 15000, 15000);
+    }
+
+    private async Task Cargar()
+    {
+        error = null;
+        abierta = await Pedir<DevolverDto>(HttpMethod.Get, "abierta");
+        cerradas = abierta is null ? null : await Pedir<List<DevolverFilaDto>>(HttpMethod.Get, "cerradas");
+        enfocar = "dv-buscar";
+    }
+
+    private async Task<T?> Pedir<T>(HttpMethod m, string ruta, object? cuerpo = null)
+    {
+        var r = await Api.DevolverAsync<T>(Pase, m, ruta, cuerpo);
+        if (r.Vencido) { await OnVencido.InvokeAsync(); return default; }
+        if (r.Error is not null) error = r.Error;
+        return r.Dato;
+    }
+
+    // ───── buscar ─────
+
+    private async Task Tipeo()
+    {
+        var este = ++pedido;
+        grupo = null; variante = null; manual = false; hecho = null;
+        if (texto.Trim().Length < 2) { grupos = null; return; }
+        await Task.Delay(300);
+        if (este == pedido) await Buscar(false);
+    }
+
+    private async Task TeclaBuscar(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && texto.Trim().Length >= 2) await Buscar(true);
+    }
+
+    /// <summary>directo = lector o Enter: si hay un solo código, lo abre sin otro toque.</summary>
+    private async Task Buscar(bool directo)
+    {
+        var este = ++pedido;
+        buscando = true;
+        var r = await Pedir<List<DevolverGrupoDto>>(HttpMethod.Get, "buscar?q=" + Uri.EscapeDataString(texto.Trim()));
+        if (este != pedido) return;
+        buscando = false;
+        grupos = r;
+        if (directo && r is { Count: 1 }) Elegir(r[0]);
+    }
+
+    private void Limpiar()
+    {
+        pedido++; texto = ""; grupos = null; grupo = null; variante = null; manual = false; editando = null; buscando = false;
+        error = null; confirmaBorrar = false; enfocar = "dv-buscar";
+    }
+
+    private void Cancelar() { Limpiar(); hecho = null; }
+
+    private void Elegir(DevolverGrupoDto g)
+    {
+        grupo = g; variante = null; manual = false; hecho = null; cantidad = 1;
+        if (g.Variantes.Count == 1) ElegirColor(g.Variantes[0]);
+    }
+
+    private void ElegirColor(DevolverVarianteDto v)
+    {
+        variante = v;
+        codigo = grupo!.Codigo;
+        codigoAbierto = codigo == "";
+        sacar = Max > 0;   // si no hay en stock, viene en "solo anotar"
+        enfocar = codigoAbierto ? null : "dv-cant";
+    }
+
+    private void AMano()
+    {
+        manual = true; grupo = null; variante = null; cantidad = 1; sacar = false; codigoAbierto = true; error = null;
+        codigo = CodigoEscrito(texto.Trim());
+    }
+
+    /// <summary>De la barra de Colombraro (7790733 + 5 cifras + control) sale el código; si escribieron un número corto, ese.</summary>
+    private static string CodigoEscrito(string t)
+        => t.Length == 13 && t.StartsWith("7790733") && int.TryParse(t.AsSpan(7, 5), out var n) ? n.ToString()
+            : t.Length <= 6 && t.Length > 0 && t.All(char.IsDigit) ? t : "";
+
+    private void Editar(DevolverItemDto i)
+    {
+        Limpiar();
+        editando = i; cantidad = i.Cantidad; codigo = i.Codigo; codigoAbierto = false; sacar = i.Descontado > 0; hecho = null; confirmaCerrar = false;
+        if (camara) _ = CerrarCamara();
+        enfocar = "dv-cant";
+    }
+
+    private void PonerSacar(bool v) => sacar = v;
+    private void Sumar(int n) { cantidad = Math.Clamp(cantidad + n, 1, 100000); }
+    private void AjustarDescuento() { if (cantidad > 100000) cantidad = 100000; }
+
+    // ───── guardar ─────
+
+    private async Task TeclaCantidad(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && cantidad > 0 && codigo.Trim() != "") await Guardar();
+    }
+
+    private readonly SemaphoreSlim fila = new(1, 1);
+    private int enFila;
+
+    /// <summary>Agregar: la carga queda en fila y la pantalla se libera enseguida, así con el lector se puede seguir
+    /// aunque la conexión esté lenta. Si falla, se avisa cuál fue y (si no empezaron otra) vuelve a aparecer.</summary>
+    private async Task Guardar()
+    {
+        if (editando is not null) { await GuardarCorreccion(); return; }
+        if (variante is null && !manual) return;
+        var (g, v, m, cod, cant, desc, sac) = (grupo, variante, manual, codigo.Trim(), cantidad, Descontar, sacar);
+        var color = g is { Variantes.Count: > 1 } || v?.Color != v?.Sku ? v?.Color : null;
+        var que = $"{cod} {color}".Trim();
+        Limpiar();
+        hecho = null;
+        var este = pedido;
+        enFila++;
+        await fila.WaitAsync();
+        try
+        {
+            var r = await Api.DevolverAsync<DevolverDto>(Pase, HttpMethod.Post, "items",
+                new { productoId = v?.ProductoId, comboId = v?.ComboId, codigo = cod, nombre = v?.Nombre, variante = color, cantidad = cant, descontar = desc });
+            if (r.Vencido) { await OnVencido.InvokeAsync(); return; }
+            if (r.Dato is not null)
+            {
+                abierta = r.Dato;
+                hecho = $"✓ Agregado: {cant} de {que}{(desc == cant ? "" : desc == 0 ? " · solo anotado" : $" · del stock salieron {desc}")}";
+                return;
+            }
+            error = $"No se cargó {cant} de {que}. {r.Error}";
+            if (este != pedido) return;
+            (grupo, variante, manual, codigo, cantidad, sacar, codigoAbierto) = (g, v, m, cod, cant, sac, m);
+            if (v is not null) await RefrescarStock();
+        }
+        finally { enFila--; fila.Release(); }
+    }
+
+    private async Task GuardarCorreccion()
+    {
+        if (guardando) return;
+        guardando = true; error = null;
+        var que = $"{codigo.Trim()} {editando!.Variante}".Trim();
+        var r = await Pedir<DevolverDto>(HttpMethod.Put, $"items/{editando.Id}", new { codigo, cantidad, descontar = Descontar });
+        guardando = false;
+        if (r is null) return;
+        abierta = r; Limpiar(); hecho = $"✓ {que} corregido";
+    }
+
+    /// <summary>Otro movió el stock: se vuelve a mirar cuánto hay, sin perder lo escrito.</summary>
+    private async Task RefrescarStock()
+    {
+        var sku = variante!.Sku;
+        var r = await Api.DevolverAsync<List<DevolverGrupoDto>>(Pase, HttpMethod.Get, "buscar?q=" + Uri.EscapeDataString(sku));
+        var g = r.Dato?.FirstOrDefault(x => x.Variantes.Any(v => v.Sku == sku));
+        if (g is null || variante?.Sku != sku) return;
+        grupo = g; variante = g.Variantes.First(v => v.Sku == sku);
+    }
+
+    private async Task Borrar()
+    {
+        if (!confirmaBorrar) { confirmaBorrar = true; return; }
+        guardando = true; error = null;
+        var r = await Pedir<DevolverDto>(HttpMethod.Delete, $"items/{editando!.Id}");
+        guardando = false;
+        if (r is null) return;
+        abierta = r; Limpiar(); hecho = "✓ Renglón borrado";
+    }
+
+    private async Task Cerrar()
+    {
+        if (!confirmaCerrar) { confirmaCerrar = true; return; }
+        guardando = true; error = null;
+        var n = abierta!.Id;
+        var r = await Pedir<DevolverDto>(HttpMethod.Post, $"{n}/cerrar");
+        guardando = false; confirmaCerrar = false;
+        if (r is null) return;
+        Limpiar();
+        abierta = r;
+        hecho = $"✓ Devolución N° {n} cerrada. Quedó en Anteriores.";
+        cerradas = await Pedir<List<DevolverFilaDto>>(HttpMethod.Get, "cerradas") ?? cerradas;
+    }
+
+    private async Task NotaCredito(DevolverFilaDto c)
+    {
+        error = null;
+        cerradas = await Pedir<List<DevolverFilaDto>>(HttpMethod.Post, $"{c.Id}/nota-credito", new { recibida = c.NotaCreditoAt is null }) ?? cerradas;
+    }
+
+    // ───── archivos ─────
+
+    private async Task Excel(int id)
+    {
+        bajando = true; error = null;
+        var f = await Pedir<DevolverArchivoDto>(HttpMethod.Get, $"{id}/excel");
+        if (f is not null) await JS.InvokeVoidAsync("downloadFile", f.Nombre, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", f.Base64);
+        bajando = false;
+    }
+
+    private async Task Imprimir(int id)
+    {
+        bajando = true; error = null;
+        var f = await Pedir<DevolverArchivoDto>(HttpMethod.Get, $"{id}/hoja");
+        if (f is not null) await JS.InvokeVoidAsync("imprimirPdfBase64", f.Nombre, f.Base64);
+        bajando = false;
+    }
+
+    // ───── cámara ─────
+
+    private string? ultimo;
+
+    private async Task Escanear()
+    {
+        if (camara) { await CerrarCamara(); return; }
+        error = null; hecho = null; ultimo = null; camara = true; arrancarCamara = true;
+    }
+
+    private async Task CerrarCamara()
+    {
+        camara = false;
+        try { await JS.InvokeVoidAsync("scannerBarcode.stop"); } catch { }
+    }
+
+    [JSInvokable]
+    public Task OnScanDetected(string text, string format) => InvokeAsync(async () =>
+    {
+        if (string.IsNullOrWhiteSpace(text) || text == ultimo || guardando || !camara) return;
+        ultimo = text;
+        try { await JS.InvokeVoidAsync("scanBeep", true); } catch { }
+        await CerrarCamara();
+        texto = text.Trim(); grupo = null; variante = null; manual = false;
+        await Buscar(true);
+        StateHasChanged();
+    });
+
+    [JSInvokable]
+    public Task OnScanError(string message) => InvokeAsync(() =>
+    {
+        camara = false; error = "No se pudo abrir la cámara. Escribí el código o usá el lector."; enfocar = "dv-buscar";
+        StateHasChanged();
+    });
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (arrancarCamara)
+        {
+            arrancarCamara = false;
+            yo ??= DotNetObjectReference.Create(this);
+            try { await JS.InvokeVoidAsync("scannerBarcode.start", "dv-reader", yo); } catch { await OnScanError(""); }
+        }
+        if (enfocar is { } id)
+        {
+            enfocar = null;
+            // Solo en la PC: en el celu abriría el teclado encima de los botones.
+            try { await JS.InvokeVoidAsync("enfocarEnPc", id); } catch { }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        reloj?.Dispose();
+        try { await JS.InvokeVoidAsync("scannerBarcode.stop"); } catch { }
+        yo?.Dispose();
+    }
+}
