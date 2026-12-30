@@ -10100,3 +10100,36 @@ GO
 IF COL_LENGTH('Ventas_PedidosGrupo','ReaccionEmoji') IS NULL
     ALTER TABLE Ventas_PedidosGrupo ADD ReaccionEmoji NVARCHAR(8) COLLATE Latin1_General_BIN2 NULL;
 GO
+
+-- 30/12/2026: facturas que emitimos nosotros para ventas de MercadoLibre que MeLi no facturó (botón Facturar en Órdenes).
+-- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente.
+IF OBJECT_ID('Meli_FacturasPropias','U') IS NULL
+BEGIN
+    CREATE TABLE Meli_FacturasPropias (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        SaleKey BIGINT NOT NULL,
+        MeliAccountId INT NOT NULL,
+        OrderIds NVARCHAR(MAX) NOT NULL,
+        Estado NVARCHAR(20) NOT NULL,
+        ArcaWebserviceAccountId INT NOT NULL,
+        CbteTipo INT NOT NULL,
+        PtoVta INT NOT NULL,
+        CbteNro INT NULL,
+        Cae NVARCHAR(20) NULL,
+        CaeVto NVARCHAR(8) NULL,
+        Fecha DATETIME2 NOT NULL,
+        DocTipo INT NOT NULL,
+        DocNro NVARCHAR(20) NOT NULL,
+        ReceptorNombre NVARCHAR(200) NOT NULL,
+        ReceptorDomicilio NVARCHAR(300) NULL,
+        CondicionIvaId INT NOT NULL,
+        ImpNeto DECIMAL(18,2) NOT NULL DEFAULT 0,
+        ImpIva DECIMAL(18,2) NOT NULL DEFAULT 0,
+        ImpTotal DECIMAL(18,2) NOT NULL DEFAULT 0,
+        ItemsJson NVARCHAR(MAX) NOT NULL,
+        CreadoPor NVARCHAR(100) NULL,
+        CreatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME()
+    );
+    CREATE UNIQUE INDEX UX_MeliFacturasPropias_SaleKey ON Meli_FacturasPropias (SaleKey);
+END
+GO

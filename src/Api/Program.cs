@@ -434,6 +434,7 @@ builder.Services.AddScoped<MeliClientesService>();
 builder.Services.AddSingleton<FacturaQrService>();
 builder.Services.AddScoped<FacturasEmailService>();
 builder.Services.AddScoped<ContadoraService>();
+builder.Services.AddScoped<MeliFacturacionPropiaService>(); // 30/12/2026: facturar ventas MeLi desde Órdenes
 builder.Services.AddScoped<ProveedorCtaCteService>();
 builder.Services.AddSingleton<ContadoraAutoBackfillService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ContadoraAutoBackfillService>());

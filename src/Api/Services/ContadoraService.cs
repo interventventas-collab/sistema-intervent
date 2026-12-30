@@ -616,22 +616,9 @@ public class ContadoraService
         {
             if (!tokens.TryGetValue(par.MeliAccountId, out var token)) { res.Errores++; continue; }
             var userId = userIds[par.MeliAccountId];
-            var fac = new MeliFactura { MeliOrderId = par.MeliOrderId, MeliAccountId = par.MeliAccountId, SyncedAt = DateTime.UtcNow };
             try
             {
-                http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-                var resp = await http.GetAsync($"https://api.mercadolibre.com/users/{userId}/invoices/orders/{par.MeliOrderId}");
-                if (resp.IsSuccessStatusCode)
-                {
-                    using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
-                    ParseFactura(doc.RootElement, fac);
-                }
-                else
-                {
-                    fac.Status = "SIN_FACTURA"; // 404 u otro → la orden no tiene factura en MeLi
-                }
-                _db.MeliFacturas.Add(fac);
-                await _db.SaveChangesAsync();
+                await BajarFacturaMeliAsync(http, token, userId, par.MeliOrderId, par.MeliAccountId);
                 res.Resueltos++;
             }
             catch (Exception ex)
@@ -648,6 +635,87 @@ public class ContadoraService
         res.Pendientes = await _db.MeliOrders
             .Where(o => o.Status == "paid" && !_db.MeliFacturas.Any(f => f.MeliOrderId == o.MeliOrderId))
             .Select(o => o.MeliOrderId).Distinct().CountAsync();
+        return res;
+    }
+
+    /// <summary>30/12/2026: pregunta a MeLi por la factura de UNA orden y guarda la respuesta (crea o actualiza la fila).
+    /// Solo un 404 significa "no tiene factura"; cualquier otro error se tira, para no anotar algo falso.</summary>
+    private async Task<MeliFactura> BajarFacturaMeliAsync(HttpClient http, string token, long userId, long orderId, int accountId)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, $"https://api.mercadolibre.com/users/{userId}/invoices/orders/{orderId}");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var resp = await http.SendAsync(req);
+        if (!resp.IsSuccessStatusCode && resp.StatusCode != System.Net.HttpStatusCode.NotFound)
+            throw new Exception($"MercadoLibre respondió {(int)resp.StatusCode} al consultar la factura");
+
+        var fac = await _db.MeliFacturas.FirstOrDefaultAsync(f => f.MeliOrderId == orderId);
+        if (fac is null)
+        {
+            fac = new MeliFactura { MeliOrderId = orderId, MeliAccountId = accountId };
+            _db.MeliFacturas.Add(fac);
+        }
+        if (resp.IsSuccessStatusCode)
+        {
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+            ParseFactura(doc.RootElement, fac);
+        }
+        else fac.Status = "SIN_FACTURA";
+        fac.SyncedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return fac;
+    }
+
+    /// <summary>30/12/2026: consulta en vivo la factura de una orden (antes de emitir una nuestra).</summary>
+    public async Task<MeliFactura> ConsultarFacturaMeliAsync(long orderId, int accountId)
+    {
+        var acc = (await _accountService.GetAllAccountEntitiesAsync()).FirstOrDefault(a => a.Id == accountId)
+            ?? throw new Exception("No encontré la cuenta de MercadoLibre de esta venta");
+        var token = await _accountService.GetValidTokenAsync(acc)
+            ?? throw new Exception("La cuenta de MercadoLibre está desconectada");
+        var http = _httpFactory.CreateClient();
+        http.Timeout = TimeSpan.FromSeconds(20);
+        return await BajarFacturaMeliAsync(http, token, acc.MeliUserId, orderId, accountId);
+    }
+
+    /// <summary>30/12/2026: vuelve a preguntar por las ventas que quedaron "sin factura" o "pendiente". MeLi casi siempre
+    /// factura dentro de las 24 h, y antes se preguntaba una sola vez (a veces a la hora de la venta).
+    /// Recientes: cada 3 h. Hasta 60 días: una vez por día. Más viejas: solo si nunca se miraron pasadas las 48 h.</summary>
+    public async Task<ContadoraBackfillResultDto> RefrescarFacturasMeliAsync(int lote = 120)
+    {
+        var res = new ContadoraBackfillResultDto();
+        var utc = DateTime.UtcNow;
+        var ar = utc.AddHours(-3); // DateCreated está en hora argentina
+        DateTime ar48 = ar.AddHours(-48), ar60 = ar.AddDays(-60), utc3 = utc.AddHours(-3), utc20 = utc.AddHours(-20);
+        var q = from f in _db.MeliFacturas
+                join o in _db.MeliOrders on f.MeliOrderId equals o.MeliOrderId
+                where o.Status == "paid" && (f.Status == "SIN_FACTURA" || f.Status == "pending_authorization")
+                    && ((o.DateCreated >= ar48 && f.SyncedAt < utc3)
+                        || (o.DateCreated < ar48 && f.SyncedAt < o.DateCreated.AddHours(51))
+                        || (o.DateCreated < ar48 && o.DateCreated >= ar60 && f.SyncedAt < utc20))
+                select new { o.MeliOrderId, o.MeliAccountId, o.DateCreated };
+        res.PendientesAntes = await q.CountAsync();
+        if (res.PendientesAntes == 0) return res;
+        var pares = await q.OrderByDescending(x => x.DateCreated).Take(lote).ToListAsync();
+
+        var cuentas = new Dictionary<int, (string Token, long UserId)>();
+        foreach (var acc in await _accountService.GetAllAccountEntitiesAsync())
+            if (await _accountService.GetValidTokenAsync(acc) is { } t) cuentas[acc.Id] = (t, acc.MeliUserId);
+
+        var http = _httpFactory.CreateClient();
+        http.Timeout = TimeSpan.FromSeconds(30);
+        foreach (var p in pares)
+        {
+            if (!cuentas.TryGetValue(p.MeliAccountId, out var c)) { res.Errores++; continue; }
+            try { await BajarFacturaMeliAsync(http, c.Token, c.UserId, p.MeliOrderId, p.MeliAccountId); res.Resueltos++; }
+            catch (Exception ex)
+            {
+                res.Errores++;
+                _db.ChangeTracker.Clear();
+                res.Mensaje ??= ex.GetBaseException().Message;
+            }
+            await Task.Delay(120);
+        }
+        res.Pendientes = Math.Max(0, res.PendientesAntes - res.Resueltos);
         return res;
     }
 
@@ -1301,6 +1369,50 @@ public class ContadoraService
                 int signoA = esNC ? -1 : 1;
                 a.NetoNeto += signoA * e.NetoGravado; a.IvaNeto += signoA * e.Iva21; a.TotalNeto += signoA * e.Total;
                 alqProcesados++;
+            }
+        }
+
+        // 30/12/2026: facturas nuestras de ventas de MercadoLibre (botón Facturar en Órdenes).
+        var propias = await _db.MeliFacturasPropias.AsNoTracking()
+            .Where(f => f.Estado == "AUTORIZADA" && f.Cae != null && f.CbteNro != null).ToListAsync();
+        if (propias.Count > 0)
+        {
+            var clavesP = propias.Select(f => "SISML-" + f.Id).ToList();
+            var existP = new Dictionary<string, ContadoraComprobante>();
+            foreach (var chunk in Chunk(clavesP, 1000))
+                foreach (var f in await _db.ContadoraComprobantes.Where(c => chunk.Contains(c.IdComprobante)).ToListAsync())
+                    existP[f.IdComprobante] = f;
+            foreach (var f in propias)
+            {
+                var letra = f.CbteTipo == 1 ? "A" : "B";
+                var e = new ContadoraComprobante
+                {
+                    Origen = "SISTEMA",
+                    Concepto = 1,
+                    EmisorCuit = cuitPorAccount.TryGetValue(f.ArcaWebserviceAccountId, out var cuP) ? cuP : CuitPorDefecto,
+                    IdComprobante = "SISML-" + f.Id,
+                    TipoOperacion = "Venta",
+                    TipoComprobante = "Factura " + letra,
+                    Letra = letra,
+                    PuntoVenta = f.PtoVta,
+                    NumeroComprobante = f.CbteNro,
+                    Cae = f.Cae,
+                    FechaEmision = f.Fecha,
+                    Estado = "Aprobada",
+                    ReceptorCondIva = MeliFacturacionPropiaService.NombreCondicion(f.CondicionIvaId),
+                    ReceptorNombre = f.ReceptorNombre,
+                    ReceptorDoc = f.DocNro == "0" ? null : f.DocNro,
+                    NetoGravado = f.ImpNeto,
+                    BaseIva21 = f.ImpNeto,
+                    Iva21 = f.ImpIva,
+                    Total = f.ImpTotal,
+                    ArchivoOrigen = "Sistema (ventas MercadoLibre)",
+                    ImportadoEn = DateTime.UtcNow
+                };
+                if (existP.TryGetValue(e.IdComprobante, out var exP)) { CopiarCampos(e, exP); exP.Origen = "SISTEMA"; exP.Concepto = 1; a.Actualizados++; }
+                else { _db.ContadoraComprobantes.Add(e); a.Nuevos++; }
+                a.Facturas++;
+                a.NetoNeto += e.NetoGravado; a.IvaNeto += e.Iva21; a.TotalNeto += e.Total;
             }
         }
 

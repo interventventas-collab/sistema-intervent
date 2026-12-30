@@ -39,6 +39,14 @@
                     title="Mostrar solo envios ME1 (manuales del vendedor)">
                 🏎 @(onlyMe1 ? "Mostrando solo ME1" : $"Solo ME1 ({me1Count})")
             </button>
+            @if (facturasPermitidas)
+            {
+                <button class="btn @(onlySinFacturar ? "btn-warning" : "btn-secondary")"
+                        @onclick="() => { onlySinFacturar = !onlySinFacturar; }"
+                        title="Ventas que MercadoLibre no facturó y hay que facturar desde acá (de las fechas elegidas)">
+                    @(onlySinFacturar ? "Mostrando sin facturar" : "Sin facturar") (@CantSinFacturar())
+                </button>
+            }
             <button class="btn btn-primary" @onclick="SyncOrders" disabled="@isSyncing">
                 @(isSyncing ? "Sincronizando..." : "Sincronizar")
             </button>
@@ -261,6 +269,7 @@
                                     </div>
                                 }
                             </th>
+                            <th><div class="th-inner"><span class="th-label">Factura</span></div></th>
                             <!-- Envio: label + sort + checkbox dropdown -->
                             <th class="th-dropdown @(activeFilterColumn == "envio" ? "filter-open" : "")">
                                 <div class="th-inner">
@@ -330,6 +339,7 @@
                                             @GetStatusLabel(group.Orders.First().Status)
                                         </span>
                                     </td>
+                                    <td @onclick:stopPropagation="true">@CeldaFactura(group.Orders)</td>
                                     <td class="td-shipping-status">
                                         @{ var gFirst = group.Orders.First(); }
                                         @if (!string.IsNullOrEmpty(gFirst.ShippingStatus) && !EstadoVaAbajo(gFirst))
@@ -386,6 +396,7 @@
                                         <td @onclick:stopPropagation="true">@CeldaQueda(CuentaDe(group.Orders, order), group.Orders)</td>
                                         <td></td>
                                         <td></td>
+                                        <td></td>
                                     </tr>
                                 }
                                 @Franja(group)
@@ -430,6 +441,7 @@
                                             @GetStatusLabel(order.Status)
                                         </span>
                                     </td>
+                                    <td @onclick:stopPropagation="true">@CeldaFactura(group.Orders)</td>
                                     <td class="td-shipping-status">
                                         @if (!string.IsNullOrEmpty(order.ShippingStatus) && !EstadoVaAbajo(order))
                                         {
@@ -524,6 +536,101 @@
                             </div>
                         }
                     </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@* 30/12/2026: facturar una venta que MeLi no facturó. No crea venta ni toca stock. *@
+@if (facOrden is not null)
+{
+    <div class="modal-overlay">
+        <div class="modal-card modal-small" style="max-width: 500px;">
+            <div class="modal-header">
+                <h4 style="margin: 0;">Facturar venta de @facOrden.BuyerNickname</h4>
+                <button class="btn-close" @onclick="CerrarFactura" disabled="@facEmitiendo">&times;</button>
+            </div>
+            <div class="modal-body" style="font-size: 0.9rem;">
+                @if (facCargando)
+                {
+                    <p class="text-muted" style="margin: 0;">Consultando a MercadoLibre…</p>
+                }
+                else if (facDatos is null)
+                {
+                    <p style="margin: 0;">@facError</p>
+                }
+                else
+                {
+                    var b = facDatos;
+                    @if (b.ModoPrueba)
+                    {
+                        <p style="margin: 0 0 0.7rem; color: #92400e;"><b>Modo prueba:</b> acá no se emite ninguna factura real.</p>
+                    }
+                    <div class="fac-fila"><span>Factura</span><span>@b.Empresa · @b.EmpresaCuit</span></div>
+                    <div class="fac-fila"><span>Comprobante</span><span><b>@(b.CondicionIvaId is 1 or 6 ? "Factura A" : "Factura B")</b> · con fecha de hoy</span></div>
+                    <div class="form-group" style="margin: 0.6rem 0;">
+                        <label class="form-label">A nombre de</label>
+                        <input class="form-input" maxlength="200" @bind="b.Nombre" />
+                    </div>
+                    <div style="display: flex; gap: 0.6rem; margin-bottom: 0.6rem;">
+                        <div style="flex: 0 0 150px;">
+                            <label class="form-label">Documento</label>
+                            <select class="form-input" @bind="b.DocTipo">
+                                <option value="80">CUIT</option>
+                                <option value="96">DNI</option>
+                                <option value="99">Sin documento</option>
+                            </select>
+                        </div>
+                        <div style="flex: 1;">
+                            <label class="form-label">Número</label>
+                            <input class="form-input" @bind="b.DocNro" disabled="@(b.DocTipo == 99)" />
+                        </div>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0.6rem;">
+                        <label class="form-label">Condición de IVA</label>
+                        <select class="form-input" @bind="b.CondicionIvaId">
+                            <option value="5">Consumidor Final</option>
+                            <option value="1">Responsable Inscripto</option>
+                            <option value="6">Monotributo</option>
+                            <option value="4">Exento</option>
+                            <option value="7">Sujeto No Categorizado</option>
+                            <option value="15">IVA No Alcanzado</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0.6rem;">
+                        <label class="form-label">Domicilio</label>
+                        <input class="form-input" maxlength="300" @bind="b.Domicilio" />
+                    </div>
+                    @if (!string.IsNullOrEmpty(b.Aviso))
+                    {
+                        <p style="margin: 0 0 0.6rem; font-size: 0.82rem; color: #92400e;">@b.Aviso</p>
+                    }
+                    <div style="border-top: 1px solid #e5e7eb; padding-top: 0.5rem;">
+                        @foreach (var i in b.Items)
+                        {
+                            <div class="fac-fila"><span style="color: inherit;">@i.Cantidad.ToString("0.##") × @i.Descripcion</span><span style="white-space: nowrap;">$ @((i.Cantidad * i.PrecioConIva).ToString("N2"))</span></div>
+                        }
+                        <div class="fac-fila" style="font-weight: 700; font-size: 1rem;"><span style="color: inherit;">Total, IVA incluido</span><span>$ @b.Total.ToString("N2")</span></div>
+                    </div>
+                    @if (b.EnvioCobrado > 0)
+                    {
+                        <p style="margin: 0.4rem 0 0; font-size: 0.82rem; color: #92400e;">El comprador además pagó $ @b.EnvioCobrado.ToString("N2") de envío. No está incluido en esta factura.</p>
+                    }
+                    <p style="margin: 0.4rem 0 0; font-size: 0.8rem; color: #6b7280;">No suma otra venta ni baja stock.</p>
+                    @if (!string.IsNullOrEmpty(facError))
+                    {
+                        <p style="margin: 0.6rem 0 0; color: #b91c1c;">@facError</p>
+                    }
+                }
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="CerrarFactura" disabled="@facEmitiendo">@(facDatos is null ? "Cerrar" : "Cancelar")</button>
+                @if (facDatos is not null)
+                {
+                    <button class="btn btn-primary" @onclick="EmitirFactura" disabled="@facEmitiendo">
+                        @(facEmitiendo ? "Emitiendo…" : facDatos.ModoPrueba ? "Probar (no emite)" : "Emitir factura")
+                    </button>
                 }
             </div>
         </div>
@@ -1405,9 +1512,99 @@
         background: #eff6ff;
         border-color: #3b82f6;
     }
+    .fac-fila { display: flex; justify-content: space-between; gap: 0.8rem; padding: 3px 0; }
+    .fac-fila > span:first-child { color: #6b7280; }
+    .fac-fila > span:last-child { text-align: right; }
 </style>
 
 @code {
+    // ─── 30/12/2026: factura de cada venta (la de MeLi o la nuestra) y botón Facturar ───
+    private Dictionary<long, ApiClient.MeliFacturaEstadoDto> facturas = new();
+    private bool facturasPermitidas;
+    private bool onlySinFacturar;
+    private MeliOrderDto? facOrden;
+    private ApiClient.MeliFacturaBorradorDto? facDatos;
+    private string? facError;
+    private bool facCargando, facEmitiendo;
+
+    private async Task CargarFacturasAsync()
+    {
+        var r = await Api.GetMeliFacturasEstadoAsync(dateFrom, dateTo.AddDays(1));
+        facturasPermitidas = r is not null;
+        facturas = r?.ToDictionary(x => x.MeliOrderId) ?? new();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private bool SinFacturar(MeliOrderDto o) => facturas.TryGetValue(o.MeliOrderId, out var f) && f.Estado is "SIN" or "REVISAR";
+    /// <summary>Cuenta ventas (un pack es una sola factura).</summary>
+    private int CantSinFacturar() => orders?.Where(SinFacturar).Select(o => o.PackId ?? o.MeliOrderId).Distinct().Count() ?? 0;
+
+    private RenderFragment CeldaFactura(List<MeliOrderDto> grupo) => __builder =>
+    {
+        var es = grupo.Select(o => facturas.TryGetValue(o.MeliOrderId, out var x) ? x : null).Where(x => x is not null).Select(x => x!).ToList();
+        if (es.Count == 0) { <span style="color:#9ca3af;">—</span> return; }
+        var f = es.FirstOrDefault(x => x.Estado is "REVISAR") ?? es.FirstOrDefault(x => x.Estado == "SIN")
+            ?? es.FirstOrDefault(x => x.Estado == "PROPIA") ?? es.FirstOrDefault(x => x.Estado == "PROCESO") ?? es[0];
+        <div style="font-size:0.8rem; line-height:1.3;">
+            @switch (f.Estado)
+            {
+                case "MELI":
+                    <div>Facturada por MeLi</div>
+                    break;
+                case "PROPIA":
+                    <div>Facturada por nosotros</div>
+                    <a href="@($"/api/meli/orders/facturas/{f.PropiaId}/pdf")" target="_blank" title="Ver el PDF">@f.Numero</a>
+                    break;
+                case "PROCESO":
+                    <div style="color:#6b7280;" title="Es reciente o todavía no se confirmó: MercadoLibre la puede facturar sola">En proceso</div>
+                    break;
+                default:
+                    var o = grupo.First(x => x.MeliOrderId == f.MeliOrderId);
+                    <div style="color:#b45309; font-weight:600;">@(f.Estado == "REVISAR" ? "A verificar" : "Sin facturar")</div>
+                    <button class="btn btn-sm btn-secondary" @onclick="() => AbrirFactura(o)">Facturar</button>
+                    break;
+            }
+            @if (f.Aviso is not null)
+            {
+                <div style="color:#b91c1c; font-size:0.74rem;">@f.Aviso</div>
+            }
+            else if (f.Estado == "MELI" && f.Numero is not null)
+            {
+                <div style="color:#6b7280; font-size:0.74rem; white-space:nowrap;">@f.Numero</div>
+            }
+        </div>
+    };
+
+    private async Task AbrirFactura(MeliOrderDto o)
+    {
+        facOrden = o; facDatos = null; facError = null; facCargando = true;
+        var (d, e) = await Api.GetMeliFacturaBorradorAsync(o.MeliOrderId);
+        if (facOrden != o) return;
+        facDatos = d; facError = e; facCargando = false;
+        // Si MeLi avisó que ya la facturó, el cartel de la lista se corrige.
+        if (d is null) await CargarFacturasAsync();
+    }
+
+    private void CerrarFactura() { facOrden = null; facDatos = null; facError = null; }
+
+    private async Task EmitirFactura()
+    {
+        if (facOrden is null || facDatos is null || facEmitiendo) return;
+        facEmitiendo = true; facError = null;
+        try
+        {
+            var r = await Api.EmitirMeliFacturaAsync(facOrden.MeliOrderId, facDatos);
+            if (r is { Ok: true }) { ToastService.Success(r.Mensaje); CerrarFactura(); }
+            else facError = r?.Mensaje ?? "No se pudo emitir";
+        }
+        catch (Exception)
+        {
+            facError = "Se cortó la conexión y no sé si salió. Esperá unos minutos y tocá Emitir de nuevo: primero se verifica en ARCA y no se repite.";
+        }
+        facEmitiendo = false;
+        await CargarFacturasAsync();
+    }
+
     private List<MeliOrderDto>? orders;
 
     // ─── 2026-09-28: cuánto deja cada venta (lo que informa Mercado Pago + costo del sistema) ───
@@ -1535,7 +1732,7 @@
         var n = ClaveEnvio(g);
         fichas.TryGetValue(n, out var f);
         <tr class="om-franja-tr">
-            <td colspan="12">
+            <td colspan="13">
                 <div class="om-franja">
                     @if (f is not null)
                     {
@@ -1765,6 +1962,7 @@
 
         isLoading = false;
         _ = CargarFinanzasAsync();
+        _ = CargarFacturasAsync();
     }
 
     private async Task SyncOrders()
@@ -1979,6 +2177,13 @@
         // para que el conteo de envios/estados visible sea solo el subset ME1.
         if (onlyMe1)
             filtered = filtered.Where(o => o.ShippingMode == "me1");
+
+        if (onlySinFacturar)
+        {
+            // Si una venta de un pack está sin facturar, se muestra el pack entero.
+            var claves = orders.Where(SinFacturar).Select(o => o.PackId ?? o.MeliOrderId).ToHashSet();
+            filtered = filtered.Where(o => claves.Contains(o.PackId ?? o.MeliOrderId));
+        }
 
         // Apply text filters
         foreach (var kv in textFilters.Where(f => !string.IsNullOrEmpty(f.Value)))
