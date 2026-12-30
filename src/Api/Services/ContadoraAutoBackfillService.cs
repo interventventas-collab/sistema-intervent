@@ -56,6 +56,15 @@ public class ContadoraAutoBackfillService : BackgroundService
             _logger.LogInformation("[Contadora robot] Inicio backfill provincias + facturas");
             int prov = await LoopBackfill(ct, esFacturas: false);
             int fact = await LoopBackfill(ct, esFacturas: true);
+            // 30/12/2026: volver a preguntar por las que habían quedado sin factura o pendientes.
+            for (int i = 0; i < 20 && !ct.IsCancellationRequested; i++)
+            {
+                using var sc = _scopeFactory.CreateScope();
+                var r = await sc.ServiceProvider.GetRequiredService<ContadoraService>().RefrescarFacturasMeliAsync();
+                fact += r.Resueltos;
+                if (r.Errores > 0) _logger.LogWarning("[Contadora robot] Refresco facturas MeLi: {E} errores. {Msg}", r.Errores, r.Mensaje);
+                if (r.Pendientes == 0 || r.Resueltos == 0) break;
+            }
             // Sincroniza las facturas propias del sistema (AFIP) hacia el Libro IVA unificado.
             using (var scope = _scopeFactory.CreateScope())
             {

@@ -126,6 +126,7 @@ public class AppDbContext : DbContext
     public DbSet<MeliCliente> MeliClientes => Set<MeliCliente>();
     public DbSet<MeliClienteCompra> MeliClienteCompras => Set<MeliClienteCompra>();
     public DbSet<MeliFactura> MeliFacturas => Set<MeliFactura>();
+    public DbSet<MeliFacturaPropia> MeliFacturasPropias => Set<MeliFacturaPropia>();
     public DbSet<ContadoraComprobante> ContadoraComprobantes => Set<ContadoraComprobante>();
     public DbSet<ComprasProveedorConfig> ComprasProveedorConfigs => Set<ComprasProveedorConfig>();
     public DbSet<ComprasFacturaExtra> ComprasFacturaExtras => Set<ComprasFacturaExtra>();

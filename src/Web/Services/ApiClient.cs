@@ -5431,6 +5431,46 @@ public partial class ApiClient
         catch { return null; }
     }
 
+    // 30/12/2026: cartel de factura y botón Facturar de Órdenes (ventas que MeLi no facturó).
+    public record MeliFacturaEstadoDto(long MeliOrderId, string Estado, string? Numero, int? PropiaId, string? Aviso);
+    public record MeliFacturaRenglon(string Descripcion, decimal Cantidad, decimal PrecioConIva);
+    public class MeliFacturaBorradorDto
+    {
+        public string Empresa { get; set; } = "";
+        public string EmpresaCuit { get; set; } = "";
+        public string Comprador { get; set; } = "";
+        public string Nombre { get; set; } = "";
+        public string? Domicilio { get; set; }
+        public int DocTipo { get; set; }
+        public string DocNro { get; set; } = "";
+        public int CondicionIvaId { get; set; }
+        public List<MeliFacturaRenglon> Items { get; set; } = new();
+        public decimal Total { get; set; }
+        public decimal EnvioCobrado { get; set; }
+        public string? Aviso { get; set; }
+        public bool ModoPrueba { get; set; }
+    }
+    public record MeliFacturaResultadoDto(bool Ok, string Mensaje, int? PropiaId);
+    public async Task<List<MeliFacturaEstadoDto>?> GetMeliFacturasEstadoAsync(DateTime from, DateTime to)
+    {
+        try { return await GetAsync<List<MeliFacturaEstadoDto>>($"/api/meli/orders/facturas?from={from:yyyy-MM-ddTHH:mm:ss}&to={to:yyyy-MM-ddTHH:mm:ss}"); }
+        catch { return null; }
+    }
+    public async Task<(MeliFacturaBorradorDto? Dto, string? Error)> GetMeliFacturaBorradorAsync(long orderId)
+    {
+        await SetAuthHeaderAsync();
+        try
+        {
+            var r = await _http.GetAsync($"/api/meli/orders/facturas/borrador/{orderId}");
+            await ThrowIfErrorAsync(r);
+            return (await r.Content.ReadFromJsonAsync<MeliFacturaBorradorDto>(), null);
+        }
+        catch (Exception ex) { return (null, ex.Message); }
+    }
+    public async Task<MeliFacturaResultadoDto?> EmitirMeliFacturaAsync(long orderId, MeliFacturaBorradorDto b)
+        => await PostAsync<MeliFacturaResultadoDto>($"/api/meli/orders/facturas/emitir/{orderId}",
+            new { b.Nombre, b.Domicilio, b.DocTipo, b.DocNro, b.CondicionIvaId, TotalVisto = b.Total });
+
     public async Task<MeliOrderSyncResult?> SyncMeliOrdersAsync(DateTime from, DateTime to)
     {
         var url = $"/api/meli/orders/sync?from={from:yyyy-MM-ddTHH:mm:ss}&to={to:yyyy-MM-ddTHH:mm:ss}";
