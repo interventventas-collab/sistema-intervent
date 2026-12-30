@@ -10139,3 +10139,9 @@ GO
 IF COL_LENGTH('Meli_FacturasPropias','MeliSubidaAt') IS NULL
     ALTER TABLE Meli_FacturasPropias ADD MeliSubidaAt DATETIME2 NULL, MeliSubidaError NVARCHAR(300) NULL;
 GO
+
+-- 30/12/2026: PDF de esas facturas mandado al comprador por los mensajes de la venta.
+-- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente.
+IF COL_LENGTH('Meli_FacturasPropias','MensajeEnviadoAt') IS NULL
+    ALTER TABLE Meli_FacturasPropias ADD MensajeEnviadoAt DATETIME2 NULL, MensajeError NVARCHAR(300) NULL;
+GO

@@ -5435,7 +5435,7 @@ public partial class ApiClient
 
     // 30/12/2026: cartel de factura y botón Facturar de Órdenes (ventas que MeLi no facturó).
     public record MeliFacturaEstadoDto(long MeliOrderId, string Estado, string? Numero, int? PropiaId, string? Aviso,
-        bool FaltaSubir = false, string? SubidaError = null);
+        bool FaltaSubir = false, string? SubidaError = null, DateTime? MensajeAt = null, string? MensajeError = null, bool PuedeMandar = false);
     public record MeliFacturaRenglon(string Descripcion, decimal Cantidad, decimal PrecioConIva);
     public class MeliFacturaBorradorDto
     {
@@ -5477,6 +5477,9 @@ public partial class ApiClient
 
     public async Task<MeliFacturaResultadoDto?> SubirMeliFacturaAsync(int id)
         => await PostAsync<MeliFacturaResultadoDto>($"/api/meli/orders/facturas/{id}/subir", new { });
+
+    public async Task<MeliFacturaResultadoDto?> MandarMeliFacturaAsync(int id)
+        => await PostAsync<MeliFacturaResultadoDto>($"/api/meli/orders/facturas/{id}/mensaje", new { });
 
     public async Task<MeliOrderSyncResult?> SyncMeliOrdersAsync(DateTime from, DateTime to)
     {

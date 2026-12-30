@@ -1578,12 +1578,35 @@
                 case "PROPIA":
                     <div>Facturada por nosotros</div>
                     <a href="@($"/api/meli/orders/facturas/{f.PropiaId}/pdf")" target="_blank" title="Ver el PDF">@f.Numero</a>
-                    @if (f.FaltaSubir)
+                    <div style="display:flex; flex-wrap:wrap; gap:0.3rem; margin-top:0.25rem;">
+                        <a class="btn btn-sm btn-secondary" style="white-space:nowrap;" href="@($"/api/meli/orders/facturas/{f.PropiaId}/pdf?bajar=true")" download="@($"Factura {f.Numero}.pdf")">Descargar</a>
+                        @if (f.PuedeMandar && confirmaMandarId != f.PropiaId)
+                        {
+                            <button class="btn btn-sm btn-primary" style="white-space:nowrap;" disabled="@(mandandoId is not null)" title="Le manda el PDF por los mensajes de la venta"
+                                    @onclick="() => confirmaMandarId = f.PropiaId">@(mandandoId == f.PropiaId ? "Mandando…" : "Mandar al comprador")</button>
+                        }
+                    </div>
+                    @if (f.PuedeMandar && confirmaMandarId == f.PropiaId)
+                    {
+                        <div style="margin-top:0.25rem;">¿Mandarle el PDF a <b>@grupo[0].BuyerNickname</b>?
+                            <button class="btn btn-sm btn-primary" @onclick="() => MandarFactura(f.PropiaId!.Value)">Sí, mandar</button>
+                            <button class="btn btn-sm btn-secondary" @onclick="() => confirmaMandarId = null">No</button>
+                        </div>
+                    }
+                    @if (f.MensajeAt is DateTime enviada)
+                    {
+                        <div style="color:#6b7280; font-size:0.74rem;">Enviada por mensaje · @enviada.AddHours(-3).ToString("dd/MM HH:mm")</div>
+                    }
+                    else if (f.MensajeError is not null)
+                    {
+                        <div style="color:#b45309; font-size:0.74rem;">No se mandó: @f.MensajeError</div>
+                    }
+                    @if (f.FaltaSubir && f.MensajeAt is null)
                     {
                         <div style="color:#b45309; font-size:0.74rem;">Falta subirla a MercadoLibre@(f.SubidaError is null ? "" : $": {f.SubidaError}")</div>
                         <button class="btn btn-sm btn-secondary" disabled="@(subiendoId is not null)" @onclick="() => SubirFactura(f.PropiaId!.Value)">@(subiendoId == f.PropiaId ? "Subiendo…" : "Subir")</button>
                     }
-                    else if (f.Aviso is null)
+                    else if (!f.FaltaSubir && f.Aviso is null)
                     {
                         <div style="color:#6b7280; font-size:0.74rem;">Subida a la venta</div>
                     }
@@ -1642,6 +1665,23 @@
         }
         catch (Exception) { ToastService.Error("No se pudo subir. Probá de nuevo en un rato."); }
         subiendoId = null;
+        await CargarFacturasAsync();
+    }
+
+    // Mandarle el PDF al comprador por los mensajes de la venta (pregunta antes: el mensaje no se puede deshacer).
+    private int? confirmaMandarId, mandandoId;
+    private async Task MandarFactura(int id)
+    {
+        if (mandandoId is not null) return;
+        mandandoId = id; confirmaMandarId = null;
+        try
+        {
+            var r = await Api.MandarMeliFacturaAsync(id);
+            if (r is { Ok: true }) ToastService.Success(r.Mensaje);
+            else ToastService.Error(r?.Mensaje ?? "No se pudo mandar");
+        }
+        catch (Exception) { ToastService.Error("No hubo respuesta. Mirá los mensajes de la venta antes de reintentar."); }
+        mandandoId = null;
         await CargarFacturasAsync();
     }
 
