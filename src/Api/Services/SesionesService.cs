@@ -182,7 +182,10 @@ public class SesionesService
         var s = await _db.UserSessions.FirstOrDefaultAsync(x => x.Jti == jti);
         var viva = s is not null && s.CerradaAt == null && s.ExpiraAt > DateTime.UtcNow;
 
-        if (viva && s is not null)
+        // Se guarda ANTES de anotar la actividad: así los pedidos que llegan mientras tanto no esperan.
+        _cache.Set(CacheKey(jti), viva, TimeSpan.FromSeconds(TtlVivaSeg));
+
+        if (viva && s is not null && MeTocaAnotar(jti))
         {
             // Pasamos por la base una vez por minuto como mucho: es el lugar barato para anotar
             // "sigue vivo" sin escribir en cada clic.
@@ -192,8 +195,24 @@ public class SesionesService
             catch (Exception ex) { _log.LogWarning(ex, "No se pudo anotar la actividad de la sesion {Jti}", jti); }
         }
 
-        _cache.Set(CacheKey(jti), viva, TimeSpan.FromSeconds(TtlVivaSeg));
         return viva;
+    }
+
+    private static readonly Dictionary<string, DateTime> Anotadas = new();
+
+    /// <summary>30/12/2026: al abrir una pantalla salen ~30 pedidos juntos y, con la memoria vencida, TODOS
+    /// escribían el mismo renglón y se esperaban en fila (hasta 8 segundos en producción). Ahora anota uno solo.
+    /// El control de si la sesión vale no cambia: cada pedido lo sigue mirando.</summary>
+    private static bool MeTocaAnotar(string jti)
+    {
+        var ahora = DateTime.UtcNow;
+        lock (Anotadas)
+        {
+            if (Anotadas.TryGetValue(jti, out var t) && (ahora - t).TotalSeconds < TtlVivaSeg - 10) return false;
+            if (Anotadas.Count > 1000) Anotadas.Clear();
+            Anotadas[jti] = ahora;
+            return true;
+        }
     }
 
     /// <summary>Saca el pase de la memoria para que el próximo pedido vuelva a mirar la base.</summary>
