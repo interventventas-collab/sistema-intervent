@@ -10,7 +10,8 @@ namespace Api.Services;
 public record MeliFacturaRenglon(string Descripcion, decimal Cantidad, decimal PrecioConIva);
 
 /// <summary>Estado: MELI | PROPIA | PROCESO | SIN | REVISAR.</summary>
-public record MeliFacturaEstadoDto(long MeliOrderId, string Estado, string? Numero, int? PropiaId, string? Aviso);
+public record MeliFacturaEstadoDto(long MeliOrderId, string Estado, string? Numero, int? PropiaId, string? Aviso,
+    bool FaltaSubir = false, string? SubidaError = null);
 
 public class MeliFacturaBorradorDto
 {
@@ -101,10 +102,11 @@ public class MeliFacturacionPropiaService
         => f != null && f.Status != "authorized" && f.Status != "pending_authorization" && f.SyncedAt >= ventaAr.AddHours(51);
 
     // ── Listado ─────────────────────────────────────────────────────────────
-    public async Task<List<MeliFacturaEstadoDto>> EstadosAsync(DateTime desde, DateTime hasta, CancellationToken ct)
+    public async Task<List<MeliFacturaEstadoDto>> EstadosAsync(DateTime desde, DateTime hasta, string? buscar, CancellationToken ct)
     {
+        var ids = string.IsNullOrWhiteSpace(buscar) ? null : await MeliOrderBusqueda.IdsAsync(_db, buscar, ct);
         var filas = await (from o in _db.MeliOrders.AsNoTracking()
-                           where o.DateCreated >= desde && o.DateCreated <= hasta
+                           where ids != null ? ids.Contains(o.MeliOrderId) : o.DateCreated >= desde && o.DateCreated <= hasta
                            join f in _db.MeliFacturas.AsNoTracking() on o.MeliOrderId equals f.MeliOrderId into fs
                            from f in fs.DefaultIfEmpty()
                            select new { o.MeliOrderId, o.PackId, o.Status, o.DateCreated, F = f }).ToListAsync(ct);
@@ -121,7 +123,8 @@ public class MeliFacturacionPropiaService
             {
                 var aviso = x.Status == "cancelled" ? "Venta cancelada: hay que hacer la nota de crédito"
                     : MeliLaFacturo(x.F) ? "Ojo: MercadoLibre también la facturó" : null;
-                res.Add(new(x.MeliOrderId, "PROPIA", Numero(p.CbteTipo, p.PtoVta, p.CbteNro), p.Id, aviso));
+                res.Add(new(x.MeliOrderId, "PROPIA", Numero(p.CbteTipo, p.PtoVta, p.CbteNro), p.Id, aviso,
+                    p.MeliSubidaAt is null && x.Status != "cancelled", p.MeliSubidaError));
                 continue;
             }
             if (x.Status != "paid") continue;
@@ -344,7 +347,7 @@ public class MeliFacturacionPropiaService
             fila.ImpNeto = res.ImpNeto; fila.ImpIva = res.ImpIVA; fila.ImpTotal = res.ImpTotal;
             await _db.SaveChangesAsync();
             await PasarAlLibroAsync();
-            return new(true, $"Factura {Numero(tipo, fila.PtoVta, fila.CbteNro)} emitida", fila.Id);
+            return new(true, $"Factura {Numero(tipo, fila.PtoVta, fila.CbteNro)} emitida. {(await SubirAMeliAsync(fila.Id)).Mensaje}", fila.Id);
         }
         if ((res.Error ?? "").StartsWith("WSFEv1:") || (res.Error ?? "").StartsWith("ARCA no devolvió"))
         {
@@ -397,7 +400,7 @@ public class MeliFacturacionPropiaService
         f.ImpNeto = hallada.ImpNeto ?? 0; f.ImpIva = hallada.ImpIVA ?? 0; f.ImpTotal = hallada.ImpTotal ?? f.ImpTotal;
         await _db.SaveChangesAsync();
         await PasarAlLibroAsync();
-        return new(true, $"La factura había salido: {Numero(f.CbteTipo, f.PtoVta, f.CbteNro)}", f.Id);
+        return new(true, $"La factura había salido: {Numero(f.CbteTipo, f.PtoVta, f.CbteNro)}. {(await SubirAMeliAsync(f.Id)).Mensaje}", f.Id);
     }
 
     private async Task PasarAlLibroAsync()
@@ -405,6 +408,82 @@ public class MeliFacturacionPropiaService
         // Si falla no importa: el robot de la contadora lo repite cada 4 horas.
         try { await _contadora.SincronizarSistemaAsync(); }
         catch (Exception ex) { _log.LogWarning(ex, "[FacturaMeli] no se pudo pasar al Libro IVA en el momento"); }
+    }
+
+    // ── Adjuntar a la venta en MercadoLibre ─────────────────────────────────
+    /// <summary>Adjunta el PDF a la venta (MeLi admite uno por paquete, hasta 1 MB). Si falla, la factura sigue
+    /// siendo válida: queda anotado el motivo y se reintenta con el botón. Nunca tira excepción.</summary>
+    public async Task<MeliFacturaResultadoDto> SubirAMeliAsync(int id)
+    {
+        var f = await _db.MeliFacturasPropias.FirstOrDefaultAsync(x => x.Id == id && x.Estado == "AUTORIZADA");
+        if (f is null) return new(false, "No encontré esa factura");
+        if (f.MeliSubidaAt is not null) return new(true, "Ya estaba subida a MercadoLibre", id);
+        if (_env.IsDevelopment()) return new(false, "Modo prueba: acá no se sube nada a MercadoLibre", id);
+        string? error;
+        try { error = await AdjuntarAsync(f); }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "[FacturaMeli] no se pudo adjuntar la factura {Id}", id);
+            error = "MercadoLibre no contestó";
+        }
+        f.MeliSubidaAt = error is null ? DateTime.UtcNow : null;
+        f.MeliSubidaError = error is null ? null : Cortar(error, 300);
+        try { await _db.SaveChangesAsync(); }
+        catch (Exception ex) { _log.LogWarning(ex, "[FacturaMeli] no se pudo anotar la subida de {Id}", id); }
+        return error is null ? new(true, "Quedó subida a la venta en MercadoLibre", id)
+            : new(false, $"Falta subirla a MercadoLibre: {error}", id);
+    }
+
+    /// <summary>Null si quedó adjunta; si no, el motivo.</summary>
+    private async Task<string?> AdjuntarAsync(MeliFacturaPropia f)
+    {
+        var pdf = await PdfAsync(f.Id);
+        if (pdf is null) return "no pude armar el PDF";
+        if (pdf.Value.Bytes.Length > 1_000_000) return "el PDF pesa más de 1 MB";
+        var acc = (await _cuentas.GetAllAccountEntitiesAsync()).FirstOrDefault(a => a.Id == f.MeliAccountId);
+        var token = acc is null ? null : await _cuentas.GetValidTokenAsync(acc);
+        if (token is null) return "la cuenta está desconectada";
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var http = _http.CreateClient();
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        // Primero se mira si ya tiene una: un intento cortado pudo haber llegado igual.
+        var pack = f.SaleKey;
+        var (code, body) = await LeerAsync(http, $"https://api.mercadolibre.com/packs/{pack}/fiscal_documents", cts.Token);
+        if (code == 400 && body.Contains("order_belong_pack"))
+        {
+            // La orden pertenece a un paquete que no teníamos anotado.
+            using var o = JsonDocument.Parse(await http.GetStringAsync($"https://api.mercadolibre.com/orders/{f.OrderIds.Split(',')[0]}", cts.Token));
+            if (!o.RootElement.TryGetProperty("pack_id", out var pk) || pk.ValueKind != JsonValueKind.Number) return "no encontré el número de venta";
+            pack = pk.GetInt64();
+            (code, body) = await LeerAsync(http, $"https://api.mercadolibre.com/packs/{pack}/fiscal_documents", cts.Token);
+        }
+        if (code == 200)
+        {
+            using var d = JsonDocument.Parse(body);
+            if (d.RootElement.TryGetProperty("fiscal_documents", out var l) && l.ValueKind == JsonValueKind.Array && l.GetArrayLength() > 0) return null;
+        }
+
+        using var form = new MultipartFormDataContent();
+        var archivo = new ByteArrayContent(pdf.Value.Bytes);
+        archivo.Headers.ContentType = new MediaTypeHeaderValue("application/pdf");
+        archivo.Headers.ContentDisposition = new ContentDispositionHeaderValue("form-data")
+            { Name = "\"fiscal_document\"", FileName = $"\"{pdf.Value.Nombre.Replace(' ', '-')}\"" };
+        form.Add(archivo);
+        // .NET pone el separador entre comillas y algunos servidores no lo entienden.
+        var sep = form.Headers.ContentType!.Parameters.First(x => x.Name == "boundary");
+        sep.Value = sep.Value!.Trim('"');
+        using var resp = await http.PostAsync($"https://api.mercadolibre.com/packs/{pack}/fiscal_documents", form, cts.Token);
+        if (resp.IsSuccessStatusCode) return null;
+        var detalle = await resp.Content.ReadAsStringAsync(cts.Token);
+        _log.LogWarning("[FacturaMeli] MeLi rechazó el adjunto de la venta {P}: {S} {B}", pack, (int)resp.StatusCode, detalle);
+        return $"la rechazó (código {(int)resp.StatusCode})";
+    }
+
+    private static async Task<(int Code, string Body)> LeerAsync(HttpClient http, string url, CancellationToken ct)
+    {
+        using var r = await http.GetAsync(url, ct);
+        return ((int)r.StatusCode, await r.Content.ReadAsStringAsync(ct));
     }
 
     // ── PDF ─────────────────────────────────────────────────────────────────

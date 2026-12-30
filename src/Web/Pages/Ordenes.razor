@@ -53,9 +53,24 @@
         </div>
     </div>
     <div class="card-body" style="padding: 0;">
+        <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; padding: 0.7rem 1.1rem; border-bottom: 1px solid #f0f0f0;">
+            <form @onsubmit="Buscar" @onsubmit:preventDefault="true" style="display: flex; gap: 0.5rem; flex: 0 1 460px;">
+                <input class="form-input" style="padding: 0.45rem 0.7rem;" placeholder="Buscar por usuario o número de venta" @bind="busquedaTexto" />
+                <button type="submit" class="btn btn-secondary" disabled="@isLoading">Buscar</button>
+            </form>
+            @if (busqueda is not null)
+            {
+                <span style="font-size: 0.85rem; color: #374151;">Resultados de "@busqueda" en todas las fechas</span>
+                <button type="button" class="btn btn-sm btn-secondary" @onclick="QuitarBusqueda">Volver al listado</button>
+            }
+        </div>
         @if (isLoading)
         {
             <p class="text-muted" style="padding: 1.5rem;">Cargando ordenes...</p>
+        }
+        else if (busqueda is not null && orders is not { Count: > 0 })
+        {
+            <p class="text-muted" style="padding: 1.5rem;">No encontré ninguna venta con "@busqueda". Probá con una parte del usuario o con el número completo.</p>
         }
         else if (orders is null || !orders.Any())
         {
@@ -1538,7 +1553,7 @@
 
     private async Task CargarFacturasAsync()
     {
-        var r = await Api.GetMeliFacturasEstadoAsync(dateFrom, dateTo.AddDays(1));
+        var r = await Api.GetMeliFacturasEstadoAsync(dateFrom, dateTo.AddDays(1), busqueda);
         facturasPermitidas = r is not null;
         facturas = r?.ToDictionary(x => x.MeliOrderId) ?? new();
         await InvokeAsync(StateHasChanged);
@@ -1563,6 +1578,15 @@
                 case "PROPIA":
                     <div>Facturada por nosotros</div>
                     <a href="@($"/api/meli/orders/facturas/{f.PropiaId}/pdf")" target="_blank" title="Ver el PDF">@f.Numero</a>
+                    @if (f.FaltaSubir)
+                    {
+                        <div style="color:#b45309; font-size:0.74rem;">Falta subirla a MercadoLibre@(f.SubidaError is null ? "" : $": {f.SubidaError}")</div>
+                        <button class="btn btn-sm btn-secondary" disabled="@(subiendoId is not null)" @onclick="() => SubirFactura(f.PropiaId!.Value)">@(subiendoId == f.PropiaId ? "Subiendo…" : "Subir")</button>
+                    }
+                    else if (f.Aviso is null)
+                    {
+                        <div style="color:#6b7280; font-size:0.74rem;">Subida a la venta</div>
+                    }
                     break;
                 case "PROCESO":
                     <div style="color:#6b7280;" title="Es reciente o todavía no se confirmó: MercadoLibre la puede facturar sola">En proceso</div>
@@ -1583,6 +1607,43 @@
             }
         </div>
     };
+
+    // Buscador: trae del servidor, en todas las fechas. Null = listado normal por fechas.
+    private string busquedaTexto = "";
+    private string? busqueda;
+
+    private async Task Buscar()
+    {
+        var q = busquedaTexto.Trim();
+        if (q == "") { if (busqueda is not null) await QuitarBusqueda(); return; }
+        if (q.TrimStart('#').Trim().Length < 3) { ToastService.Error("Escribí por lo menos 3 letras o números"); return; }
+        busqueda = q;
+        // Sin otros filtros puestos, para que la venta no quede escondida.
+        onlyMe1 = false; onlySinFacturar = false; ClearAllFilters();
+        await LoadOrders();
+    }
+
+    private async Task QuitarBusqueda()
+    {
+        busqueda = null; busquedaTexto = "";
+        await LoadOrders();
+    }
+
+    private int? subiendoId;
+    private async Task SubirFactura(int id)
+    {
+        if (subiendoId is not null) return;
+        subiendoId = id;
+        try
+        {
+            var r = await Api.SubirMeliFacturaAsync(id);
+            if (r is { Ok: true }) ToastService.Success(r.Mensaje);
+            else ToastService.Error(r?.Mensaje ?? "No se pudo subir");
+        }
+        catch (Exception) { ToastService.Error("No se pudo subir. Probá de nuevo en un rato."); }
+        subiendoId = null;
+        await CargarFacturasAsync();
+    }
 
     private async Task AbrirFactura(MeliOrderDto o)
     {
@@ -1666,7 +1727,7 @@
 
     private async Task CargarFinanzasAsync()
     {
-        var r = await Api.GetOrdenesFinanzasAsync(dateFrom, dateTo.AddDays(1));
+        var r = await Api.GetOrdenesFinanzasAsync(dateFrom, dateTo.AddDays(1), busqueda);
         if (r is null) { finanzasPermitidas = false; await InvokeAsync(StateHasChanged); return; }
         finanzasPermitidas = true;
         finanzas = r.GroupBy(x => x.MeliOrderId).ToDictionary(g => g.Key, g => g.First());
@@ -1900,7 +1961,7 @@
         await Task.Delay(6000);
         try
         {
-            var response = await Api.GetMeliOrdersAsync(dateFrom, dateTo.AddDays(1), null);
+            var response = await Api.GetMeliOrdersAsync(dateFrom, dateTo.AddDays(1), null, busqueda);
             if (response is not null)
             {
                 orders = response.Orders;
@@ -1987,7 +2048,7 @@
 
         try
         {
-            var response = await Api.GetMeliOrdersAsync(dateFrom, dateTo.AddDays(1), null);
+            var response = await Api.GetMeliOrdersAsync(dateFrom, dateTo.AddDays(1), null, busqueda);
             if (response is not null)
             {
                 orders = response.Orders;
@@ -2160,6 +2221,7 @@
     {
         showDateFilter = false;
         dateFilterActive = true;
+        busqueda = null; busquedaTexto = "";
         await LoadOrders();
     }
 
@@ -2169,6 +2231,7 @@
         dateTo = DateTime.Today;
         showDateFilter = false;
         dateFilterActive = false;
+        busqueda = null; busquedaTexto = "";
         await LoadOrders();
     }
 

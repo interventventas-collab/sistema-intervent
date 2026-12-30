@@ -108,13 +108,14 @@ public class MeliController : ControllerBase
     public async Task<IActionResult> GetOrders(
         [FromQuery] DateTime? from,
         [FromQuery] DateTime? to,
-        [FromQuery] int? accountId)
+        [FromQuery] int? accountId,
+        [FromQuery] string? buscar = null)
     {
         try
         {
             var dateFrom = from ?? DateTime.UtcNow.AddDays(-30);
             var dateTo = to ?? DateTime.UtcNow;
-            var result = await _orderService.GetOrdersAsync(dateFrom, dateTo, accountId);
+            var result = await _orderService.GetOrdersAsync(dateFrom, dateTo, accountId, buscar);
             return Ok(result);
         }
         catch (Exception ex)

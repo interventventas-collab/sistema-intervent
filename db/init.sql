@@ -10133,3 +10133,9 @@ BEGIN
     CREATE UNIQUE INDEX UX_MeliFacturasPropias_SaleKey ON Meli_FacturasPropias (SaleKey);
 END
 GO
+
+-- 30/12/2026: PDF de esas facturas adjuntado a la venta en MercadoLibre.
+-- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente.
+IF COL_LENGTH('Meli_FacturasPropias','MeliSubidaAt') IS NULL
+    ALTER TABLE Meli_FacturasPropias ADD MeliSubidaAt DATETIME2 NULL, MeliSubidaError NVARCHAR(300) NULL;
+GO
