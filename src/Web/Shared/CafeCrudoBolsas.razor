@@ -166,7 +166,8 @@ else
                 @{ var elab = crudos.Where(c => c.Elaborado).ToList(); }
                 <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><h2 class="cb-gt" style="flex:1;margin:0">Elaborado <small>@Bol(elab.Sum(c => c.Bolsas))</small></h2>
                     <button class="cb-btn" style="padding:9px 14px" @onclick="() => { cargaDe = null; cargaElab = true; hecho = null; }">+ Cargar elaborado</button></div>
-                @if (elab.Count == 0) { <div style="color:var(--gris);font-size:15px">Todavía no hay. Aparece cuando vuelve algo que mandaste, o cargalo con “+ Cargar elaborado”.</div> }
+                @if (elab.Count == 0) { <div style="color:var(--gris);font-size:15px">Todavía no hay. Aparece cuando terminan de tostar, cuando vuelve algo que mandaste, o cargalo con “+ Cargar elaborado”.</div> }
+                else { <div style="color:var(--gris);font-size:14px;margin:-4px 0 12px">El paso final va a ser “Mandar a tolvas”. Todavía no funciona, faltan las recetas: por ahora las tolvas se cargan como siempre.</div> }
                 <div class="tv-grid">@foreach (var g in elab.GroupBy(c => c.Nombre, StringComparer.OrdinalIgnoreCase)) { @TarjetaElab(g.ToList()) }</div>
             </div>
         }
@@ -180,7 +181,7 @@ else
 
 @if (termina is { } te)
 {
-    <CafeCrudoTermine @key="te.Id" T="te" OnCerrar="() => termina = null" OnGuardado="Termino" />
+    <CafeCrudoTermine @key="te.Id" T="te" Codigos="crudos!.Where(c => c.Elaborado).SelectMany(c => c.Lugares).Select(l => l.Codigo).Distinct().Take(4)" OnCerrar="() => termina = null" OnGuardado="Termino" />
 }
 
 @if (cargaElab && crudos is not null)
@@ -445,8 +446,8 @@ else
     /// <summary>"50 kg" y, si hay de más de un tostadero, de cuál.</summary>
     private string Peso(ApiClient.CafeCrudoDto c)
         => N(c.KgBolsa) + " kg" + (crudos!.Where(x => x.Elaborado && x.Bolsas > 0 && Igual(x.Nombre, c.Nombre)).Select(x => x.ProveedorId).Distinct().Count() > 1 ? " · " + (c.Proveedor ?? "sin tostadero") : "");
-    private IEnumerable<ApiClient.CafeHistMerma> Mermas(string cafe)
-        => hist?.Cafes.FirstOrDefault(c => Igual(c.Cafe, cafe))?.Mermas.Where(m => m.Tostadero != "Acá" && m.De > 0) ?? Enumerable.Empty<ApiClient.CafeHistMerma>();
+    private IEnumerable<ApiClient.CafeHistMerma> Mermas(string cafe, List<string?> de)
+        => hist?.Cafes.FirstOrDefault(c => Igual(c.Cafe, cafe))?.Mermas.Where(m => (m.Tostadero != Propia || de.Contains(Propia)) && m.De > 0) ?? Enumerable.Empty<ApiClient.CafeHistMerma>();
 
     private RenderFragment Maquina(string lugar, decimal bolsas, string? tono, RenderFragment cafes) => __builder =>
     {
@@ -504,7 +505,7 @@ else
         {
             Compra => elab ? "cargué " + b : ls[0].Bolsas < 0 ? b + " a elaborado" : "compré " + b,
             Tueste => (elab ? "usé " : "tosté ") + b,
-            "TERMINE" => $"{e.Quien} tostó {b}",
+            "TERMINE" => elab ? $"entró {b} de Frikaf" : $"{e.Quien} tostó {b}",
             Envio => $"mandé {b} a {e.Tostadero}",
             "VUELTA" => $"volvió {b} de {e.Tostadero}",
             _ => "corregido, quedaron " + N(ls[^1].Despues),
@@ -585,7 +586,7 @@ else
                 <div class="meta">@N(g.Sum(x => x.Bolsas * x.KgBolsa)) kg</div>
                 @if (g.Count > 1) { foreach (var x in g) { <div class="cb-dato">@N(x.Bolsas) de @N(x.KgBolsa) kg@(provs.Count > 1 ? " · " + (x.Proveedor ?? "sin tostadero") : "")</div> } }
                 @if (provs.Count < 2) { <div class="cb-dato" style="margin-top:6px;@(provs.Count == 0 ? "color:var(--gris)" : "")">@(provs.FirstOrDefault() ?? "sin tostadero")</div> }
-                @foreach (var m in Mermas(c.Nombre)) { <div class="cb-dato" style="color:var(--gris)">merma @m.Tostadero @N(Math.Round(m.Kg / m.De * 100, 1))%</div> }
+                @foreach (var m in Mermas(c.Nombre, provs)) { <div class="cb-dato" style="color:var(--gris)">merma @m.Tostadero @N(Math.Round(m.Kg / m.De * 100, 1))%</div> }
                 @if (racks.Count > 0) { <div class="cb-dato">📍 @foreach (var r in racks) { <b style="white-space:nowrap;margin-right:8px">@r</b><wbr /> }</div> }
                 @if (arc + com > 0) { <div class="cb-dato">@string.Join(" · ", new[] { arc > 0 ? $"📎 {arc}" : null, com > 0 ? $"💬 {com}" : null }.Where(x => x is not null))</div> }
             </button>
@@ -595,6 +596,7 @@ else
             <div class="cb-dos">
                 <button class="baja" disabled="@(bolsas <= 0)" @onclick="() => AbrirMover(Tueste, g.ToArray())" aria-label="@($"Usé {c.Nombre}")">− Usé</button>
                 <button @onclick="() => { cargaDe = c; cargaElab = true; hecho = null; }" aria-label="@($"Llegó {c.Nombre}")">+ Llegó</button>
+                <button disabled style="grid-column:1/-1" title="Todavía no funciona: faltan las recetas de cada mezcla">Mandar a tolvas</button>
             </div>
             }
             @Ultimos(c.Nombre, true)
@@ -634,7 +636,7 @@ else
     }
     private async Task TraerProvs()
     {
-        try { provs = await Api.GetCafeCrudoProveedoresAsync(provQ.Trim(), true) ?? new(); }
+        try { provs = (await Api.GetCafeCrudoProveedoresAsync(provQ.Trim(), true) ?? new()).Where(p => p.Nombre != Propia).ToList(); }   // Frikaf es "Nosotros"
         catch (Exception ex) { mError = ex.Message; }
     }
 

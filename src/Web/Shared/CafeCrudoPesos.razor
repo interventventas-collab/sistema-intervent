@@ -10,7 +10,7 @@
     .cp-3 b { display:block; font-size:22px; color:var(--cafe); }
 </style>
 <div class="cb-fila" style="display:block">
-    <div class="quien">¿Qué bolsas llegaron?<div>un renglón por cada peso distinto</div></div>
+    <div class="quien">@Titulo<div>un renglón por cada peso distinto</div></div>
     @foreach (var r in Renglones)
     {
         var rr = r;
@@ -51,6 +51,7 @@
     [Parameter] public IEnumerable<string> Codigos { get; set; } = Array.Empty<string>();
     /// <summary>Cambió algo: el padre vuelve a sacar la cuenta.</summary>
     [Parameter] public EventCallback OnCambio { get; set; }
+    [Parameter] public string Titulo { get; set; } = "¿Qué bolsas llegaron?";
     private bool distintos;
 
     private Task Avisar() => OnCambio.InvokeAsync();

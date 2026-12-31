@@ -2,7 +2,7 @@
 @inject HttpClient Http
 @using System.Net.Http.Json
 
-@* 31/12/2026: en la tablet del tostadero, marcar "Empecé a tostar" y "Terminé" (con los kilos que salieron). La oficina lo ve
+@* 31/12/2026: en la tablet del tostadero, marcar "Empecé a tostar" y "Terminé" (con las bolsas que salieron, que entran a Elaborado). La oficina lo ve
    en Stock de café → Crudo. Usa solo /api/cafe/crudo/tostadas, lo único del crudo que deja pasar TostaderoScopeMiddleware. *@
 <style>
     .tt-barra { background:#fff7ed; border-bottom:1px solid #fdba74; padding:8px 14px; display:flex; gap:10px 14px; align-items:center; flex-wrap:wrap; font-size:1rem; }
@@ -36,7 +36,7 @@
             var tt = t;
             <div class="tt-uno" @key="t.Id">
                 <div><b>@string.Join(" + ", t.Cafes.Select(c => c.Nombre))</b> · @Bol(t.Cafes.Sum(c => c.Bolsas))<div class="g">@t.Quien · @CafeCrudoBolsas.Desde(t.Fecha)</div></div>
-                <button class="tt-b f" @onclick="() => { termina = tt; kg = nota = string.Empty; error = null; }">Terminé</button>
+                <button class="tt-b f" @onclick="() => { termina = tt; salieron = new() { new() }; nota = string.Empty; error = null; }">Terminé</button>
             </div>
         }
     }
@@ -92,13 +92,25 @@
 @if (termina is { } te)
 {
     var puso = te.Cafes.Sum(c => c.Kg);
-    var k = CafeCrudoBolsas.Num(kg);
+    var k = CafeCrudoPesos.Kilos(salieron);
+    var mal = CafeCrudoPesos.Problema(salieron) ?? (k > puso ? $"Entraron {N(puso)} kg, no pueden salir {N(k)}." : null);
     <div class="tt-velo"><div class="tt-panel" role="dialog" aria-modal="true" aria-label="Terminé de tostar">
         <h2>Terminó @string.Join(" + ", te.Cafes.Select(c => c.Nombre))</h2>
         <div>Entraron @N(puso) kg de crudo</div>
-        <h3>¿Cuántos kilos tostados salieron?</h3>
-        <div class="tt-op" style="align-items:center"><input inputmode="decimal" aria-label="Kilos tostados que salieron" @bind="kg" @bind:event="oninput" />
-            <span style="min-width:110px">@(k is > 0 && k <= puso ? $"merma {N(Math.Round((puso - k.Value) / puso * 100, 1))}%" : "")</span></div>
+        <h3>¿Qué bolsas salieron?</h3>
+        @foreach (var r in salieron)
+        {
+            var rr = r;
+            <div class="tt-lin" style="flex-wrap:wrap" @key="r">
+                <input style="width:100px" inputmode="decimal" aria-label="Cuántas bolsas" value="@r.Cant" @oninput="e => rr.Cant = e.Value?.ToString() ?? string.Empty" />
+                <span>@(CafeCrudoBolsas.Num(r.Cant) == 1 ? "bolsa de" : "bolsas de")</span>
+                <input style="width:120px" inputmode="decimal" aria-label="Kilos de cada bolsa" value="@r.Kg" @oninput="e => rr.Kg = e.Value?.ToString() ?? string.Empty" />
+                <span>kg</span>
+                @if (salieron.Count > 1) { <button class="tt-b" aria-label="Quitar renglón" @onclick="() => salieron.Remove(rr)">✕</button> }
+            </div>
+        }
+        <button class="tt-b" @onclick="@(() => salieron.Add(new CafeCrudoPesos.Renglon { Cant = "1" }))">+ Otra bolsa con otro peso</button>
+        <div style="min-height:26px;margin-top:10px">@if (mal is not null) { <span style="color:#b91c1c" role="alert">@mal</span> } else if (k > 0) { <span>Son <b>@N(k) kg</b>, merma <b>@N(Math.Round((puso - k) / puso * 100, 1))%</b></span> }</div>
         <h3>Comentario <small style="font-weight:400">(si querés)</small></h3>
         <textarea rows="2" maxlength="500" aria-label="Comentario" placeholder="Cómo salió, qué tueste…" @bind="nota"></textarea>
         @if (error is not null) { <div class="tt-err" role="alert">@error</div> }
@@ -106,7 +118,7 @@
             <button class="tt-b" style="margin-right:auto" disabled="@guardando" @onclick="Anular">No lo tosté, anular</button>
             <button class="tt-b" disabled="@guardando" @onclick="() => termina = null">Cancelar</button>
             <button class="tt-b" disabled="@guardando" @onclick="() => Terminar(true)">No lo pesé</button>
-            <button class="tt-b f" disabled="@(guardando || string.IsNullOrWhiteSpace(kg))" @onclick="() => Terminar(false)">@(guardando ? "Guardando…" : "Terminé")</button>
+            <button class="tt-b f" disabled="@(guardando || mal is not null || CafeCrudoPesos.Lineas(salieron) is null)" @onclick="() => Terminar(false)">@(guardando ? "Guardando…" : "Terminé")</button>
         </div>
     </div></div>
 }
@@ -121,7 +133,8 @@
     private ApiClient.CafeTostadaDto? termina;
     private (int Id, string Texto)? ultima;    // la recién terminada, por si se equivocó
     private bool abierto, guardando;
-    private string quien = "", kg = "", nota = "";
+    private List<CafeCrudoPesos.Renglon> salieron = new() { new() };
+    private string quien = "", nota = "";
     private string? error;
     private System.Threading.Timer? reloj;
 
@@ -180,10 +193,11 @@
     {
         var t = termina!;
         var puso = t.Cafes.Sum(c => c.Kg);
-        var k = sinPesar ? null : CafeCrudoBolsas.Num(kg);
-        if (!sinPesar && (k is not > 0 || k > puso)) { error = $"Poné los kilos que salieron, hasta {N(puso)}."; return; }
-        if (!await Mandar($"{Url}/{t.Id}/termine", new { kg = k, comentario = nota })) return;
-        ultima = (t.Id, $"Listo {string.Join(" + ", t.Cafes.Select(c => c.Nombre))}" + (k is null ? "." : $": {N(k.Value)} kg, merma {N(Math.Round((puso - k.Value) / puso * 100, 1))}%."));
+        var ls = sinPesar ? null : CafeCrudoPesos.Lineas(salieron);
+        if (!sinPesar && ls is null) return;
+        var k = ls?.Sum(l => l.Bolsas * l.KgBolsa);
+        if (!await Mandar($"{Url}/{t.Id}/termine", new { lineas = ls, comentario = nota })) return;
+        ultima = (t.Id, $"Listo {string.Join(" + ", t.Cafes.Select(c => c.Nombre))}" + (k is null ? ", sin pesar: no sumó a Elaborado." : $": {N(k.Value)} kg a Elaborado, merma {N(Math.Round((puso - k.Value) / puso * 100, 1))}%."));
         termina = null;
         await Traer();
     }
