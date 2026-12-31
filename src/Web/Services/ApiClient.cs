@@ -4304,6 +4304,28 @@ public partial class ApiClient
         return await GetAsync<StockIdealPendientesResultDto>(url);
     }
 
+    // 2026-12-31: 📮 Posventa MeLi (mensajes sin responder, reclamos y devoluciones; solo avisa).
+    public record PosventaFilaDto(int Id, string Tipo, string Cuenta, string Texto, string? Situacion, bool NosToca, string? Responsable,
+        DateTime Desde, DateTime? VenceAt, string? Producto, string? Foto, string? Comprador, string? VentaDia, string? Url);
+    public record PosventaCuentaDto(string Nombre, DateTime? LeidaAt, string? Error);
+    public record PosventaDto(List<PosventaFilaDto> Filas, List<PosventaCuentaDto> Cuentas);
+
+    public Task<PosventaDto?> GetPosventaAsync() => GetAsync<PosventaDto>("/api/meli/posventa");
+
+    public async Task<PosventaDto?> ActualizarPosventaAsync()
+    {
+        await SetAuthHeaderAsync();
+        var resp = await _http.PostAsync("/api/meli/posventa/actualizar", null);
+        await ThrowIfErrorAsync(resp);
+        return await resp.Content.ReadFromJsonAsync<PosventaDto>();
+    }
+
+    public async Task DescartarPosventaAsync(int id, bool descartar)
+    {
+        await SetAuthHeaderAsync();
+        await ThrowIfErrorAsync(await _http.PostAsJsonAsync($"/api/meli/posventa/{id}/descartar", new { descartar }));
+    }
+
     // 2026-12-02: ↩ Vuelven al depósito (devoluciones de MeLi). Los POST tiran HttpRequestException
     // con el { error } que manda la API (ThrowIfErrorAsync), así la pantalla lo muestra en el aviso.
     public Task<DevolucionesResumenDto?> GetDevolucionesResumenAsync()

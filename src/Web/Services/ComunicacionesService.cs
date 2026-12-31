@@ -10,6 +10,7 @@ namespace Web.Services;
 ///   WhatsApp  = chats de la línea FIJO TRANSRADIO cuyo último mensaje es del cliente (no los #gasto),
 ///               igual que la pastilla "WhatsApp Fijo".
 ///   Preguntas = preguntas de MeLi sin responder (las 2 cuentas).
+///   Posventa  = mensajes de compradores sin responder y reclamos donde nos toca a nosotros.
 ///   Correos   = correos importantes sin leer.
 ///   Chat      = mensajes del chat del equipo sin leer.
 ///   WhatsApp Web (QR) no suma: muestra si está conectado.
@@ -34,13 +35,17 @@ public class ComunicacionesService : IDisposable
     /// <summary>Primer chat sin responder del Fijo (para abrirlo directo).</summary>
     public string? WhatsAppPrimero { get; private set; }
     public int Preguntas { get; private set; }
+    /// <summary>2026-12-31: 📮 Posventa MeLi. null = todavía no se sabe.</summary>
+    public ApiClient.PosventaDto? PosventaDatos { get; private set; }
+    /// <summary>Lo que hay que responder nosotros (mensajes + reclamos donde nos toca). Lo demás se ve pero no suma.</summary>
+    public int Posventa => PosventaDatos?.Filas.Count(f => f.NosToca) ?? 0;
     public int Correos { get; private set; }
     public int Chat { get; private set; }
     /// <summary>null = todavía no se sabe.</summary>
     public bool? WhatsAppWebConectado { get; private set; }
     public bool Cargado { get; private set; }
 
-    public int Total => WhatsApp + Preguntas + Correos + Chat;
+    public int Total => WhatsApp + Preguntas + Posventa + Correos + Chat;
 
     public event Action? OnChange;
 
@@ -71,14 +76,16 @@ public class ComunicacionesService : IDisposable
                 WhatsAppPrimero = sin.FirstOrDefault()?.Numero;
             });
             var tPre = Seguro(async () => Preguntas = (await _api.GetMeliQuestionsAsync("UNANSWERED"))?.Count ?? 0);
+            var tPos = Seguro(async () => PosventaDatos = await _api.GetPosventaAsync() ?? PosventaDatos);
             var tCor = Seguro(async () => Correos = (await _api.GetCorreosImportantesAsync()).Count);
             var tChat = Seguro(async () => Chat = (await _api.GetChatNoLeidosAsync())?.Total ?? 0);
             var tWeb = Seguro(async () => WhatsAppWebConectado = (await _api.GetWhatsAppStatusAsync())?.Linked);
-            await Task.WhenAll(tWa, tPre, tCor, tChat, tWeb);
+            await Task.WhenAll(tWa, tPre, tPos, tCor, tChat, tWeb);
             Cargado = true;
             // Los números en rojo de los botones de la tarjeta 📨 Comunicaciones (Inicio y menú).
             Numero("/whatsapp", WhatsApp);
             Numero("/meli/preguntas", Preguntas);
+            Numero("/meli/posventa", Posventa);
             Numero("/mis-alertas?tipo=EMAIL_REMITENTE", Correos);
             Numero("/chat", Chat);
         }
