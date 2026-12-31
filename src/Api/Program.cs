@@ -312,6 +312,7 @@ builder.Services.AddHostedService<TiendaWebBackgroundService>();
 // 2026-07-08: trae los envios ME1 (manuales) solos cada 1 hora, ultimos 30 dias.
 builder.Services.AddHostedService<Me1AutoSyncBackgroundService>();
 builder.Services.AddHostedService<MeliDevolucionesBackgroundService>();   // 2026-12-02: junta devoluciones MeLi y las actualiza cada 30 min
+builder.Services.AddHostedService<MeliPosventaBackgroundService>();   // 2026-12-31: mensajes sin responder y reclamos MeLi, cada 3 min
 builder.Services.AddHostedService<Me1AvisosBackgroundService>();   // 2026-11-18: En camino / Salió a distribución automáticos (ME1)
 // 2026-09-03: arma solo el mapa de MAÑANA con los envios que MeLi promete para mañana.
 // ARRANCA APAGADO: mira la clave 'mapeo.autoarmar.activo' en AppSettings cada vuelta.
@@ -430,6 +431,7 @@ builder.Services.AddScoped<MeliQuestionService>();
 builder.Services.AddScoped<MeliShipmentService>();
 builder.Services.AddScoped<DevolucionProveedorService>();   // 2026-12-30: Stock → Devolver a Colombraro
 builder.Services.AddScoped<MeliDevolucionesService>();   // 2026-12-02: Stock → Vuelven al depósito
+builder.Services.AddScoped<MeliPosventaService>();   // 2026-12-31: Posventa MeLi
 builder.Services.AddScoped<Me1AvisosService>();   // 2026-11-18: avisos de estado ME1 a MeLi
 builder.Services.AddScoped<MeliClientesService>();
 builder.Services.AddSingleton<FacturaQrService>();
