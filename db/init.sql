@@ -10209,3 +10209,9 @@ FROM Cafe_CrudoMovimientos m JOIN Cafe_CrudoMovimientos x ON x.Grupo = m.Grupo A
 WHERE m.Tipo = 'COMPRA' AND m.Merma IS NULL
   AND (SELECT COUNT(*) FROM Cafe_CrudoMovimientos y WHERE y.Grupo = m.Grupo AND y.Tipo = 'COMPRA') = 1;
 GO
+
+-- 31/12/2026: "Devolver a Colombraro": cada carga por separado ("5+3") para señalar repetidos.
+-- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente.
+IF COL_LENGTH('Devoluciones_ProveedorItems','Cargas') IS NULL
+    ALTER TABLE Devoluciones_ProveedorItems ADD Cargas NVARCHAR(400) NULL, UltimaCargaAt DATETIME2 NULL;
+GO

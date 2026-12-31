@@ -39,4 +39,7 @@ public class DevolucionProveedorItem
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     [MaxLength(120)] public string? CreatedBy { get; set; }
     public DateTime? UpdatedAt { get; set; }
+    /// <summary>Las cargas que se fueron sumando ("5+3"), para señalar los repetidos. Null = una sola, o ya se corrigió.</summary>
+    [MaxLength(400)] public string? Cargas { get; set; }
+    public DateTime? UltimaCargaAt { get; set; }
 }

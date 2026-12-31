@@ -37,15 +37,19 @@ public class DevolucionProveedorService
 
     public record Pieza(int P, int N);
     public record ItemDto(int Id, int? ProductoId, int? ComboId, string Codigo, string Nombre, string? Variante,
-        int Cantidad, int Descontado, bool ConProducto, int? StockAhora, bool StockInfinito);
+        int Cantidad, int Descontado, bool ConProducto, int? StockAhora, bool StockInfinito, List<int> Cargas, DateTime Ultima);
+    /// <summary>Qué pasó con lo recién cargado: Tenias = lo que ya había de ese código y color.</summary>
+    public record AgregadoDto(int Cantidad, int Descontado, int Tenias);
     public record DevolucionDto(int Id, string Estado, DateTime? CreatedAt, DateTime? CerradaAt, string? CerradaPor,
-        DateTime? NotaCreditoAt, int Unidades, int Codigos, List<ItemDto> Items);
+        DateTime? NotaCreditoAt, int Unidades, int Codigos, List<ItemDto> Items, AgregadoDto? Agregado = null);
     public record FilaDto(int Id, DateTime? CerradaAt, int Unidades, int Codigos, DateTime? NotaCreditoAt);
     public record ResumenDto(int Unidades, int FaltaNotaCredito);
     public record VarianteDto(int? ProductoId, int? ComboId, string Sku, string Nombre, string Color, int Stock, bool Infinito, bool Armado);
     public record GrupoDto(string Codigo, string Nombre, List<VarianteDto> Variantes);
-    public record AgregarReq(int? ProductoId, int? ComboId, string? Codigo, string? Nombre, string? Variante, int Cantidad, int Descontar);
-    public record CambiarReq(string? Codigo, int Cantidad, int Descontar);
+    // Bajar = que descuente lo que haya (hasta la cantidad): se calcula acá, con el stock de ese instante.
+    // Descontar (número justo) queda para las pantallas abiertas desde antes del 31/12.
+    public record AgregarReq(int? ProductoId, int? ComboId, string? Codigo, string? Nombre, string? Variante, int Cantidad, int Descontar, bool? Bajar = null);
+    public record CambiarReq(string? Codigo, int Cantidad, int Descontar, bool? Bajar = null);
 
     // ───────────────────────── leer ─────────────────────────
 
@@ -80,7 +84,8 @@ public class DevolucionProveedorService
             return new ItemDto(i.Id, i.ProductoId, i.ComboId, i.Codigo, i.Nombre ?? "", i.Variante, i.Cantidad, i.Descontado,
                 pz.Count > 0,
                 pz.Count == 0 ? null : pz.Min(p => Math.Max(0, stock[p.P].StockUnidades) / p.N),
-                pz.Count > 0 && pz.All(p => stock[p.P].StockInfinito));
+                pz.Count > 0 && pz.All(p => stock[p.P].StockInfinito),
+                LasCargas(i), i.UltimaCargaAt ?? i.CreatedAt);
         }).ToList();
         return new(d.Id, d.Estado, d.CreatedAt, d.CerradaAt, d.CerradaPor, d.NotaCreditoAt,
             filas.Sum(f => f.Cantidad), filas.Select(f => f.Codigo).Distinct().Count(), filas);
@@ -243,7 +248,7 @@ public class DevolucionProveedorService
 
     // ───────────────────────── cargar, corregir, borrar ─────────────────────────
 
-    public async Task AgregarAsync(AgregarReq r, string quien, CancellationToken ct)
+    public async Task<AgregadoDto> AgregarAsync(AgregarReq r, string quien, CancellationToken ct)
     {
         var codigo = ValidarCodigo(r.Codigo);
         ValidarCantidad(r.Cantidad, r.Descontar);
@@ -266,14 +271,19 @@ public class DevolucionProveedorService
             nombre = c.Nombre;
             piezas = c.Items.GroupBy(i => i.ProductoId).Select(g => new Pieza(g.Key, g.Sum(i => Math.Max(1, i.Cantidad)))).ToList();
         }
-        else if (r.Descontar > 0) throw new AvisoException("Ese código no está en el sistema: solo se puede anotar.");
+        else if (r.Descontar > 0 && r.Bajar is null) throw new AvisoException("Ese código no está en el sistema: solo se puede anotar.");
 
         var devId = await AbiertaOCrearAsync(quien, ct);
+        AgregadoDto hecho = new(r.Cantidad, 0, 0);
         await EnTurnoAsync(devId, piezas, async (d, prods) =>
         {
-            // El mismo producto cargado dos veces suma en su renglón.
-            var item = await _db.DevolucionesProveedorItems.FirstOrDefaultAsync(i => i.DevolucionId == devId && i.Codigo == codigo
-                && i.ProductoId == r.ProductoId && i.ComboId == r.ComboId, ct);
+            var desc = r.Bajar switch { null => r.Descontar, true => Math.Min(r.Cantidad, Disponible(prods, piezas)), false => 0 };
+            var iguales = _db.DevolucionesProveedorItems.Where(i => i.DevolucionId == devId && i.Codigo == codigo
+                && i.ProductoId == r.ProductoId && i.ComboId == r.ComboId);
+            hecho = new(r.Cantidad, desc, await iguales.SumAsync(i => (int?)i.Cantidad, ct) ?? 0);
+            // El mismo producto cargado dos veces suma en su renglón; lo que baja del stock y lo solo anotado van aparte.
+            var item = await (desc > 0 ? iguales.Where(i => i.Descontado > 0) : iguales.Where(i => i.Descontado == 0))
+                .OrderBy(i => i.Id).FirstOrDefaultAsync(ct);
             if (item != null) await _db.Entry(item).ReloadAsync(ct);
             var json = piezas.Count == 0 ? null : JsonSerializer.Serialize(piezas);
             // Si cambió el armado desde la primera carga, va en renglón aparte: así cada uno devuelve lo suyo.
@@ -287,12 +297,19 @@ public class DevolucionProveedorService
                 };
                 _db.DevolucionesProveedorItems.Add(item);
             }
-            else item.UpdatedAt = DateTime.UtcNow;
-            ValidarCantidad(item.Cantidad + r.Cantidad, item.Descontado + r.Descontar);
+            else
+            {
+                item.UpdatedAt = DateTime.UtcNow;
+                var cargas = $"{item.Cargas ?? item.Cantidad.ToString()}+{r.Cantidad}";
+                item.Cargas = cargas.Length <= 400 ? cargas : $"{item.Cantidad}+{r.Cantidad}";
+            }
+            item.UltimaCargaAt = DateTime.UtcNow;
+            ValidarCantidad(item.Cantidad + r.Cantidad, item.Descontado + desc);
             item.Cantidad += r.Cantidad;
-            item.Descontado += r.Descontar;
-            await MoverStockAsync(prods, piezas, r.Descontar, d.Id, codigo, quien, ct);
+            item.Descontado += desc;
+            await MoverStockAsync(prods, piezas, desc, d.Id, codigo, quien, ct);
         }, ct);
+        return hecho;
     }
 
     public Task CambiarAsync(int itemId, CambiarReq r, string quien, CancellationToken ct)
@@ -302,10 +319,12 @@ public class DevolucionProveedorService
         return SobreItemAsync(itemId, async (d, item, prods, piezas) =>
         {
             if (piezas.Count == 0 && r.Descontar > 0) throw new AvisoException("Ese código no está en el sistema: solo se puede anotar.");
-            var mas = r.Descontar - item.Descontado;
+            var desc = r.Bajar switch { null => r.Descontar, true => (int)Math.Min(r.Cantidad, (long)Disponible(prods, piezas) + item.Descontado), false => 0 };
+            var mas = desc - item.Descontado;
+            if (r.Cantidad != item.Cantidad) item.Cargas = null;   // ya lo revisaron: deja de figurar como repetido
             item.Codigo = codigo;
             item.Cantidad = r.Cantidad;
-            item.Descontado = r.Descontar;
+            item.Descontado = desc;
             item.UpdatedAt = DateTime.UtcNow;
             await MoverStockAsync(prods, piezas, mas, d.Id, codigo, quien, ct);
         }, ct);
@@ -389,6 +408,14 @@ public class DevolucionProveedorService
         }, ct);
         AvisarMeli(prods.Where(p => p.StockUnidades != antes[p.Id]).Select(p => p.Id).ToList());
     }
+
+    /// <summary>Cuántas unidades se pueden sacar ahora (en los armados manda la pieza que menos hay).</summary>
+    private static int Disponible(Dictionary<int, CafeProducto> prods, List<Pieza> piezas)
+        => piezas.Count == 0 || piezas.Any(z => !prods.ContainsKey(z.P)) ? 0
+            : piezas.Min(z => prods[z.P].StockInfinito ? int.MaxValue : Math.Max(0, prods[z.P].StockUnidades) / z.N);
+
+    private static List<int> LasCargas(DevolucionProveedorItem i)
+        => string.IsNullOrEmpty(i.Cargas) ? new() { i.Cantidad } : i.Cargas.Split('+').Select(int.Parse).ToList();
 
     /// <summary>sacar &gt; 0 descuenta, &lt; 0 devuelve al stock.</summary>
     private async Task MoverStockAsync(Dictionary<int, CafeProducto> prods, List<Pieza> piezas, int sacar, int devId, string codigo, string quien, CancellationToken ct)
