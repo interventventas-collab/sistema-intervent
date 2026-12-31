@@ -77,6 +77,7 @@
                         {
                             <div class="g">@(cafe is null || l.Elaborado != prin[0].Elaborado ? l.Cafe + (l.Elaborado ? " elaborado" : " crudo") + ": " : "")@Texto(e, l)</div>
                         }
+                        @if (e.Tipo == "TERMINE" && ls.All(l => !l.Elaborado) && e.Lineas.FirstOrDefault(l => l.Elaborado) is { } mz) { <div class="g">pasó a Elaborado en la mezcla @mz.Cafe</div> }
                         @if (e.Tipo == "TERMINE" && e.Enviado is { } emp) { <div class="g">Empezó el @emp.AddHours(-3).ToString("dd/MM HH:mm"), tardó @Rato(emp, e.Fecha)</div> }
                         else if (e.Enviado is { } env) { <div class="g">Se había mandado el @env.AddHours(-3).ToString("dd/MM"), tardó @Dias(env, e.Fecha)</div> }
                         @if (e.Quien is not null) { <div class="g">Tostó @e.Quien</div> }
@@ -140,6 +141,8 @@
     private static string Texto(ApiClient.CafeHistEvento e, ApiClient.CafeHistLinea l)
     {
         if (e.Tipo == "MUDANZA") return l.Detalle ?? "";
+        if (e.Tipo == "TERMINE" && l.Elaborado)
+            return $"pasó a Elaborado: {CafeCrudoBolsas.Bol(l.Bolsas)} de {N(l.KgBolsa)} kg · había {N(l.Antes)}, quedaron {N(l.Despues)}" + (string.IsNullOrWhiteSpace(l.Detalle) ? "" : " · " + l.Detalle);
         if (e.Tipo == "TERMINE") return $"{CafeCrudoBolsas.Bol(l.Bolsas)}, entraron {K(l.Bolsas * l.KgBolsa)}" + (l.Merma is null ? "" : $" y salieron {K(l.Kg)}");
         // "a CARTUJANO" / "de CARTUJANO" ya está en el título
         var det = l.Detalle;

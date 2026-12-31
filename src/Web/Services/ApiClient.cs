@@ -9394,7 +9394,7 @@ public partial class ApiClient
     public async Task<Guid?> TostarCafeCrudoAsync(string quien, List<CafeCrudoItem> items)
         => (await PostAsync<CafeCrudoGrupo>("/api/cafe/crudo/tostadas", new { quien, items }))?.Grupo;
     /// <summary>kg null = no lo pesaron.</summary>
-    public async Task<bool> TerminarCafeTostadaAsync(int id, decimal? kg, string? comentario) => await PostAsync<object>($"/api/cafe/crudo/tostadas/{id}/termine", new { kg, comentario }) is not null;
+    public async Task<bool> TerminarCafeTostadaAsync(int id, List<CafeCrudoLinea>? lineas, string? comentario) => await PostAsync<object>($"/api/cafe/crudo/tostadas/{id}/termine", new { lineas, comentario }) is not null;
     public async Task<bool> OrdenarCafeCrudoAsync(List<int> ids) => await PostAsync<object>("/api/cafe/crudo/orden", new { ids }) is not null;
 
     public record CafeCrudoLinea(decimal Bolsas, decimal KgBolsa, string? Estante);

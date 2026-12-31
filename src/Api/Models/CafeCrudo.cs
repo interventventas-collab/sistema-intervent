@@ -38,7 +38,8 @@ public class CafeCrudoMovimiento
 {
     public int Id { get; set; }
     public int CrudoId { get; set; }
-    /// <summary>COMPRA | TUESTE | CORRECCION | DESHECHO | MUDANZA (cambio de estante) | ENVIO (crudo que sale a elaborar) | VUELTA (entra como elaborado)</summary>
+    /// <summary>COMPRA | TUESTE | CORRECCION | DESHECHO | MUDANZA (cambio de estante) | ENVIO (crudo que sale a elaborar) | VUELTA (entra como elaborado)
+    /// | TOSTADO (lo que salió de la tostadora propia y entra como elaborado; mismo Grupo que su TUESTE)</summary>
     [Required, MaxLength(12)] public string Tipo { get; set; } = "";
     [Column(TypeName = "decimal(9,2)")] public decimal Antes { get; set; }
     [Column(TypeName = "decimal(9,2)")] public decimal Despues { get; set; }
