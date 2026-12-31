@@ -50,7 +50,15 @@
     .cb-horno h3 small { font-size:14px; font-weight:500; color:var(--gris); margin-left:6px; }
     .cb-env { display:flex; align-items:center; gap:12px; padding:10px 16px; font-size:16px; border-top:1px solid var(--linea); }
     .cb-env .d { color:var(--gris); font-size:14px; }
-    .cb-hoy { font-size:13px; font-weight:700; color:#a33d12; line-height:1.4; margin-top:6px; text-align:center; }
+    .cb-mini { position:relative; border:0; background:none; padding:0; margin-top:6px; color:#a33d12; font:inherit; font-size:13px; font-weight:700; cursor:default; }
+    .cb-mini .ry { width:112px; height:82px; margin:0 auto; background:none; }
+    .cb-mini-q { position:absolute; left:50%; bottom:calc(100% - 4px); transform:translateX(-50%); width:max-content; max-width:250px; padding:10px 14px; border-radius:12px; background:var(--cafe); color:#fff; font-size:13.5px; font-weight:500; line-height:1.45; text-align:left; box-shadow:0 8px 24px rgba(0,0,0,.28); visibility:hidden; opacity:0; transition:opacity .15s; z-index:30; }
+    .cb-mini:hover .cb-mini-q, .cb-mini:focus .cb-mini-q { visibility:visible; opacity:1; }
+    .cb-mini-q > span { display:block; } .cb-mini-q > span + span { margin-top:8px; padding-top:8px; border-top:1px solid rgba(255,255,255,.25); }
+    .cb-nota { width:100%; box-sizing:border-box; padding:10px 12px; font:inherit; font-size:15px; border:1px solid var(--linea); border-radius:12px; background:#fff; color:var(--cafe); resize:vertical; }
+    .cb-card[draggable=true] { cursor:grab; border-style:dashed; border-color:var(--cafe); }
+    .cb-card[draggable=true] > :not(.cb-dos) { pointer-events:none; }
+    .cb-card.va { opacity:.4; }
     .cb-ult { width:100%; margin-top:10px; padding-top:8px; border-top:1px solid var(--linea); font-size:12.5px; line-height:1.5; color:var(--gris); }
     .cb-env > div:first-child { flex:1; min-width:0; }
     .cb-panel.env { position:relative; width:min(1140px, 96vw); min-height:340px; padding-left:412px; }
@@ -93,6 +101,7 @@
     }
     <span class="der" style="display:flex;gap:8px;">
         <button class="tv-chip" disabled="@(crudos is null)" @onclick="() => AbrirTostar()">Tostar →</button>
+        <button class="tv-chip @(ordenando ? "on" : "")" disabled="@(crudos is null)" @onclick="() => { ordenando = !ordenando; arrastra = null; }">@(ordenando ? "Listo, así queda" : "Ordenar bolsas")</button>
         <button class="tv-chip" @onclick="() => AbrirHistorial()">Historial</button>
         <button class="tv-chip" @onclick="Nuevo">+ Nueva variedad</button>
     </span>
@@ -385,22 +394,26 @@ else
     private RenderFragment Tarjeta(ApiClient.CafeCrudoDto c) => __builder =>
     {
             var cc = c;
-            <div @key="c.Id" class="tv-card cb-card @(c.Bolsas <= 0 ? "vacia" : c.Bolsas <= 2 ? "baja" : "")">
+            <div @key="c.Id" class="tv-card cb-card @(arrastra == c.Id ? "va" : "") @(c.Bolsas <= 0 ? "vacia" : c.Bolsas <= 2 ? "baja" : "")"
+                 draggable="@(ordenando ? "true" : "false")" @ondragstart="() => arrastra = cc.Id" @ondragend="() => arrastra = null" ondragover="@(ordenando ? "event.preventDefault()" : null)" @ondrop="() => Soltar(cc.Id)">
                 <button class="cb-edit" @onclick="() => Editar(cc)" aria-label="@($"Editar {c.Nombre}{(c.Elaborado ? " elaborado" : "")}")">editar</button>
                 <button class="cb-abre" @onclick="() => fichaId = cc.Id" aria-label="@($"Ver ficha de {c.Nombre}{(c.Elaborado ? " elaborado" : "")}")">
                     @Bolsa(c.Nombre, c.KgBolsa, c.Bolsas <= 0, c.Tono, c.Elaborado)
                     <div class="kg">@N(c.Bolsas) <small>@(c.Bolsas == 1 ? "bolsa" : "bolsas")</small></div>
                     <div class="meta">@N(c.Bolsas * c.KgBolsa) kg</div>
                     <div class="cb-dato" style="margin-top:6px;@(c.Proveedor is null ? "color:var(--gris)" : "")">@(c.Proveedor ?? "sin proveedor")</div>
-                    @Ahora(c.Nombre)
                     @if (c.Lugares.Count > 0) { <div class="cb-dato">📍 @foreach (var r in c.Lugares.Select(l => RackDe(l.Codigo)).Distinct()) { <b style="white-space:nowrap;margin-right:8px">@r</b><wbr /> }</div> }
                     @if (c.Archivos + c.Comentarios > 0) { <div class="cb-dato">@string.Join(" · ", new[] { c.Archivos > 0 ? $"📎 {c.Archivos}" : null, c.Comentarios > 0 ? $"💬 {c.Comentarios}" : null }.Where(x => x is not null))</div> }
                 </button>
+                @Ahora(c.Nombre)
                 <span style="flex:1"></span>
+                @if (ordenando) { @Flechas(c) }
+                else {
                 <div class="cb-dos">
                     <button class="baja" disabled="@(c.Bolsas <= 0)" @onclick="() => AbrirTostar(cc)" aria-label="@($"Tostar {c.Nombre}")">Tostar</button>
                     <button @onclick="() => AbrirMover(Compra, cc)" aria-label="@($"Compré {c.Nombre}")">+ Compré</button>
                 </div>
+                }
                 @Ultimos(c.Nombre, false)
             </div>
     };
@@ -448,21 +461,37 @@ else
     /// <summary>Lo que este café tiene en alguna tostadora en este momento.</summary>
     private RenderFragment Ahora(string cafe) => __builder =>
     {
-        var aca = tostadas.SelectMany(t => t.Cafes).Where(c => Igual(c.Nombre, cafe)).Sum(c => c.Bolsas);
-        @if (aca > 0) { <div class="cb-hoy">🔥 @Bol(aca) tostándose acá</div> }
-        @foreach (var g in envios.Where(e => Igual(e.Crudo, cafe)).GroupBy(e => e.Proveedor)) { <div class="cb-hoy">🔥 @Bol(g.Sum(e => e.Pendientes)) en @g.Key</div> }
+        var aca = tostadas.Where(t => t.Cafes.Any(c => Igual(c.Nombre, cafe))).ToList();
+        var afuera = envios.Where(e => Igual(e.Crudo, cafe)).ToList();
+        @if (aca.Count + afuera.Count > 0)
+        {
+            var t0 = De(TonoDe(cafe));
+            <button type="button" class="cb-mini">
+                @CafeRoyal.Svg(aca.Count > 0 ? Propia : afuera[0].Proveedor, t0.Tela, t0.Borde)
+                @Bol(aca.SelectMany(t => t.Cafes).Where(c => Igual(c.Nombre, cafe)).Sum(c => c.Bolsas) + afuera.Sum(e => e.Pendientes)) tostándose
+                <span class="cb-mini-q">
+                    @foreach (var t in aca)
+                    {
+                        var c = t.Cafes.First(x => Igual(x.Nombre, cafe));
+                        var otros = t.Cafes.Where(x => !Igual(x.Nombre, cafe)).Select(x => x.Nombre).ToList();
+                        <span><b>En Frikaf, @t.Quien</b><br />@Bol(c.Bolsas) · @N(c.Kg) kg@(otros.Count > 0 ? $", mezclado con {string.Join(" y ", otros)}" : "")<br />@Desde(t.Fecha)</span>
+                    }
+                    @foreach (var e in afuera) { <span><b>En @e.Proveedor</b><br />@Bol(e.Pendientes) · @N(e.Pendientes * e.KgBolsa) kg<br />@Desde(e.Fecha)</span> }
+                </span>
+            </button>
+        }
     };
 
     /// <summary>Los 3 últimos movimientos de esa tarjeta (sin lo deshecho ni los cambios de estante).</summary>
     private RenderFragment Ultimos(string cafe, bool elab) => __builder =>
     {
-        var l = (hist?.Eventos ?? new()).Where(e => !e.Deshecho && !e.EnCurso && e.Tipo != "MUDANZA")
+        var l = (hist?.Eventos ?? new()).Where(e => !e.Deshecho && !(e.Tipo == Tueste && e.Quien is not null) && e.Tipo != "MUDANZA")
             .Select(e => (E: e, L: e.Lineas.Where(x => x.Elaborado == elab && Igual(x.Cafe, cafe)).ToList())).Where(x => x.L.Count > 0).Take(3).ToList();
         @if (l.Count > 0)
         {
             <div class="cb-ult">
-                @foreach (var (e, ls) in l) { <div>@e.Fecha.AddHours(-3).ToString("dd/MM") · @Corto(e, ls)</div> }
-                <button class="cb-link" style="font-size:12.5px;padding:3px 0 0" @onclick="() => AbrirHistorial(cafe)">ver todo</button>
+                @foreach (var (e, ls) in l) { <div>@e.Fecha.AddHours(-3).ToString("dd/MM") · @Corto(e, ls)@if (e.Comentario is not null) { <span title="@e.Comentario"> 💬</span> }</div> }
+                <button class="cb-link" style="font-size:12.5px;padding:3px 0 0" @onclick="() => AbrirHistorial(cafe)">ver todos los movimientos</button>
             </div>
         }
     };
@@ -474,11 +503,50 @@ else
         return e.Tipo switch
         {
             Compra => elab ? "cargué " + b : ls[0].Bolsas < 0 ? b + " a elaborado" : "compré " + b,
-            Tueste => elab ? "usé " + b : (e.Quien is null ? "tosté " : e.Quien + " tostó ") + b,
+            Tueste => (elab ? "usé " : "tosté ") + b,
+            "TERMINE" => $"{e.Quien} tostó {b}",
             Envio => $"mandé {b} a {e.Tostadero}",
             "VUELTA" => $"volvió {b} de {e.Tostadero}",
             _ => "corregido, quedaron " + N(ls[^1].Despues),
         } + (de > 0 ? $", merma {N(Math.Round(ls.Sum(x => x.Merma ?? 0) / de * 100, 1))}%" : "");
+    }
+
+    // ---------- 31/12: el orden de las bolsas (arrastrando o con las flechas; se guarda para todos) ----------
+    private bool ordenando;
+    private int? arrastra;
+    private RenderFragment Flechas(ApiClient.CafeCrudoDto c) => @<div class="cb-dos" style="grid-template-columns:1fr 1fr">
+        <button aria-label="@($"{c.Nombre} antes")" disabled="@guardando" @onclick="() => Correr(c.Id, -1)">◀</button>
+        <button aria-label="@($"{c.Nombre} después")" disabled="@guardando" @onclick="() => Correr(c.Id, 1)">▶</button></div>;
+
+    /// <summary>Las tarjetas de un lado (crudo o elaborado) en orden; una tarjeta de elaborado son varias filas.</summary>
+    private List<List<ApiClient.CafeCrudoDto>> Tarjetas(bool elab)
+        => crudos!.Where(c => c.Elaborado == elab).GroupBy(c => elab ? c.Nombre.ToUpperInvariant() : c.Id.ToString()).Select(g => g.ToList()).ToList();
+
+    private Task Correr(int id, int d)
+    {
+        var l = Tarjetas(crudos!.First(c => c.Id == id).Elaborado);
+        var i = l.FindIndex(g => g.Any(c => c.Id == id));
+        return i + d < 0 || i + d >= l.Count ? Task.CompletedTask : Ubicar(l, i, i + d);
+    }
+    private async Task Soltar(int sobre)
+    {
+        if (!ordenando || arrastra is not { } id || id == sobre) return;
+        arrastra = null;
+        var l = Tarjetas(crudos!.First(c => c.Id == id).Elaborado);
+        int de = l.FindIndex(g => g.Any(c => c.Id == id)), a = l.FindIndex(g => g.Any(c => c.Id == sobre));
+        if (a >= 0) await Ubicar(l, de, a);   // -1 = la soltó del otro lado (crudo / elaborado)
+    }
+    private async Task Ubicar(List<List<ApiClient.CafeCrudoDto>> l, int de, int a)
+    {
+        if (guardando) return;
+        var g = l[de]; l.RemoveAt(de); l.Insert(a, g);
+        var elab = g[0].Elaborado;
+        crudos = l.SelectMany(x => x).Concat(crudos!.Where(c => c.Elaborado != elab)).ToList();
+        guardando = true;
+        try { if (await Api.OrdenarCafeCrudoAsync(l.SelectMany(x => x).Select(c => c.Id).ToList())) { guardando = false; return; } ToastService.Error("No se pudo guardar el orden, probá de nuevo."); }
+        catch (Exception ex) { ToastService.Error(ex.Message); }
+        await Cargar();
+        guardando = false;
     }
 
     private async Task Termino(string texto) { termina = null; ToastService.Success(texto); await Cargar(); }
@@ -508,7 +576,8 @@ else
         var racks = g.SelectMany(x => x.Lugares).Select(l => RackDe(l.Codigo)).Distinct().ToList();
         var provs = g.Select(x => x.Proveedor).Where(x => x is not null).Distinct().ToList();
         int arc = g.Sum(x => x.Archivos), com = g.Sum(x => x.Comentarios);
-        <div @key="c.Nombre" class="tv-card cb-card @(bolsas <= 0 ? "vacia" : bolsas <= 2 ? "baja" : "")">
+        <div @key="c.Nombre" class="tv-card cb-card @(arrastra == c.Id ? "va" : "") @(bolsas <= 0 ? "vacia" : bolsas <= 2 ? "baja" : "")"
+             draggable="@(ordenando ? "true" : "false")" @ondragstart="() => arrastra = c.Id" @ondragend="() => arrastra = null" ondragover="@(ordenando ? "event.preventDefault()" : null)" @ondrop="() => Soltar(c.Id)">
             <button class="cb-edit" @onclick="() => Editar(c)" aria-label="@($"Editar {c.Nombre} elaborado")">editar</button>
             <button class="cb-abre" @onclick="() => fichaId = c.Id" aria-label="@($"Ver ficha de {c.Nombre} elaborado")">
                 @Bolsa(c.Nombre, c.KgBolsa, bolsas <= 0, c.Tono, true, g.Select(x => x.KgBolsa).Distinct().Count() > 1 ? "VARIOS KG" : null)
@@ -521,10 +590,13 @@ else
                 @if (arc + com > 0) { <div class="cb-dato">@string.Join(" · ", new[] { arc > 0 ? $"📎 {arc}" : null, com > 0 ? $"💬 {com}" : null }.Where(x => x is not null))</div> }
             </button>
             <span style="flex:1"></span>
+            @if (ordenando) { @Flechas(c) }
+            else {
             <div class="cb-dos">
                 <button class="baja" disabled="@(bolsas <= 0)" @onclick="() => AbrirMover(Tueste, g.ToArray())" aria-label="@($"Usé {c.Nombre}")">− Usé</button>
                 <button @onclick="() => { cargaDe = c; cargaElab = true; hecho = null; }" aria-label="@($"Llegó {c.Nombre}")">+ Llegó</button>
             </div>
+            }
             @Ultimos(c.Nombre, true)
         </div>
     };
@@ -581,7 +653,7 @@ else
 
     private async Task Mirar()
     {
-        if (guardando || crudos is null) return;
+        if (guardando || ordenando || crudos is null) return;
         try
         {
             var tT = Api.GetCafeTostadasAsync();

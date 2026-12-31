@@ -47,7 +47,7 @@ public class CafeCrudoController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> Listar()
     {
-        var cs = await _db.CafeCrudos.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.Nombre)
+        var cs = await _db.CafeCrudos.AsNoTracking().Where(c => c.IsActive).OrderBy(c => c.Orden ?? int.MaxValue).ThenBy(c => c.Nombre)
             .Select(c => new
             {
                 c, Prov = _db.CafeProveedores.Where(p => p.Id == c.ProveedorId).Select(p => p.Nombre).FirstOrDefault(),
@@ -57,6 +57,17 @@ public class CafeCrudoController : ControllerBase
         return Ok(cs.Select(x => new CrudoDto(x.c.Id, x.c.Nombre, x.c.KgBolsa, x.c.Bolsas, x.c.UltimoMovimientoAt, x.c.Tono, x.c.ProveedorId, NombreCorto(x.Prov),
             ls.Where(l => l.CrudoId == x.c.Id).Select(l => new LugarDto(l.Id, CrudoLugares.CodigoDe(l),
                 DepositoPlanoController.DesgloseEstante(l.Elemento!, l.Cara, l.Posicion, l.Nivel), l.Bolsas)).ToList(), x.Com, x.Arc, x.c.Elaborado)));
+    }
+
+    public record OrdenReq(List<int>? Ids);
+    /// <summary>31/12: cómo se ven ordenadas las bolsas (el mismo orden para todos). Van todas las de la lista, en orden.</summary>
+    [HttpPost("orden")]
+    public async Task<IActionResult> Ordenar([FromBody] OrdenReq req)
+    {
+        var ids = req.Ids ?? new();
+        if (ids.Count == 0 || ids.Count > 500 || ids.Distinct().Count() != ids.Count) return BadRequest(new { error = "No se entendió el orden, actualizá la pantalla" });
+        foreach (var c in await _db.CafeCrudos.Where(c => ids.Contains(c.Id)).ToListAsync()) c.Orden = ids.IndexOf(c.Id);
+        return await GuardarAsync() ?? Ok(new { ids.Count });
     }
 
     [HttpGet("historial")]
@@ -320,7 +331,7 @@ public class CafeCrudoController : ControllerBase
     /// <summary>Qué crudo hay para tostar (la tablet no ve proveedores ni documentos).</summary>
     [HttpGet("tostadas/crudos")]
     public async Task<IActionResult> CrudosParaTostar()
-        => Ok(await _db.CafeCrudos.AsNoTracking().Where(c => c.IsActive && !c.Elaborado && c.Bolsas > 0).OrderBy(c => c.Nombre)
+        => Ok(await _db.CafeCrudos.AsNoTracking().Where(c => c.IsActive && !c.Elaborado && c.Bolsas > 0).OrderBy(c => c.Orden ?? int.MaxValue).ThenBy(c => c.Nombre)
             .Select(c => new { c.Id, c.Nombre, c.Tono, c.KgBolsa, c.Bolsas }).ToListAsync());
 
     public record TostarReq(string? Quien, List<ItemReq>? Items);
@@ -330,7 +341,7 @@ public class CafeCrudoController : ControllerBase
         => Limpio(req.Quien).Length == 0 ? BadRequest(new { error = "Elegí quién tuesta" })
          : await Mover(new MoverReq("TUESTE", req.Items, Quien: req.Quien));
 
-    public record TermineReq(decimal? Kg);
+    public record TermineReq(decimal? Kg, string? Comentario = null);
     /// <summary>"Terminé": cuántos kilos salieron (null = no se pesó) y con eso la merma.</summary>
     [HttpPost("tostadas/{tid:int}/termine")]
     public async Task<IActionResult> Termine(int tid, [FromBody] TermineReq req)
@@ -345,12 +356,14 @@ public class CafeCrudoController : ControllerBase
             if (kg > puso) return BadRequest(new { error = $"No pueden salir más kilos de los que pusiste ({CrudoLugares.N(puso)} kg)" });
             RepartirMerma(movs, puso - kg);
         }
+        if (Nota(req.Comentario) is { Length: > 500 }) return BadRequest(new { error = "El comentario es muy largo (hasta 500 letras)" });
+        if (movs.Count > 0) movs[0].Comentario = Nota(req.Comentario);
         t.KgTostados = req.Kg;
         t.TerminadaAt = DateTime.UtcNow;
         return await GuardarAsync() ?? Ok(new { id = tid });
     }
 
-    /// <summary>Se equivocaron al terminar: vuelve a la tostadora y se borran los kilos.</summary>
+    /// <summary>Se equivocaron al terminar: vuelve a la tostadora y se borran los kilos y el comentario.</summary>
     [HttpPost("tostadas/{tid:int}/reabrir")]
     public async Task<IActionResult> Reabrir(int tid)
     {
@@ -358,7 +371,7 @@ public class CafeCrudoController : ControllerBase
         if (t?.TerminadaAt is null || t.TerminadaAt < DateTime.UtcNow.AddHours(-12)) return BadRequest(new { error = "Esa tostada ya no se puede reabrir" });
         var movs = await _db.CafeCrudoMovimientos.Where(m => m.Grupo == t.Grupo).ToListAsync();
         if (movs.Any(m => m.Tipo == "DESHECHO")) return BadRequest(new { error = "Esa tostada se anuló" });
-        foreach (var m in movs) m.Merma = null;
+        foreach (var m in movs) { m.Merma = null; m.Comentario = null; }
         t.KgTostados = null; t.TerminadaAt = null;
         return await GuardarAsync() ?? Ok(new { id = tid });
     }
@@ -391,7 +404,7 @@ public class CafeCrudoController : ControllerBase
 
     /// <summary>Mandadas: cuántas de las que salieron se dan por vueltas. Lineas: lo que llegó de verdad, un renglón por peso.
     /// Bolsas / KgBolsa / Estante: pantalla vieja abierta, equivale a un solo renglón.</summary>
-    public record VueltaReq(decimal Mandadas, decimal Bolsas = 0, decimal KgBolsa = 0, string? Estante = null, List<LineaReq>? Lineas = null);
+    public record VueltaReq(decimal Mandadas, decimal Bolsas = 0, decimal KgBolsa = 0, string? Estante = null, List<LineaReq>? Lineas = null, string? Comentario = null);
 
     private static string? ProblemaLineas(List<LineaReq> ls)
         => ls.Count == 0 || ls.Any(l => l.Bolsas <= 0 || l.Bolsas > 2000 || !EsMedia(l.Bolsas)) ? "Las bolsas van enteras o con media (por ejemplo 3 o 3,5)"
@@ -442,6 +455,7 @@ public class CafeCrudoController : ControllerBase
     {
         var lineas = req.Lineas ?? new() { new(req.Bolsas, req.KgBolsa, req.Estante) };
         if (ProblemaLineas(lineas) is { } mal) return BadRequest(new { error = mal });
+        if (Nota(req.Comentario) is { Length: > 500 }) return BadRequest(new { error = "El comentario es muy largo (hasta 500 letras)" });
         var e = await _db.CafeCrudoEnvios.FirstOrDefaultAsync(x => x.Id == eid);
         if (e is null || e.Pendientes <= 0) return BadRequest(new { error = "Ese envío ya está cerrado, actualizá la pantalla" });
         if (req.Mandadas <= 0 || !EsMedia(req.Mandadas) || req.Mandadas > e.Pendientes) return BadRequest(new { error = $"Afuera quedan {CrudoLugares.Bol(e.Pendientes)}" });
@@ -460,6 +474,7 @@ public class CafeCrudoController : ControllerBase
             // lo que cierra del envío y la merma van una sola vez, en el primer renglón
             movs[0].EnvioBolsas = req.Mandadas;
             movs[0].Merma = salieron - llegaron;
+            movs[0].Comentario = Nota(req.Comentario);
             e.Pendientes -= req.Mandadas;
         }
         catch (CrudoLugares.ErrorCrudo ex) { return BadRequest(new { error = ex.Message }); }
@@ -672,6 +687,7 @@ public class CafeCrudoController : ControllerBase
         { return Conflict(new { error = ex.InnerException.Message.Contains("UX_CafeCrudoUbi") ? "Otra persona movió bolsas recién. Fijate cómo quedó y probá de nuevo." : "Ya existe otro con ese nombre" }); }
     }
 
+    private static string? Nota(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
     private static string Limpio(string? s) => string.Join(' ', (s ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     private static string? Validar(string nombre, decimal kg)
         => nombre.Length == 0 ? "Poné el nombre de la variedad"

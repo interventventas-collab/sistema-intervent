@@ -23,6 +23,8 @@ public class CafeCrudo
     public bool Elaborado { get; set; }
     /// <summary>24/12: a quién se le compra (Cafe_Proveedores). Null = sin cargar.</summary>
     public int? ProveedorId { get; set; }
+    /// <summary>31/12: lugar en la pantalla, igual para todos. Null = al final, por nombre.</summary>
+    public int? Orden { get; set; }
     /// <summary>Cambia sola en cada guardado: cubre también las mudanzas entre estantes, que no tocan el total.</summary>
     [Timestamp] public byte[]? Version { get; set; }
     public bool IsActive { get; set; } = true;
@@ -53,6 +55,8 @@ public class CafeCrudoMovimiento
     [Column(TypeName = "decimal(10,2)")] public decimal? Kg { get; set; }
     /// <summary>Kilos perdidos al tostar (VUELTA, COMPRA de elaborado que descontó crudo, o TUESTE si se anotó). Va una sola vez por carga; en una mezcla, repartida. Null = no se sabe.</summary>
     [Column(TypeName = "decimal(10,2)")] public decimal? Merma { get; set; }
+    /// <summary>31/12: lo que escribieron al terminar de tostar o cuando volvió. Uno por Grupo, en su primera fila.</summary>
+    [MaxLength(500)] public string? Comentario { get; set; }
     [MaxLength(100)] public string? Usuario { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

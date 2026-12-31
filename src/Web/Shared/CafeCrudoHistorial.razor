@@ -69,7 +69,7 @@
                 var kg = prin.Sum(l => l.Kg);
                 var merma = ls.Any(l => l.Merma is not null) ? ls.Sum(l => l.Merma ?? 0) : (decimal?)null;
                 var f = e.Fecha.AddHours(-3);
-                <div class="ch-ev @(e.Deshecho ? "no" : "")" @key="e.Grupo">
+                <div class="ch-ev @(e.Deshecho ? "no" : "")" @key="(e.Grupo, e.Tipo)">
                     <div class="g">@f.ToString("dd/MM/yy")<br />@f.ToString("HH:mm")</div>
                     <div>
                         <b class="t">@Titulo(e)</b>
@@ -77,13 +77,15 @@
                         {
                             <div class="g">@(cafe is null || l.Elaborado != prin[0].Elaborado ? l.Cafe + (l.Elaborado ? " elaborado" : " crudo") + ": " : "")@Texto(e, l)</div>
                         }
-                        @if (e.Enviado is { } env) { <div class="g">Se había mandado el @env.AddHours(-3).ToString("dd/MM"), tardó @Dias(env, e.Fecha)</div> }
+                        @if (e.Tipo == "TERMINE" && e.Enviado is { } emp) { <div class="g">Empezó el @emp.AddHours(-3).ToString("dd/MM HH:mm"), tardó @Rato(emp, e.Fecha)</div> }
+                        else if (e.Enviado is { } env) { <div class="g">Se había mandado el @env.AddHours(-3).ToString("dd/MM"), tardó @Dias(env, e.Fecha)</div> }
                         @if (e.Quien is not null) { <div class="g">Tostó @e.Quien</div> }
                         @if (!string.IsNullOrWhiteSpace(e.Usuario) && !string.Equals(e.Usuario, e.Quien, StringComparison.OrdinalIgnoreCase)) { <div class="g">@(e.Quien is null ? "" : "Lo cargó ")@e.Usuario</div> }
+                        @if (e.Comentario is not null) { <div style="font-size:14.5px;white-space:pre-wrap;overflow-wrap:anywhere">💬 @e.Comentario</div> }
                         @if (e.Deshecho) { <div class="g">Deshecho@(string.IsNullOrWhiteSpace(e.DeshechoPor) ? "" : " por " + e.DeshechoPor), no cuenta</div> }
                     </div>
                     <div class="k">
-                        <div>@(e.Tipo == "MUDANZA" ? "" : S(kg))</div>
+                        <div>@(e.Tipo == "MUDANZA" ? "" : e.Tipo == "TERMINE" ? (kg > 0 ? K(kg) : "sin pesar") : S(kg))</div>
                         @if (merma is { } m) { <div class="g">merma @K(m)@(ls.Sum(l => l.MermaDe ?? 0) is > 0 and var de ? $" ({Pct(m, de)})" : "")</div> }
                     </div>
                 </div>
@@ -117,6 +119,8 @@
     private static string V(decimal x) => x == 0 ? "–" : N(x);
     private static string S(decimal x) => x == 0 ? "0 kg" : (x > 0 ? "+" : "−") + K(Math.Abs(x));
     private static string Pct(decimal a, decimal de) => N(Math.Round(a / de * 100, 1)) + "%";
+    private static string Rato(DateTime a, DateTime b)
+        => (b - a) is var t && t.TotalHours >= 24 ? $"{(int)t.TotalDays} d {t.Hours} h" : t.TotalHours >= 1 ? $"{(int)t.TotalHours} h {t.Minutes} min" : $"{Math.Max(1, (int)t.TotalMinutes)} min";
     private static string Dias(DateTime a, DateTime b)
         => (b.AddHours(-3).Date - a.AddHours(-3).Date).Days switch { <= 0 => "menos de un día", 1 => "1 día", var n => $"{n} días" };
 
@@ -125,7 +129,8 @@
         var elab = e.Lineas.Any(l => l.Elaborado);
         return e.Tipo switch
         {
-            "COMPRA" => elab ? "Cargué elaborado" : "Compré", "TUESTE" => elab ? "Usé" : e.EnCurso ? "Tostándose acá" : "Tosté acá",
+            "COMPRA" => elab ? "Cargué elaborado" : "Compré", "TUESTE" => elab ? "Usé" : e.EnCurso ? "Empezó a tostarse, sigue en la tostadora" : e.Quien is null ? "Tosté acá" : "Empezó a tostarse",
+            "TERMINE" => "Terminó de tostarse",
             "ENVIO" => "Mandé a " + (e.Tostadero ?? "elaborar"), "VUELTA" => "Volvió de " + (e.Tostadero ?? "elaborar"),
             "MUDANZA" => "Cambio de lugar", _ => "Corrección",
         };
@@ -135,6 +140,7 @@
     private static string Texto(ApiClient.CafeHistEvento e, ApiClient.CafeHistLinea l)
     {
         if (e.Tipo == "MUDANZA") return l.Detalle ?? "";
+        if (e.Tipo == "TERMINE") return $"{CafeCrudoBolsas.Bol(l.Bolsas)}, entraron {K(l.Bolsas * l.KgBolsa)}" + (l.Merma is null ? "" : $" y salieron {K(l.Kg)}");
         // "a CARTUJANO" / "de CARTUJANO" ya está en el título
         var det = l.Detalle;
         if (e.Tostadero is { } t && det is not null)

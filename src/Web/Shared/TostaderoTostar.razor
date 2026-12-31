@@ -19,6 +19,7 @@
     .tt-op { display:flex; gap:9px; flex-wrap:wrap; }
     .tt-op small { font-weight:500; opacity:.7; margin-left:5px; }
     .tt-panel input { font:inherit; font-size:1.15rem; padding:11px 12px; border:1px solid #d1d5db; border-radius:10px; width:170px; box-sizing:border-box; }
+    .tt-panel textarea { font:inherit; font-size:1.1rem; padding:10px 12px; border:1px solid #d1d5db; border-radius:10px; width:100%; box-sizing:border-box; }
     .tt-lin { display:flex; align-items:center; gap:10px; padding:7px 0; font-size:1.05rem; }
     .tt-lin b { min-width:56px; text-align:center; font-size:1.3rem; }
     .tt-pie { display:flex; gap:10px; justify-content:flex-end; align-items:center; margin-top:20px; flex-wrap:wrap; }
@@ -35,7 +36,7 @@
             var tt = t;
             <div class="tt-uno" @key="t.Id">
                 <div><b>@string.Join(" + ", t.Cafes.Select(c => c.Nombre))</b> · @Bol(t.Cafes.Sum(c => c.Bolsas))<div class="g">@t.Quien · @CafeCrudoBolsas.Desde(t.Fecha)</div></div>
-                <button class="tt-b f" @onclick="() => { termina = tt; kg = string.Empty; error = null; }">Terminé</button>
+                <button class="tt-b f" @onclick="() => { termina = tt; kg = nota = string.Empty; error = null; }">Terminé</button>
             </div>
         }
     }
@@ -97,7 +98,9 @@
         <div>Entraron @N(puso) kg de crudo</div>
         <h3>¿Cuántos kilos tostados salieron?</h3>
         <div class="tt-op" style="align-items:center"><input inputmode="decimal" aria-label="Kilos tostados que salieron" @bind="kg" @bind:event="oninput" />
-            <span>@(k is > 0 && k <= puso ? $"merma {N(Math.Round((puso - k.Value) / puso * 100, 1))}%" : "")</span></div>
+            <span style="min-width:110px">@(k is > 0 && k <= puso ? $"merma {N(Math.Round((puso - k.Value) / puso * 100, 1))}%" : "")</span></div>
+        <h3>Comentario <small style="font-weight:400">(si querés)</small></h3>
+        <textarea rows="2" maxlength="500" aria-label="Comentario" placeholder="Cómo salió, qué tueste…" @bind="nota"></textarea>
         @if (error is not null) { <div class="tt-err" role="alert">@error</div> }
         <div class="tt-pie">
             <button class="tt-b" style="margin-right:auto" disabled="@guardando" @onclick="Anular">No lo tosté, anular</button>
@@ -118,7 +121,7 @@
     private ApiClient.CafeTostadaDto? termina;
     private (int Id, string Texto)? ultima;    // la recién terminada, por si se equivocó
     private bool abierto, guardando;
-    private string quien = "", kg = "";
+    private string quien = "", kg = "", nota = "";
     private string? error;
     private System.Threading.Timer? reloj;
 
@@ -179,7 +182,7 @@
         var puso = t.Cafes.Sum(c => c.Kg);
         var k = sinPesar ? null : CafeCrudoBolsas.Num(kg);
         if (!sinPesar && (k is not > 0 || k > puso)) { error = $"Poné los kilos que salieron, hasta {N(puso)}."; return; }
-        if (!await Mandar($"{Url}/{t.Id}/termine", new { kg = k })) return;
+        if (!await Mandar($"{Url}/{t.Id}/termine", new { kg = k, comentario = nota })) return;
         ultima = (t.Id, $"Listo {string.Join(" + ", t.Cafes.Select(c => c.Nombre))}" + (k is null ? "." : $": {N(k.Value)} kg, merma {N(Math.Round((puso - k.Value) / puso * 100, 1))}%."));
         termina = null;
         await Traer();
