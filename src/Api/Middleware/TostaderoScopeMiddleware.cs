@@ -10,6 +10,8 @@ namespace Api.Middleware;
 /// (ventas, clientes, bancos, administración) responde 403 y no llega al controlador.
 /// 26/11 2ª vuelta: también puede marcar "Café listo", ver las ventas MeLi con café y usar el teléfono.
 ///
+/// 31/12: y el café que se tuesta acá: ver qué crudo hay, marcar que empezó, que terminó o anular lo que marcó.
+///
 /// Las sesiones de cualquier otro rol pasan de largo sin ningún cambio.
 /// </summary>
 public class TostaderoScopeMiddleware
@@ -35,6 +37,9 @@ public class TostaderoScopeMiddleware
         if (ruta.StartsWith("/api/public/", StringComparison.OrdinalIgnoreCase)) return true;
         // su pantalla: ventas MeLi con café y marcar "Café listo" (Api/Controllers/TostaderoController.cs)
         if (ruta.StartsWith("/api/tostadero/", StringComparison.OrdinalIgnoreCase)) return true;
+        // tostar: SOLO lo de "tostadas" (no puede comprar, corregir, mandar afuera ni ver proveedores)
+        if (ruta.Equals("/api/cafe/crudo/tostadas", StringComparison.OrdinalIgnoreCase)
+            || ruta.StartsWith("/api/cafe/crudo/tostadas/", StringComparison.OrdinalIgnoreCase)) return true;
         // el teléfono de la tablet (interno 230): conectarse, quién está, llamadas perdidas
         if (metodo == "GET" && (ruta.Equals("/api/telefono/config", StringComparison.OrdinalIgnoreCase)
                                 || ruta.Equals("/api/telefono/estado", StringComparison.OrdinalIgnoreCase)

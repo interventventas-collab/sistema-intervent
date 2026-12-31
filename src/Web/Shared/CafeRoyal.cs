@@ -6,9 +6,9 @@ using Microsoft.AspNetCore.Components;
 namespace Web.Shared;
 
 /// <summary>
-/// 24/12/2026: tostadora Royal animada para el café que está afuera, elaborándose (Stock de café → Crudo).
+/// 24/12/2026: tostadora Royal animada (Stock de café → Crudo). 31/12: una por lugar (FRIKAF, CARTUJANO, ARIEL…), con el nombre en el tambor; apagada si no hay café.
 /// La bolsa (con el tono de ese crudo) vuelca granos verdes, el tambor los dora y salen a la bandeja.
-/// La página que la usa pone UNA vez <see cref="Base"/> (estilos y degradés) y un <see cref="Svg"/> por café.
+/// La página que la usa pone UNA vez <see cref="Base"/> (estilos y degradés) y un <see cref="Svg"/> por tostadora.
 /// </summary>
 public static class CafeRoyal
 {
@@ -32,6 +32,7 @@ public static class CafeRoyal
         @keyframes ryhumo { 0% { opacity:0; transform:translate(0, 0); } 25% { opacity:.75; } 100% { opacity:0; transform:translate(14px, -34px); } }
         .ry-bolsa { animation:rymece 1.8s ease-in-out infinite alternate; transform-box:fill-box; transform-origin:center; }
         @keyframes rymece { from { transform:rotate(-3deg); } to { transform:rotate(3deg); } }
+        .ry-off * { animation:none !important; } .ry-off .ry-fuego, .ry-off .ry-humo, .ry-off .ry-verde, .ry-off .ry-sale, .ry-off .ry-bolsa, .ry-off .ry-gira ellipse, .ry-off path.ry-tuesta { display:none; }
         @media (prefers-reduced-motion: reduce) { .ry * { animation:none !important; } .ry-humo { opacity:.4; } }
         </style>
         <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -42,11 +43,13 @@ public static class CafeRoyal
         </defs></svg>
         """);
 
-    public static MarkupString Svg(string nombre, string tela, string borde)
+    public static MarkupString Svg(string lugar, string tela, string borde, bool prendida = true)
     {
+        var letra = Math.Min(19, 118 / (Math.Max(lugar.Length, 1) * .95));   // que entre en el tambor
+        var bandeja = prendida ? "url(#rygr)" : "#6b6560";
         var s = new StringBuilder();
         void P(FormattableString t) => s.Append(t.ToString(CultureInfo.InvariantCulture));
-        P($"<svg class=\"ry\" viewBox=\"20 -66 370 270\" role=\"img\" aria-label=\"Tostadora Royal tostando {WebUtility.HtmlEncode(nombre)}\"><rect x=\"20\" y=\"188\" width=\"370\" height=\"16\" fill=\"#e3d2bd\"/>");
+        P($"<svg class=\"ry{(prendida ? "" : " ry-off")}\" viewBox=\"20 -66 370 270\" role=\"img\" aria-label=\"Tostadora {WebUtility.HtmlEncode(lugar)}, {(prendida ? "tostando" : "apagada")}\"><rect x=\"20\" y=\"188\" width=\"370\" height=\"16\" fill=\"#e3d2bd\"/>");
         // chimenea y humo
         P($"<rect x=\"205\" y=\"-22\" width=\"16\" height=\"90\" fill=\"#5c5855\"/><rect x=\"201\" y=\"-26\" width=\"24\" height=\"7\" rx=\"2\" fill=\"#3c3a3b\"/>");
         for (var i = 0; i < 3; i++) P($"<circle class=\"ry-humo\" style=\"animation-delay:{i * 1.1:0.##}s\" cx=\"213\" cy=\"-30\" r=\"{7 + i * 2}\" fill=\"#cbbfb3\"/>");
@@ -60,7 +63,7 @@ public static class CafeRoyal
         // tambor (las juntas que bajan lo hacen girar) con la mirilla
         P($"<rect x=\"96\" y=\"66\" width=\"142\" height=\"76\" fill=\"url(#ryac)\"/><g clip-path=\"url(#rytam)\"><g class=\"ry-junta\">");
         for (var i = 0; i < 5; i++) P($"<path d=\"M96 {66 + i * 24}H238\" stroke=\"#2b2826\" stroke-opacity=\".45\" stroke-width=\"2\"/>");
-        P($"</g></g><text x=\"162\" y=\"89\" text-anchor=\"middle\" font-family=\"Georgia,serif\" font-weight=\"700\" font-size=\"19\" letter-spacing=\"5\" fill=\"#f4d98f\" stroke=\"#2b2420\" stroke-width=\"3\" paint-order=\"stroke\">ROYAL</text>");
+        P($"</g></g><text x=\"170\" y=\"88\" text-anchor=\"middle\" font-family=\"Georgia,serif\" font-weight=\"700\" font-size=\"{letra:0.#}\" letter-spacing=\"{letra * .13:0.#}\" fill=\"#f4d98f\" stroke=\"#2b2420\" stroke-width=\"3\" paint-order=\"stroke\">{WebUtility.HtmlEncode(lugar.ToUpperInvariant())}</text>");
         P($"<rect x=\"112\" y=\"98\" width=\"86\" height=\"32\" rx=\"16\" fill=\"#1a1210\" stroke=\"#c9a14a\" stroke-width=\"3\"/><g clip-path=\"url(#ryvis)\"><path class=\"ry-tuesta\" d=\"M110 121Q140 111 200 119V132H110Z\"/>");
         for (var i = 0; i < 9; i++)
             P($"<g class=\"ry-gira\" style=\"animation-duration:{1.3 + i % 3 * .3:0.##}s;animation-delay:-{i * .31:0.##}s\"><rect x=\"{110 + i * 8.5:0.##}\" y=\"102\" width=\"22\" height=\"22\" fill=\"none\"/><ellipse class=\"ry-tuesta\" cx=\"{114 + i * 8.5:0.##}\" cy=\"113\" rx=\"4.6\" ry=\"3.1\"/></g>");
@@ -72,7 +75,7 @@ public static class CafeRoyal
         for (var i = 0; i < 8; i++) P($"<ellipse class=\"ry-verde\" style=\"animation-delay:-{i * .115:0.###}s\" cx=\"{145 + i % 4 * 4}\" cy=\"{-4 + i % 2 * 3}\" rx=\"3.6\" ry=\"2.5\" fill=\"#8f9d58\"/>");
         P($"<g class=\"ry-bolsa\"><g transform=\"translate(110 -10) rotate(118) scale(.58) translate(-60 -70)\"><path d=\"M23 21Q15 8 8 13Q6 23 17 31Q8 76 14 123Q16 133 29 132Q60 137 91 132Q104 133 106 123Q112 76 103 31Q114 23 112 13Q105 8 97 21Q60 28 23 21Z\" fill=\"{tela}\" stroke=\"{borde}\" stroke-width=\"3\"/><path d=\"M19 30Q60 38 101 30\" fill=\"none\" stroke=\"#f7ecd5\" stroke-width=\"3\" stroke-dasharray=\"6 4\"/><g transform=\"translate(60 84) scale(1.7)\" fill=\"{borde}\"><ellipse cx=\"-8\" rx=\"6\" ry=\"9\" transform=\"rotate(-25 -8 0)\"/><ellipse cx=\"8\" rx=\"6\" ry=\"9\" transform=\"rotate(25 8 0)\"/></g></g></g>");
         // bandeja de enfriado
-        P($"<path d=\"M288 160L282 188M352 160L358 188\" stroke=\"#2b2826\" stroke-width=\"5\"/><path d=\"M262 148V158Q262 176 320 176T378 158V148Z\" fill=\"#4b4745\"/><ellipse cx=\"320\" cy=\"148\" rx=\"58\" ry=\"17\" fill=\"#8a837d\"/><ellipse cx=\"320\" cy=\"147\" rx=\"52\" ry=\"13.5\" fill=\"url(#rygr)\"/><g transform=\"translate(320 147) scale(1 .26)\"><g class=\"ry-brazo\"><path d=\"M-49 0H49M0 -49V49\" stroke=\"#d8d1c8\" stroke-width=\"6\"/></g></g><ellipse cx=\"320\" cy=\"145\" rx=\"6\" ry=\"4\" fill=\"#c9a14a\"/>");
+        P($"<path d=\"M288 160L282 188M352 160L358 188\" stroke=\"#2b2826\" stroke-width=\"5\"/><path d=\"M262 148V158Q262 176 320 176T378 158V148Z\" fill=\"#4b4745\"/><ellipse cx=\"320\" cy=\"148\" rx=\"58\" ry=\"17\" fill=\"#8a837d\"/><ellipse cx=\"320\" cy=\"147\" rx=\"52\" ry=\"13.5\" fill=\"{bandeja}\"/><g transform=\"translate(320 147) scale(1 .26)\"><g class=\"ry-brazo\"><path d=\"M-49 0H49M0 -49V49\" stroke=\"#d8d1c8\" stroke-width=\"6\"/></g></g><ellipse cx=\"320\" cy=\"145\" rx=\"6\" ry=\"4\" fill=\"#c9a14a\"/>");
         for (var i = 0; i < 6; i++) P($"<ellipse class=\"ry-sale\" style=\"animation-delay:-{i * .18:0.##}s\" cx=\"{268 + i % 2 * 4}\" cy=\"{122 - i % 3 * 2}\" rx=\"3.6\" ry=\"2.5\" fill=\"#5b3420\"/>");
         return new MarkupString(s.Append("</svg>").ToString());
     }

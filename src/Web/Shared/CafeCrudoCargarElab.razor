@@ -25,6 +25,13 @@
                 else { <div class="quien">@crudo!.Nombre</div> }
                 <button class="cb-link" @onclick="Cambiar">@(otro ? "ver la lista" : "cambiar")</button>
             </div>
+            <div class="cb-fila"><div class="quien">¿Quién lo elaboró?</div>
+                @foreach (var to in Tostaderos)
+                {
+                    var pp = to;
+                    <button class="cb-op @(tostadero == to.Id ? "on" : "")" @onclick="() => tostadero = pp.Id">@to.Nombre</button>
+                }
+            </div>
             <CafeCrudoPesos Renglones="renglones" Codigos="Codigos" OnCambio="() => { }" />
             @if (crudo is { Bolsas: > 0 } k)
             {
@@ -67,6 +74,7 @@
 
 @code {
     [Parameter, EditorRequired] public List<ApiClient.CafeCrudoDto> Crudos { get; set; } = default!;
+    [Parameter] public List<ApiClient.CafeCrudoProvDto> Tostaderos { get; set; } = new();
     /// <summary>Elaborado desde cuya tarjeta se abrió: ese café ya viene elegido.</summary>
     [Parameter] public ApiClient.CafeCrudoDto? Inicial { get; set; }
     [Parameter] public EventCallback OnCerrar { get; set; }
@@ -78,7 +86,7 @@
     private string nombre = "", bajan = "";
     private string? error;
     private bool? baja;                      // null = todavía no contestó
-    private int? lugar;
+    private int? lugar, tostadero;
 
     private static string N(decimal d) => CafeCrudoBolsas.N(d);
     private IEnumerable<string> Codigos => Crudos.Where(c => c.Elaborado).SelectMany(c => c.Lugares).Select(l => l.Codigo).Distinct().Take(4);
@@ -90,12 +98,13 @@
         : Bajan > crudo.Bolsas ? $"En crudo hay {CafeCrudoBolsas.Bol(crudo.Bolsas)}, no se pueden descontar {N(Bajan.Value)}."
         : Salieron is > 0 && Kilos > Salieron ? $"Son {N(Kilos)} kg elaborados y de crudo salen {N(Salieron.Value)}. Tostado pesa menos, revisá los números."
         : null);
-    private bool Listo => CafeCrudoPesos.Lineas(renglones) is not null && Problema is null && (otro ? nombre.Trim().Length > 0
+    private bool Listo => (tostadero is not null || Tostaderos.Count == 0) && CafeCrudoPesos.Lineas(renglones) is not null && Problema is null && (otro ? nombre.Trim().Length > 0
         : crudo!.Bolsas <= 0 || baja == false || (baja == true && Bajan > 0 && (lugar is not null || CafeCrudoBolsas.Origenes(crudo).Count < 2)));
 
     protected override void OnInitialized()
     {
         if (Inicial is null) return;
+        if (Tostaderos.Any(t => t.Id == Inicial.ProveedorId)) tostadero = Inicial.ProveedorId;
         crudo = Crudos.FirstOrDefault(c => !c.Elaborado && c.Nombre == Inicial.Nombre);
         if (crudo is null) { otro = true; nombre = Inicial.Nombre; }
     }
@@ -110,7 +119,7 @@
         try
         {
             var g = await Api.CargarElaboradoAsync(crudo?.Id, otro ? nombre : null, CafeCrudoPesos.Lineas(renglones)!,
-                baja == true ? Bajan : null, baja == true ? lugar : null);
+                baja == true ? Bajan : null, baja == true ? lugar : null, tostadero);
             if (g is { } x) await OnGuardado.InvokeAsync((x, $"Cargado: {CafeCrudoBolsas.Bol(CafeCrudoPesos.Bolsas(renglones))} de {(otro ? nombre.Trim() : crudo!.Nombre)} elaborado"));
             else error = "No se pudo guardar, probá de nuevo.";
         }

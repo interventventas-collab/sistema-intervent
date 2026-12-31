@@ -111,3 +111,18 @@ public class CafeCrudoEnvio
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     [Timestamp] public byte[]? Version { get; set; }
 }
+
+/// <summary>31/12/2026: una tostada hecha ACÁ. Las bolsas ya bajaron con los movimientos TUESTE del mismo Grupo.
+/// TerminadaAt null = está en la tostadora. KgTostados null al terminar = no lo pesaron.</summary>
+[Table("Cafe_CrudoTostadas")]
+public class CafeCrudoTostada
+{
+    public int Id { get; set; }
+    public Guid Grupo { get; set; }
+    [Required, MaxLength(60)] public string Quien { get; set; } = "";
+    [Column(TypeName = "decimal(10,2)")] public decimal? KgTostados { get; set; }
+    public DateTime? TerminadaAt { get; set; }
+    [MaxLength(100)] public string? Usuario { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    [Timestamp] public byte[]? Version { get; set; }
+}

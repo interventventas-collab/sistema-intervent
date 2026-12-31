@@ -32,7 +32,7 @@
                 @foreach (var x in Hermanas)
                 {
                     var xx = x;
-                    <button class="cb-op @(x.Id == C.Id ? "on" : "")" @onclick="() => OnElegir.InvokeAsync(xx.Id)">@N(x.Bolsas) de @N(x.KgBolsa) kg@(x.Comentarios > 0 ? " · 💬" : "")@(x.Archivos > 0 ? " · 📎" : "")</button>
+                    <button class="cb-op @(x.Id == C.Id ? "on" : "")" @onclick="() => OnElegir.InvokeAsync(xx.Id)">@N(x.Bolsas) de @N(x.KgBolsa) kg@(Hermanas.Select(h => h.ProveedorId).Distinct().Count() > 1 ? " · " + (x.Proveedor ?? "sin tostadero") : "")@(x.Comentarios > 0 ? " · 💬" : "")@(x.Archivos > 0 ? " · 📎" : "")</button>
                 }
             </div>
         }

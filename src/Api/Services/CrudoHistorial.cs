@@ -7,18 +7,18 @@ namespace Api.Services;
 /// <summary>
 /// 2026-12-30: historial completo del café en bolsas (crudo + elaborado), en KILOS, con la merma.
 /// Un café = todas las filas de Cafe_Crudos con el mismo nombre (el crudo y sus elaborados de cada peso).
-/// El resumen tiene que cerrar: lo que entró = lo que hay (crudo + afuera + elaborado) + lo tostado acá + lo usado + la merma.
+/// El resumen tiene que cerrar: lo que entró = lo que hay (crudo + tostándose + afuera + elaborado) + lo tostado acá + lo usado + la merma.
 /// Si no cierra, Diferencia lo dice. Armar es puro (sin base) para poder probarlo.
 /// </summary>
 public static class CrudoHistorial
 {
     public record Linea(string Cafe, bool Elaborado, decimal Bolsas, decimal KgBolsa, decimal Kg, decimal Antes, decimal Despues, string? Detalle, decimal? Merma, decimal? MermaDe);
-    /// <summary>Enviado: solo en la vuelta, cuándo había salido.</summary>
-    public record Evento(Guid Grupo, string Tipo, DateTime Fecha, string? Usuario, bool Deshecho, string? DeshechoPor, string? Tostadero, DateTime? Enviado, List<Linea> Lineas);
+    /// <summary>Enviado: solo en la vuelta, cuándo había salido. Quien / EnCurso: solo lo tostado acá.</summary>
+    public record Evento(Guid Grupo, string Tipo, DateTime Fecha, string? Usuario, bool Deshecho, string? DeshechoPor, string? Tostadero, DateTime? Enviado, List<Linea> Lineas, string? Quien = null, bool EnCurso = false);
     public record Merma(string Tostadero, decimal Kg, decimal De);
-    /// <summary>Todo en kilos. Llego = elaborado cargado sin descontar crudo. Tostado = lo que salió de la tostadora propia (sin la merma, si se anotó).</summary>
+    /// <summary>Todo en kilos. Llego = elaborado cargado sin descontar crudo. Tostado = lo que salió de la tostadora propia (sin la merma, si se anotó); Tostandose = lo que está adentro ahora.</summary>
     public record Resumen(string Cafe, decimal Comprado, decimal Llego, decimal Corregido, decimal Crudo, decimal Afuera, decimal Elaborado,
-        decimal Tostado, decimal Usado, decimal MermaKg, decimal MermaDe, decimal Diferencia, List<Merma> Mermas);
+        decimal Tostado, decimal Usado, decimal MermaKg, decimal MermaDe, decimal Diferencia, List<Merma> Mermas, decimal Tostandose = 0);
     public record Todo(List<Resumen> Cafes, List<Evento> Eventos);
 
     public const string Propio = "Acá";
@@ -30,13 +30,16 @@ public static class CrudoHistorial
         var envios = await db.CafeCrudoEnvios.AsNoTracking().ToListAsync();
         var ids = envios.Select(e => (int?)e.ProveedorId).Concat(filas.Select(f => f.ProveedorId)).Where(x => x != null).Distinct().ToList();
         var provs = await db.CafeProveedores.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Nombre);
-        return Armar(filas, movs, envios, id => id is { } i && provs.TryGetValue(i, out var n) ? Controllers.CafeCrudoController.NombreCorto(n) : null);
+        var tostadas = await db.CafeCrudoTostadas.AsNoTracking().ToListAsync();
+        return Armar(filas, movs, envios, tostadas, id => id is { } i && provs.TryGetValue(i, out var n) ? Controllers.CafeCrudoController.NombreCorto(n) : null);
     }
 
-    public static Todo Armar(List<CafeCrudo> filas, List<CafeCrudoMovimiento> movs, List<CafeCrudoEnvio> envios, Func<int?, string?> proveedor)
+    public static Todo Armar(List<CafeCrudo> filas, List<CafeCrudoMovimiento> movs, List<CafeCrudoEnvio> envios, List<CafeCrudoTostada> tostadas, Func<int?, string?> proveedor)
     {
         var porId = filas.ToDictionary(f => f.Id);
         var envio = envios.ToDictionary(e => e.Id);
+        var tostada = tostadas.ToDictionary(t => t.Grupo);
+        var enCurso = tostadas.Where(t => t.TerminadaAt is null).Select(t => t.Grupo).ToHashSet();
         decimal KgDe(CafeCrudoMovimiento m) => m.Kg ?? (m.Despues - m.Antes) * porId[m.CrudoId].KgBolsa;
         var grupos = movs.GroupBy(m => m.Grupo).Select(g => g.ToList()).ToList();
         var eventos = new List<(int Orden, Evento E)>();
@@ -64,7 +67,8 @@ public static class CrudoHistorial
                 : p.Tipo == "TUESTE" && !porId[p.CrudoId].Elaborado ? Propio
                 : hechos.Any(m => m.Merma is not null) ? proveedor(porId[p.CrudoId].ProveedorId) : null;
             eventos.Add((hechos[0].Id, new Evento(p.Grupo, p.Tipo, hechos[0].CreatedAt, p.Usuario, deshecho is not null, deshecho?.Usuario,
-                tostadero, p.Tipo == "VUELTA" ? env?.CreatedAt : null, lineas)));
+                tostadero, p.Tipo == "VUELTA" ? env?.CreatedAt : null, lineas,
+                tostada.GetValueOrDefault(p.Grupo)?.Quien, enCurso.Contains(p.Grupo))));
         }
 
         var anulados = grupos.Where(g => g.Any(m => m.Tipo == "DESHECHO")).Select(g => g[0].Grupo).ToHashSet();
@@ -81,7 +85,8 @@ public static class CrudoHistorial
             var corregido = Suma("CORRECCION", false) + Suma("CORRECCION", true) + ms.Where(m => anulados.Contains(m.Grupo)).Sum(KgDe);
             var mermaPropia = vivos.Where(m => m.Tipo == "TUESTE").Sum(m => m.Merma ?? 0);
             var merma = vivos.Sum(m => m.Merma ?? 0);
-            var tostado = -Suma("TUESTE", false) - mermaPropia;
+            var tostandose = -vivos.Where(m => m.Tipo == "TUESTE" && enCurso.Contains(m.Grupo)).Sum(KgDe);
+            var tostado = -Suma("TUESTE", false) - mermaPropia - tostandose;
             var usado = -Suma("TUESTE", true);
             decimal crudo = f.Where(x => !x.Elaborado).Sum(x => x.Bolsas * x.KgBolsa), elab = f.Where(x => x.Elaborado).Sum(x => x.Bolsas * x.KgBolsa);
             var afuera = envios.Where(e => suyas.Contains(e.CrudoId)).Sum(e => e.Pendientes * e.KgBolsa);
@@ -89,7 +94,7 @@ public static class CrudoHistorial
                     .Select(l => (T: e.E.Tostadero ?? "Sin tostadero", l)))
                 .GroupBy(x => x.T).Select(x => new Merma(x.Key, x.Sum(y => y.l.Merma!.Value), x.Sum(y => y.l.MermaDe ?? 0))).OrderByDescending(x => x.De).ToList();
             return (Hay: ms.Count > 0, R: new Resumen(f.OrderBy(x => x.Elaborado).ThenByDescending(x => x.IsActive).First().Nombre, comprado, llego, corregido, crudo, afuera, elab, tostado, usado,
-                merma, mermas.Sum(x => x.De), comprado + llego + corregido - (crudo + afuera + elab + tostado + usado + merma), mermas));
+                merma, mermas.Sum(x => x.De), comprado + llego + corregido - (crudo + tostandose + afuera + elab + tostado + usado + merma), mermas, tostandose));
         }).Where(x => x.Hay).Select(x => x.R).OrderBy(r => r.Cafe).ToList();
 
         return new Todo(resumenes, eventos.OrderByDescending(e => e.Orden).Select(e => e.E).ToList());

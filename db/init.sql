@@ -10036,6 +10036,7 @@ IF INDEXPROPERTY(OBJECT_ID('Cafe_Crudos'),'UX_CafeCrudos_Nombre','IndexID') IS N
     DROP INDEX UX_CafeCrudos_Nombre ON Cafe_Crudos;
 GO
 IF INDEXPROPERTY(OBJECT_ID('Cafe_Crudos'),'UX_CafeCrudos_NombreTipo','IndexID') IS NULL
+   AND INDEXPROPERTY(OBJECT_ID('Cafe_Crudos'),'UX_CafeCrudos_NombreTipoProv','IndexID') IS NULL   -- 31/12: lo reemplaza
     CREATE UNIQUE INDEX UX_CafeCrudos_NombreTipo ON Cafe_Crudos(Elaborado, Nombre, KgBolsa);
 GO
 IF OBJECT_ID('Cafe_CrudoEnvios','U') IS NULL
@@ -10214,4 +10215,34 @@ GO
 -- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente.
 IF COL_LENGTH('Devoluciones_ProveedorItems','Cargas') IS NULL
     ALTER TABLE Devoluciones_ProveedorItems ADD Cargas NVARCHAR(400) NULL, UltimaCargaAt DATETIME2 NULL;
+GO
+
+-- 31/12/2026: café que se está tostando ACÁ (botón "Tostar" y tablet del tostadero): quién, desde cuándo y cuántos kilos salieron.
+-- El Grupo es el de sus movimientos TUESTE. TerminadaAt NULL = está en la tostadora.
+-- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente. Ariel se crea una sola vez, junto con la tabla.
+SET QUOTED_IDENTIFIER ON;   -- Cafe_Proveedores tiene un índice filtrado
+GO
+IF OBJECT_ID('Cafe_CrudoTostadas','U') IS NULL
+BEGIN
+    CREATE TABLE Cafe_CrudoTostadas (
+        Id INT IDENTITY(1,1) PRIMARY KEY,
+        Grupo UNIQUEIDENTIFIER NOT NULL,
+        Quien NVARCHAR(60) NOT NULL,
+        KgTostados DECIMAL(10,2) NULL,
+        TerminadaAt DATETIME2 NULL,
+        Usuario NVARCHAR(100) NULL,
+        CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_CafeCrudoTos_Created DEFAULT SYSUTCDATETIME(),
+        Version ROWVERSION
+    );
+    CREATE UNIQUE INDEX UX_CafeCrudoTos_Grupo ON Cafe_CrudoTostadas(Grupo);
+    IF NOT EXISTS (SELECT 1 FROM Cafe_Proveedores WHERE Nombre = 'ARIEL')
+        INSERT INTO Cafe_Proveedores (Nombre) VALUES ('ARIEL');
+END
+GO
+-- el mismo elaborado, con el mismo peso de bolsa, puede venir de dos tostaderos (Cartujano y Ariel): van separados
+IF INDEXPROPERTY(OBJECT_ID('Cafe_Crudos'),'UX_CafeCrudos_NombreTipoProv','IndexID') IS NULL
+    CREATE UNIQUE INDEX UX_CafeCrudos_NombreTipoProv ON Cafe_Crudos(Elaborado, Nombre, KgBolsa, ProveedorId);
+GO
+IF INDEXPROPERTY(OBJECT_ID('Cafe_Crudos'),'UX_CafeCrudos_NombreTipo','IndexID') IS NOT NULL
+    DROP INDEX UX_CafeCrudos_NombreTipo ON Cafe_Crudos;
 GO
