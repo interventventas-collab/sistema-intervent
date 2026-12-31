@@ -1,0 +1,63 @@
+@* 31/12/2026 — Pastilla "📮 Posventa MeLi" del Inicio (maqueta aprobada: scratchpad/Posventa_MeLi_PROPUESTA.png).
+   Avisa mensajes sin responder y reclamos; siempre visible. El número rojo es solo lo que hay que responder nosotros. *@
+@implements IDisposable
+@inject Web.Services.ComunicacionesService Com
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<style>
+    .dp-big.posv { background: linear-gradient(135deg,#fde2d3,#fff8f4); }
+    .posv-r, .dp-l.posv-r { color: #dc2626; font-weight: 700; }
+</style>
+<div class="dp-big posv @(reclamos > 0 ? "nueva" : "")" @onclick='() => Nav.NavigateTo("/meli/posventa")'>
+    <div class="dp-t">📮 Posventa MeLi <span class="dp-n @(Com.Posventa == 0 ? "cero" : "")">@Com.Posventa</span></div>
+    <div class="dp-l @(Com.Posventa == 0 ? "gris" : "")">
+        @if (Com.PosventaDatos is not { } d) { <text>cargando…</text> }
+        else if (Com.Posventa == 0 && mal is not null) { }
+        else if (Com.Posventa == 0) { <text>Todo respondido@(enCurso > 0 ? $" · {Cant(enCurso, "reclamo", "reclamos")} en curso" : "")</text> }
+        else
+        {
+            @if (reclamos > 0) { <span class="posv-r">@Cant(reclamos, "reclamo", "reclamos")</span> }
+            @if (reclamos > 0 && mensajes > 0) { <text> · </text> }
+            @if (mensajes > 0) { <text>@Cant(mensajes, "mensaje", "mensajes")</text> }
+            @if (enCurso > 0) { <text> · @Cant(enCurso, "reclamo", "reclamos") en curso</text> }
+        }
+    </div>
+    @if (mal is not null) { <div class="dp-l posv-r">⚠ No se pudo leer @mal.Nombre</div> }
+</div>
+
+@code {
+    private int reclamos, enCurso, mensajes;
+    private HashSet<int>? conocidos;
+    private ApiClient.PosventaCuentaDto? mal => Com.PosventaDatos?.Cuentas.FirstOrDefault(c => c.Error != null);
+
+    protected override void OnInitialized()
+    {
+        Com.OnChange += Cambio;
+        Com.Arrancar();
+        Contar();
+    }
+
+    private void Cambio() => InvokeAsync(async () =>
+    {
+        var suena = Contar();
+        StateHasChanged();
+        if (suena) try { await JS.InvokeVoidAsync("playMeliDing"); } catch { }
+    });
+
+    /// <summary>true si entró algo nuevo para responder desde la última vez.</summary>
+    private bool Contar()
+    {
+        if (Com.PosventaDatos is not { } d) return false;
+        reclamos = d.Filas.Count(f => f.Tipo == "RECLAMO" && f.NosToca);
+        enCurso = d.Filas.Count(f => f.Tipo == "RECLAMO" && !f.NosToca);
+        mensajes = d.Filas.Count(f => f.Tipo == "MENSAJE");
+        var ids = d.Filas.Where(f => f.NosToca).Select(f => f.Id).ToHashSet();
+        var nuevo = conocidos is not null && ids.Any(i => !conocidos.Contains(i));
+        conocidos = ids;
+        return nuevo;
+    }
+
+    private static string Cant(int n, string uno, string varios) => $"{n} {(n == 1 ? uno : varios)}";
+    public void Dispose() => Com.OnChange -= Cambio;
+}

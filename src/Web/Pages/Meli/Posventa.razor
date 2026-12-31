@@ -1,0 +1,152 @@
+@page "/meli/posventa"
+@attribute [Authorize]
+@layout Web.Layout.ComunicacionesLayout
+@using Fila = Web.Services.ApiClient.PosventaFilaDto
+@implements IDisposable
+@inject ApiClient Api
+@inject ToastService Toast
+@inject Web.Services.ComunicacionesService Com
+
+@* 31/12/2026 — Posventa MeLi (maqueta aprobada: scratchpad/Posventa_MeLi_PROPUESTA.png). Solo AVISA: se responde en MeLi. *@
+<PageTitle>📮 Posventa MeLi</PageTitle>
+<style>
+    .pv2 { padding: 1rem 1.4rem; background: #fff; min-height: calc(100vh - 80px); color: #111827; }
+    .pv2-cab { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.4rem; }
+    .pv2-cab h1 { font-size: 1.3rem; font-weight: 800; margin: 0; }
+    .pv2-act { font-size: 0.84rem; color: #6b7280; }
+    .pv2-act button, .pv2-no { border: 0; background: none; font: inherit; color: #374151; text-decoration: underline; cursor: pointer; padding: 0; }
+    .pv2-fil { display: flex; gap: 1.2rem; border-bottom: 1px solid #e5e7eb; margin-top: 0.6rem; overflow-x: auto; }
+    .pv2-fil button { border: 0; background: none; font: inherit; font-size: 0.92rem; color: #6b7280; padding: 0.5rem 0; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
+    .pv2-fil button.on { color: #111827; font-weight: 700; border-color: #111827; }
+    .pv2-sec { font-size: 0.88rem; font-weight: 800; margin: 1.1rem 0 0.1rem; }
+    .pv2-sec span { color: #6b7280; font-weight: 500; }
+    .pv2-rojo, .pv2-pie.pv2-rojo, .pv2-hace.rojo b { color: #dc2626; }
+    .pv2-f { display: flex; align-items: center; gap: 0.95rem; padding: 0.75rem 0; border-bottom: 1px solid #eef1f5; }
+    .pv2-foto { width: 56px; height: 56px; flex: none; border-radius: 9px; background: #f3f4f6; object-fit: contain; }
+    .pv2-tx { flex: 1; min-width: 0; }
+    .pv2-q { font-size: 0.98rem; font-weight: 600; overflow-wrap: anywhere; }
+    .pv2-d { font-size: 0.84rem; color: #6b7280; margin-top: 2px; }
+    .pv2-hace { width: 165px; flex: none; text-align: right; font-size: 0.84rem; color: #6b7280; }
+    .pv2-hace b { display: block; color: #111827; font-size: 0.94rem; }
+    .pv2-cta { width: 178px; flex: none; text-align: center; font-size: 0.8rem; }
+    .pv2-cta strong { display: block; font-size: 0.92rem; margin-bottom: 4px; }
+    .pv2-bt { display: block; border: 1.5px solid #111827; border-radius: 10px; padding: 0.45rem; font-weight: 700; font-size: 0.88rem; color: #111827; text-decoration: none; margin-bottom: 4px; }
+    .pv2-bt.neg { background: #111827; color: #fff; }
+    .pv2-pie { color: #6b7280; font-size: 0.84rem; padding-top: 0.8rem; }
+    @@media (max-width: 768px) {
+        .pv2 { padding: 0.8rem; }
+        .pv2-f { flex-wrap: wrap; }
+        .pv2-tx { flex: 1 1 60%; }
+        .pv2-hace { width: auto; flex: 1; text-align: left; }
+    }
+</style>
+
+<div class="pv2">
+    <div class="pv2-cab">
+        <h1>Posventa MeLi</h1>
+        <span class="pv2-act">@Leido() · <button disabled="@actualizando" @onclick="Actualizar">@(actualizando ? "Leyendo MeLi…" : "↻ Actualizar ahora")</button></span>
+    </div>
+    @if (Com.PosventaDatos is not { } d) { <div class="pv2-pie">Cargando…</div> }
+    else
+    {
+        @foreach (var c in d.Cuentas.Where(c => c.Error != null))
+        {
+            <div class="pv2-pie pv2-rojo">⚠ No se pudo leer @c.Nombre: @c.Error. @(c.LeidaAt is { } l ? $"Se ve lo último que se leyó ({l.ToArTime():dd/MM HH:mm})." : "Puede faltar algo.")</div>
+        }
+        <div class="pv2-fil">
+            @foreach (var (clave, nombre) in Filtros)
+            {
+                <button class="@(filtro == clave ? "on" : "")" @onclick="() => filtro = clave">@nombre @d.Filas.Count(f => clave == "" || f.Tipo == clave)</button>
+            }
+        </div>
+        @Seccion("Reclamos para responder", "primero el que vence antes", true, d.Filas.Where(f => f.Tipo == "RECLAMO" && f.NosToca).OrderBy(f => f.VenceAt ?? DateTime.MaxValue))
+        @Seccion("Mensajes sin responder", "primero el que más espera", false, d.Filas.Where(f => f.Tipo == "MENSAJE").OrderBy(f => f.Desde))
+        @Seccion("Reclamos en curso", "por ahora no te toca a vos", false, d.Filas.Where(f => f.Tipo == "RECLAMO" && !f.NosToca).OrderBy(f => f.VenceAt ?? DateTime.MaxValue))
+        @Seccion("Devoluciones", "las que están volviendo", false, d.Filas.Where(f => f.Tipo == "DEVOLUCION").OrderByDescending(f => f.Texto.StartsWith("Ya")).ThenBy(f => f.Desde))
+        @if (!d.Filas.Any(f => filtro == "" || f.Tipo == filtro)) { <div class="pv2-pie">No hay nada pendiente.</div> }
+        <div class="pv2-pie">Al responder en MercadoLibre, el caso se va solo de esta lista a los pocos minutos. Fijate de tener abierta la cuenta que dice arriba del botón.</div>
+    }
+</div>
+
+@code {
+    private static readonly (string, string)[] Filtros = { ("", "Todo"), ("RECLAMO", "Reclamos"), ("MENSAJE", "Mensajes"), ("DEVOLUCION", "Devoluciones") };
+    private string filtro = "";
+    private bool actualizando;
+    /// <summary>Lo último sacado de la lista, para poder deshacer.</summary>
+    private readonly HashSet<int> sacados = new();
+
+    protected override void OnInitialized() { Com.OnChange += Cambio; Com.Arrancar(); }
+    private void Cambio() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Com.OnChange -= Cambio;
+
+    private RenderFragment Seccion(string titulo, string sub, bool rojo, IEnumerable<Fila> filas) => __builder =>
+    {
+        var l = filas.Where(f => filtro == "" || f.Tipo == filtro).ToList();
+        if (l.Count == 0) return;
+        <div class="pv2-sec"><b class="@(rojo ? "pv2-rojo" : "")">@titulo</b> <span>· @sub</span></div>
+        @foreach (var f in l)
+        {
+            <div class="pv2-f" @key="(f.Tipo, f.Id)">
+                @if (f.Foto is { } foto) { <img class="pv2-foto" src="@foto" alt="" loading="lazy" /> } else { <div class="pv2-foto"></div> }
+                <div class="pv2-tx">
+                    <div class="pv2-q">@(f.Tipo == "MENSAJE" ? $"“{f.Texto}”" : f.Texto)</div>
+                    <div class="pv2-d">@string.Join(" · ", new[] { f.Producto, f.Comprador, f.VentaDia is { } v ? $"venta del {v}" : null, f.Situacion != f.Texto ? f.Situacion : null }.Where(x => !string.IsNullOrEmpty(x)))</div>
+                </div>
+                <div class="pv2-hace @(rojo ? "rojo" : "")">
+                    @if (f.Tipo == "RECLAMO" && f.NosToca && f.VenceAt is { } vence) { <b>@Vence(vence)</b> <text>abierto @Hace(f.Desde)</text> }
+                    else if (f.Tipo == "RECLAMO") { <b>@(f.NosToca ? "Para responder" : f.Responsable == "mediator" ? "Le toca a MeLi" : "Le toca al comprador")</b> <text>abierto @Hace(f.Desde)</text> }
+                    else { <b>@Hace(f.Desde)</b> <text>@f.Desde.ToArTime().ToString("dd/MM HH:mm")</text> }
+                </div>
+                <div class="pv2-cta">
+                    <strong>@f.Cuenta</strong>
+                    @if (sacados.Contains(f.Id) && f.Tipo == "MENSAJE") { <span>Sacado de la lista · <button class="pv2-no" @onclick="() => Descartar(f, false)">Deshacer</button></span> }
+                    else if (f.Tipo == "DEVOLUCION") { <a class="pv2-bt" href="@f.Url">Ver en Devoluciones</a> }
+                    else
+                    {
+                        @if (f.Url is { } url) { <a class="pv2-bt @(rojo ? "neg" : "")" href="@url" target="_blank" rel="noopener">@(f.NosToca ? "Responder en MeLi ↗" : "Ver en MeLi ↗")</a> }
+                        @if (f.Tipo == "MENSAJE") { <button class="pv2-no" @onclick="() => Descartar(f, true)">No hace falta responder</button> }
+                    }
+                </div>
+            </div>
+        }
+    };
+
+    private async Task Actualizar()
+    {
+        actualizando = true;
+        try { await Api.ActualizarPosventaAsync(); sacados.Clear(); await Com.RefrescarAsync(); }
+        catch (Exception ex) { Toast.Show("No se pudo actualizar: " + ex.Message, ToastType.Error); }
+        finally { actualizando = false; }
+    }
+
+    // La fila queda a la vista con "Deshacer" hasta la próxima lectura (cada 30 segundos).
+    private async Task Descartar(Fila f, bool sacar)
+    {
+        try
+        {
+            await Api.DescartarPosventaAsync(f.Id, sacar);
+            if (sacar) sacados.Add(f.Id); else sacados.Remove(f.Id);
+        }
+        catch (Exception ex) { Toast.Show(ex.Message, ToastType.Error); }
+    }
+
+    private string Leido()
+    {
+        var l = Com.PosventaDatos?.Cuentas.Where(c => c.LeidaAt != null).Select(c => c.LeidaAt!.Value).ToList();
+        return l is { Count: > 0 } ? $"Leído de MeLi {Hace(l.Min())}" : "Todavía no se leyó MeLi";
+    }
+
+    private static string Hace(DateTime utc)
+    {
+        var t = DateTime.UtcNow - utc;
+        return t.TotalMinutes < 1 ? "recién" : t.TotalMinutes < 60 ? $"hace {(int)t.TotalMinutes} min"
+            : t.TotalHours < 24 ? $"hace {(int)t.TotalHours} h" : (int)t.TotalDays == 1 ? "hace 1 día" : $"hace {(int)t.TotalDays} días";
+    }
+
+    private static string Vence(DateTime utc)
+    {
+        var ar = utc.ToArTime();
+        var dias = (ar.Date - DateTime.UtcNow.ToArTime().Date).Days;
+        return utc < DateTime.UtcNow ? $"Venció {ar:dd/MM HH:mm}" : dias == 0 ? $"Vence hoy {ar:HH:mm}" : dias == 1 ? $"Vence mañana {ar:HH:mm}" : $"Vence el {ar:dd/MM}";
+    }
+}

@@ -430,6 +430,7 @@ public class AppDbContext : DbContext
     public DbSet<TostaderoCafeListo> TostaderoCafeListos => Set<TostaderoCafeListo>();
     public DbSet<TelefonoMensaje> TelefonoMensajes => Set<TelefonoMensaje>();
     public DbSet<MeliDevolucion> MeliDevoluciones => Set<MeliDevolucion>();   // 2026-12-02: Vuelven al depósito
+    public DbSet<MeliPosventa> MeliPosventas => Set<MeliPosventa>();   // 2026-12-31: Posventa MeLi (mensajes sin responder y reclamos)
     public DbSet<DevolucionProveedor> DevolucionesProveedor => Set<DevolucionProveedor>();   // 2026-12-30: Devolver a Colombraro
     public DbSet<DevolucionProveedorItem> DevolucionesProveedorItems => Set<DevolucionProveedorItem>();
     public DbSet<CafeCrudo> CafeCrudos => Set<CafeCrudo>();   // 2026-12-16: bolsas de café crudo

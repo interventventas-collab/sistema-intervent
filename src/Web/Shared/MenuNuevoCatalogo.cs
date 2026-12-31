@@ -64,6 +64,7 @@ public static class MenuNuevoCatalogo
             new("WhatsApp", "/whatsapp", "cafe-depositos"),
             new("WhatsApp Web", "/whatsapp-web"),
             new("Preguntas MeLi", "/meli/preguntas", "publicaciones"),
+            new("Posventa MeLi", "/meli/posventa", "publicaciones"),
             new("Correos", "/mis-alertas?tipo=EMAIL_REMITENTE"),
             new("Llamadas", "/llamadas", "cafe-depositos"),
             new("Chat del equipo", "/chat"),

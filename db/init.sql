@@ -10255,3 +10255,31 @@ GO
 IF COL_LENGTH('Cafe_Crudos','Orden') IS NULL
     ALTER TABLE Cafe_Crudos ADD Orden INT NULL;
 GO
+
+-- 31/12/2026 (3): Posventa MeLi: mensajes de compradores sin responder y reclamos abiertos (solo avisa; se responde en MeLi). Fechas en UTC.
+-- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente.
+IF OBJECT_ID('Meli_Posventa','U') IS NULL
+BEGIN
+    CREATE TABLE Meli_Posventa (
+        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        MeliAccountId INT NOT NULL,
+        Tipo NVARCHAR(10) NOT NULL,
+        Clave BIGINT NOT NULL,
+        VentaId BIGINT NULL,
+        Texto NVARCHAR(1000) NOT NULL,
+        Situacion NVARCHAR(200) NULL,
+        Responsable NVARCHAR(30) NULL,
+        NosToca BIT NOT NULL,
+        Desde DATETIME2 NOT NULL,
+        UltimoAt DATETIME2 NULL,
+        VenceAt DATETIME2 NULL,
+        Abierto BIT NOT NULL,
+        DescartadoHasta DATETIME2 NULL,
+        DescartadoPor NVARCHAR(100) NULL,
+        CreatedAt DATETIME2 NOT NULL,
+        UpdatedAt DATETIME2 NOT NULL
+    );
+    CREATE UNIQUE INDEX UX_MeliPosventa_Clave ON Meli_Posventa (MeliAccountId, Tipo, Clave);
+    CREATE INDEX IX_MeliPosventa_Abierto ON Meli_Posventa (Abierto);
+END
+GO

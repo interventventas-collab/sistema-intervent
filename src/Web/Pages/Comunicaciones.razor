@@ -19,6 +19,7 @@
             Com.WhatsApp > 0 && Com.WhatsAppPrimero is { } num
                 ? $"/whatsapp?numero={Uri.EscapeDataString(num)}&linea={Web.Services.ComunicacionesService.LineaFijo}"
             : Com.Preguntas > 0 ? "/meli/preguntas"
+            : Com.Posventa > 0 ? "/meli/posventa"
             : Com.Correos > 0 ? "/mis-alertas?tipo=EMAIL_REMITENTE"
             : Com.Chat > 0 ? "/chat"
             : "/whatsapp";
