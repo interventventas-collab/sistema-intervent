@@ -26,7 +26,7 @@ public abstract class DevolverProveedorBase : ControllerBase
 
     [HttpPost("items")]
     public Task<IActionResult> Agregar([FromBody] AgregarReq r, CancellationToken ct)
-        => Hacer(async () => { await _svc.AgregarAsync(r, Quien, ct); return Ok(await _svc.AbiertaAsync(ct)); });
+        => Hacer(async () => { var a = await _svc.AgregarAsync(r, Quien, ct); return Ok(await _svc.AbiertaAsync(ct) with { Agregado = a }); });
 
     [HttpPut("items/{id:int}")]
     public Task<IActionResult> Cambiar(int id, [FromBody] CambiarReq r, CancellationToken ct)

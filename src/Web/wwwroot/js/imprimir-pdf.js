@@ -35,3 +35,9 @@ window.enfocarEnPc = function (id) {
     var e = document.getElementById(id);
     if (e) { e.focus(); if (e.select) e.select(); }
 };
+
+// 2026-12-31: al bajar con las flechas, la opción marcada queda siempre a la vista.
+window.verOpcion = function (id) {
+    var e = document.getElementById(id);
+    if (e) e.scrollIntoView({ block: 'nearest' });
+};
