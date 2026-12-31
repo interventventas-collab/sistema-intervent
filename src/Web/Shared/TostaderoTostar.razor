@@ -1,0 +1,201 @@
+@implements IDisposable
+@inject HttpClient Http
+@using System.Net.Http.Json
+
+@* 31/12/2026: en la tablet del tostadero, marcar "Empecé a tostar" y "Terminé" (con los kilos que salieron). La oficina lo ve
+   en Stock de café → Crudo. Usa solo /api/cafe/crudo/tostadas, lo único del crudo que deja pasar TostaderoScopeMiddleware. *@
+<style>
+    .tt-barra { background:#fff7ed; border-bottom:1px solid #fdba74; padding:8px 14px; display:flex; gap:10px 14px; align-items:center; flex-wrap:wrap; font-size:1rem; }
+    .tt-uno { display:flex; align-items:center; gap:10px; background:#fff; border:1px solid #fdba74; border-radius:10px; padding:7px 8px 7px 12px; }
+    .tt-uno .g { color:#6b7280; font-size:.85rem; }
+    .tt-b { font:inherit; font-weight:700; border-radius:10px; border:1px solid #d1d5db; background:#fff; color:#111827; padding:12px 18px; min-height:48px; cursor:pointer; }
+    .tt-b.f { background:#9a3412; border-color:#9a3412; color:#fff; }
+    .tt-b.on { background:#111827; border-color:#111827; color:#fff; }
+    .tt-b:disabled { opacity:.45; cursor:default; }
+    .tt-velo { position:fixed; inset:0; background:rgba(17,24,39,.55); z-index:2000; display:flex; align-items:center; justify-content:center; }
+    .tt-panel { background:#fff; border-radius:16px; width:min(760px,96vw); max-height:94vh; overflow:auto; padding:20px 22px; box-sizing:border-box; }
+    .tt-panel h2 { margin:0 0 6px; font-size:1.35rem; }
+    .tt-panel h3 { margin:16px 0 8px; font-size:1.05rem; }
+    .tt-op { display:flex; gap:9px; flex-wrap:wrap; }
+    .tt-op small { font-weight:500; opacity:.7; margin-left:5px; }
+    .tt-panel input { font:inherit; font-size:1.15rem; padding:11px 12px; border:1px solid #d1d5db; border-radius:10px; width:170px; box-sizing:border-box; }
+    .tt-lin { display:flex; align-items:center; gap:10px; padding:7px 0; font-size:1.05rem; }
+    .tt-lin b { min-width:56px; text-align:center; font-size:1.3rem; }
+    .tt-pie { display:flex; gap:10px; justify-content:flex-end; align-items:center; margin-top:20px; flex-wrap:wrap; }
+    .tt-err { color:#b91c1c; margin-top:12px; }
+</style>
+<div class="tt-barra">
+    @if (tostadas is null) { <span>Tostadora…</span> }
+    else if (tostadas.Count == 0) { <span>Nadie está tostando</span> }
+    else
+    {
+        <b>🔥 Tostando</b>
+        @foreach (var t in tostadas)
+        {
+            var tt = t;
+            <div class="tt-uno" @key="t.Id">
+                <div><b>@string.Join(" + ", t.Cafes.Select(c => c.Nombre))</b> · @Bol(t.Cafes.Sum(c => c.Bolsas))<div class="g">@t.Quien · @CafeCrudoBolsas.Desde(t.Fecha)</div></div>
+                <button class="tt-b f" @onclick="() => { termina = tt; kg = string.Empty; error = null; }">Terminé</button>
+            </div>
+        }
+    }
+    @if (ultima is { } u) { <span>@u.Texto <button class="tt-b" style="padding:6px 12px;min-height:40px" disabled="@guardando" @onclick="Reabrir">Me equivoqué</button></span> }
+    <button class="tt-b f" style="margin-left:auto" @onclick="Abrir">🔥 Tostar</button>
+</div>
+
+@if (abierto)
+{
+    <div class="tt-velo"><div class="tt-panel" role="dialog" aria-modal="true" aria-label="Tostar">
+        <h2>¿Qué vas a tostar?</h2>
+        @if (crudos is null) { <div>Cargando…</div> }
+        else if (crudos.Count == 0) { <div>No hay bolsas de crudo cargadas.</div> }
+        else
+        {
+            <div class="tt-op">
+                @foreach (var c in crudos)
+                {
+                    var cc = c;
+                    <button class="tt-b @(cant.ContainsKey(c.Id) ? "on" : "")" aria-pressed="@(cant.ContainsKey(c.Id) ? "true" : "false")" @onclick="() => Tocar(cc)">@c.Nombre<small>hay @N(c.Bolsas)</small></button>
+                }
+            </div>
+            @if (cant.Count > 0)
+            {
+                <h3>¿Cuántas bolsas?</h3>
+                @foreach (var c in crudos.Where(c => cant.ContainsKey(c.Id)))
+                {
+                    var cc = c;
+                    <div class="tt-lin"><span style="flex:1">@c.Nombre · @N(c.KgBolsa) kg</span>
+                        <button class="tt-b" aria-label="Menos" disabled="@(cant[c.Id] <= 0.5m)" @onclick="() => Sumar(cc, -1)">−</button><b>@N(cant[c.Id])</b>
+                        <button class="tt-b" aria-label="Más" disabled="@(cant[c.Id] >= c.Bolsas)" @onclick="() => Sumar(cc, 1)">+</button>
+                        <button class="tt-b" aria-label="Media bolsa más" disabled="@(cant[c.Id] + 0.5m > c.Bolsas)" @onclick="() => Sumar(cc, 0.5m)">+ ½</button></div>
+                }
+            }
+            <h3>¿Quién tuesta?</h3>
+            <div class="tt-op">
+                @foreach (var x in CafeCrudoBolsas.Tostadores)
+                {
+                    var xx = x;
+                    <button class="tt-b @(quien == x ? "on" : "")" aria-pressed="@(quien == x ? "true" : "false")" @onclick="() => quien = xx">@x</button>
+                }
+                <input maxlength="60" placeholder="Otro" aria-label="Otra persona" value="@(CafeCrudoBolsas.Tostadores.Contains(quien) ? "" : quien)" @oninput="e => quien = e.Value?.ToString() ?? string.Empty" />
+            </div>
+        }
+        @if (error is not null) { <div class="tt-err" role="alert">@error</div> }
+        <div class="tt-pie">
+            <button class="tt-b" disabled="@guardando" @onclick="() => abierto = false">Cancelar</button>
+            <button class="tt-b f" disabled="@(guardando || cant.Count == 0 || string.IsNullOrWhiteSpace(quien))" @onclick="Empezar">@(guardando ? "Guardando…" : "Empecé a tostar")</button>
+        </div>
+    </div></div>
+}
+
+@if (termina is { } te)
+{
+    var puso = te.Cafes.Sum(c => c.Kg);
+    var k = CafeCrudoBolsas.Num(kg);
+    <div class="tt-velo"><div class="tt-panel" role="dialog" aria-modal="true" aria-label="Terminé de tostar">
+        <h2>Terminó @string.Join(" + ", te.Cafes.Select(c => c.Nombre))</h2>
+        <div>Entraron @N(puso) kg de crudo</div>
+        <h3>¿Cuántos kilos tostados salieron?</h3>
+        <div class="tt-op" style="align-items:center"><input inputmode="decimal" aria-label="Kilos tostados que salieron" @bind="kg" @bind:event="oninput" />
+            <span>@(k is > 0 && k <= puso ? $"merma {N(Math.Round((puso - k.Value) / puso * 100, 1))}%" : "")</span></div>
+        @if (error is not null) { <div class="tt-err" role="alert">@error</div> }
+        <div class="tt-pie">
+            <button class="tt-b" style="margin-right:auto" disabled="@guardando" @onclick="Anular">No lo tosté, anular</button>
+            <button class="tt-b" disabled="@guardando" @onclick="() => termina = null">Cancelar</button>
+            <button class="tt-b" disabled="@guardando" @onclick="() => Terminar(true)">No lo pesé</button>
+            <button class="tt-b f" disabled="@(guardando || string.IsNullOrWhiteSpace(kg))" @onclick="() => Terminar(false)">@(guardando ? "Guardando…" : "Terminé")</button>
+        </div>
+    </div></div>
+}
+
+@code {
+    private const string Url = "/api/cafe/crudo/tostadas";
+    public record Crudo(int Id, string Nombre, string? Tono, decimal KgBolsa, decimal Bolsas);
+
+    private List<ApiClient.CafeTostadaDto>? tostadas;
+    private List<Crudo>? crudos;
+    private readonly Dictionary<int, decimal> cant = new();
+    private ApiClient.CafeTostadaDto? termina;
+    private (int Id, string Texto)? ultima;    // la recién terminada, por si se equivocó
+    private bool abierto, guardando;
+    private string quien = "", kg = "";
+    private string? error;
+    private System.Threading.Timer? reloj;
+
+    private static string N(decimal d) => CafeCrudoBolsas.N(d);
+    private static string Bol(decimal d) => CafeCrudoBolsas.Bol(d);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Traer();
+        reloj = new System.Threading.Timer(_ => InvokeAsync(async () => { if (!guardando) { await Traer(); StateHasChanged(); } }), null, 20000, 20000);
+    }
+    public void Dispose() => reloj?.Dispose();
+
+    private async Task Traer()
+    {
+        try { tostadas = await Http.GetFromJsonAsync<List<ApiClient.CafeTostadaDto>>(Url) ?? new(); }
+        catch { }   // la pantalla ya avisa si no hay conexión
+    }
+
+    private async Task Abrir()
+    {
+        abierto = true; error = null; ultima = null; crudos = null; cant.Clear();
+        try { crudos = await Http.GetFromJsonAsync<List<Crudo>>(Url + "/crudos") ?? new(); }
+        catch { error = "No se pudo traer el crudo. Cerrá y probá de nuevo."; }
+    }
+
+    private void Tocar(Crudo c) { if (!cant.Remove(c.Id)) cant[c.Id] = Math.Min(1, c.Bolsas); }
+    private void Sumar(Crudo c, decimal d) => cant[c.Id] = Math.Clamp(cant[c.Id] + d, 0.5m, c.Bolsas);
+
+    /// <summary>Manda y, si la API dice que no, muestra su motivo.</summary>
+    private async Task<bool> Mandar(string url, object cuerpo)
+    {
+        if (guardando) return false;
+        guardando = true; error = null;
+        try
+        {
+            var r = await Http.PostAsJsonAsync(url, cuerpo);
+            if (r.IsSuccessStatusCode) return true;
+            try { error = (await r.Content.ReadFromJsonAsync<Dictionary<string, string>>())?.GetValueOrDefault("error"); } catch { }
+            error ??= "No se pudo guardar. Probá de nuevo.";
+        }
+        catch { error = "Sin conexión: no se guardó. Probá de nuevo."; }
+        finally { guardando = false; }
+        await Traer();
+        return false;
+    }
+
+    private async Task Empezar()
+    {
+        if (!await Mandar(Url, new { quien = quien.Trim(), items = cant.Select(x => new { id = x.Key, bolsas = x.Value }) })) return;
+        abierto = false;
+        await Traer();
+    }
+
+    private async Task Terminar(bool sinPesar)
+    {
+        var t = termina!;
+        var puso = t.Cafes.Sum(c => c.Kg);
+        var k = sinPesar ? null : CafeCrudoBolsas.Num(kg);
+        if (!sinPesar && (k is not > 0 || k > puso)) { error = $"Poné los kilos que salieron, hasta {N(puso)}."; return; }
+        if (!await Mandar($"{Url}/{t.Id}/termine", new { kg = k })) return;
+        ultima = (t.Id, $"Listo {string.Join(" + ", t.Cafes.Select(c => c.Nombre))}" + (k is null ? "." : $": {N(k.Value)} kg, merma {N(Math.Round((puso - k.Value) / puso * 100, 1))}%."));
+        termina = null;
+        await Traer();
+    }
+
+    private async Task Reabrir()
+    {
+        if (ultima is not { } u) return;
+        if (await Mandar($"{Url}/{u.Id}/reabrir", new { })) ultima = null;
+        await Traer();
+    }
+
+    private async Task Anular()
+    {
+        if (!await Mandar($"{Url}/{termina!.Id}/anular", new { })) return;
+        termina = null;
+        await Traer();
+    }
+}

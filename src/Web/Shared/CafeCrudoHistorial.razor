@@ -29,12 +29,12 @@
             @if (cafe is null)
             {
                 <div class="ch-tabla"><table>
-                    <tr><th>kilos</th><th>Entró</th><th>Crudo</th><th>Afuera</th><th>Elaborado</th><th>Tosté acá</th><th>Usé</th><th>Merma</th></tr>
+                    <tr><th>kilos</th><th>Entró</th><th>Crudo</th>@if (d.Cafes.Any(x => x.Tostandose != 0)) { <th>Tostándose</th> }<th>Afuera</th><th>Elaborado</th><th>Tosté acá</th><th>Usé</th><th>Merma</th></tr>
                     @foreach (var c in d.Cafes)
                     {
                         var n = c.Cafe;
                         <tr><td><button class="cb-link" style="padding:0" @onclick="() => Ver(n)">@n</button>@if (NoCierra(c)) { <span style="color:var(--rojo)"> · no cierra</span> }</td>
-                            <td>@V(c.Comprado + c.Llego + c.Corregido)</td><td>@V(c.Crudo)</td><td>@V(c.Afuera)</td><td>@V(c.Elaborado)</td><td>@V(c.Tostado)</td><td>@V(c.Usado)</td>
+                            <td>@V(c.Comprado + c.Llego + c.Corregido)</td><td>@V(c.Crudo)</td>@if (d.Cafes.Any(x => x.Tostandose != 0)) { <td>@V(c.Tostandose)</td> }<td>@V(c.Afuera)</td><td>@V(c.Elaborado)</td><td>@V(c.Tostado)</td><td>@V(c.Usado)</td>
                             <td>@V(c.MermaKg)@(c.MermaDe > 0 ? $" ({Pct(c.MermaKg, c.MermaDe)})" : "")</td></tr>
                     }
                 </table></div>
@@ -46,6 +46,7 @@
                     @if (r.Llego != 0) { <div>Llegó elaborado<b>@K(r.Llego)</b></div> }
                     @if (r.Corregido != 0) { <div>Correcciones<b>@S(r.Corregido)</b></div> }
                     <div>Queda crudo<b>@K(r.Crudo)</b></div>
+                    @if (r.Tostandose != 0) { <div>Tostándose acá<b>@K(r.Tostandose)</b></div> }
                     @if (r.Afuera != 0) { <div>Afuera<b>@K(r.Afuera)</b></div> }
                     <div>Queda elaborado<b>@K(r.Elaborado)</b></div>
                     @if (r.Tostado != 0) { <div>Tosté acá<b>@K(r.Tostado)</b></div> }
@@ -77,7 +78,8 @@
                             <div class="g">@(cafe is null || l.Elaborado != prin[0].Elaborado ? l.Cafe + (l.Elaborado ? " elaborado" : " crudo") + ": " : "")@Texto(e, l)</div>
                         }
                         @if (e.Enviado is { } env) { <div class="g">Se había mandado el @env.AddHours(-3).ToString("dd/MM"), tardó @Dias(env, e.Fecha)</div> }
-                        @if (!string.IsNullOrWhiteSpace(e.Usuario)) { <div class="g">@e.Usuario</div> }
+                        @if (e.Quien is not null) { <div class="g">Tostó @e.Quien</div> }
+                        @if (!string.IsNullOrWhiteSpace(e.Usuario) && !string.Equals(e.Usuario, e.Quien, StringComparison.OrdinalIgnoreCase)) { <div class="g">@(e.Quien is null ? "" : "Lo cargó ")@e.Usuario</div> }
                         @if (e.Deshecho) { <div class="g">Deshecho@(string.IsNullOrWhiteSpace(e.DeshechoPor) ? "" : " por " + e.DeshechoPor), no cuenta</div> }
                     </div>
                     <div class="k">
@@ -123,7 +125,7 @@
         var elab = e.Lineas.Any(l => l.Elaborado);
         return e.Tipo switch
         {
-            "COMPRA" => elab ? "Cargué elaborado" : "Compré", "TUESTE" => elab ? "Usé" : "Tosté acá",
+            "COMPRA" => elab ? "Cargué elaborado" : "Compré", "TUESTE" => elab ? "Usé" : e.EnCurso ? "Tostándose acá" : "Tosté acá",
             "ENVIO" => "Mandé a " + (e.Tostadero ?? "elaborar"), "VUELTA" => "Volvió de " + (e.Tostadero ?? "elaborar"),
             "MUDANZA" => "Cambio de lugar", _ => "Corrección",
         };

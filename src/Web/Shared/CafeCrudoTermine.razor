@@ -1,0 +1,52 @@
+@inject ApiClient Api
+
+@* 31/12/2026: "Terminé" — cuántos kilos salieron de la tostadora propia, y la merma. Lo muestra CafeCrudoBolsas; la tablet tiene el suyo. *@
+<div class="tv-velo">
+    <div class="cb-panel" role="dialog" aria-modal="true">
+        <h2 style="margin-bottom:4px">Terminó @string.Join(" + ", T.Cafes.Select(c => c.Nombre))</h2>
+        <div style="color:var(--gris)">@T.Quien puso @N(Puso) kg, @CafeCrudoBolsas.Desde(T.Fecha)</div>
+        <div class="cb-fila" style="border-bottom:0">
+            <div class="quien">¿Cuántos kilos tostados salieron?</div>
+            <div class="cb-cant"><input inputmode="decimal" aria-label="Kilos tostados que salieron" @bind="kg" @bind:event="oninput" @bind:after="() => error = null" /></div>
+            <div class="queda" style="width:auto;min-width:110px">merma<b>@(Kilos is > 0 and var k && k <= Puso ? $"{N(Puso - k)} kg · {N(Math.Round((Puso - k) / Puso * 100, 1))}%" : "–")</b></div>
+        </div>
+        @if (error is not null) { <div role="alert" style="color:var(--rojo);margin-bottom:12px">@error</div> }
+        <div style="display:flex;gap:10px;justify-content:flex-end;align-items:center;flex-wrap:wrap">
+            <button class="cb-link" style="margin-right:auto" disabled="@guardando" @onclick="() => Guardar(true)">No lo pesé</button>
+            <button class="cb-btn no" disabled="@guardando" @onclick="OnCerrar">Cancelar</button>
+            <button class="cb-btn" disabled="@(guardando || string.IsNullOrWhiteSpace(kg))" @onclick="() => Guardar(false)">@(guardando ? "Guardando…" : "Guardar")</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ApiClient.CafeTostadaDto T { get; set; } = default!;
+    [Parameter] public EventCallback OnCerrar { get; set; }
+    [Parameter] public EventCallback<string> OnGuardado { get; set; }
+
+    private string kg = "";
+    private string? error;
+    private bool guardando;
+    private static string N(decimal d) => CafeCrudoBolsas.N(d);
+    private decimal Puso => T.Cafes.Sum(c => c.Kg);
+    private decimal? Kilos => CafeCrudoBolsas.Num(kg);
+
+    private async Task Guardar(bool sinPesar)
+    {
+        if (guardando) return;
+        if (!sinPesar)
+        {
+            if (Kilos is not > 0 || decimal.Round(Kilos.Value, 2) != Kilos) { error = "Poné los kilos, por ejemplo 49,5."; return; }
+            if (Kilos > Puso) { error = $"Pusieron {N(Puso)} kg de crudo, no pueden salir {N(Kilos.Value)} tostados."; return; }
+        }
+        guardando = true; error = null;
+        try
+        {
+            if (await Api.TerminarCafeTostadaAsync(T.Id, sinPesar ? null : Kilos))
+                await OnGuardado.InvokeAsync(sinPesar ? "Terminado, sin pesar" : $"Terminado: salieron {N(Kilos!.Value)} kg, merma {N(Math.Round((Puso - Kilos.Value) / Puso * 100, 1))}%");
+            else error = "No se pudo guardar, probá de nuevo.";
+        }
+        catch (Exception ex) { error = ex.Message; }
+        guardando = false;
+    }
+}

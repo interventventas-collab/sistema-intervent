@@ -9,7 +9,7 @@
 @using System.Net.Http.Json
 
 @* 2026-11-26: tablet fija del tostadero. Entra con el usuario "tostadero", que la API encierra
-   (TostaderoScopeMiddleware): solo lee el tablero, marca "Café listo" y usa el teléfono.
+   (TostaderoScopeMiddleware): solo lee el tablero, marca "Café listo", lo que se está tostando y usa el teléfono.
    La pantalla tiene su login y recuerda usuario/clave en la tablet: cuando vence la sesión (24 h)
    vuelve a entrar sola.
    2ª vuelta 26/11 (maqueta Tostadero_v2_PROPUESTA aprobada): tarjetas como las de armado con un
@@ -123,6 +123,7 @@
                     <Web.Shared.TelefonoSistema />
                 }
             </div>
+            @if (logueado) { <Web.Shared.TostaderoTostar /> }
             @{ var total = TotalFalta(pendientes); }
             @if (total.Count > 0)
             {

@@ -26,7 +26,7 @@ public class CafeCrudoController : ControllerBase
     public record GuardarReq(string? Nombre, decimal KgBolsa, decimal? Bolsas, string? Tono = null, bool Elaborado = false);
     /// <summary>LugarId (Tosté): de qué estante salen; 0 = de las sin ubicar; null = solo. Estante (Compré): dónde se guardan; null = sin ubicar.</summary>
     public record ItemReq(int Id, decimal Bolsas, int? LugarId = null, string? Estante = null);
-    public record MoverReq(string? Tipo, List<ItemReq>? Items, int? ProveedorId = null, decimal? KgTostados = null);
+    public record MoverReq(string? Tipo, List<ItemReq>? Items, int? ProveedorId = null, decimal? KgTostados = null, string? Quien = null);
 
     /// <summary>La persona elegida en la pantalla (X-Operator-Name, igual que AuditLogService); si no, el usuario.</summary>
     private string Operador
@@ -102,7 +102,7 @@ public class CafeCrudoController : ControllerBase
             return BadRequest(new { error = "Las bolsas van enteras o con media (por ejemplo 3 o 3,5)" });
         var c = await _db.CafeCrudos.FirstOrDefaultAsync(x => x.Id == id && x.IsActive);
         if (c is null) return NotFound(new { error = "Ese crudo ya no existe" });
-        if (await _db.CafeCrudos.AnyAsync(x => x.Id != id && x.Nombre == nombre && x.Elaborado == c.Elaborado && (!c.Elaborado || x.KgBolsa == req.KgBolsa)))
+        if (await _db.CafeCrudos.AnyAsync(x => x.Id != id && x.Nombre == nombre && x.Elaborado == c.Elaborado && (!c.Elaborado || (x.KgBolsa == req.KgBolsa && x.ProveedorId == c.ProveedorId))))
             return BadRequest(new { error = $"Ya hay otro llamado {nombre}" });
 
         var antes = $"{c.Nombre} · {c.KgBolsa:0.##} kg · {c.Bolsas:0.##} bolsas";
@@ -112,7 +112,7 @@ public class CafeCrudoController : ControllerBase
         {
             var ids = familia.Select(x => x.Id).Append(id).ToList();
             var otros = await _db.CafeCrudos.Where(x => x.IsActive && x.Nombre == nombre && !ids.Contains(x.Id)).ToListAsync();
-            if (familia.Any(f => otros.Any(o => o.Elaborado == f.Elaborado && (!f.Elaborado || o.KgBolsa == f.KgBolsa))))
+            if (familia.Any(f => otros.Any(o => o.Elaborado == f.Elaborado && (!f.Elaborado || (o.KgBolsa == f.KgBolsa && o.ProveedorId == f.ProveedorId)))))
                 return BadRequest(new { error = $"Ya hay otro llamado {nombre}" });
             foreach (var f in familia) f.Nombre = nombre;
         }
@@ -150,6 +150,8 @@ public class CafeCrudoController : ControllerBase
         if (c.Bolsas > 0) return BadRequest(new { error = $"{c.Nombre} todavía tiene bolsas. Corregilo a 0 antes de quitarlo." });
         if (await _db.CafeCrudoEnvios.AnyAsync(e => e.CrudoId == id && e.Pendientes > 0))
             return BadRequest(new { error = $"{c.Nombre} tiene bolsas afuera, elaborándose. Marcá primero que volvieron." });
+        if (await _db.CafeCrudoTostadas.AnyAsync(t => t.TerminadaAt == null && _db.CafeCrudoMovimientos.Any(m => m.Grupo == t.Grupo && m.CrudoId == id)))
+            return BadRequest(new { error = $"{c.Nombre} se está tostando. Marcá primero que terminó." });
         c.IsActive = false;
         if (await GuardarAsync() is { } choque) return choque;
         await _audit.LogAsync("CafeCrudo", id.ToString(), "QUITAR", c.Nombre);
@@ -189,9 +191,16 @@ public class CafeCrudoController : ControllerBase
             if (kt > kgCrudo) return BadRequest(new { error = $"No pueden salir más kilos de los que pusiste ({CrudoLugares.N(kgCrudo)} kg)" });
             merma = kgCrudo - kt;
         }
-        var faltaMerma = merma ?? 0;
+        // con Quien queda en la tostadora hasta que avisen que terminó (pantallas viejas abiertas no lo mandan: se anota ya tostado)
+        var quien = Limpio(req.Quien);
+        if (quien.Length > 0)
+        {
+            if (req.Tipo != "TUESTE" || crudos.Values.Any(c => c.Elaborado)) return BadRequest(new { error = "Solo se tuesta café crudo" });
+            if (quien.Length > 60) return BadRequest(new { error = "El nombre es muy largo" });
+        }
 
         var grupo = Guid.NewGuid();
+        var movs = new List<CafeCrudoMovimiento>();
         try
         {
             foreach (var i in items)
@@ -220,13 +229,11 @@ public class CafeCrudoController : ControllerBase
                     _db.CafeCrudoEnvios.Add(new CafeCrudoEnvio { CrudoId = c.Id, ProveedorId = req.ProveedorId!.Value, Bolsas = i.Bolsas, Pendientes = i.Bolsas,
                         KgBolsa = c.KgBolsa, Grupo = grupo, Usuario = Operador });
                 }
-                var mov = CrudoLugares.Anotar(_db, c, req.Tipo, queda, grupo, Operador, detalle, deltas);
-                if (merma is { } mt)
-                {
-                    mov.Merma = i == items[^1] ? faltaMerma : decimal.Round(mt * i.Bolsas * c.KgBolsa / kgCrudo, 2);
-                    faltaMerma -= mov.Merma.Value;
-                }
+                movs.Add(CrudoLugares.Anotar(_db, c, req.Tipo, queda, grupo, Operador, detalle, deltas));
             }
+            if (merma is { } mt) RepartirMerma(movs, mt);
+            if (quien.Length > 0)
+                _db.CafeCrudoTostadas.Add(new CafeCrudoTostada { Grupo = grupo, Quien = quien, Usuario = Operador });
         }
         catch (CrudoLugares.ErrorCrudo ex) { return BadRequest(new { error = ex.Message }); }
         if (await GuardarAsync() is { } choque) return choque;
@@ -247,6 +254,8 @@ public class CafeCrudoController : ControllerBase
             if (e.Pendientes != e.Bolsas) return BadRequest(new { error = "Ya volvió una parte de ese envío, no se puede anular." });
             e.Pendientes = 0;
         }
+        // si estaba en la tostadora, sale
+        if (await _db.CafeCrudoTostadas.FirstOrDefaultAsync(t => t.Grupo == grupo) is { TerminadaAt: null } tos) tos.TerminadaAt = DateTime.UtcNow;
         foreach (var m in movs.Where(m => m.EnvioId is not null))
         {
             var e = await _db.CafeCrudoEnvios.FirstAsync(x => x.Id == m.EnvioId);
@@ -277,6 +286,91 @@ public class CafeCrudoController : ControllerBase
         return Ok(new { grupo });
     }
 
+    /// <summary>La merma de una mezcla se reparte según los kilos que puso cada café.</summary>
+    private static void RepartirMerma(List<CafeCrudoMovimiento> movs, decimal merma)
+    {
+        var total = movs.Sum(m => m.Kg ?? 0);
+        var falta = merma;
+        foreach (var m in movs)
+        {
+            m.Merma = m == movs[^1] ? falta : decimal.Round(merma * (m.Kg ?? 0) / total, 2);
+            falta -= m.Merma.Value;
+        }
+    }
+
+    // ───────────── 31/12: tostándose acá ─────────────
+    // Todo lo de "tostadas" lo usa también la tablet del tostadero: es lo ÚNICO del crudo que su usuario puede pedir
+    // (TostaderoScopeMiddleware). No agregar acá nada que muestre proveedores ni que toque otra cosa.
+
+    /// <summary>Lo que está ahora en la tostadora propia.</summary>
+    [HttpGet("tostadas")]
+    public async Task<IActionResult> Tostadas()
+    {
+        var ts = await _db.CafeCrudoTostadas.AsNoTracking().Where(t => t.TerminadaAt == null).OrderBy(t => t.Id).ToListAsync();
+        var gs = ts.Select(t => t.Grupo).ToList();
+        var ms = await (from m in _db.CafeCrudoMovimientos.AsNoTracking()
+                        join c in _db.CafeCrudos on m.CrudoId equals c.Id
+                        where gs.Contains(m.Grupo) && m.Tipo == "TUESTE"
+                        orderby m.Id
+                        select new { m.Grupo, c.Nombre, c.Tono, Bolsas = m.Antes - m.Despues, Kg = -(m.Kg ?? 0) }).ToListAsync();
+        return Ok(ts.Select(t => new { t.Id, t.Grupo, t.Quien, Fecha = t.CreatedAt,
+            Cafes = ms.Where(m => m.Grupo == t.Grupo).Select(m => new { m.Nombre, m.Tono, m.Bolsas, m.Kg }) }));
+    }
+
+    /// <summary>Qué crudo hay para tostar (la tablet no ve proveedores ni documentos).</summary>
+    [HttpGet("tostadas/crudos")]
+    public async Task<IActionResult> CrudosParaTostar()
+        => Ok(await _db.CafeCrudos.AsNoTracking().Where(c => c.IsActive && !c.Elaborado && c.Bolsas > 0).OrderBy(c => c.Nombre)
+            .Select(c => new { c.Id, c.Nombre, c.Tono, c.KgBolsa, c.Bolsas }).ToListAsync());
+
+    public record TostarReq(string? Quien, List<ItemReq>? Items);
+    /// <summary>"Empecé a tostar": bajan las bolsas y queda en la tostadora.</summary>
+    [HttpPost("tostadas")]
+    public async Task<IActionResult> Tostar([FromBody] TostarReq req)
+        => Limpio(req.Quien).Length == 0 ? BadRequest(new { error = "Elegí quién tuesta" })
+         : await Mover(new MoverReq("TUESTE", req.Items, Quien: req.Quien));
+
+    public record TermineReq(decimal? Kg);
+    /// <summary>"Terminé": cuántos kilos salieron (null = no se pesó) y con eso la merma.</summary>
+    [HttpPost("tostadas/{tid:int}/termine")]
+    public async Task<IActionResult> Termine(int tid, [FromBody] TermineReq req)
+    {
+        var t = await _db.CafeCrudoTostadas.FirstOrDefaultAsync(x => x.Id == tid);
+        if (t is null || t.TerminadaAt is not null) return BadRequest(new { error = "Esa tostada ya estaba terminada, actualizá la pantalla" });
+        var movs = await _db.CafeCrudoMovimientos.Where(m => m.Grupo == t.Grupo && m.Tipo == "TUESTE").OrderBy(m => m.Id).ToListAsync();
+        var puso = -movs.Sum(m => m.Kg ?? 0);
+        if (req.Kg is { } kg)
+        {
+            if (kg <= 0 || decimal.Round(kg, 2) != kg) return BadRequest(new { error = "Revisá los kilos que salieron, por ejemplo 49,5" });
+            if (kg > puso) return BadRequest(new { error = $"No pueden salir más kilos de los que pusiste ({CrudoLugares.N(puso)} kg)" });
+            RepartirMerma(movs, puso - kg);
+        }
+        t.KgTostados = req.Kg;
+        t.TerminadaAt = DateTime.UtcNow;
+        return await GuardarAsync() ?? Ok(new { id = tid });
+    }
+
+    /// <summary>Se equivocaron al terminar: vuelve a la tostadora y se borran los kilos.</summary>
+    [HttpPost("tostadas/{tid:int}/reabrir")]
+    public async Task<IActionResult> Reabrir(int tid)
+    {
+        var t = await _db.CafeCrudoTostadas.FirstOrDefaultAsync(x => x.Id == tid);
+        if (t?.TerminadaAt is null || t.TerminadaAt < DateTime.UtcNow.AddHours(-12)) return BadRequest(new { error = "Esa tostada ya no se puede reabrir" });
+        var movs = await _db.CafeCrudoMovimientos.Where(m => m.Grupo == t.Grupo).ToListAsync();
+        if (movs.Any(m => m.Tipo == "DESHECHO")) return BadRequest(new { error = "Esa tostada se anuló" });
+        foreach (var m in movs) m.Merma = null;
+        t.KgTostados = null; t.TerminadaAt = null;
+        return await GuardarAsync() ?? Ok(new { id = tid });
+    }
+
+    /// <summary>Se marcó por error: las bolsas vuelven al crudo. Solo mientras está en la tostadora.</summary>
+    [HttpPost("tostadas/{tid:int}/anular")]
+    public async Task<IActionResult> AnularTostada(int tid)
+    {
+        var t = await _db.CafeCrudoTostadas.AsNoTracking().FirstOrDefaultAsync(x => x.Id == tid);
+        return t is null || t.TerminadaAt is not null ? BadRequest(new { error = "Esa tostada ya estaba terminada, actualizá la pantalla" }) : await Deshacer(t.Grupo);
+    }
+
     // ───────────── 24/12: afuera, elaborándose ─────────────
 
     /// <summary>Lo que está en otro tostadero y todavía no volvió.</summary>
@@ -305,7 +399,7 @@ public class CafeCrudoController : ControllerBase
          : ls.Any(l => l.KgBolsa < 1 || l.KgBolsa > 1000 || decimal.Round(l.KgBolsa, 2) != l.KgBolsa) ? "Poné los kilos de cada bolsa"
          : null;
 
-    /// <summary>Entran bolsas elaboradas. Cada peso es una fila de Cafe_Crudos (la pantalla las junta en una sola tarjeta).
+    /// <summary>Entran bolsas elaboradas. Cada peso de cada tostadero es una fila de Cafe_Crudos (la pantalla las junta en una sola tarjeta).
     /// Devuelve los movimientos anotados; falta GuardarAsync. Puede tirar ErrorCrudo.</summary>
     private async Task<(List<CafeCrudoMovimiento> Movs, IActionResult? Error)> EntrarElaboradoAsync(string nombre, string? tono, int? proveedorId, List<LineaReq> lineas, string tipo, Guid grupo, string? de)
     {
@@ -319,7 +413,7 @@ public class CafeCrudoController : ControllerBase
         var filas = new Dictionary<decimal, CafeCrudo>();
         foreach (var kg in lineas.Select(l => l.KgBolsa).Distinct())
         {
-            var c = await _db.CafeCrudos.FirstOrDefaultAsync(x => x.Elaborado && x.Nombre == nombre && x.KgBolsa == kg);
+            var c = await _db.CafeCrudos.FirstOrDefaultAsync(x => x.Elaborado && x.Nombre == nombre && x.KgBolsa == kg && x.ProveedorId == proveedorId);
             if (c is null)
                 _db.CafeCrudos.Add(c = new CafeCrudo { IsActive = false, Elaborado = true, Nombre = nombre, KgBolsa = kg, Tono = tono, ProveedorId = proveedorId });
             filas[kg] = c;
@@ -374,7 +468,7 @@ public class CafeCrudoController : ControllerBase
 
     /// <summary>CrudoId: qué café de los crudos es; null = otro, que se escribe en Nombre. Lineas: un renglón por peso.
     /// BajanCrudo: cuántas bolsas de ese crudo se descuentan (null = ninguna) y LugarId de dónde salen, igual que en Tosté.</summary>
-    public record CargarElaboradoReq(int? CrudoId, string? Nombre, decimal Bolsas = 0, decimal KgBolsa = 0, string? Estante = null, decimal? BajanCrudo = null, int? LugarId = null, List<LineaReq>? Lineas = null);
+    public record CargarElaboradoReq(int? CrudoId, string? Nombre, decimal Bolsas = 0, decimal KgBolsa = 0, string? Estante = null, decimal? BajanCrudo = null, int? LugarId = null, List<LineaReq>? Lineas = null, int? ProveedorId = null);
 
     /// <summary>"Cargar elaborado": café que ya está elaborado y no pasó por la tostadora de la pantalla. Se deshace entero con su Grupo.</summary>
     [HttpPost("elaborado")]
@@ -403,7 +497,8 @@ public class CafeCrudoController : ControllerBase
         try
         {
             var tono = crudo is not null ? crudo.Tono : await _db.CafeCrudos.Where(x => x.Nombre == nombre && x.IsActive).Select(x => x.Tono).FirstOrDefaultAsync();
-            var prov = await _db.CafeProveedores.Where(p => p.IsActive && p.Nombre.StartsWith("CARTUJANO")).Select(p => (int?)p.Id).FirstOrDefaultAsync();
+            var prov = req.ProveedorId ?? await _db.CafeProveedores.Where(p => p.IsActive && p.Nombre.StartsWith("CARTUJANO")).Select(p => (int?)p.Id).FirstOrDefaultAsync();
+            if (req.ProveedorId is not null && !await _db.CafeProveedores.AnyAsync(p => p.Id == prov && p.IsActive)) return BadRequest(new { error = "Ese tostadero no existe" });
             var (movs, fallo) = await EntrarElaboradoAsync(nombre, tono, prov, lineas, "COMPRA", grupo, null);
             if (fallo is not null) return fallo;
             if (crudo is not null && req.BajanCrudo is { } bajan)
@@ -456,14 +551,14 @@ public class CafeCrudoController : ControllerBase
     internal static string? NombreCorto(string? n)
         => n is null ? null : System.Text.RegularExpressions.Regex.Replace(n.Trim(), @"[\s,]+(SOCIEDAD (DE RESPONSABILIDAD LIMITADA|ANONIMA)|S\.? ?R\.? ?L\.?|S\.? ?A\.?)$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
-    /// <summary>Solo id y nombre (Depósito no ve deudas ni datos). Sin búsqueda: los que ya venden crudo, con Nipper y Curitiba de entrada; para elaborar, Cartujano.</summary>
+    /// <summary>Solo id y nombre (Depósito no ve deudas ni datos). Sin búsqueda: los que ya venden crudo, con Nipper y Curitiba de entrada; para elaborar, Cartujano y Ariel.</summary>
     [HttpGet("proveedores")]
     public async Task<IActionResult> Proveedores([FromQuery] string? q, [FromQuery] bool elaborado = false)
     {
         var qy = _db.CafeProveedores.AsNoTracking().Where(p => p.IsActive);
         var t = (q ?? "").Trim();
         qy = t.Length == 0
-            ? elaborado ? qy.Where(p => p.Nombre.StartsWith("CARTUJANO") || _db.CafeCrudoEnvios.Any(e => e.ProveedorId == p.Id) || _db.CafeCrudos.Any(c => c.IsActive && c.Elaborado && c.ProveedorId == p.Id))
+            ? elaborado ? qy.Where(p => p.Nombre.StartsWith("CARTUJANO") || p.Nombre == "ARIEL" || _db.CafeCrudoEnvios.Any(e => e.ProveedorId == p.Id) || _db.CafeCrudos.Any(c => c.IsActive && c.Elaborado && c.ProveedorId == p.Id))
             : qy.Where(p => p.Nombre.StartsWith("NIPPER") || p.Nombre.StartsWith("CURITIBA") || _db.CafeCrudos.Any(c => c.IsActive && !c.Elaborado && c.ProveedorId == p.Id))
             : qy.Where(p => p.Nombre.Contains(t));
         var l = await qy.OrderBy(p => p.Nombre).Take(20).Select(p => new { p.Id, p.Nombre }).ToListAsync();
@@ -477,6 +572,8 @@ public class CafeCrudoController : ControllerBase
         var c = await _db.CafeCrudos.FirstOrDefaultAsync(x => x.Id == id && x.IsActive);
         if (c is null) return NotFound(new { error = "Ese crudo ya no existe" });
         if (req.ProveedorId is { } pid && !await _db.CafeProveedores.AnyAsync(p => p.Id == pid && p.IsActive)) return BadRequest(new { error = "Ese proveedor no existe" });
+        if (c.Elaborado && await _db.CafeCrudos.AnyAsync(x => x.Id != id && x.Elaborado && x.Nombre == c.Nombre && x.KgBolsa == c.KgBolsa && x.ProveedorId == req.ProveedorId))
+            return BadRequest(new { error = "Ya hay bolsas de ese café, con ese peso y de ese tostadero" });
         c.ProveedorId = req.ProveedorId;
         return await GuardarAsync() ?? Ok(new { id });
     }
