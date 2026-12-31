@@ -6892,14 +6892,10 @@
 
     // 31/12/2026: versión nueva — tira angosta de botoncitos a la derecha de los productos (antes era una columna que ocupaba
     // bastante). Con el cursor se abren hacia la izquierda; los de Sí/No se cambian con un clic. Pedidos de Osmar es uno más,
-    // con el número de los que faltan, y "Dejar fija" lo deja abierto (se acuerda en esa computadora).
+    // con el número de los que faltan. "Dejar fija" lo deja abierto SOLO en esa venta: cada venta arranca cerrada (pedido del dueño).
     private int nvOsmSinCargar;
     private bool nvOsmFijada;
-    private async Task NvFijarOsmar()
-    {
-        nvOsmFijada = !nvOsmFijada;
-        try { await JS.InvokeVoidAsync("localStorage.setItem", "pgo.venta.fijada", nvOsmFijada ? "1" : "0"); } catch { }
-    }
+    private void NvFijarOsmar() => nvOsmFijada = !nvOsmFijada;
     private RenderFragment NvFragPastillas => @<div class="nvx-past">
         <div class="nvx-it nvx-nota nvx-nota-cli @(nvPanel == "cli" ? "nvx-ab" : "")" @onfocusout='() => NvCerrarNota("cli")'>
             <button type="button" tabindex="-1" class="nvx-bot @(string.IsNullOrWhiteSpace(formObservaciones) ? "" : "nvx-escrita")" aria-label="Nota cliente" @onclick='() => NvEscribirNota("cli", "nv-notas")'>
@@ -6952,7 +6948,7 @@
             </div>
         }
         <div class="nvx-it nvx-osm @(nvOsmFijada ? "nvx-fijada" : "") @(nvPanel is not null ? "nvx-panel-ab" : "")">
-            <button type="button" tabindex="-1" class="nvx-bot @(nvOsmFijada ? "nvx-fijo" : "")" aria-label="Pedidos de Osmar" @onclick="NvFijarOsmar">
+            <button type="button" tabindex="-1" class="nvx-bot @(nvOsmFijada ? "nvx-fijo" : "")" aria-label="Pedidos de Osmar" @onclick="() => nvOsmFijada = false">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14l-3 -3h-7a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1h9a1 1 0 0 1 1 1z" /><path d="M14 15v2a1 1 0 0 1 -1 1h-7l-3 3v-10a1 1 0 0 1 1 -1h2" /></svg>@if (nvOsmSinCargar > 0) { <i>@nvOsmSinCargar</i> }</button>
             <div class="nvx-pop">
                 <PedidosGrupoFlotante @ref="pgoRef" Lugar="venta" Modo="venta" Fija="true" CargandoIds="pedidoGrupoIds" Fijada="nvOsmFijada" OnFijar="NvFijarOsmar" OnSinCargar="n => nvOsmSinCargar = n"
@@ -9554,10 +9550,6 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender)
-        {
-            try { nvOsmFijada = await JS.InvokeAsync<string?>("localStorage.getItem", "pgo.venta.fijada") == "1"; } catch { }
-        }
         if (firstRender) await NvLeerVersionAsync();   // 2026-12-02: versión nueva de Nueva venta (por computadora)
         // 2026-12-03: los renglones vacíos se acomodan al alto de la lista (js/nv-renglones.js).
         if (nvNueva && showForm) { try { await JS.InvokeVoidAsync("nvRenglones"); } catch { } }
@@ -10622,7 +10614,7 @@
     {
         // 2026-11-04: refrescar vencimientos (el depósito los va cargando durante el día)
         _ = InvokeAsync(async () => { await RecargarVencimientos(); StateHasChanged(); });
-        editingVentaId = null; editingVentaNumero = ""; duplicadoDeNumero = null;
+        editingVentaId = null; editingVentaNumero = ""; duplicadoDeNumero = null; nvOsmFijada = false;
         convirtiendoPreventaId = null;  // reset si veníamos de una conversión cancelada
         desdePresupuestoId = null;      // 2026-10-20: idem si veníamos de un presupuesto
         unpaidPrevSales = new(); topProductsForClient = new(); includePrevBalanceInNotes = true;
@@ -11598,7 +11590,7 @@
         StateHasChanged();
     }
 
-    private void CloseForm() { showForm = false; formError = null; editingVentaId = null; editingVentaNumero = ""; duplicadoDeNumero = null; autoRetryArcaPostEdit = false; editingVentaTipoOriginal = null; editingVentaTieneCae = false; editingVentaArcaEstado = null; editingVentaArcaError = null; CerrarChatWaFlotanteReset(); }
+    private void CloseForm() { showForm = false; nvOsmFijada = false; formError = null; editingVentaId = null; editingVentaNumero = ""; duplicadoDeNumero = null; autoRetryArcaPostEdit = false; editingVentaTipoOriginal = null; editingVentaTieneCae = false; editingVentaArcaEstado = null; editingVentaArcaError = null; CerrarChatWaFlotanteReset(); }
 
     /// <summary>Apaga y olvida el chat flotante de WhatsApp al cerrar/abrir el form de venta,
     /// así no queda colgado ni arrastra el cliente anterior.</summary>
