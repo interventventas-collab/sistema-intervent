@@ -10189,3 +10189,23 @@ END
 GO
 IF NOT EXISTS (SELECT 1 FROM MenuVisibility WHERE RoleName='deposito' AND MenuKey='stock/devolver-colombraro') INSERT INTO MenuVisibility (RoleName, MenuKey) VALUES ('deposito', 'stock/devolver-colombraro');
 GO
+
+-- 30/12/2026: historial del café en kilos (peso de la bolsa en ese momento, kilos que entran/salen y merma al tostar).
+-- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente: solo completa lo que está vacío.
+IF COL_LENGTH('Cafe_CrudoMovimientos','Kg') IS NULL
+    ALTER TABLE Cafe_CrudoMovimientos ADD KgBolsa DECIMAL(6,2) NULL, Kg DECIMAL(10,2) NULL, Merma DECIMAL(10,2) NULL;
+GO
+UPDATE m SET KgBolsa = c.KgBolsa, Kg = (m.Despues - m.Antes) * c.KgBolsa
+FROM Cafe_CrudoMovimientos m JOIN Cafe_Crudos c ON c.Id = m.CrudoId WHERE m.Kg IS NULL;
+GO
+-- lo que ya había vuelto: lo que salió − lo que llegó
+UPDATE m SET Merma = m.EnvioBolsas * e.KgBolsa - m.Kg
+FROM Cafe_CrudoMovimientos m JOIN Cafe_CrudoEnvios e ON e.Id = m.EnvioId
+WHERE m.Tipo = 'VUELTA' AND m.Merma IS NULL AND m.EnvioBolsas > 0;
+GO
+-- elaborado cargado a mano que descontó crudo en el mismo paso
+UPDATE m SET Merma = -x.Kg - m.Kg
+FROM Cafe_CrudoMovimientos m JOIN Cafe_CrudoMovimientos x ON x.Grupo = m.Grupo AND x.Tipo = 'ENVIO'
+WHERE m.Tipo = 'COMPRA' AND m.Merma IS NULL
+  AND (SELECT COUNT(*) FROM Cafe_CrudoMovimientos y WHERE y.Grupo = m.Grupo AND y.Tipo = 'COMPRA') = 1;
+GO

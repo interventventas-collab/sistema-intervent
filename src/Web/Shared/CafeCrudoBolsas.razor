@@ -71,8 +71,6 @@
     .cb-tonos button { display:flex; flex-direction:column; align-items:center; gap:4px; padding:7px 2px; font-size:12px; color:var(--cafe); background:#fff; border:1px solid var(--linea); border-radius:10px; cursor:pointer; }
     .cb-tonos button.on { border-color:var(--cafe); box-shadow:0 0 0 1px var(--cafe); font-weight:700; }
     .cb-tonos i { width:28px; height:28px; border-radius:50%; border:1px solid rgba(0,0,0,.25); }
-    .cb-hist { width:100%; font-size:14px; border-collapse:collapse; }
-    .cb-hist td { padding:8px 6px; border-top:1px solid var(--linea); vertical-align:top; }
     @@media (max-width: 600px) { .cb-form { grid-template-columns:1fr; } }
 </style>
 
@@ -89,7 +87,7 @@
     }
     <span class="der" style="display:flex;gap:8px;">
         <button class="tv-chip" disabled="@(crudos is null)" @onclick="() => AbrirEnvio()">Mandar a elaborar →</button>
-        <button class="tv-chip" @onclick="AbrirHistorial">Historial</button>
+        <button class="tv-chip" @onclick="() => AbrirHistorial()">Historial</button>
         <button class="tv-chip" @onclick="Nuevo">+ Nueva variedad</button>
     </span>
 </div>
@@ -142,9 +140,9 @@ else
             <div class="@(ver == "todo" ? "cb-g2" : "cb-g1")">
                 @{ var elab = crudos.Where(c => c.Elaborado).ToList(); }
                 <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><h2 class="cb-gt" style="flex:1;margin:0">Elaborado <small>@Bol(elab.Sum(c => c.Bolsas))</small></h2>
-                    <button class="cb-btn" style="padding:9px 14px" @onclick="() => { cargaElab = true; hecho = null; }">+ Cargar elaborado</button></div>
+                    <button class="cb-btn" style="padding:9px 14px" @onclick="() => { cargaDe = null; cargaElab = true; hecho = null; }">+ Cargar elaborado</button></div>
                 @if (elab.Count == 0) { <div style="color:var(--gris);font-size:15px">Todavía no hay. Aparece cuando vuelve algo que mandaste, o cargalo con “+ Cargar elaborado”.</div> }
-                <div class="tv-grid">@foreach (var c in elab) { @Tarjeta(c) }</div>
+                <div class="tv-grid">@foreach (var g in elab.GroupBy(c => c.Nombre, StringComparer.OrdinalIgnoreCase)) { @TarjetaElab(g.ToList()) }</div>
             </div>
         }
     </div>
@@ -157,12 +155,12 @@ else
 
 @if (cargaElab && crudos is not null)
 {
-    <CafeCrudoCargarElab Crudos="crudos" OnCerrar="() => cargaElab = false" OnGuardado="Volvio" />
+    <CafeCrudoCargarElab Crudos="crudos" Inicial="cargaDe" OnCerrar="() => cargaElab = false" OnGuardado="Volvio" />
 }
 
 @if (crudos?.FirstOrDefault(c => c.Id == fichaId) is { } fc)
 {
-    <CafeCrudoFicha @key="fc.Id" C="fc" OnCambio="Cargar" OnCerrar="() => fichaId = null" />
+    <CafeCrudoFicha @key="fc.Id" C="fc" Hermanas="fc.Elaborado ? Pesos(fc.Nombre) : new()" OnElegir="id => fichaId = id" OnHistorial="n => AbrirHistorial(n)" OnCambio="Cargar" OnCerrar="() => fichaId = null" />
 }
 
 @if (hecho is { } h)
@@ -194,7 +192,7 @@ else
                 var ll = l;
                 var q = Cant(l);
                 <div class="cb-fila" @key="l.Id">
-                    <div class="quien">@c!.Nombre<div>hay @N(c.Bolsas) @if (lineas.Count > 1 || tipo == Envio) { <text>&nbsp;· </text><button class="cb-link" style="font-size:14px;font-weight:500;padding:0" @onclick="() => lineas.Remove(ll)">sacar</button> }</div></div>
+                    <div class="quien">@c!.Nombre@(lineaElab ? $" · {N(c.KgBolsa)} kg" : "")<div>hay @N(c.Bolsas) @if (lineas.Count > 1 || tipo == Envio) { <text>&nbsp;· </text><button class="cb-link" style="font-size:14px;font-weight:500;padding:0" @onclick="() => lineas.Remove(ll)">sacar</button> }</div></div>
                     <div class="cb-cant">
                         @foreach (var b in tipo == Compra ? RapidasCompra : RapidasTueste)
                         {
@@ -231,11 +229,20 @@ else
                         @foreach (var o in otros)
                         {
                             var oo = o;
-                            <button class="tv-chip" style="font-size:15px;padding:9px 14px" @onclick="() => { lineas.Add(new Linea { Id = oo.Id }); sumarOtro = false; }">@o.Nombre</button>
+                            <button class="tv-chip" style="font-size:15px;padding:9px 14px" @onclick="() => { lineas.Add(new Linea { Id = oo.Id }); sumarOtro = false; }">@o.Nombre@(o.Elaborado ? $" · {N(o.KgBolsa)} kg" : "")</button>
                         }
                     </div>
                 }
             </div>
+            @if (tipo == Tueste && !lineaElab)
+            {
+                var puse = filas.Sum(f => (Cant(f.L) ?? 0) * f.C!.KgBolsa);
+                <div class="cb-fila" style="border-top:1px solid var(--linea);border-bottom:0">
+                    <div class="quien">¿Cuántos kilos tostados salieron?<div>si no los pesaste, dejalo vacío@(puse > 0 ? $" · pusiste {N(puse)} kg" : "")</div></div>
+                    <div class="cb-cant"><input inputmode="decimal" aria-label="Kilos tostados que salieron" @bind="kgTostados" @bind:event="oninput" /></div>
+                    <div class="queda" style="width:auto;min-width:74px">merma<b>@(Num(kgTostados) is > 0 and var kt && kt <= puse ? $"{N(puse - kt)} kg · {N(Math.Round((puse - kt) / puse * 100, 1))}%" : "–")</b></div>
+                </div>
+            }
             @if (tipo == Envio && lineas.Count > 0)
             {
                 <div class="cb-de" style="padding-bottom:16px"><div>¿A quién se lo mandás?</div>
@@ -262,7 +269,18 @@ else
 {
     <div class="tv-velo">
         <div class="cb-panel">
-            <h2>@(editando is null ? "Nueva variedad de crudo" : "Editar " + editando.Nombre)</h2>
+            <h2>@(editando is null ? "Nueva variedad de crudo" : "Editar " + editando.Nombre + (editando.Elaborado ? " elaborado" : ""))</h2>
+            @if (editando is { Elaborado: true } ed && Pesos(ed.Nombre) is { Count: > 1 } pesos)
+            {
+                <div class="cb-tit">¿Qué bolsa corregís?</div>
+                <div class="cb-otros" style="margin-bottom:16px">
+                    @foreach (var x in pesos)
+                    {
+                        var xx = x;
+                        <button type="button" class="cb-op @(x.Id == ed.Id ? "on" : "")" @onclick="() => Editar(xx)">@N(x.Bolsas) de @N(x.KgBolsa) kg</button>
+                    }
+                </div>
+            }
             <div class="cb-form">
                 <div>@Bolsa(string.IsNullOrWhiteSpace(fNombre) ? "?" : fNombre, Num(fKg) ?? 0, false, fTono, fElab)</div>
                 <div>
@@ -295,33 +313,7 @@ else
 
 @if (verHist)
 {
-    <div class="tv-velo" @onclick="() => verHist = false">
-        <div class="cb-panel" @onclick:stopPropagation="true">
-            <div style="display:flex;align-items:center"><h2 style="flex:1">Historial del crudo</h2><button class="cb-btn no" @onclick="() => verHist = false">Cerrar</button></div>
-            @if (hist is null) { <p>Cargando…</p> }
-            else if (hist.Count == 0) { <p>Todavía no se cargó nada.</p> }
-            else
-            {
-                <table class="cb-hist">
-                    @foreach (var g in hist.GroupBy(m => (m.Grupo, m.Tipo)))
-                    {
-                        var p = g.First();
-                        <tr>
-                            <td style="white-space:nowrap;color:var(--gris)">@p.Fecha.AddHours(-3).ToString("dd/MM HH:mm")<br />@p.Usuario</td>
-                            <td><b>@Hecho(p.Tipo, p.Elaborado)</b></td>
-                            <td>
-                                @foreach (var m in g)
-                                {
-                                    @if (m.Tipo == "MUDANZA") { <div>@m.Crudo@(m.Elaborado ? " elaborado" : ""): @m.Detalle</div> }
-                                    else { <div>@m.Crudo@(m.Elaborado ? " elaborado" : ""): @(m.Despues > m.Antes ? "+" : "−")@N(Math.Abs(m.Despues - m.Antes)) <span style="color:var(--gris)">(@N(m.Antes) → @N(m.Despues))@(m.Detalle is null ? "" : " " + m.Detalle)</span></div> }
-                                }
-                            </td>
-                        </tr>
-                    }
-                </table>
-            }
-        </div>
-    </div>
+    <CafeCrudoHistorial Cafe="@histCafe" OnCerrar="() => verHist = false" />
 }
 
 @code {
@@ -332,7 +324,7 @@ else
     [Parameter] public EventCallback<List<ApiClient.CafeCrudoDto>> OnCargado { get; set; }
 
     private List<ApiClient.CafeCrudoDto>? crudos;
-    private List<ApiClient.CafeCrudoMovDto>? hist;
+    private string? histCafe;
     private static readonly decimal[] RapidasTueste = { 0.5m, 1, 2, 3, 4, 5 }, RapidasCompra = { 1, 2, 3, 5, 10, 20 };
 
     /// <summary>Un renglón de la ventana Tosté / Compré.</summary>
@@ -386,7 +378,46 @@ else
             </div>
     };
 
+    /// <summary>Los pesos con bolsas de un elaborado (si no queda ninguna, el último que se usó).</summary>
+    private List<ApiClient.CafeCrudoDto> Pesos(string nombre) => ConBolsas((crudos ?? new()).Where(c => c.Elaborado && string.Equals(c.Nombre, nombre, StringComparison.OrdinalIgnoreCase)));
+    private static List<ApiClient.CafeCrudoDto> ConBolsas(IEnumerable<ApiClient.CafeCrudoDto> xs)
+    {
+        var l = xs.OrderByDescending(c => c.KgBolsa).ToList();
+        var con = l.Where(c => c.Bolsas > 0).ToList();
+        return con.Count > 0 ? con : l.OrderByDescending(c => c.UltimoMovimiento).Take(1).ToList();
+    }
+
+    /// <summary>30/12: un elaborado = UNA tarjeta, aunque tenga bolsas de distinto peso (cada peso es una fila en la base).</summary>
+    private RenderFragment TarjetaElab(List<ApiClient.CafeCrudoDto> todas) => __builder =>
+    {
+        var g = ConBolsas(todas);
+        var c = g[0];
+        var bolsas = g.Sum(x => x.Bolsas);
+        var racks = g.SelectMany(x => x.Lugares).Select(l => RackDe(l.Codigo)).Distinct().ToList();
+        var provs = g.Select(x => x.Proveedor).Where(x => x is not null).Distinct().ToList();
+        int arc = g.Sum(x => x.Archivos), com = g.Sum(x => x.Comentarios);
+        <div @key="c.Nombre" class="tv-card cb-card @(bolsas <= 0 ? "vacia" : bolsas <= 2 ? "baja" : "")">
+            <button class="cb-edit" @onclick="() => Editar(c)" aria-label="@($"Editar {c.Nombre} elaborado")">editar</button>
+            <button class="cb-abre" @onclick="() => fichaId = c.Id" aria-label="@($"Ver ficha de {c.Nombre} elaborado")">
+                @Bolsa(c.Nombre, c.KgBolsa, bolsas <= 0, c.Tono, true, g.Count > 1 ? "VARIOS KG" : null)
+                <div class="kg">@N(bolsas) <small>@(bolsas == 1 ? "bolsa" : "bolsas")</small></div>
+                <div class="meta">@N(g.Sum(x => x.Bolsas * x.KgBolsa)) kg</div>
+                @if (g.Count > 1) { foreach (var x in g) { <div class="cb-dato">@N(x.Bolsas) de @N(x.KgBolsa) kg</div> } }
+                <div class="cb-dato" style="margin-top:6px;@(provs.Count == 0 ? "color:var(--gris)" : "")">@(provs.Count == 0 ? "sin proveedor" : string.Join(" · ", provs))</div>
+                @if (racks.Count > 0) { <div class="cb-dato">📍 @foreach (var r in racks) { <b style="white-space:nowrap;margin-right:8px">@r</b><wbr /> }</div> }
+                @if (arc + com > 0) { <div class="cb-dato">@string.Join(" · ", new[] { arc > 0 ? $"📎 {arc}" : null, com > 0 ? $"💬 {com}" : null }.Where(x => x is not null))</div> }
+            </button>
+            <span style="flex:1"></span>
+            <div class="cb-dos">
+                <button class="baja" disabled="@(bolsas <= 0)" @onclick="() => AbrirMover(Tueste, g.ToArray())" aria-label="@($"Usé {c.Nombre}")">− Usé</button>
+                <button @onclick="() => { cargaDe = c; cargaElab = true; hecho = null; }" aria-label="@($"Llegó {c.Nombre}")">+ Llegó</button>
+            </div>
+        </div>
+    };
+
     private bool cargaElab;
+    private ApiClient.CafeCrudoDto? cargaDe;
+    private string kgTostados = "";
     private string ver = "todo";   // todo | crudo | elaborado
     private List<ApiClient.CafeCrudoEnvioDto> envios = new();
     private ApiClient.CafeCrudoEnvioDto? vuelve;
@@ -440,10 +471,11 @@ else
         catch (Exception ex) { crudos ??= new(); ToastService.Error("No se pudieron traer las bolsas: " + ex.Message); }
     }
 
-    private void AbrirMover(string t, ApiClient.CafeCrudoDto c)
+    /// <summary>Un elaborado con bolsas de distinto peso abre un renglón por peso.</summary>
+    private void AbrirMover(string t, params ApiClient.CafeCrudoDto[] cs)
     {
-        tipo = t; lineaElab = c.Elaborado; sumarOtro = false; mError = null; hecho = null;
-        lineas = new() { new Linea { Id = c.Id } };
+        tipo = t; lineaElab = cs[0].Elaborado; sumarOtro = false; mError = null; hecho = null; kgTostados = "";
+        lineas = cs.Select(c => new Linea { Id = c.Id }).ToList();
     }
 
     internal static string N(decimal d) => d.ToString("#,0.##", Ar);
@@ -476,13 +508,21 @@ else
             tipo != Compra ? Origen(l, crudos.First(c => c.Id == l.Id))?.Id : null, tipo == Compra ? l.Estante : null)).ToList();
         if (items.Count == 0) return;
         if (tipo == Envio && provId is null) { mError = "Elegí a quién se lo mandás."; return; }
+        decimal? kt = null;
+        if (tipo == Tueste && !lineaElab && !string.IsNullOrWhiteSpace(kgTostados))
+        {
+            var puse = items.Sum(i => i.Bolsas * crudos.First(c => c.Id == i.Id).KgBolsa);
+            kt = Num(kgTostados);
+            if (kt is not > 0 || decimal.Round(kt.Value, 2) != kt) { mError = "Revisá los kilos que salieron, por ejemplo 49,5."; return; }
+            if (kt > puse) { mError = $"Pusiste {N(puse)} kg de crudo, no pueden salir {N(kt.Value)} tostados."; return; }
+        }
         guardando = true; mError = null;
         try
         {
-            if (await Api.MoverCafeCrudoAsync(tipo, items, tipo == Envio ? provId : null) is { } grupo)
+            if (await Api.MoverCafeCrudoAsync(tipo, items, tipo == Envio ? provId : null, kt) is { } grupo)
             {
                 hecho = (grupo, Hecho(tipo, lineaElab) + ": "
-                    + string.Join(" + ", items.Select(i => $"{Bol(i.Bolsas)} de {crudos.First(c => c.Id == i.Id).Nombre}")));
+                    + string.Join(" + ", items.Select(i => $"{Bol(i.Bolsas)} de {crudos.First(c => c.Id == i.Id).Nombre}{(lineaElab ? $" de {N(crudos.First(c => c.Id == i.Id).KgBolsa)} kg" : "")}")));
                 lineas = null;
             }
             else mError = "No se pudo guardar, probá de nuevo.";
@@ -557,19 +597,19 @@ else
         guardando = true;
         try
         {
-            if (await Api.QuitarCafeCrudoAsync(editando.Id)) { form = false; await Cargar(); }
+            var ok = await Api.QuitarCafeCrudoAsync(editando.Id);
+            // los otros pesos del mismo elaborado que ya no tienen bolsas se van con él
+            if (ok && editando.Elaborado)
+                foreach (var x in crudos!.Where(c => c.Elaborado && c.Id != editando.Id && c.Bolsas <= 0 && string.Equals(c.Nombre, editando.Nombre, StringComparison.OrdinalIgnoreCase)))
+                    await Api.QuitarCafeCrudoAsync(x.Id);
+            if (ok) { form = false; await Cargar(); }
             else fError = "No se pudo quitar, actualizá la pantalla y probá de nuevo.";
         }
         catch (Exception ex) { fError = ex.Message; }
         finally { guardando = false; }
     }
 
-    private async Task AbrirHistorial()
-    {
-        hist = null; verHist = true;
-        try { hist = await Api.GetCafeCrudoHistorialAsync() ?? new(); }
-        catch (Exception ex) { hist = new(); ToastService.Error(ex.Message); }
-    }
+    private void AbrirHistorial(string? cafe = null) { histCafe = cafe; fichaId = null; verHist = true; }
 
     // ---------- dibujo ----------
     /// <summary>Tela, contorno y tinta de cada tono. Las claves son las mismas que valida la API (CafeCrudoController.Tonos).</summary>
@@ -601,7 +641,7 @@ else
     }
 
     /// <summary>Bolsa de arpillera con trama, costura, orejas y el sello (granos + nombre + kilos). Vacía = tirada en el piso.</summary>
-    internal static MarkupString Bolsa(string nombre, decimal kg, bool vacia, string? tono, bool elaborado = false)
+    internal static MarkupString Bolsa(string nombre, decimal kg, bool vacia, string? tono, bool elaborado = false, string? sello = null)
     {
         var t0 = De(tono);
         string T(double y, double s, string t)
@@ -631,7 +671,7 @@ else
             var z = Math.Min(17, 72 / (r.Max(x => x.Length) * .72));
             if (r.Length == 1) sb.Append(T(85 + z * .35, z, r[0]));
             else sb.Append(T(82, z, r[0])).Append(T(84 + Math.Max(z, 10), z, r[1]));
-            sb.Append(T(118, 11, N(kg) + " KG"));
+            sb.Append(T(118, 11, sello ?? N(kg) + " KG"));
         }
         return new MarkupString(sb.Append("</svg>").ToString());
     }

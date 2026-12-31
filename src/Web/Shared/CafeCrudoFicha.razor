@@ -26,11 +26,22 @@
 <div class="tv-velo" @onclick="OnCerrar">
     <div class="cb-panel ficha" role="dialog" aria-modal="true" aria-label="@($"Ficha de {C.Nombre}")" @onclick:stopPropagation="true">
         <button class="cb-link" style="position:absolute;top:14px;right:18px;text-decoration:none;font-size:20px;z-index:1" aria-label="Cerrar" @onclick="OnCerrar">✕</button>
+        @if (Hermanas.Count > 1)
+        {
+            <div class="cb-otros" style="margin:0 40px 18px 0">
+                @foreach (var x in Hermanas)
+                {
+                    var xx = x;
+                    <button class="cb-op @(x.Id == C.Id ? "on" : "")" @onclick="() => OnElegir.InvokeAsync(xx.Id)">@N(x.Bolsas) de @N(x.KgBolsa) kg@(x.Comentarios > 0 ? " · 💬" : "")@(x.Archivos > 0 ? " · 📎" : "")</button>
+                }
+            </div>
+        }
         <div class="cf-cols">
             <div style="text-align:center">
                 @CafeCrudoBolsas.Bolsa(C.Nombre, C.KgBolsa, C.Bolsas <= 0, C.Tono, C.Elaborado)
                 <div style="font-size:28px;font-weight:700">@N(C.Bolsas) <small class="cf-g">@(C.Bolsas == 1 ? "bolsa" : "bolsas")</small></div>
                 <div class="cf-g">@N(C.Bolsas * C.KgBolsa) kg</div>
+                <button class="cb-link" style="margin-top:8px" @onclick="() => OnHistorial.InvokeAsync(C.Nombre)">Ver historial</button>
             </div>
 
             <div>
@@ -138,6 +149,10 @@
 
 @code {
     [Parameter, EditorRequired] public ApiClient.CafeCrudoDto C { get; set; } = default!;
+    /// <summary>El mismo elaborado en bolsas de otro peso (incluida esta), para pasar de una a otra.</summary>
+    [Parameter] public List<ApiClient.CafeCrudoDto> Hermanas { get; set; } = new();
+    [Parameter] public EventCallback<int> OnElegir { get; set; }
+    [Parameter] public EventCallback<string> OnHistorial { get; set; }
     /// <summary>Algo cambió: el padre vuelve a traer las bolsas (y con eso se refresca C).</summary>
     [Parameter] public Func<Task> OnCambio { get; set; } = () => Task.CompletedTask;
     [Parameter] public EventCallback OnCerrar { get; set; }

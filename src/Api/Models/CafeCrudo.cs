@@ -48,6 +48,11 @@ public class CafeCrudoMovimiento
     /// <summary>Solo VUELTA: de qué envío y cuántas de las bolsas mandadas quedan saldadas.</summary>
     public int? EnvioId { get; set; }
     [Column(TypeName = "decimal(9,2)")] public decimal? EnvioBolsas { get; set; }
+    /// <summary>30/12: cuánto pesaba cada bolsa y cuántos kilos entraron (+) o salieron (−) del stock. Quedan fijos aunque después se edite el peso.</summary>
+    [Column(TypeName = "decimal(6,2)")] public decimal? KgBolsa { get; set; }
+    [Column(TypeName = "decimal(10,2)")] public decimal? Kg { get; set; }
+    /// <summary>Kilos perdidos al tostar (VUELTA, COMPRA de elaborado que descontó crudo, o TUESTE si se anotó). Va una sola vez por carga; en una mezcla, repartida. Null = no se sabe.</summary>
+    [Column(TypeName = "decimal(10,2)")] public decimal? Merma { get; set; }
     [MaxLength(100)] public string? Usuario { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

@@ -9341,7 +9341,13 @@ public partial class ApiClient
         public decimal SinUbicar => Bolsas - Lugares.Sum(l => l.Bolsas);
     }
     public record CafeCrudoLugarDto(int Id, string Codigo, string Desglose, decimal Bolsas);
-    public record CafeCrudoMovDto(int Id, string Crudo, string Tipo, decimal Antes, decimal Despues, Guid Grupo, string? Usuario, DateTime Fecha, string? Detalle = null, bool Elaborado = false);
+    // 30/12/2026: historial completo en kilos (ver CrudoHistorial en la API)
+    public record CafeHistLinea(string Cafe, bool Elaborado, decimal Bolsas, decimal KgBolsa, decimal Kg, decimal Antes, decimal Despues, string? Detalle, decimal? Merma, decimal? MermaDe);
+    public record CafeHistEvento(Guid Grupo, string Tipo, DateTime Fecha, string? Usuario, bool Deshecho, string? DeshechoPor, string? Tostadero, DateTime? Enviado, List<CafeHistLinea> Lineas);
+    public record CafeHistMerma(string Tostadero, decimal Kg, decimal De);
+    public record CafeHistResumen(string Cafe, decimal Comprado, decimal Llego, decimal Corregido, decimal Crudo, decimal Afuera, decimal Elaborado,
+        decimal Tostado, decimal Usado, decimal MermaKg, decimal MermaDe, decimal Diferencia, List<CafeHistMerma> Mermas);
+    public record CafeHistDto(List<CafeHistResumen> Cafes, List<CafeHistEvento> Eventos);
     /// <summary>LugarId (Tosté): de qué estante salen, 0 = de las sin ubicar. Estante (Compré): dónde quedan, null = sin ubicar.</summary>
     public record CafeCrudoItem(int Id, decimal Bolsas, int? LugarId = null, string? Estante = null);
     public record CafeCrudoComentarioDto(int Id, string Texto, string? Usuario, DateTime Fecha);
@@ -9369,8 +9375,8 @@ public partial class ApiClient
     }
     public async Task<List<CafeCrudoDto>?> GetCafeCrudosAsync()
         => await GetAsync<List<CafeCrudoDto>>("/api/cafe/crudo");
-    public async Task<List<CafeCrudoMovDto>?> GetCafeCrudoHistorialAsync()
-        => await GetAsync<List<CafeCrudoMovDto>>("/api/cafe/crudo/historial");
+    public async Task<CafeHistDto?> GetCafeCrudoRecorridoAsync()
+        => await GetAsync<CafeHistDto>("/api/cafe/crudo/recorrido");
     public async Task<bool> CrearCafeCrudoAsync(string nombre, decimal kgBolsa, string tono, bool elaborado = false)
         => await PostAsync<object>("/api/cafe/crudo", new { nombre, kgBolsa, tono, elaborado }) is not null;
     public async Task<bool> EditarCafeCrudoAsync(int id, string nombre, decimal kgBolsa, decimal? bolsas, string tono)
@@ -9378,16 +9384,18 @@ public partial class ApiClient
     public async Task<bool> QuitarCafeCrudoAsync(int id) => await DeleteAsync($"/api/cafe/crudo/{id}");
     public record CafeCrudoGrupo(Guid Grupo);
     /// <summary>Devuelve el grupo de la carga (sirve para deshacerla) o null si no se guardó.</summary>
-    public async Task<Guid?> MoverCafeCrudoAsync(string tipo, List<CafeCrudoItem> items, int? proveedorId = null)
-        => (await PostAsync<CafeCrudoGrupo>("/api/cafe/crudo/mover", new { tipo, items, proveedorId }))?.Grupo;
+    public async Task<Guid?> MoverCafeCrudoAsync(string tipo, List<CafeCrudoItem> items, int? proveedorId = null, decimal? kgTostados = null)
+        => (await PostAsync<CafeCrudoGrupo>("/api/cafe/crudo/mover", new { tipo, items, proveedorId, kgTostados }))?.Grupo;
+    /// <summary>Bolsas elaboradas iguales: cuántas, de cuántos kilos y a qué estante (null = sin ubicar).</summary>
+    public record CafeCrudoLinea(decimal Bolsas, decimal KgBolsa, string? Estante);
     /// <summary>Bolsas de crudo que están en otro tostadero (Pendientes = las que no volvieron).</summary>
     public record CafeCrudoEnvioDto(int Id, string Crudo, decimal Pendientes, decimal Bolsas, decimal KgBolsa, string Proveedor, Guid Grupo, DateTime Fecha);
     public async Task<List<CafeCrudoEnvioDto>?> GetCafeCrudoEnviosAsync() => await GetAsync<List<CafeCrudoEnvioDto>>("/api/cafe/crudo/envios");
-    public async Task<Guid?> VolvioCafeCrudoAsync(int envioId, decimal mandadas, decimal bolsas, decimal kgBolsa, string? estante)
-        => (await PostAsync<CafeCrudoGrupo>($"/api/cafe/crudo/envios/{envioId}/vuelta", new { mandadas, bolsas, kgBolsa, estante }))?.Grupo;
+    public async Task<Guid?> VolvioCafeCrudoAsync(int envioId, decimal mandadas, List<CafeCrudoLinea> lineas)
+        => (await PostAsync<CafeCrudoGrupo>($"/api/cafe/crudo/envios/{envioId}/vuelta", new { mandadas, lineas }))?.Grupo;
     /// <summary>Café que ya está elaborado. bajanCrudo: bolsas que se descuentan de ese crudo (null = ninguna).</summary>
-    public async Task<Guid?> CargarElaboradoAsync(int? crudoId, string? nombre, decimal bolsas, decimal kgBolsa, string? estante, decimal? bajanCrudo, int? lugarId)
-        => (await PostAsync<CafeCrudoGrupo>("/api/cafe/crudo/elaborado", new { crudoId, nombre, bolsas, kgBolsa, estante, bajanCrudo, lugarId }))?.Grupo;
+    public async Task<Guid?> CargarElaboradoAsync(int? crudoId, string? nombre, List<CafeCrudoLinea> lineas, decimal? bajanCrudo, int? lugarId)
+        => (await PostAsync<CafeCrudoGrupo>("/api/cafe/crudo/elaborado", new { crudoId, nombre, lineas, bajanCrudo, lugarId }))?.Grupo;
     public async Task<bool> DeshacerCafeCrudoAsync(Guid grupo)
         => await PostAsync<object>($"/api/cafe/crudo/deshacer/{grupo}", new { }) is not null;
 
