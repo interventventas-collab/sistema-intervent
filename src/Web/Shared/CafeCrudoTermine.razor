@@ -10,6 +10,7 @@
             <div class="cb-cant"><input inputmode="decimal" aria-label="Kilos tostados que salieron" @bind="kg" @bind:event="oninput" @bind:after="() => error = null" /></div>
             <div class="queda" style="width:auto;min-width:110px">merma<b>@(Kilos is > 0 and var k && k <= Puso ? $"{N(Puso - k)} kg · {N(Math.Round((Puso - k) / Puso * 100, 1))}%" : "–")</b></div>
         </div>
+        <div class="cb-fila" style="border-bottom:0"><textarea class="cb-nota" rows="2" maxlength="500" aria-label="Comentario" placeholder="Comentario (si querés): cómo salió, qué tueste…" @bind="nota"></textarea></div>
         @if (error is not null) { <div role="alert" style="color:var(--rojo);margin-bottom:12px">@error</div> }
         <div style="display:flex;gap:10px;justify-content:flex-end;align-items:center;flex-wrap:wrap">
             <button class="cb-link" style="margin-right:auto" disabled="@guardando" @onclick="() => Guardar(true)">No lo pesé</button>
@@ -24,7 +25,7 @@
     [Parameter] public EventCallback OnCerrar { get; set; }
     [Parameter] public EventCallback<string> OnGuardado { get; set; }
 
-    private string kg = "";
+    private string kg = "", nota = "";
     private string? error;
     private bool guardando;
     private static string N(decimal d) => CafeCrudoBolsas.N(d);
@@ -42,7 +43,7 @@
         guardando = true; error = null;
         try
         {
-            if (await Api.TerminarCafeTostadaAsync(T.Id, sinPesar ? null : Kilos))
+            if (await Api.TerminarCafeTostadaAsync(T.Id, sinPesar ? null : Kilos, nota))
                 await OnGuardado.InvokeAsync(sinPesar ? "Terminado, sin pesar" : $"Terminado: salieron {N(Kilos!.Value)} kg, merma {N(Math.Round((Puso - Kilos.Value) / Puso * 100, 1))}%");
             else error = "No se pudo guardar, probá de nuevo.";
         }

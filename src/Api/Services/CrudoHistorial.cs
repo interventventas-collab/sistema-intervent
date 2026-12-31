@@ -13,8 +13,9 @@ namespace Api.Services;
 public static class CrudoHistorial
 {
     public record Linea(string Cafe, bool Elaborado, decimal Bolsas, decimal KgBolsa, decimal Kg, decimal Antes, decimal Despues, string? Detalle, decimal? Merma, decimal? MermaDe);
-    /// <summary>Enviado: solo en la vuelta, cuándo había salido. Quien / EnCurso: solo lo tostado acá.</summary>
-    public record Evento(Guid Grupo, string Tipo, DateTime Fecha, string? Usuario, bool Deshecho, string? DeshechoPor, string? Tostadero, DateTime? Enviado, List<Linea> Lineas, string? Quien = null, bool EnCurso = false);
+    /// <summary>Enviado: solo en la vuelta, cuándo había salido. Quien / EnCurso: solo lo tostado acá.
+    /// Una tostada propia son dos eventos: TUESTE (se puso, bajan las bolsas) y TERMINE (salió: kilos, merma y comentario; Enviado = cuándo empezó).</summary>
+    public record Evento(Guid Grupo, string Tipo, DateTime Fecha, string? Usuario, bool Deshecho, string? DeshechoPor, string? Tostadero, DateTime? Enviado, List<Linea> Lineas, string? Quien = null, bool EnCurso = false, string? Comentario = null);
     public record Merma(string Tostadero, decimal Kg, decimal De);
     /// <summary>Todo en kilos. Llego = elaborado cargado sin descontar crudo. Tostado = lo que salió de la tostadora propia (sin la merma, si se anotó); Tostandose = lo que está adentro ahora.</summary>
     public record Resumen(string Cafe, decimal Comprado, decimal Llego, decimal Corregido, decimal Crudo, decimal Afuera, decimal Elaborado,
@@ -66,9 +67,17 @@ public static class CrudoHistorial
             var tostadero = p.Tipo is "ENVIO" or "VUELTA" ? proveedor(env?.ProveedorId)
                 : p.Tipo == "TUESTE" && !porId[p.CrudoId].Elaborado ? Propio
                 : hechos.Any(m => m.Merma is not null) ? proveedor(porId[p.CrudoId].ProveedorId) : null;
+            var nota = hechos.Select(m => m.Comentario).FirstOrDefault(x => x is not null);
+            if (deshecho is null && tostada.GetValueOrDefault(p.Grupo) is { TerminadaAt: { } fin } tos)
+            {
+                eventos.Add((hechos[0].Id, new Evento(p.Grupo, "TERMINE", fin, null, false, null, Propio, tos.CreatedAt,
+                    lineas.Select(l => l with { Bolsas = -l.Bolsas, Kg = l.Merma is { } me ? -l.Kg - me : 0, Detalle = null }).ToList(), tos.Quien, false, nota)));
+                lineas = lineas.Select(l => l with { Merma = null, MermaDe = null }).ToList();   // la merma va una sola vez, al terminar
+                nota = null;
+            }
             eventos.Add((hechos[0].Id, new Evento(p.Grupo, p.Tipo, hechos[0].CreatedAt, p.Usuario, deshecho is not null, deshecho?.Usuario,
                 tostadero, p.Tipo == "VUELTA" ? env?.CreatedAt : null, lineas,
-                tostada.GetValueOrDefault(p.Grupo)?.Quien, enCurso.Contains(p.Grupo))));
+                tostada.GetValueOrDefault(p.Grupo)?.Quien, enCurso.Contains(p.Grupo), nota)));
         }
 
         var anulados = grupos.Where(g => g.Any(m => m.Tipo == "DESHECHO")).Select(g => g[0].Grupo).ToHashSet();
@@ -97,6 +106,6 @@ public static class CrudoHistorial
                 merma, mermas.Sum(x => x.De), comprado + llego + corregido - (crudo + tostandose + afuera + elab + tostado + usado + merma), mermas, tostandose));
         }).Where(x => x.Hay).Select(x => x.R).OrderBy(r => r.Cafe).ToList();
 
-        return new Todo(resumenes, eventos.OrderByDescending(e => e.Orden).Select(e => e.E).ToList());
+        return new Todo(resumenes, eventos.OrderByDescending(e => e.E.Fecha).ThenByDescending(e => e.Orden).Select(e => e.E).ToList());
     }
 }

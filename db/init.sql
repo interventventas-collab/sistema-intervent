@@ -10246,3 +10246,12 @@ GO
 IF INDEXPROPERTY(OBJECT_ID('Cafe_Crudos'),'UX_CafeCrudos_NombreTipo','IndexID') IS NOT NULL
     DROP INDEX UX_CafeCrudos_NombreTipo ON Cafe_Crudos;
 GO
+
+-- 31/12/2026 (2): café crudo: comentario al terminar de tostar / al volver, y orden de las bolsas en la pantalla (NULL = al final, por nombre).
+-- ⚠ En PROD correr a mano ANTES de publicar la API. Idempotente.
+IF COL_LENGTH('Cafe_CrudoMovimientos','Comentario') IS NULL
+    ALTER TABLE Cafe_CrudoMovimientos ADD Comentario NVARCHAR(500) NULL;
+GO
+IF COL_LENGTH('Cafe_Crudos','Orden') IS NULL
+    ALTER TABLE Cafe_Crudos ADD Orden INT NULL;
+GO

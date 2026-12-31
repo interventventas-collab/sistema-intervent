@@ -20,6 +20,7 @@
             }
         }
         <CafeCrudoPesos Renglones="renglones" Codigos="Codigos" OnCambio="() => { }" />
+        <div class="cb-fila" style="border-bottom:0"><textarea class="cb-nota" rows="2" maxlength="500" aria-label="Comentario" placeholder="Comentario (si querés): cómo salió, qué tueste…" @bind="nota"></textarea></div>
         <div style="padding:16px 0;min-height:50px">
             <div class="cp-3">
                 <div>Salieron<b>@(Salieron is > 0 ? N(Salieron.Value) + " kg" : "–")</b></div>
@@ -45,7 +46,7 @@
 
     private readonly List<CafeCrudoPesos.Renglon> renglones = new() { new() };
     private bool parte, guardando;
-    private string mandadas = "";
+    private string mandadas = "", nota = "";
     private string? error;
 
     private static string N(decimal d) => CafeCrudoBolsas.N(d);
@@ -63,7 +64,7 @@
         guardando = true; error = null;
         try
         {
-            if (await Api.VolvioCafeCrudoAsync(E.Id, Mandadas!.Value, CafeCrudoPesos.Lineas(renglones)!) is { } g)
+            if (await Api.VolvioCafeCrudoAsync(E.Id, Mandadas!.Value, CafeCrudoPesos.Lineas(renglones)!, nota) is { } g)
                 await OnGuardado.InvokeAsync((g, $"Volvió elaborado: {CafeCrudoBolsas.Bol(CafeCrudoPesos.Bolsas(renglones))} de {E.Crudo}, {N(Kilos)} kg"));
             else error = "No se pudo guardar, probá de nuevo.";
         }
