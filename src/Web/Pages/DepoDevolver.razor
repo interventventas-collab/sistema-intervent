@@ -1,0 +1,26 @@
+@page "/depo/devolver"
+@layout EmptyLayout
+@attribute [AllowAnonymous]
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+@* 2026-12-30: la misma pantalla en el celu del depósito, con la clave del día de /depo. *@
+<PageTitle>Devolver a Colombraro</PageTitle>
+<style>body { background:#f3f4f6 !important; }</style>
+<div style="max-width:1100px; margin:0 auto; padding:0.8rem;">
+    <button type="button" style="background:none; border:0; padding:0.4rem 0; font:inherit; color:#4b5563; cursor:pointer;" @onclick="Volver">← Depósito</button>
+    @if (pase is not null) { <DevolverProveedor Pase="@pase" OnVencido="Volver" /> }
+</div>
+
+@code {
+    private string? pase;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { pase = await JS.InvokeAsync<string?>("localStorage.getItem", "ideal_celu_pase"); } catch { }
+        if (string.IsNullOrEmpty(pase)) { pase = null; Volver(); }
+    }
+
+    // /depo prueba el pase y, si venció, pide la clave de hoy.
+    private void Volver() => Nav.NavigateTo("/depo");
+}

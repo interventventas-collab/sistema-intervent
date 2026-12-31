@@ -69,6 +69,9 @@
             <button class="dc-b" @onclick='() => Ir("/depo/preparacion")'>
                 <div class="dc-e">🧺</div><div class="dc-n">Preparación</div><div class="dc-d">Armar los pedidos del día</div>
             </button>
+            <button class="dc-b" @onclick='() => Ir("/depo/devolver")'>
+                <div class="dc-e">🚚</div><div class="dc-n">Devolver a Colombraro</div><div class="dc-d">Armar lo que se manda de vuelta</div>
+            </button>
         </div>
         @if (error is not null) { <div class="dc-error">@error</div> }
         <div class="dc-pie">Entraste con la clave de hoy · vale hasta las 23:59 (hora de Argentina)</div>

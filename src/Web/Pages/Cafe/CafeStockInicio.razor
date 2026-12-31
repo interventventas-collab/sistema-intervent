@@ -48,6 +48,7 @@
         <a class="sti-b" href="/stock/ideal"><span>Faltantes para pedir</span>@if (faltantes > 0) {<span class="sti-n">@faltantes</span>}<small>lo que hay que comprar</small></a>
         <a class="sti-b" href="/stock/reposicion">Reposición / pedidos<small>pedidos al proveedor</small></a>
         <a class="sti-b" href="/stock/devoluciones"><span>📦 Devoluciones MeLi</span>@if (devPorRecibir > 0) {<span class="sti-n">@devPorRecibir</span>}<small>paquetes que vuelven</small></a>
+        <a class="sti-b" href="/stock/devolver-colombraro"><span>🚚 Devolver a Colombraro</span>@if (devolverUnidades > 0) {<span class="sti-n">@devolverUnidades</span>}<small>lo que le mandamos de vuelta</small></a>
         <a class="sti-b" href="/cafe/vencimientos"><span>Vencimientos</span>@if (VencenPronto > 0) {<span class="sti-n">@VencenPronto</span>}<small>qué sacar primero</small></a>
         <a class="sti-b" href="/cafe/historial-stock">Historial<small>entradas y salidas</small></a>
         <a class="sti-b" href="/cafe/ubicaciones">Ubicaciones<small>dónde está cada cosa</small></a>
@@ -163,6 +164,7 @@
     private DepTareasResumenDto? tareas;
     private int faltantes;
     private int devPorRecibir;
+    private int devolverUnidades;   // 2026-12-30: unidades cargadas en la devolución abierta
     private string? error;
     private string buscar = "";
     private string filtro = "todos";
@@ -189,6 +191,7 @@
         var tFalt = Api.GetStockIdealPendientesContadorAsync();
         var tCafe = Api.GetCoffeeStockKgAsync();
         var tDev = Api.GetDevolucionesResumenAsync();
+        var tDevolver = Api.GetDevolverUnidadesAsync();
         try { lista = (await tLista)?.Filas ?? new(); }
         catch (Exception ex) { lista = new(); error = ex.Message; }
         try
@@ -204,6 +207,7 @@
         try { faltantes = await tFalt; } catch { }
         try { cafe = await tCafe; } catch { }
         try { devPorRecibir = (await tDev)?.PorRecibir ?? 0; } catch { }
+        try { devolverUnidades = await tDevolver; } catch { }
     }
 
     private DateTime? Vence(int productoId) => vencimientos.TryGetValue(productoId, out var v) ? v : null;

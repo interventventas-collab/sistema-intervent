@@ -120,6 +120,8 @@ public static class MenuNuevoCatalogo
             new("Cargar stock", "/cafe/stock-masivo"),
             // 02/12/2026: devoluciones de MeLi que vuelven al depósito (el stock se suma al confirmar).
             new("Devoluciones MeLi", "/stock/devoluciones"),
+            // 30/12/2026: lo que nosotros le devolvemos al proveedor.
+            new("Devolver a Colombraro", "/stock/devolver-colombraro"),
             new("Vencimientos", "/cafe/vencimientos"),
             // 26/12/2026: editor de etiquetas térmicas con modelos guardados.
             new("Crear etiquetas", "/etiquetas"),

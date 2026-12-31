@@ -10145,3 +10145,47 @@ GO
 IF COL_LENGTH('Meli_FacturasPropias','MensajeEnviadoAt') IS NULL
     ALTER TABLE Meli_FacturasPropias ADD MensajeEnviadoAt DATETIME2 NULL, MensajeError NVARCHAR(300) NULL;
 GO
+
+-- 30/12/2026: "Devolver a Colombraro" (Stock). Mercadería que nosotros le devolvemos al proveedor: se va cargando
+-- de a poco (una sola abierta por proveedor), se baja el Excel código+cantidad y la hoja para firmar.
+-- ⚠ En PROD correr a mano ANTES de publicar la API (sqlcmd con -I). Idempotente.
+IF OBJECT_ID('Devoluciones_Proveedor','U') IS NULL
+BEGIN
+    CREATE TABLE Devoluciones_Proveedor (
+        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        Proveedor NVARCHAR(60) NOT NULL DEFAULT 'Colombraro',
+        Estado NVARCHAR(20) NOT NULL DEFAULT 'ABIERTA',   -- ABIERTA | CERRADA
+        CreatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+        CreatedBy NVARCHAR(120) NULL,
+        CerradaAt DATETIME2 NULL,
+        CerradaPor NVARCHAR(120) NULL,
+        NotaCreditoAt DATETIME2 NULL,
+        NotaCreditoPor NVARCHAR(120) NULL
+    );
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='UX_DevolucionesProveedor_Abierta')
+    CREATE UNIQUE INDEX UX_DevolucionesProveedor_Abierta ON Devoluciones_Proveedor (Proveedor) WHERE Estado = 'ABIERTA';
+GO
+IF OBJECT_ID('Devoluciones_ProveedorItems','U') IS NULL
+BEGIN
+    CREATE TABLE Devoluciones_ProveedorItems (
+        Id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        DevolucionId INT NOT NULL REFERENCES Devoluciones_Proveedor(Id),
+        ProductoId INT NULL,
+        ComboId INT NULL,
+        Codigo NVARCHAR(50) NOT NULL,          -- el del proveedor (número solo): es lo que va al Excel
+        Nombre NVARCHAR(300) NULL,
+        Variante NVARCHAR(100) NULL,           -- color
+        Cantidad INT NOT NULL,                 -- lo que se devuelve
+        Descontado INT NOT NULL DEFAULT 0,     -- cuántas de esas se sacaron del stock
+        PiezasJson NVARCHAR(1000) NULL,        -- qué productos descuenta cada unidad (los armados tienen varias)
+        CreatedAt DATETIME2 NOT NULL DEFAULT SYSUTCDATETIME(),
+        CreatedBy NVARCHAR(120) NULL,
+        UpdatedAt DATETIME2 NULL
+    );
+    CREATE INDEX IX_DevolucionesProveedorItems_Dev ON Devoluciones_ProveedorItems (DevolucionId);
+END
+GO
+IF NOT EXISTS (SELECT 1 FROM MenuVisibility WHERE RoleName='deposito' AND MenuKey='stock/devolver-colombraro') INSERT INTO MenuVisibility (RoleName, MenuKey) VALUES ('deposito', 'stock/devolver-colombraro');
+GO
