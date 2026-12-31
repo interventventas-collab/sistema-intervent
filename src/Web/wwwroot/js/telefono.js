@@ -92,6 +92,32 @@
         ring = null;
     }
 
+    // ---- 31/12/2026: tono de llamada para el que LLAMA (el "tuuu... tuuu..." mientras suena
+    // del otro lado). La central solo avisa "esta sonando" (180), el sonido lo hace el navegador.
+    // Tono argentino: 425 Hz, 1 s suena y 4 s silencio.
+    let tono = null;
+    function tonoOn() {
+        if (tono) return;
+        try {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const gain = ctx.createGain(); gain.gain.value = 0; gain.connect(ctx.destination);
+            const o = ctx.createOscillator(); o.frequency.value = 425; o.connect(gain); o.start();
+            const sonar = () => {
+                const t = ctx.currentTime;
+                gain.gain.setTargetAtTime(0.12, t, 0.01);
+                gain.gain.setTargetAtTime(0, t + 1, 0.01);
+            };
+            sonar();
+            tono = { ctx, t: setInterval(sonar, 5000) };
+        } catch (e) { tono = null; }
+    }
+    function tonoOff() {
+        if (!tono) return;
+        clearInterval(tono.t);
+        try { tono.ctx.close(); } catch (e) { }
+        tono = null;
+    }
+
     function nombreDe(s) {
         const id = s.remote_identity;
         const num = (id && id.uri && id.uri.user) || '';
@@ -155,16 +181,19 @@
             if (!listo) listo = setTimeout(() => { try { e.ready(); } catch (x) { } }, 1500);
             if (e.candidate && e.candidate.type === 'srflx') { clearTimeout(listo); try { e.ready(); } catch (x) { } }
         });
+        // el otro telefono empezo a sonar: tono para el que llama (hasta que atiendan o se corte)
+        if (!entrante) s.on('progress', () => { if (sesion === s && !s.isEstablished()) tonoOn(); });
         s.on('accepted', () => {
-            timbreOff();
+            timbreOff(); tonoOff();
             if (enCurso) { enCurso.hablando = true; enCurso.desde = Date.now(); }
             pantallaOn(); avisoCelu(nom || num);
             avisar('OnHablando', num, nom);
         });
-        s.on('confirmed', () => { timbreOff(); });
+        s.on('confirmed', () => { timbreOff(); tonoOff(); });
         const fin = (e) => {
             timbreOff();
             if (sesion !== s) return;
+            tonoOff();
             sesion = null; enCurso = null;
             if (iceTimer) { clearTimeout(iceTimer); iceTimer = null; }
             pantallaOff(); avisoCelu(null);
@@ -185,7 +214,7 @@
     window.telefono = {
         init: async function (config, dotnetRef) {
             if (ua && cfg && cfg.usuario === config.usuario) { dotnet = dotnetRef; return; }
-            if (ua) { try { ua.stop(); } catch (e) { } ua = null; sesion = null; }
+            if (ua) { try { ua.stop(); } catch (e) { } ua = null; sesion = null; tonoOff(); }
             dotnet = dotnetRef; cfg = config;
             try { await cargarLib(); } catch (e) { avisar('OnEstado', 'error'); return; }
             JsSIP.debug.disable('JsSIP:*');
@@ -223,7 +252,7 @@
             }
         },
         cortar: function () {
-            timbreOff();
+            timbreOff(); tonoOff();
             if (sesion) { try { sesion.terminate(); } catch (e) { sesion = null; } }
         },
         silenciar: function (si) {
@@ -246,7 +275,7 @@
         },
         reenganchar: function (dotnetRef) { dotnet = dotnetRef; },
         apagar: function () {
-            timbreOff();
+            timbreOff(); tonoOff();
             try { if (sesion) sesion.terminate(); } catch (e) { }
             try { if (ua) ua.stop(); } catch (e) { }
             ua = null; sesion = null; dotnet = null; enCurso = null;
