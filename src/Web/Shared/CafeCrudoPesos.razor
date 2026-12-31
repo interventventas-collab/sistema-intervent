@@ -1,0 +1,81 @@
+@* 30/12/2026: bolsas elaboradas de distinto peso. Un renglón por peso ("3 bolsas de 18,5 kg") y dónde se guardan: todas juntas
+   o cada renglón en su rack. Lo usan "Ya volvió" (CafeCrudoVuelta) y "Cargar elaborado" (CafeCrudoCargarElab). *@
+<style>
+    .cp-r { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 0; font-size:16px; }
+    .cp-r input { width:74px; height:46px; text-align:center; font-size:17px; font-weight:600; color:var(--cafe); background:#fff; border:1px solid var(--linea); border-radius:12px; }
+    .cp-r .tot { margin-left:auto; color:var(--gris); white-space:nowrap; }
+    @@media (max-width: 600px) { .cp-r { gap:8px; } .cp-r .tot { width:0; overflow:hidden; } }
+    .cp-rack { flex-basis:100%; padding-bottom:8px; }
+    .cp-3 { display:flex; gap:28px; flex-wrap:wrap; font-size:14px; color:var(--gris); }
+    .cp-3 b { display:block; font-size:22px; color:var(--cafe); }
+</style>
+<div class="cb-fila" style="display:block">
+    <div class="quien">¿Qué bolsas llegaron?<div>un renglón por cada peso distinto</div></div>
+    @foreach (var r in Renglones)
+    {
+        var rr = r;
+        <div class="cp-r" @key="r">
+            <input inputmode="decimal" aria-label="Cuántas bolsas" value="@r.Cant" @oninput="e => { rr.Cant = e.Value?.ToString() ?? string.Empty; Avisar(); }" />
+            <span>@(CafeCrudoBolsas.Num(r.Cant) == 1 ? "bolsa de" : "bolsas de")</span>
+            <input inputmode="decimal" aria-label="Kilos de cada bolsa" value="@r.Kg" @oninput="e => { rr.Kg = e.Value?.ToString() ?? string.Empty; Avisar(); }" />
+            <span>kg</span>
+            <span class="tot">@(r.Kilos is > 0 ? $"= {CafeCrudoBolsas.N(r.Kilos.Value)} kg" : "")</span>
+            @if (Renglones.Count > 1) { <button type="button" class="cb-link" style="text-decoration:none" aria-label="Quitar renglón" @onclick="() => { Renglones.Remove(rr); Avisar(); }">✕</button> }
+            @if (distintos) { <div class="cp-rack"><CafeCrudoDestino Codigos="Codigos" ConSinUbicar="true" Valor="@r.Estante" ValorChanged="v => { rr.Estante = v; Avisar(); }" /></div> }
+        </div>
+    }
+    <button type="button" class="cb-link" style="padding-left:0" @onclick="Agregar">+ Otra bolsa con otro peso</button>
+</div>
+<div class="cb-fila">
+    <div class="cb-de" style="font-size:15px">
+        <div>¿Dónde las guardás?</div>
+        @if (distintos) { <span style="color:var(--gris)">Elegilo en cada renglón.</span> <button type="button" class="cb-link" @onclick="Juntas">van todas juntas</button> }
+        else
+        {
+            <CafeCrudoDestino Codigos="Codigos" ConSinUbicar="true" Valor="@Renglones[0].Estante" ValorChanged="Todas" />
+            @if (Renglones.Count > 1) { <button type="button" class="cb-link" style="padding-left:0;margin-top:6px" @onclick="() => distintos = true">Van a racks distintos</button> }
+        }
+    </div>
+</div>
+
+@code {
+    public sealed class Renglon
+    {
+        public string Cant = "", Kg = "";
+        public string? Estante;
+        public decimal? Kilos => CafeCrudoBolsas.Num(Cant) * CafeCrudoBolsas.Num(Kg);
+        public bool Vacio => string.IsNullOrWhiteSpace(Cant) && string.IsNullOrWhiteSpace(Kg);
+    }
+
+    [Parameter, EditorRequired] public List<Renglon> Renglones { get; set; } = default!;
+    [Parameter] public IEnumerable<string> Codigos { get; set; } = Array.Empty<string>();
+    /// <summary>Cambió algo: el padre vuelve a sacar la cuenta.</summary>
+    [Parameter] public EventCallback OnCambio { get; set; }
+    private bool distintos;
+
+    private Task Avisar() => OnCambio.InvokeAsync();
+    private Task Agregar() { Renglones.Add(new Renglon { Cant = "1", Estante = distintos ? null : Renglones[0].Estante }); return Avisar(); }
+    private Task Todas(string? v) { foreach (var r in Renglones) r.Estante = v; return Avisar(); }
+    private Task Juntas() { distintos = false; return Todas(Renglones[0].Estante); }
+
+    /// <summary>Lo cargado, listo para mandar. Null = falta completar o hay algo mal escrito (los renglones vacíos no cuentan).</summary>
+    public static List<ApiClient.CafeCrudoLinea>? Lineas(List<Renglon> rs)
+    {
+        var l = rs.Where(r => !r.Vacio).ToList();
+        return l.Count == 0 || l.Any(r => !(r.Kilos > 0)) || Problema(rs) is not null ? null
+            : l.Select(r => new ApiClient.CafeCrudoLinea(CafeCrudoBolsas.Num(r.Cant)!.Value, CafeCrudoBolsas.Num(r.Kg)!.Value, r.Estante)).ToList();
+    }
+    /// <summary>Kilos de los renglones que ya están completos.</summary>
+    public static decimal Kilos(List<Renglon> rs) => rs.Sum(r => r.Kilos ?? 0);
+    public static decimal Bolsas(List<Renglon> rs) => rs.Sum(r => CafeCrudoBolsas.Num(r.Cant) ?? 0);
+
+    public static string? Problema(List<Renglon> rs)
+    {
+        foreach (var r in rs)
+        {
+            if (!string.IsNullOrWhiteSpace(r.Cant) && (CafeCrudoBolsas.Num(r.Cant) is not { } b || b * 2 != Math.Truncate(b * 2))) return "Las bolsas van enteras o con media (3 o 3,5).";
+            if (!string.IsNullOrWhiteSpace(r.Kg) && (CafeCrudoBolsas.Num(r.Kg) is not { } k || decimal.Round(k, 2) != k || k > 1000)) return "Revisá los kilos: por ejemplo 18,5.";
+        }
+        return null;
+    }
+}

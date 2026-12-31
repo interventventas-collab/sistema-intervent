@@ -92,17 +92,21 @@ public static class CrudoLugares
         return string.Join(" + ", partes);
     }
 
-    public static void Anotar(AppDbContext db, CafeCrudo c, string tipo, decimal queda, Guid grupo, string usuario, string? detalle = null, List<Delta>? deltas = null)
+    /// <summary>kg: kilos que cambian; null = bolsas × peso (solo se pasa cuando también se editó el peso).</summary>
+    public static CafeCrudoMovimiento Anotar(AppDbContext db, CafeCrudo c, string tipo, decimal queda, Guid grupo, string usuario, string? detalle = null, List<Delta>? deltas = null, decimal? kg = null)
     {
         var ahora = DateTime.UtcNow;
-        db.CafeCrudoMovimientos.Add(new CafeCrudoMovimiento
+        var m = new CafeCrudoMovimiento
         {
+            KgBolsa = c.KgBolsa, Kg = kg ?? (queda - c.Bolsas) * c.KgBolsa,
             CrudoId = c.Id, Tipo = tipo, Antes = c.Bolsas, Despues = queda, Grupo = grupo, Usuario = usuario, CreatedAt = ahora,
             Detalle = detalle is { Length: > 300 } ? detalle[..300] : detalle,
             Lugares = deltas is { Count: > 0 } ? JsonSerializer.Serialize(deltas) : null,
-        });
+        };
+        db.CafeCrudoMovimientos.Add(m);
         c.Bolsas = queda;
         c.UltimoMovimientoAt = ahora;
+        return m;
     }
 
     /// <summary>Pasa bolsas de un lugar a otro (destino null = quedan sin ubicar). El total no cambia.</summary>

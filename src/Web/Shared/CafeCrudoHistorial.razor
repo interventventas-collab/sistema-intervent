@@ -1,0 +1,150 @@
+@inject ApiClient Api
+
+@* 30/12/2026: historial completo del café en bolsas. Arriba el resumen en kilos (lo que entró tiene que coincidir con lo que
+   queda + lo usado + la merma) y abajo cada movimiento. Los números los arma la API (CrudoHistorial). *@
+<style>
+    .ch-res { display:flex; gap:14px 30px; flex-wrap:wrap; font-size:14px; color:var(--gris); padding-bottom:14px; }
+    .ch-res b { display:block; font-size:21px; color:var(--cafe); }
+    .ch-tabla { overflow-x:auto; margin-bottom:14px; }
+    .ch-tabla table { width:100%; border-collapse:collapse; font-size:14.5px; white-space:nowrap; }
+    .ch-tabla th { text-align:right; font-weight:500; color:var(--gris); padding:6px 8px; }
+    .ch-tabla td { text-align:right; padding:9px 8px; border-top:1px solid var(--linea); }
+    .ch-tabla th:first-child, .ch-tabla td:first-child { text-align:left; padding-left:0; }
+    .ch-ev { display:grid; grid-template-columns:78px minmax(0,1fr) auto; gap:14px; padding:13px 0; border-top:1px solid var(--linea); font-size:15px; }
+    .ch-ev .g { color:var(--gris); font-size:14px; overflow-wrap:anywhere; }
+    .ch-ev .k { text-align:right; white-space:nowrap; font-weight:700; }
+    .ch-ev .k .g { font-weight:400; }
+    .ch-ev.no .t, .ch-ev.no .k > div:first-child { text-decoration:line-through; color:var(--gris); }
+    @@media (max-width: 600px) { .ch-ev { grid-template-columns:64px minmax(0,1fr) auto; gap:10px; } }
+</style>
+<div class="tv-velo" @onclick="OnCerrar">
+    <div class="cb-panel" style="width:min(940px,96vw)" role="dialog" aria-modal="true" aria-label="Historial del café" @onclick:stopPropagation="true">
+        <div style="display:flex;align-items:center;margin-bottom:12px"><h2 style="flex:1;margin:0">Historial@(cafe is null ? " del café" : " · " + cafe)</h2><button class="cb-btn no" @onclick="OnCerrar">Cerrar</button></div>
+        @if (error is not null) { <div role="alert" style="color:var(--rojo)">@error</div> }
+        else if (d is null) { <p>Cargando…</p> }
+        else if (d.Eventos.Count == 0) { <p>Todavía no se cargó nada.</p> }
+        else
+        {
+            @if (cafe is not null) { <button class="cb-link" style="padding:0 0 14px" @onclick="() => Ver(null)">← Todos los cafés</button> }
+            @if (cafe is null)
+            {
+                <div class="ch-tabla"><table>
+                    <tr><th>kilos</th><th>Entró</th><th>Crudo</th><th>Afuera</th><th>Elaborado</th><th>Tosté acá</th><th>Usé</th><th>Merma</th></tr>
+                    @foreach (var c in d.Cafes)
+                    {
+                        var n = c.Cafe;
+                        <tr><td><button class="cb-link" style="padding:0" @onclick="() => Ver(n)">@n</button>@if (NoCierra(c)) { <span style="color:var(--rojo)"> · no cierra</span> }</td>
+                            <td>@V(c.Comprado + c.Llego + c.Corregido)</td><td>@V(c.Crudo)</td><td>@V(c.Afuera)</td><td>@V(c.Elaborado)</td><td>@V(c.Tostado)</td><td>@V(c.Usado)</td>
+                            <td>@V(c.MermaKg)@(c.MermaDe > 0 ? $" ({Pct(c.MermaKg, c.MermaDe)})" : "")</td></tr>
+                    }
+                </table></div>
+            }
+            else if (d.Cafes.FirstOrDefault(c => Es(c.Cafe)) is { } r)
+            {
+                <div class="ch-res">
+                    <div>Compré<b>@K(r.Comprado)</b></div>
+                    @if (r.Llego != 0) { <div>Llegó elaborado<b>@K(r.Llego)</b></div> }
+                    @if (r.Corregido != 0) { <div>Correcciones<b>@S(r.Corregido)</b></div> }
+                    <div>Queda crudo<b>@K(r.Crudo)</b></div>
+                    @if (r.Afuera != 0) { <div>Afuera<b>@K(r.Afuera)</b></div> }
+                    <div>Queda elaborado<b>@K(r.Elaborado)</b></div>
+                    @if (r.Tostado != 0) { <div>Tosté acá<b>@K(r.Tostado)</b></div> }
+                    <div>Usé<b>@K(r.Usado)</b></div>
+                    <div>Merma<b>@K(r.MermaKg)</b></div>
+                </div>
+                @if (NoCierra(r)) { <div style="color:var(--rojo);padding-bottom:14px">No cierra: @(r.Diferencia > 0 ? "faltan" : "sobran") @K(Math.Abs(r.Diferencia)).</div> }
+            }
+            var mermas = d.Cafes.Where(c => cafe is null || Es(c.Cafe)).SelectMany(c => c.Mermas).GroupBy(m => m.Tostadero).Select(g => (g.Key, Kg: g.Sum(x => x.Kg), De: g.Sum(x => x.De))).Where(x => x.De > 0).ToList();
+            @if (mermas.Count > 0)
+            {
+                <div style="font-size:15px;padding-bottom:14px">Merma promedio: @string.Join(" · ", mermas.Select(m => $"{m.Key} {Pct(m.Kg, m.De)}"))</div>
+            }
+            var evs = d.Eventos.Where(e => cafe is null || e.Lineas.Any(l => Es(l.Cafe))).ToList();
+            @foreach (var e in evs.Take(cuantos))
+            {
+                var ls = e.Lineas.Where(l => cafe is null || Es(l.Cafe)).ToList();
+                // en "cargar elaborado" el crudo que se descontó se cuenta en el renglón de abajo, no en el total
+                var prin = ls.Where(l => l.Elaborado).ToList(); if (prin.Count == 0) prin = ls;
+                var kg = prin.Sum(l => l.Kg);
+                var merma = ls.Any(l => l.Merma is not null) ? ls.Sum(l => l.Merma ?? 0) : (decimal?)null;
+                var f = e.Fecha.AddHours(-3);
+                <div class="ch-ev @(e.Deshecho ? "no" : "")" @key="e.Grupo">
+                    <div class="g">@f.ToString("dd/MM/yy")<br />@f.ToString("HH:mm")</div>
+                    <div>
+                        <b class="t">@Titulo(e)</b>
+                        @foreach (var l in ls)
+                        {
+                            <div class="g">@(cafe is null || l.Elaborado != prin[0].Elaborado ? l.Cafe + (l.Elaborado ? " elaborado" : " crudo") + ": " : "")@Texto(e, l)</div>
+                        }
+                        @if (e.Enviado is { } env) { <div class="g">Se había mandado el @env.AddHours(-3).ToString("dd/MM"), tardó @Dias(env, e.Fecha)</div> }
+                        @if (!string.IsNullOrWhiteSpace(e.Usuario)) { <div class="g">@e.Usuario</div> }
+                        @if (e.Deshecho) { <div class="g">Deshecho@(string.IsNullOrWhiteSpace(e.DeshechoPor) ? "" : " por " + e.DeshechoPor), no cuenta</div> }
+                    </div>
+                    <div class="k">
+                        <div>@(e.Tipo == "MUDANZA" ? "" : S(kg))</div>
+                        @if (merma is { } m) { <div class="g">merma @K(m)@(ls.Sum(l => l.MermaDe ?? 0) is > 0 and var de ? $" ({Pct(m, de)})" : "")</div> }
+                    </div>
+                </div>
+            }
+            @if (evs.Count > cuantos) { <div style="padding-top:12px"><button class="cb-link" @onclick="() => cuantos += 100">Ver más (quedan @(evs.Count - cuantos))</button></div> }
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>Con qué café arranca (null = todos).</summary>
+    [Parameter] public string? Cafe { get; set; }
+    [Parameter] public EventCallback OnCerrar { get; set; }
+
+    private ApiClient.CafeHistDto? d;
+    private string? cafe, error;
+    private int cuantos = 60;
+
+    protected override async Task OnInitializedAsync()
+    {
+        cafe = Cafe;
+        try { d = await Api.GetCafeCrudoRecorridoAsync() ?? new(new(), new()); }
+        catch (Exception ex) { error = "No se pudo traer el historial: " + ex.Message; }
+    }
+
+    private void Ver(string? c) { cafe = c; cuantos = 60; }
+    private bool Es(string c) => string.Equals(c, cafe, StringComparison.OrdinalIgnoreCase);
+    private static bool NoCierra(ApiClient.CafeHistResumen r) => Math.Abs(r.Diferencia) > 0.05m;
+    private static string N(decimal x) => CafeCrudoBolsas.N(x);
+    private static string K(decimal x) => N(x) + " kg";
+    private static string V(decimal x) => x == 0 ? "–" : N(x);
+    private static string S(decimal x) => x == 0 ? "0 kg" : (x > 0 ? "+" : "−") + K(Math.Abs(x));
+    private static string Pct(decimal a, decimal de) => N(Math.Round(a / de * 100, 1)) + "%";
+    private static string Dias(DateTime a, DateTime b)
+        => (b.AddHours(-3).Date - a.AddHours(-3).Date).Days switch { <= 0 => "menos de un día", 1 => "1 día", var n => $"{n} días" };
+
+    private static string Titulo(ApiClient.CafeHistEvento e)
+    {
+        var elab = e.Lineas.Any(l => l.Elaborado);
+        return e.Tipo switch
+        {
+            "COMPRA" => elab ? "Cargué elaborado" : "Compré", "TUESTE" => elab ? "Usé" : "Tosté acá",
+            "ENVIO" => "Mandé a " + (e.Tostadero ?? "elaborar"), "VUELTA" => "Volvió de " + (e.Tostadero ?? "elaborar"),
+            "MUDANZA" => "Cambio de lugar", _ => "Corrección",
+        };
+    }
+
+    /// <summary>"3 bolsas de 18,5 kg · quedaron 5 · a C1-F1-R6-A1"</summary>
+    private static string Texto(ApiClient.CafeHistEvento e, ApiClient.CafeHistLinea l)
+    {
+        if (e.Tipo == "MUDANZA") return l.Detalle ?? "";
+        // "a CARTUJANO" / "de CARTUJANO" ya está en el título
+        var det = l.Detalle;
+        if (e.Tostadero is { } t && det is not null)
+            foreach (var pre in new[] { "a " + t, "de " + t })
+                if (det.StartsWith(pre, StringComparison.OrdinalIgnoreCase)) { det = det[pre.Length..].TrimStart(',', ' '); break; }
+        var partes = new List<string>();
+        if (l.Bolsas != 0)
+        {
+            partes.Add($"{(e.Tipo == "CORRECCION" ? (l.Bolsas > 0 ? "+" : "−") : "")}{CafeCrudoBolsas.Bol(Math.Abs(l.Bolsas))} de {N(l.KgBolsa)} kg");
+            partes.Add($"había {N(l.Antes)}, quedaron {N(l.Despues)}");
+        }
+        if (!string.IsNullOrWhiteSpace(det)) partes.Add(det);
+        return string.Join(" · ", partes);
+    }
+}
