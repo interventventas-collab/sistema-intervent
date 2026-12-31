@@ -372,7 +372,7 @@
     .nv-main.nvx:has(> .nvx-prod-iva) .nvx-bar { min-height: 162px !important; }
     .nv-main.nvx > .nvx-cabwrap { margin-bottom: -12px; }
     .modal-body.nv-body.nvx-body { padding-top: 10px; }
-    .nv-main.nvx > .nvx-prod { position: relative; padding: 8px 118px 10px 14px; overflow: visible; min-height: 0; }
+    .nv-main.nvx > .nvx-prod { position: relative; padding: 8px 66px 10px 14px; overflow: visible; min-height: 0; }
     .nvx-prod > .nv-tabs { display: flex; flex-wrap: nowrap; gap: 0; align-items: center; height: 42px; margin: 0; background: #e5e7eb; border: 1px solid #9ca3af; border-bottom: none; border-radius: 4px 4px 0 0; box-sizing: border-box; padding-right: var(--nvx-barra, 0px); }
     .nvx-h { flex: 0 0 auto; align-self: stretch; display: flex; align-items: center; justify-content: flex-end; box-sizing: border-box; padding: 0 9px; border-left: 1px solid #c7ccd4; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #374151; white-space: nowrap; }
     .nvx-h1 { width: 44px; justify-content: center; border-left: none; } .nvx-h2 { width: 90px; } .nvx-h3 { width: 130px; justify-content: flex-start; border-right: 1px solid #c7ccd4; }
@@ -419,17 +419,36 @@
         .nvx-carga > .nvx-c-mol .form-input, .nvx-carga > .nvx-c-env .form-input { font-size: 0.7rem; }
     }
     /* pastillas */
-    .nvx-past { position: absolute; top: 8px; right: 12px; bottom: 10px; width: 94px; display: flex; flex-direction: column; gap: 7px; }
-    .nvx-nota { position: relative; flex: 0 1 86px; min-height: 44px; display: flex; }
+    /* 31/12/2026: la columna de la derecha es una TIRA de botoncitos; cada uno se abre hacia la izquierda con el cursor.
+       Todo con CSS: espera 0,15 s para abrir (si solo se pasa de largo no se abre) y 0,3 s para cerrar. */
+    .nvx-past { position: absolute; top: 8px; right: 8px; bottom: 10px; width: 46px; display: flex; flex-direction: column; gap: 7px; }
+    .nvx-it { position: relative; flex: 0 1 42px; min-height: 30px; }
+    .nvx-osm { position: static; }   /* el cuadro de Osmar usa todo el alto de la tira */
+    .nvx-bot { position: relative; width: 46px; height: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: center; padding: 0; border: 1.5px solid #cbd5e1; border-radius: 21px; background: #fff; color: #4b5563; cursor: pointer; font-family: inherit; }
+    .nvx-osm > .nvx-bot { height: 42px; }
+    .nvx-bot svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .nvx-it:hover > .nvx-bot { border-color: #2563eb; }
+    .nvx-bot.nvx-escrita { background: #fde68a; border-color: #d97706; color: #78350f; }
+    .nvx-bot.nvx-va { background: #dcfce7; border-color: #16a34a; color: #14532d; }
+    .nvx-bot.nvx-fijo { border-color: #0b7a4b; color: #0b7a4b; }
+    .nvx-bot > i { position: absolute; top: -5px; right: -4px; min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 4px; border-radius: 9px; background: #16a34a; color: #fff; font: 700 11px/18px sans-serif; text-align: center; }
+    .nvx-osm > .nvx-bot > i { background: #0b7a4b; }
+    .nvx-pop { position: absolute; top: 0; right: 100%; padding-right: 10px; z-index: 70; visibility: hidden; transition: visibility 0s 0.3s; }
+    .nvx-it:hover > .nvx-pop { visibility: visible; transition-delay: 0.15s; z-index: 71; }
+    .nvx-past:has(> .nvx-it:hover) > .nvx-it:not(:hover) > .nvx-pop { transition-delay: 0.15s; }
+    /* escribiendo: no se cierra aunque se corra el mouse, y los demás no se abren encima */
+    .nvx-nota:focus-within > .nvx-pop, .nvx-nota.nvx-ab > .nvx-pop, .nvx-osm:has(input:not([type=checkbox]):focus, textarea:focus, select:focus) > .nvx-pop { visibility: visible; transition-delay: 0s; z-index: 72; }
+    .nvx-past:has(.nvx-nota textarea:focus) > .nvx-it:not(:focus-within):not(.nvx-fijada) > .nvx-pop { visibility: hidden; }
+    .nvx-nota > .nvx-pop { width: 490px; }
+    .nvx-dice { background: #fff; border: 1.5px solid #93b8ef; border-radius: 10px; box-shadow: 0 10px 26px rgba(15,23,42,0.2); padding: 8px 12px; font-size: 0.82rem; color: #374151; white-space: nowrap; }
+    .nvx-dice > b { color: #111827; } .nvx-dice > small { display: block; color: #6b7280; font-size: 0.75rem; margin-top: 1px; }
+    .nvx-dice > button { border: none; background: none; padding: 0; margin-top: 4px; font: inherit; font-size: 0.75rem; color: #1d4ed8; cursor: pointer; }
+    .nvx-osm > .nvx-pop { bottom: 0; width: 370px; display: flex; flex-direction: column; }
+    .nvx-osm > .nvx-pop:has(.pgf.grande) { width: 570px; }
+    .nvx-osm .pgf.fija { position: relative; inset: auto; width: 100%; height: 100%; min-height: 0; max-height: none; z-index: auto; border-radius: 10px; box-shadow: 0 14px 36px rgba(15,23,42,0.25); }
+    .nvx-osm.nvx-fijada > .nvx-pop { visibility: visible; transition-delay: 0s; }
     .nvx-cuad { position: relative; width: 100%; box-sizing: border-box; display: block; overflow: hidden; text-align: left; border: 1.5px solid #cbd5e1; border-radius: 10px; background: #fff; padding: 6px 8px; cursor: pointer; font-family: inherit; color: #4b5563; }
     .nvx-cuad > b { display: block; font-size: 0.75rem; line-height: 1.2; }
-    .nvx-nota > .nvx-cuad:not(.nvx-lleno) > span { display: block; font-size: 1.3rem; text-align: center; color: #9ca3af; line-height: 1.5; }
-    .nvx-nota > .nvx-cuad:not(.nvx-lleno) { border-style: dashed; }
-    .nvx-nota > .nvx-cuad.nvx-lleno > span { font-size: 0.64rem; text-align: left; color: #44403c; line-height: 1.25; margin-top: 3px; white-space: pre-line; overflow-wrap: anywhere; }
-    .nvx-nota > .nvx-cuad { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; }
-    .nvx-nota-cli > .nvx-lleno { background: #e0edff; border-color: #93b8ef; } .nvx-nota-dep > .nvx-lleno { background: #fef3c7; border-color: #f0c94a; }
-    .nvx-nota-pop { position: absolute; top: 0; right: 100%; width: 490px; padding-right: 10px; z-index: 70; visibility: hidden; opacity: 0; transition: visibility 0s 0.15s, opacity 0.12s 0.1s; }
-    .nvx-nota.nvx-ab > .nvx-nota-pop { visibility: visible; opacity: 1; transition: none; }
     .nvx-nota-caja { background: #fff; border: 1.5px solid #93b8ef; border-radius: 12px; box-shadow: 0 14px 36px rgba(15,23,42,0.25); padding: 10px 14px; }
     .nvx-nota-dep .nvx-nota-caja { border-color: #f0c94a; background: #fffdf5; }
     .nvx-nota-caja textarea { min-height: 130px !important; }
@@ -438,11 +457,8 @@
     .nvx-tilde > i { position: absolute; right: 6px; bottom: 6px; width: 18px; height: 18px; box-sizing: border-box; border: 1.5px solid #cbd5e1; border-radius: 5px; background: #fff; color: #fff; font: 700 13px/15px sans-serif; text-align: center; }
     .nvx-tilde.nvx-baja > i { right: 5px; bottom: auto; width: 16px; height: 16px; line-height: 13px; font-size: 11px; }
     .nvx-tilde.nvx-va { background: #dcfce7; border-color: #16a34a; color: #14532d; } .nvx-tilde.nvx-va > i { background: #16a34a; border-color: #16a34a; }
-    .nvx-fija { cursor: help; }
-    .nvx-nota-x { float: right; margin-left: 10px; border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; font: inherit; font-size: 0.75rem; color: #374151; padding: 1px 8px; cursor: pointer; }
     .nvx-nota-t { font-size: 0.72rem; } .nvx-nota-t > b { font-size: 0.82rem; margin-right: 3px; }
     .nvx-frec-b { border: none; background: none; padding: 0; font: inherit; font-size: 0.74rem; color: #1d4ed8; cursor: pointer; text-align: left; }
-    .nvx-tils { display: contents; }
     .nvx-carga > .nvx-c-prod:has(> .nvx-top-b) > #nv-producto { padding-right: 84px; }
     .nvx-top-b { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); background: #fef3c7; border: 1px solid #f0c94a; color: #854d0e; border-radius: 7px; padding: 5px 9px; font: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
     .nvx-top-b:hover, .nvx-top-b.nvx-sel { background: #fde68a; }
@@ -457,46 +473,15 @@
     .nvx-topb-r { display: grid; grid-template-columns: minmax(0, 1fr) auto 150px 96px 18px; gap: 14px; align-items: center; padding: 8px 14px; cursor: pointer; } .nvx-topb-r + .nvx-topb-r { border-top: 1px solid #eef2f7; }
     .nvx-topb-r small { color: #6b7280; font-size: 0.75rem; } .nvx-topb-r > b { text-align: right; } .nvx-topb-r i { font-style: normal; font-size: 0.75rem; font-weight: 600; color: #15803d; margin-left: 6px; }
     .nvx-topb-r:hover { background: #eff6ff; } .nvx-topb-r.nvx-top-on { background: #dbeafe; }
-    /* pantalla grande: las dos notas SIEMPRE abiertas, para escribir directo */
     @@media (min-width: 1560px) {
-        .nv-main.nvx > .nvx-prod { padding-right: 282px; }
-        .nvx-past { width: 258px; }
-        .nvx-nota > .nvx-cuad, .nvx-nota-x { display: none !important; }
-        .nvx-nota { flex: 0 0 auto; min-height: 0; } .nvx-nota-cli { z-index: 3; } .nvx-nota-dep { flex: 1 1 0; min-height: 120px; }
-        .nvx-nota > .nvx-nota-pop { position: static; z-index: auto; width: 100%; padding: 0; visibility: visible; opacity: 1; display: flex; min-width: 0; }
-        .nvx-nota-caja { flex: 1 1 auto; min-width: 0; box-shadow: none; border-radius: 10px; padding: 6px 9px; display: flex; flex-direction: column; background: #f3f8ff; }
-        .nvx-nota-dep .nvx-nota-caja { background: #fffbea; }
-        .nvx-nota-caja > div { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; position: relative; }
-        .nvx-nota-caja textarea { min-height: 0 !important; height: 62px !important; resize: none !important; padding: 5px 7px; }
-        .nvx-nota-dep .nvx-nota-caja > div > div[style*="position: relative"] { flex: 1 1 0; min-height: 0; }
-        .nvx-nota-dep .nvx-nota-caja textarea { height: 100% !important; box-sizing: border-box; }
-        .nvx-frec { position: absolute; top: 100%; right: 0; width: 400px; z-index: 75; background: #fff; border: 1.5px solid #93b8ef; border-radius: 10px; box-shadow: 0 14px 36px rgba(15,23,42,0.25); padding: 4px 12px 8px; }
-        .nvx-tils { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; flex: 0 0 auto; }
-        .nvx-tils > .nvx-tilde { min-height: 34px; height: 34px; padding: 0 8px; display: flex; align-items: center; } .nvx-tils > .nvx-tilde:not(.nvx-baja) { grid-column: 1 / -1; } .nvx-tils > .nvx-tilde > i { bottom: auto; top: 7px; }
         .nvx-carga > .nvx-c-mol, .nvx-carga > .nvx-c-env { width: 122px !important; }
-        .nvx-pie .nvx-panel.nvx-panel-env { right: 282px; }
+        /* pantalla grande: con "Dejar fija", los productos se corren y no queda nada tapado */
+        .nv-main.nvx > .nvx-prod:has(.nvx-fijada) { padding-right: 436px; }
+        .nv-main.nvx > .nvx-prod:has(.nvx-fijada .pgf.grande) { padding-right: 636px; }
+        .nv-main.nvx:has(.nvx-fijada) .nvx-pie .nvx-panel.nvx-panel-env { right: 436px; }
     }
-    /* 21/12/2026: chat de Osmar fijo en la columna (pantalla ancha). Nota depósito = franja chica que se abre al costado. */
-    @@media (min-width: 1560px) {
-        .nv-main.nvx > .nvx-prod:has(.nvx-past.osm) { padding-right: 352px; }
-        .nvx-past.osm { width: 328px; }
-        .nv-main.nvx:has(.nvx-past.osm) .nvx-pie .nvx-panel.nvx-panel-env { right: 352px; }
-        .nvx-past.osm .nvx-osm { flex: 1 1 0; min-height: 180px; display: flex; flex-direction: column; }
-        .nvx-past.osm .nvx-nota-dep { flex: 0 0 auto; min-height: 0; z-index: 4; }
-        .nvx-past.osm .nvx-nota-cli:has(.nvx-frec) { z-index: 5; }   /* Frecuentes abierto va por encima de Nota depósito */
-        .nvx-past.osm .nvx-nota-dep > .nvx-cuad { display: flex !important; flex-direction: column; min-height: 42px; max-height: 66px; padding: 5px 9px; background: #fffbea; border-color: #f0c94a; color: #854d0e; }
-        .nvx-past.osm .nvx-nota-dep > .nvx-cuad:not(.nvx-lleno) > span { font-size: 0.7rem; text-align: left; line-height: 1.3; color: #a8a29e; }
-        .nvx-past.osm .nvx-nota-dep > .nvx-cuad:not(.nvx-lleno) > span::after { content: " Tocá para escribir"; }
-        .nvx-past.osm .nvx-nota-dep > .nvx-cuad.nvx-lleno { background: #fde68a; border-color: #d97706; }
-        .nvx-past.osm .nvx-nota-dep > .nvx-cuad.nvx-lleno > span { font-size: 0.72rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-        .nvx-past.osm .nvx-nota-dep > .nvx-nota-pop { position: absolute; top: 0; right: 100%; width: 490px; padding-right: 10px; z-index: 70; display: block; visibility: hidden; opacity: 0; }
-        .nvx-past.osm .nvx-nota-dep.nvx-ab > .nvx-nota-pop { visibility: visible; opacity: 1; }
-        .nvx-past.osm .nvx-nota-dep .nvx-nota-x { display: inline-block !important; }
-        .nvx-past.osm .nvx-nota-dep .nvx-nota-caja { display: block; box-shadow: 0 14px 36px rgba(15,23,42,0.25); padding: 10px 14px; }
-        .nvx-past.osm .nvx-nota-dep .nvx-nota-caja textarea { height: auto !important; min-height: 150px !important; resize: vertical !important; }
-    }
-    .nvx-past-mas { border: none; background: none; color: #6b7280; font-size: 0.7rem; text-decoration: underline; cursor: pointer; font-family: inherit; padding: 0; }
-    .nvx-pie .nvx-panel.nvx-panel-env { left: auto; right: 118px; width: 760px; }
+    @@media (max-width: 1559px) { .nvx-osm.nvx-panel-ab > .nvx-pop { visibility: hidden !important; } }   /* con un panel abierto se corre, para no taparlo */
+    .nvx-pie .nvx-panel.nvx-panel-env { left: auto; right: 66px; width: 760px; }
     .nvx-aside > .nv-card:first-child { border: 2px solid #10b981; box-shadow: 0 4px 14px rgba(16,185,129,0.12); }
     /* cliente en dos renglones */
     /* 2026-12-03: comprobante / IVA / pago / fecha AFUERA en la barra, cada uno con su ▼ tipo Excel */
@@ -1844,12 +1829,11 @@
    y no minimizado. *@
 @* 21/12/2026: en lugar del chat del cliente (la API no se está usando) va la ventanita del grupo de pedidos
    "Imprimir pedidos de Osmar" (Shared/PedidosGrupoVentana). El chat del cliente queda apagado con MostrarChatCliente. *@
-@* 21/12/2026: con la versión nueva en pantalla ancha va FIJA en la columna de la derecha (NvFragPastillas), no flotando. *@
-@if (showForm && formModalMode != "MINIMIZADO" && !NvOsmFija)
+@* 31/12/2026: en la versión nueva va adentro de la tira de la derecha (NvFragPastillas), no flotando. *@
+@if (showForm && formModalMode != "MINIMIZADO" && !nvNueva)
 {
-    @* Mientras hay un panel abierto (cliente, entrega, notas…) se esconde: esos paneles flotan abajo y quedaban tapados. *@
-    <PedidosGrupoFlotante @ref="pgoRef" Lugar="venta" Modo="venta" PuedeCerrar="true" CargandoIds="pedidoGrupoIds" Oculta="@(nvNueva && nvPanel is not null)"
-                          OnCargar="CargarPedidoGrupoAsync" OnSoltar="SoltarPedidoGrupo" PuedeSugerir="@(nvNueva && editingVentaId is null)" ClienteVentaId="formClienteId" />
+    <PedidosGrupoFlotante @ref="pgoRef" Lugar="venta" Modo="venta" PuedeCerrar="true" CargandoIds="pedidoGrupoIds"
+                          OnCargar="CargarPedidoGrupoAsync" OnSoltar="SoltarPedidoGrupo" PuedeSugerir="false" ClienteVentaId="formClienteId" />
 }
 @if (MostrarChatCliente && showForm && formModalMode != "MINIMIZADO")
 {
@@ -6906,55 +6890,75 @@
         <button type="button" tabindex="-1" class="nvx-ult-todo" @onclick="() => AbrirFichaCliente(formClienteId)">Ver todos los comprobantes</button>
     </span>;
 
-    // 2026-12-04: versión nueva — columna de pastillas a la derecha de los productos. Las notas se abren con el
-    // cursor arriba (y no se cierran mientras se escribe); Mandar a armar, Mail y WhatsApp se prenden y apagan.
-    // 21/12/2026: en pantalla ancha (≥1560 px) el chat de Pedidos de Osmar va fijo en esta columna, en el lugar grande que
-    // tenía la Nota depósito; la nota pasa a ser una franja chica que se abre al costado para escribir.
-    private bool nvAncha;
-    private bool NvOsmFija => nvNueva && nvAncha;
-    private RenderFragment NvFragPastillas => @<div class="nvx-past @(NvOsmFija ? "osm" : "")">
-        @* 2026-12-04: en pantalla grande las dos notas están SIEMPRE abiertas (se escribe directo). En notebook son
-           cuadraditos que se abren y se cierran con un clic; nada se abre solo con el cursor. *@
-        <div class="nvx-nota nvx-nota-cli @(nvPanel == "cli" ? "nvx-ab" : "")">
-            <button type="button" tabindex="-1" class="nvx-cuad @(string.IsNullOrWhiteSpace(formObservaciones) ? "" : "nvx-lleno")" @onclick='() => NvEscribirNota("cli", "nv-notas")'>
-                <b>Nota cliente</b><span>@(string.IsNullOrWhiteSpace(formObservaciones) ? "+" : formObservaciones)</span></button>
-            <div class="nvx-nota-pop"><div class="nvx-nota-caja"><button type="button" tabindex="-1" class="nvx-nota-x" @onclick='() => NvCerrarNota("cli")'>✕ Cerrar</button>@NvFragNotaCliente</div></div>
+    // 31/12/2026: versión nueva — tira angosta de botoncitos a la derecha de los productos (antes era una columna que ocupaba
+    // bastante). Con el cursor se abren hacia la izquierda; los de Sí/No se cambian con un clic. Pedidos de Osmar es uno más,
+    // con el número de los que faltan, y "Dejar fija" lo deja abierto (se acuerda en esa computadora).
+    private int nvOsmSinCargar;
+    private bool nvOsmFijada;
+    private async Task NvFijarOsmar()
+    {
+        nvOsmFijada = !nvOsmFijada;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", "pgo.venta.fijada", nvOsmFijada ? "1" : "0"); } catch { }
+    }
+    private RenderFragment NvFragPastillas => @<div class="nvx-past">
+        <div class="nvx-it nvx-nota nvx-nota-cli @(nvPanel == "cli" ? "nvx-ab" : "")" @onfocusout='() => NvCerrarNota("cli")'>
+            <button type="button" tabindex="-1" class="nvx-bot @(string.IsNullOrWhiteSpace(formObservaciones) ? "" : "nvx-escrita")" aria-label="Nota cliente" @onclick='() => NvEscribirNota("cli", "nv-notas")'>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0" /><path d="M6 21v-2a4 4 0 0 1 4 -4h3" /><path d="M18.4 15.6a2.1 2.1 0 0 1 3 3l-3.4 3.4h-3v-3z" /></svg></button>
+            <div class="nvx-pop"><div class="nvx-nota-caja">@NvFragNotaCliente</div></div>
         </div>
-        <div class="nvx-nota nvx-nota-dep @(nvPanel == "dep" ? "nvx-ab" : "")">
-            <button type="button" tabindex="-1" class="nvx-cuad @(string.IsNullOrWhiteSpace(formComentarioArmado) ? "" : "nvx-lleno")" @onclick='() => NvEscribirNota("dep", "nv-comentario-armado")'>
-                <b>Nota depósito</b><span>@(string.IsNullOrWhiteSpace(formComentarioArmado) ? "+" : formComentarioArmado)</span></button>
-            <div class="nvx-nota-pop"><div class="nvx-nota-caja"><button type="button" tabindex="-1" class="nvx-nota-x" @onclick='() => NvCerrarNota("dep")'>✕ Cerrar</button>@NvFragNotaDeposito</div></div>
+        <div class="nvx-it nvx-nota nvx-nota-dep @(nvPanel == "dep" ? "nvx-ab" : "")" @onfocusout='() => NvCerrarNota("dep")'>
+            <button type="button" tabindex="-1" class="nvx-bot @(string.IsNullOrWhiteSpace(formComentarioArmado) ? "" : "nvx-escrita")" aria-label="Nota depósito" @onclick='() => NvEscribirNota("dep", "nv-comentario-armado")'>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21v-13l9 -4l9 4v13" /><path d="M13 13h4v8h-10v-6h6" /><path d="M13 21v-9a1 1 0 0 0 -1 -1h-2a1 1 0 0 0 -1 1v3" /></svg></button>
+            <div class="nvx-pop"><div class="nvx-nota-caja">@NvFragNotaDeposito</div></div>
         </div>
-        @if (NvOsmFija)
-        {
-            <div class="nvx-osm">
-                <PedidosGrupoFlotante @ref="pgoRef" Lugar="venta" Modo="venta" Fija="true" CargandoIds="pedidoGrupoIds"
-                                      OnCargar="CargarPedidoGrupoAsync" OnSoltar="SoltarPedidoGrupo" PuedeSugerir="@(nvNueva && editingVentaId is null)" ClienteVentaId="formClienteId" />
-            </div>
-        }
-        <div class="nvx-tils">
         @if (formTipoComprobante != "PRO")
         {
-            if (editingVentaId.HasValue && editingVentaTieneDrive)
-            {
-                <div class="nvx-cuad nvx-tilde nvx-va nvx-fija" title="Ya está en la carpeta de armado. Al guardar te pregunto si lo volvés a subir."><b>Ya está para armar</b><i>✓</i></div>
-            }
-            else
-            {
-                var nvVa = editingVentaId.HasValue ? envioDriveEdit : envioDrive;
-                <button type="button" tabindex="-1" class="nvx-cuad nvx-tilde @(nvVa ? "nvx-va" : "")" title="@(nvVa ? "Va a la carpeta de armado del depósito. Tocá para que NO vaya." : "No va a la carpeta de armado del depósito. Tocá para que vaya.")"
-                        @onclick="() => { if (editingVentaId.HasValue) envioDriveEdit = !envioDriveEdit; else envioDrive = !envioDrive; }"><b>Mandar a armar</b><i>@(nvVa ? "✓" : "")</i></button>
-            }
+            var nvYa = editingVentaId.HasValue && editingVentaTieneDrive;
+            var nvVa = nvYa || (editingVentaId.HasValue ? envioDriveEdit : envioDrive);
+            <div class="nvx-it">
+                <button type="button" tabindex="-1" class="nvx-bot @(nvVa ? "nvx-va" : "")" aria-label="Mandar a armar" aria-pressed="@(nvVa ? "true" : "false")"
+                        @onclick="() => { if (nvYa) return; if (editingVentaId.HasValue) envioDriveEdit = !envioDriveEdit; else envioDrive = !envioDrive; }">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9l-8 4.5l-8 -4.5v-9z" /><path d="M12 12l8 -4.5" /><path d="M12 12v9" /><path d="M12 12l-8 -4.5" /></svg>@if (nvVa) { <i>✓</i> }</button>
+                <div class="nvx-pop"><div class="nvx-dice">
+                    @if (nvYa) { <b>Ya está para armar</b> <small>Al guardar te pregunto si lo volvés a subir</small> }
+                    else { <text>Mandar a armar: <b>@(nvVa ? "sí" : "no")</b></text> <small>Clic para que @(nvVa ? "no vaya" : "vaya") al depósito</small> }
+                </div></div>
+            </div>
         }
         @if (!editingVentaId.HasValue)
         {
-            <button type="button" tabindex="-1" class="nvx-cuad nvx-tilde nvx-baja @(envioEmail ? "nvx-va" : "")" title="@(envioEmail ? $"Se le manda por mail a {envioEmailTo}" : "Mandarle el comprobante por mail")"
-                    @onclick='() => { envioEmail = !envioEmail; if (envioEmail && string.IsNullOrWhiteSpace(envioEmailTo)) nvPanel = "env"; }'><b>Mail</b><i>@(envioEmail ? "✓" : "")</i></button>
-            <button type="button" tabindex="-1" class="nvx-cuad nvx-tilde nvx-baja @(envioWhatsappApi ? "nvx-va" : "")" title="@(envioWhatsappApi ? $"Se le manda por WhatsApp al {envioWhatsappPhone}" : "Mandarle el comprobante por WhatsApp")"
-                    @onclick='() => { envioWhatsappApi = !envioWhatsappApi; if (envioWhatsappApi && (string.IsNullOrWhiteSpace(envioWhatsappPhone) || ventanaWaAbierta == false)) nvPanel = "env"; }'><b>WhatsApp</b><i>@(envioWhatsappApi ? "✓" : "")</i></button>
+            <div class="nvx-it">
+                <button type="button" tabindex="-1" class="nvx-bot @(envioEmail ? "nvx-va" : "")" aria-label="Mail" aria-pressed="@(envioEmail ? "true" : "false")"
+                        @onclick='() => { envioEmail = !envioEmail; if (envioEmail && string.IsNullOrWhiteSpace(envioEmailTo)) nvPanel = "env"; }'>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z" /><path d="M3 7l9 6l9 -6" /></svg>@if (envioEmail) { <i>✓</i> }</button>
+                <div class="nvx-pop"><div class="nvx-dice">Mandar por mail: <b>@(envioEmail ? "sí" : "no")</b>
+                    <small>@(envioEmail && !string.IsNullOrWhiteSpace(envioEmailTo) ? $"a {envioEmailTo}" : envioEmail ? "Falta el mail" : "Clic para mandarle el comprobante")</small>
+                    <button type="button" tabindex="-1" @onclick='() => NvAbrir("env")'>@(nvPanel == "env" ? "Cerrar opciones" : "Más opciones")</button></div></div>
+            </div>
+            <div class="nvx-it">
+                <button type="button" tabindex="-1" class="nvx-bot @(envioWhatsappApi ? "nvx-va" : "")" aria-label="WhatsApp" aria-pressed="@(envioWhatsappApi ? "true" : "false")"
+                        @onclick='() => { envioWhatsappApi = !envioWhatsappApi; if (envioWhatsappApi && (string.IsNullOrWhiteSpace(envioWhatsappPhone) || ventanaWaAbierta == false)) nvPanel = "env"; }'>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21l1.65 -3.8a9 9 0 1 1 3.4 2.9l-5.05 .9" /><path d="M9 10a.5 .5 0 0 0 1 0v-1a.5 .5 0 0 0 -1 0v1a5 5 0 0 0 5 5h1a.5 .5 0 0 0 0 -1h-1a.5 .5 0 0 0 0 1" /></svg>@if (envioWhatsappApi) { <i>✓</i> }</button>
+                <div class="nvx-pop"><div class="nvx-dice">Mandar por WhatsApp: <b>@(envioWhatsappApi ? "sí" : "no")</b>
+                    <small>@(envioWhatsappApi && !string.IsNullOrWhiteSpace(envioWhatsappPhone) ? $"al {envioWhatsappPhone}" : envioWhatsappApi ? "Falta el teléfono" : "Clic para mandarle el comprobante")</small>
+                    <button type="button" tabindex="-1" @onclick='() => NvAbrir("env")'>@(nvPanel == "env" ? "Cerrar opciones" : "Más opciones")</button></div></div>
+            </div>
         }
+        else
+        {
+            <div class="nvx-it">
+                <button type="button" tabindex="-1" class="nvx-bot" aria-label="Más opciones" @onclick='() => NvAbrir("env")'>⋯</button>
+                <div class="nvx-pop"><div class="nvx-dice">@(nvPanel == "env" ? "Cerrar opciones" : "Más opciones al guardar")</div></div>
+            </div>
+        }
+        <div class="nvx-it nvx-osm @(nvOsmFijada ? "nvx-fijada" : "") @(nvPanel is not null ? "nvx-panel-ab" : "")">
+            <button type="button" tabindex="-1" class="nvx-bot @(nvOsmFijada ? "nvx-fijo" : "")" aria-label="Pedidos de Osmar" @onclick="NvFijarOsmar">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14l-3 -3h-7a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1h9a1 1 0 0 1 1 1z" /><path d="M14 15v2a1 1 0 0 1 -1 1h-7l-3 3v-10a1 1 0 0 1 1 -1h2" /></svg>@if (nvOsmSinCargar > 0) { <i>@nvOsmSinCargar</i> }</button>
+            <div class="nvx-pop">
+                <PedidosGrupoFlotante @ref="pgoRef" Lugar="venta" Modo="venta" Fija="true" CargandoIds="pedidoGrupoIds" Fijada="nvOsmFijada" OnFijar="NvFijarOsmar" OnSinCargar="n => nvOsmSinCargar = n"
+                                      OnCargar="CargarPedidoGrupoAsync" OnSoltar="SoltarPedidoGrupo" PuedeSugerir="@(editingVentaId is null)" ClienteVentaId="formClienteId" />
+            </div>
         </div>
-        <button type="button" tabindex="-1" class="nvx-past-mas" @onclick='() => NvAbrir("env")'>@(nvPanel == "env" ? "cerrar" : "más opciones")</button>
     </div>;
 
     private bool nvFrecVer;          // versión nueva: frases frecuentes desplegadas
@@ -6963,7 +6967,6 @@
     private void NvBotonFrecuentes() { nvFrecVer = !nvFrecVer; if (nvFrecVer && nvPanel == "dep") nvPanel = null; }
     private async Task NvEscribirNota(string k, string id)
     {
-        if (nvPanel == k) { nvPanel = null; return; }   // el mismo cuadradito la cierra
         if (k == "dep") nvFrecVer = false;
         nvPanel = k; StateHasChanged(); await Task.Delay(30);
         await FocusFieldAsync(id);
@@ -9553,7 +9556,7 @@
     {
         if (firstRender)
         {
-            try { nvAncha = await JS.InvokeAsync<bool>("eval", "window.innerWidth >= 1560"); } catch { }
+            try { nvOsmFijada = await JS.InvokeAsync<string?>("localStorage.getItem", "pgo.venta.fijada") == "1"; } catch { }
         }
         if (firstRender) await NvLeerVersionAsync();   // 2026-12-02: versión nueva de Nueva venta (por computadora)
         // 2026-12-03: los renglones vacíos se acomodan al alto de la lista (js/nv-renglones.js).

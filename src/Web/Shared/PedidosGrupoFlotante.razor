@@ -19,6 +19,10 @@
                     <button type="button" class="pgf-btn" @onclick="() => CambiarLetra(1)" title="Letra más grande" disabled="@(paso >= MaxPaso)">A+</button>
                     <button type="button" class="pgf-btn" @onclick="CambiarGrande" title="@(grande ? "Volver a chica" : "Agrandar la ventanita")">@(grande ? "⤡" : "⤢")</button>
                 }
+                @if (Fija && OnFijar.HasDelegate)
+                {
+                    <button type="button" class="pgf-btn" @onclick="OnFijar" title="@(Fijada ? "Que se abra solo con el cursor" : "Que quede abierta mientras cargás")">@(Fijada ? "Soltar" : "Dejar fija")</button>
+                }
                 @if (!Fija)
                 {
                     <button type="button" class="pgf-btn" @onclick="CambiarMin" title="@(min ? "Abrir" : "Achicar")">@(min ? "▢" : "—")</button>
@@ -31,7 +35,7 @@
         </div>
         <div class="pgf-body" style="@(min ? "display:none" : "")">
             <PedidosGrupoVentana @ref="ventana" Modo="@Modo" CargandoIds="CargandoIds" OnCargar="OnCargar" PuedeSugerir="PuedeSugerir" ClienteVentaId="ClienteVentaId" OnSoltar="OnSoltar"
-                                 OnSinCargar="n => sinCargar = n" Escala="@Escala" AvisarNuevos="AvisarNuevos" />
+                                 OnSinCargar="AvisarSinCargar" Escala="@Escala" AvisarNuevos="AvisarNuevos" />
         </div>
     </div>
 
@@ -60,9 +64,7 @@
     .pgf.armado, .pgf-pill.armado { right: 392px; bottom: 14px; }
     .pgf.armado { width: 420px; max-height: calc(100vh - 170px); }
     .pgf.armado.grande { width: 640px; height: calc(100vh - 150px); }
-    /* Fija (Nueva venta en pantalla ancha): ocupa su lugar en la columna de la derecha; ⤢ la saca grande flotando. */
-    .pgf.fija:not(.grande) { position: relative; inset: auto; width: 100%; height: 100%; min-height: 0; max-height: none; z-index: auto;
-        border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.18); }
+    /* Fija: va adentro de la tira de la derecha de Nueva venta (el tamaño lo pone CafeVentas, .nvx-osm). */
     .pgf.fija .pgf-bar { padding: 5px 8px; }
     .pgf.fija .pgf-title { font-size: 0.76rem; }
     .pgf.fija .pgf-btn { min-width: 22px; height: 21px; font-size: 0.7rem; }
@@ -79,8 +81,13 @@
     [Parameter] public bool AvisarNuevos { get; set; }
     /// <summary>Se esconde un rato (ej. mientras hay un panel abierto en la venta) sin perder lo que está mostrando.</summary>
     [Parameter] public bool Oculta { get; set; }
-    /// <summary>Fija en su lugar (no flota, sin — ni ✕). Para la columna de la derecha de Nueva venta.</summary>
+    /// <summary>Fija en su lugar (no flota, sin — ni ✕). Para la tira de la derecha de Nueva venta.</summary>
     [Parameter] public bool Fija { get; set; }
+    /// <summary>Quedó abierta con "Dejar fija" (si no, se abre con el cursor).</summary>
+    [Parameter] public bool Fijada { get; set; }
+    [Parameter] public EventCallback OnFijar { get; set; }
+    /// <summary>Avisa cuántos quedan sin cargar, para el número del botoncito.</summary>
+    [Parameter] public EventCallback<int> OnSinCargar { get; set; }
     [Parameter] public IReadOnlyCollection<int>? CargandoIds { get; set; }
     [Parameter] public EventCallback<ApiClient.PedidoGrupoCarga> OnCargar { get; set; }
     /// <summary>Muestra el botón ✨ Sugerir (renglones para aceptar uno por uno en la planilla).</summary>
@@ -107,6 +114,7 @@
         catch { }
     }
 
+    private Task AvisarSinCargar(int n) { sinCargar = n; return OnSinCargar.InvokeAsync(n); }
     public async Task Refrescar() { if (ventana is not null) await ventana.Refrescar(); }
 
     private async Task Guardar(string q, string v) { try { await JS.InvokeVoidAsync("localStorage.setItem", Clave(q), v); } catch { } }
